@@ -92,7 +92,7 @@ it('po ukončení výchozí dohody o samostatnosti se Bára u termínů zase pt�
         ->and(Rules::stored($a, $autonomy)['origin'])->toBe('default')
         ->and($granted())->toBeFalse()
         // Výchozí dohoda o částce a splatnosti faktury (#1930) platí dál, termíny jsou zase „zeptá se“.
-        ->and(CompanyContext::run($a->id, fn () => app(AutonomyRules::class)->overview(new RuleTarget))[0])->toBe(['area' => 'appointments', 'level' => AutonomyKind::ASK, 'allows' => false]);
+        ->and(CompanyContext::run($a->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget))[0])->toBe(['area' => 'appointments', 'level' => AutonomyKind::ASK, 'allows' => false, 'version_id' => null]);
 });
 
 it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function () {

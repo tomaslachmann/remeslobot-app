@@ -33,7 +33,7 @@ final class ToolOutcome
         public readonly bool $isError = false,
         public readonly ?string $actionInvocationId = null,
         public private(set) ?string $proposalId = null,
-        public readonly bool $endsTurn = false,
+        public private(set) bool $endsTurn = false,
         public private(set) ?ToolNotice $notice = null,
         public private(set) ?PendingNotice $pendingNotice = null,
         public private(set) ToolHandover $handover = new ToolHandover,
@@ -53,6 +53,15 @@ final class ToolOutcome
     public static function endingError(string $text): self
     {
         return new self($text, isError: true, endsTurn: true);
+    }
+
+    /** Totéž s tím, že tah po něm končí: model už další volání nedostane. */
+    public function endingTurn(): self
+    {
+        $copy = clone $this;
+        $copy->endsTurn = true;
+
+        return $copy;
     }
 
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */

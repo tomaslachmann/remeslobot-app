@@ -21,17 +21,12 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\WithdrawProposal;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\CustomerPaymentQuestions;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
-use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Faktura se změnila (zapsaná nebo stornovaná platba, vystavený dobropis) a čekající karta s připomínkou její platby
  * (#53) by chtěla starou částku: Bára ji stáhne, ať řemeslník neschvaluje, co neodejde (živá zkouška #2074). Platí totéž
- * pravidlo jako při schválení karty ({@see TemplateDraft::outdated()}): šablona z aktuální faktury musí vyjít přesně
+ * pravidlo jako při schválení karty ({@see TemplateDraft::outdatedCards()}): šablona z aktuální faktury musí vyjít přesně
  * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál,
  * i když ji drží otázka na platbu (#1522). Stejně stáhne čekající otázku „zaplatil?“ na fakturu, na které po změně
  * nic nezbývá (#1522).
@@ -65,12 +60,7 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         // Kdo změnu zapsal, je aktér události; za uživatele jedná podle jediného pravidla aktéra.
         $author = new Actor(ActorKind::from($event->actorKind), $event->companyId, $event->actorId);
         $for = $author->actsForUser() ? $author->id : null;
-        foreach ($this->pending($invoice) as $card) {
-            /** @var array<string, mixed> $reply hledání karet výš hlídá odpověď se šablonou */
-            $reply = data_get($card->payload, 'command.input.reply');
-            if (! $this->drafts->outdated($event->companyId, $card->id, $reply)) {
-                continue;
-            }
+        foreach ($this->drafts->outdatedCards($event->companyId, [InvoiceReminderTemplate::NAME, InvoiceNextReminderTemplate::NAME], 'invoice', $invoice) as $card) {
             $this->withdraw($event, $for, $card->id, $invoice);
         }
         // Otázka „zaplatil?“ na fakturu, kterou mezitím zaplatil jinudy, už není na co odpovídat (#1522): nezůstane viset
@@ -100,21 +90,6 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         $original = $event->is(DocumentIssued::class) ? Document::query()->whereKey($event->aggregateId)->value('original_document_id') : null;
 
         return is_string($original) ? $original : null;
-    }
-
-    /**
-     * Čekající karty s připomínkou faktury `$invoice` ve firmě z kontextu.
-     *
-     * @return Collection<int, Proposal>
-     */
-    private function pending(string $invoice): Collection
-    {
-        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', CustomerReplyCommand::NAME)
-            ->whereIn('payload->command->input->reply->template', [InvoiceReminderTemplate::NAME, InvoiceNextReminderTemplate::NAME])
-            // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
-            ->where('payload->command->input->reply->ids->invoice', $invoice)
-            ->orderBy('created_at')->get();
     }
 
     /** @return array{reason: string, facts: array<string, mixed>} co na faktuře zbývá teď */

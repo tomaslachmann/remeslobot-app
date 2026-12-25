@@ -16,7 +16,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
-use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
@@ -340,8 +339,8 @@ it('nejvýš jedna zpráva na tah i dohromady se šablonou: druhý nástroj v t�
 
     expect($second->text)->toBe(SendCustomerTemplateTool::ALREADY_SENT)
         ->and($second->isError)->toBeTrue()
-        ->and($second->reply)->toBeNull()
-        ->and($second->template)->toBeNull()
+        ->and($second->handover->reply)->toBeNull()
+        ->and($second->handover->template)->toBeNull()
         ->and($model->prompts())->toBe([])
         ->and(app(WatcherDelivery::class)->sent($turn))->toBeTrue()
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toHaveCount(1);
@@ -363,10 +362,9 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
 it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text čeká na souhlas a zákazník nic nedostane (#2023)', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->customer['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
 
-    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses(), Reply::withText('Čeká to na něj.')]);
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
-        ->and(ownTextChecks($model))->toHaveCount(1)
+    expect(ownTextChecks($model))->toHaveCount(1)
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
         ->and(array_map(fn ($card) => $card->type, Outbound::proposals($this->company)))->toBe(['approval'])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
@@ -396,7 +394,7 @@ it('obnovený tah přehraje volání, které kontrola zamítla: kontrola se nepl
 
     expect($replayed->isError)->toBeTrue()
         ->and($replayed->text)->toStartWith('Zpráva neodešla, přepiš ji')
-        ->and($replayed->reply)->toBeNull()
+        ->and($replayed->handover->reply)->toBeNull()
         ->and($model->prompts())->toBe([])
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
 });

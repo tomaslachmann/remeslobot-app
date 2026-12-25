@@ -77,7 +77,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     public function paramsSchema(): array
     {
         return [
-            'forbids' => ['type' => 'boolean', 'description' => 'never_initiate: true = sama zprávy nezahajuješ, false = zrušení zákazu pro konkrétnější rozsah („Novákovi piš“).'],
+            'forbids' => ['type' => 'boolean', 'description' => 'never_initiate: true = sama zprávy nezahajuješ, false = zrušení zákazu pro konkrétnější rozsah („Novákovi piš“) nebo užší oblast („o penězích nepiš, ale nabídky připomínej“).'],
             'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'never_initiate: jen zprávy jedné oblasti; když věta oblast neříká, vynech.'],
         ];
     }
@@ -113,7 +113,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     /** Popis druhu v katalogu `propose_rule` (#260 b3). TODO(#746): změna textu pro model bez evalu. */
     public function guide(): string
     {
-        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
+        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah nebo užší oblast (forbids false); '
             .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).'). '
             .'Odpovědí na zprávy zákazníků se netýká.';
     }
@@ -131,11 +131,13 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
 
     /**
      * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí odporuje
-     * (`forbids` opačně), jí odporuje; ostatní platí vedle sebe (zakladatel 22. 11. 2026: „Ano, vedle sebe“).
+     * (`forbids` opačně), jí odporuje, a stejně nová dohoda o širší oblasti, do které oblast starší patří: nový zákaz
+     * o penězích ukončí dřívější „nabídky připomínej“, karta ho řekne (#56). Ostatní platí vedle sebe (zakladatel
+     * 22. 11. 2026: „Ano, vedle sebe“).
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        return AreaAgreements::relation($new, $old, 'forbids');
+        return AreaAgreements::relation($new, $old, 'forbids', $this->areas);
     }
 
     /**
@@ -151,6 +153,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
         }
         $ban = fn (array $params) => ($params['forbids'] ?? null) === true;
 
-        return AreaAgreements::anyChanged($agreements, AreaAgreements::topicOf($params), $specificity, $ban) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
+        // Zrušení v úzké oblasti ruší i zákaz oblasti, do které patří, a zrušení v širší i zákaz užší (#56).
+        return array_any(AreaAgreements::related(AreaAgreements::topicOf($params), $this->areas), fn (?string $area) => AreaAgreements::anyChanged($agreements, $area, $specificity, $ban)) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 }

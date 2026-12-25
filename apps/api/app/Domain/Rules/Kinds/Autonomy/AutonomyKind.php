@@ -22,7 +22,7 @@ use LogicException;
 
 /**
  * Samostatnost (ADR 0044, #1446, druh vynucený kódem): kolik smí parťák sám v oblasti (`appointments`, `money`,
- * `invoice_facts`, `messages`, `accountant_pack`, `papers`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
+ * `invoice_facts`, `messages`, `accountant_pack`, `quote_follow_ups`, `papers`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
  * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Povolení z dohod čte brána ({@see AutonomyRules}).
  *
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
@@ -100,7 +100,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function paramsSchema(): array
     {
         return [
-            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = než něco uděláš, zeptáš se; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
+            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = úkon před provedením schválí řemeslník; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
             'area' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'autonomy: jen jedna oblast; když věta oblast neříká, vynech (platí pro všechny).'],
         ];
     }
@@ -147,13 +147,14 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
      * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“) a ve zprávách, které Bára zákazníkovi
      * zahajuje sama vlastními slovy (#2023; zakladatel 5. 12. 2026 „kazda akce je i autoriazce dohoda. tzn muze to
      * uziovatel zakazat“, úroveň rozhodl orchestrátor 14. 12. 2026; šablony zpráv dohoda nepouští, zakladatel 14. 12. 2026
-     * „Jen vlastní zprávy Báry (Doporučeno)“). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
+     * „Jen vlastní zprávy Báry (Doporučeno)“) a v připomínání nabídek, na které zákazník nereagoval (#56; zakladatel
+     * 17. 12. 2026: „Obojí řídí dohoda (Doporučeno)“, nabídku „sama a dá vědět“). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
      * Na poslání dokumentu zákazníkovi se ptá podle viditelné dohody, kterou jde změnit (#2288; zakladatel 23. 12. 2026:
      * „Napřed karta, dohodou lze povolit (Doporučeno)“).
      */
     public function defaults(): array
     {
-        $levels = ['appointments' => self::DO_AND_TELL, 'invoice_facts' => self::DO_AND_TELL, self::OWN_TEXTS => self::DO_AND_TELL, 'papers' => self::ASK];
+        $levels = ['appointments' => self::DO_AND_TELL, 'invoice_facts' => self::DO_AND_TELL, self::OWN_TEXTS => self::DO_AND_TELL, 'quote_follow_ups' => self::DO_AND_TELL, 'papers' => self::ASK];
 
         return array_map(
             fn (string $area, string $level) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => $level, 'area' => $area]],
@@ -223,7 +224,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         $held = $this->heldTopic($params);
         $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
 
-        return AreaAgreements::anyChanged($agreements, $area, $specificity, $grants)
+        return array_any(AreaAgreements::related($area, $this->areas), fn (?string $each): bool => AreaAgreements::anyChanged($agreements, $each, $specificity, $grants))
             || ($area !== $held && AreaAgreements::anyChanged($agreements, $held, PHP_INT_MAX, $grants))
             ? null
             : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
@@ -231,11 +232,13 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     /**
      * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí dává
-     * jinou úroveň, jí odporuje; ostatní platí vedle sebe.
+     * jinou úroveň, jí odporuje, a stejně nová dohoda o širší oblasti: „u peněz se ptej“ ukončí dřívější „nabídky
+     * připomínej sama“, karta to řekne (#56; zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“).
+     * Ostatní platí vedle sebe.
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        return AreaAgreements::relation($new, $old, 'level');
+        return AreaAgreements::relation($new, $old, 'level', $this->areas);
     }
 
     /**

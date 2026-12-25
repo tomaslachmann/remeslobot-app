@@ -123,7 +123,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
     private const string DESCRIPTION = 'Když ti řemeslník řekne, čím se máš od teď řídit, jak jednat se zákazníky nebo co firma dělá a nedělá '
         .'(„nabídky urguj po pěti dnech“, „malování nedělám“), navrhni mu to jako dohodu. '.CardAnswerHints::ON_CARD_OR_HERE.' '
         .'Řekni mu, že se tím pak budeš řídit. Když chce, ať něco děláš bez jeho potvrzení (nebo ať se ho naopak vždycky ptáš), je to dohoda autonomy s oblastí v area, ne volná věta. '
-        .'Dnes tím ale jde měnit jen tyhle oblasti: %s. Ostatní (ceny, dobropisy, platby, upomínky a jiné šablony zpráv a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách a slevy vždycky. '
+        .'Dnes tím ale jde měnit jen tyhle oblasti: %s. Ostatní (ceny, dobropisy, platby, upomínky faktur a jiné zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách a slevy vždycky. '
         .'Řekni mu to na rovinu a neslibuj, že bez něj uděláš víc. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '

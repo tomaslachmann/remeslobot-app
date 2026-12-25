@@ -53,7 +53,7 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník na tvou otázku z přemýšlení (je v settled_cards) odpověděl, že zákazník zaplatil, celé nebo část. '
         .'Holé „ne“, „ještě ne“ ani odpověď na jinou otázku k tomu nestačí. Do card_id dej id té otázky a do job_id zakázku dokladu; když doklad zakázku nemá, job_id null a do person_id zákazníka. '
         .'Vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám. Když řemeslník částku neřekl („zaplatil“, „celé“), pošli amount null, to je celý zbytek dokladu; jinak částku jen z jeho odpovědi, nic nedopočítávej. '
-        .'Platba se nezapíše hned, řemeslník ji potvrdí sám: neoznamuj mu ji a na platbu se ho znovu neptej. Když platbu zapsat nejde, výsledek řekne proč.';
+        .'Platba se nezapíše hned, řemeslník ji potvrdí sám a tím zamyšlení končí. Když platbu zapsat nejde, výsledek řekne proč.';
 
     public function __construct(private RecordPaymentCommand $command) {}
 

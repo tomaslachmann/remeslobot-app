@@ -77,6 +77,15 @@ it('změna karty a přehrávání na kopii ponechá původní výsledek beze zm�
         ->and($copy->memory->watched)->toBe($source->memory->watched);
 });
 
+it('endingTurn() ukončí tah jen na kopii a nic jiného nezmění (#56)', function () {
+    $source = (new ToolOutcome('Čeká to.', proposalId: '019a0000-0000-7000-8000-000000000002'))->waitingCard();
+    $ending = $source->endingTurn();
+
+    expect($ending->endsTurn)->toBeTrue()
+        ->and($source->endsTurn)->toBeFalse()
+        ->and(outcomeCopyFields($ending, 'endsTurn'))->toEqual(outcomeCopyFields($source, 'endsTurn'));
+});
+
 it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; ostatní zůstane', function () {
     $source = outcomeCopySource();
     $notified = $source->notified('019a0000-0000-7000-8000-000000000006');

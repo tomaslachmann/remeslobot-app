@@ -18,17 +18,20 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class WaitingStepNote
 {
+    /** Konec věty v každém režimu stejně: druhá otázka na totéž nevzniká (#56). Znovu poslat úkon s opravou smí, někdy to výsledek nástroje sám radí. */
+    private const string ONCE = 'Na totéž se ho zvlášť neptej.';
+
     /** Karta bez podpisu: schválí ji i jeho věta v rozhovoru (rozhodnutí zakladatele 6. 12. 2026). Podmět výslovně (review #2153 S1). */
-    public const string BY_WORD = 'Čeká to na ano řemeslníka; stačí, když ho řekne v rozhovoru.';
+    public const string BY_WORD = 'Čeká to na ano řemeslníka; stačí, když ho řekne v rozhovoru. '.self::ONCE;
 
     /** Karta s podpisem, ke které už je žádost o podpis: telefon mu Face ID nebo kód nabídne sám (#1810). */
-    public const string IN_PHONE = 'Čeká to na ano řemeslníka v telefonu (Face ID nebo kód), telefon mu ho nabídne sám.';
+    public const string IN_PHONE = 'Čeká to na ano řemeslníka v telefonu (Face ID nebo kód), telefon mu ho nabídne sám. '.self::ONCE;
 
     /**
      * Karta s podpisem bez žádosti o podpis (třeba z Hlídače, review #2153 L1): telefon sám nic nenabídne, dokud ano neřekne;
      * pak ho potvrdí v telefonu.
      */
-    public const string IN_PHONE_AFTER_YES = 'Čeká to na ano řemeslníka; až ho řekne, potvrdí ho ještě v telefonu (Face ID nebo kód).';
+    public const string IN_PHONE_AFTER_YES = 'Čeká to na ano řemeslníka; až ho řekne, potvrdí ho ještě v telefonu (Face ID nebo kód). '.self::ONCE;
 
     /**
      * Výsledek `$outcome` firmy `$companyId` s větou o čekajícím kroku a jeho id ({@see ToolOutcome::CARD_ID}); výsledek bez

@@ -15,14 +15,13 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Oznámení řemeslníkovi u „proveď a oznam“ šablony z myšlení (#227, vyčleněné z nástroje v review #1286 L6): co
- * zákazník dostane, v rodě persony firmy. Při provedení s textem vykreslené šablony, v obnoveném tahu s textem
- * zprávy uložené pod klíčem (review #1286 L1), protože obnova zprávu znovu neskládá.
+ * Oznámení řemeslníkovi o zprávě, kterou Bára zákazníkovi zahájila sama (#227, vyčleněné z nástroje v review #1286 L6):
+ * co zákazník dostane, v rodě persony firmy, vždy s textem uložené zprávy (review #1286 L1).
  *
  * Po předání zná oznámení i stav zařazené zprávy ({@see queued()}, vlastní text `write_customer`, #2023): zpráva, kterou
  * odchozí zprávy zdržely na okno zpráv (`held_until`), „odejde, jakmile to dovolí okno“; ostatní odchází hned.
  *
- * Šablona, kterou Bára zahájila sama bez „proveď a oznam“ ({@see pending()}), má oznámení vlastní (zakladatel 17. 12. 2026:
+ * Šablona ({@see pending()}) má oznámení vlastní (zakladatel 17. 12. 2026:
  * „Jméno a co udělala (Doporučeno)“): co zpráva je ({@see MessageTemplate::noticeLabel()}), komu (jméno, jak ho ukazují
  * karty, {@see Person::shownName()}, v 1. pádě, ať nic neskloňuje kód) a celý text. Zpráva zdržená na okno zpráv je
  * „připravená“ a odejde, „pokud se do té doby nic nezmění“: přeověření ji ráno může stáhnout (review #2071 L1).
@@ -47,31 +46,22 @@ final readonly class TemplateNotice
     public function __construct(private CustomerPersonas $personas, private MessageTemplates $templates) {}
 
     /**
-     * Oznámení o šabloně, kterou Bára zahájila sama bez brány „proveď a oznam“ (neutrální šablona, #56), když ho dohoda
-     * chce: totéž pravidlo jako u vlastního textu ({@see OwnTextAgreement::tells()}; zakladatel 17. 12. 2026 „Obojí řídí
-     * dohoda (Doporučeno)“), s tématem šablony. Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
+     * Oznámení o šabloně, kterou Bára zahájila sama (#56), když ho dohoda chce: totéž pravidlo jako u vlastního textu
+     * ({@see OwnTextAgreement::tells()}; zakladatel 17. 12. 2026 „Ano, jedno pravidlo (Doporučeno)“). U šablony s oblastí
+     * rozhoduje dohoda té oblasti, u neutrální dohoda o zprávách s jejím tématem. Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
      * zařazenou pod klíčem `$key` řekne až jádro tahu po předání ({@see TEMPLATE_SENT}, {@see TEMPLATE_HELD}); `null`, když
      * oznámení nemá být.
      */
     public function pending(ToolRun $run, ?string $room, ?string $personId, string $template, string $key): ?PendingNotice
     {
-        return $room !== null && app(OwnTextAgreement::class)->tells($run, $room, $personId, CustomerStop::topicOf($template))
+        $area = $this->templates->get($template)->area();
+        $tells = $room !== null && ($area === null
+            ? app(OwnTextAgreement::class)->tells($run, $room, $personId, CustomerStop::topicOf($template))
+            : app(OwnTextAgreement::class)->tells($run, $room, $personId, null, $area));
+
+        return $tells
             ? new PendingNotice(fn (): string => $this->initiated($run->turn, $key, $personId, $template), null)
             : null;
-    }
-
-    /** Oznámení o zprávě s textem `$text`. */
-    public function told(AssistantTurn $turn, string $text): string
-    {
-        return sprintf($this->personas->of($turn->companyId)->gender->pick(...self::NOTICE), $text);
-    }
-
-    /** Oznámení v obnoveném tahu o zprávě, která pod klíčem `$key` už je; text je text uložené zprávy. */
-    public function resumed(AssistantTurn $turn, string $key): string
-    {
-        $body = CompanyContext::run($turn->companyId, fn (): mixed => RoomMessage::query()->where('idempotency_key', $key)->value('body'));
-
-        return $this->told($turn, is_string($body) ? $body : '');
     }
 
     /**

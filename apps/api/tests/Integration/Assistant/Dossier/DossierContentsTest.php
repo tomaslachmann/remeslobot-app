@@ -180,25 +180,20 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
     Memories::remember($a->company, 'Má psa, zvonit dvakrát.', 'person', $a->customerId);
     expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe('');
     Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, Rules::COMPOSED, ['forbids' => true]));
+    Rules::id(Rules::agree($a->company, 'tone', 'person', $a->customerId, 'Panu Novákovi vykám.'));
 
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 
     expect($dossier['memory'])->toContain('Má psa, zvonit dvakrát.')
         ->and($dossier)->not->toHaveKey('agreements')
-        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Sama nezahajuj')
+        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('vykám')
         ->and(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
             DOSSIER_AGREEMENTS,
-            '- id … (dohoda řemeslníka, rozsah person, platí od …): „Sama nezahajuj zprávy.“ Řiď se tím, jak to řemeslník chce.',
+            '- id … (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi vykám.“ Řiď se tím, jak to řemeslník chce.',
         ]))
-        // Oblast bez dohody je v přehledu s výchozí úrovní „zeptá se“ (#295, #1867).
-        ->and($dossier['autonomy'])->toBe([
-            ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
-            ['area' => 'money', 'level' => 'ask', 'allows' => false],
-            ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
-            ['area' => 'messages', 'level' => 'ask', 'allows' => false],
-            ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
-        ]);
+        // Bez povolení nic nesmí sama; zákaz bez oblasti drží všechny a mezi dohodami se větou neopakuje (#56).
+        ->and($dossier['autonomy'])->toBe([])
+        ->and($dossier['never_initiate'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers']);
 });
 
 // Řádek 1 tabulky #261: volná dohoda je ve složce; volných platí víc najednou, tón jen nejkonkrétnější.

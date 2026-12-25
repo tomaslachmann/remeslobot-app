@@ -35,12 +35,16 @@ final readonly class AnsweredCustomerMessage
      */
     public function leavesWaiting(Proposal $proposal, ?string $inputId): bool
     {
-        $unsent = match ($proposal->outcome) {
+        return $inputId !== null && $this->unsent($proposal);
+    }
+
+    /** Zpráva z karty neodešla: řemeslník ji zamítl nebo stáhl, nebo schválená neprošla. Kartu staženou Bárou nepočítá. */
+    public function unsent(Proposal $proposal): bool
+    {
+        return match ($proposal->outcome) {
             SettlementOutcome::Declined, SettlementOutcome::Failed => true,
             SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) !== null,
             SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
         };
-
-        return $unsent && $inputId !== null;
     }
 }

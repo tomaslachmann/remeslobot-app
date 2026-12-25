@@ -3,6 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
+use App\Domain\Assistant\FollowUp\UnsentMessages;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
@@ -27,6 +29,7 @@ use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -38,7 +41,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | ťukl slevu, čeká karta „Poslat nabídku?“ | `choice` = jeho volba, `relay` = čeká na souhlas |
  * | tu kartu schválil | `relay` = odešla |
- * | kartu „Poslat nabídku?“ odmítl | `relay` = zákazník nic nedostal |
+ * | kartu „Poslat nabídku?“ odmítl | `relay` = zákazník nic nedostal; u odmítnuté karty `customer_waiting` |
  * | ťukl volbu bez slevy | `choice` = jeho volba, `relay` = připravuje se, pak odešla |
  * | odpověděl větou, navazující tah ještě neběžel | `relay` = připravuje se |
  * | totéž, zpráva čeká na jeho souhlas | `relay` = čeká na souhlas |
@@ -111,6 +114,24 @@ it('kartu „Poslat nabídku?“ odmítl: tah ví, co předtím odklikl a že z�
     Turns::drainEvents();
 
     expect(trsOutcome($this))->toMatchArray(['choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
+    // Sama odmítnutá karta: zpráva s nabídkou neodešla a zákaznice na odpověď o slevě pořád čeká.
+    $declined = CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$send->id => $send->refresh()])[$send->id]);
+    expect($declined)->toMatchArray(['result' => 'declined', 'customer_waiting' => true])
+        ->and($declined['message']['status'])->toBe(UnsentMessages::NOT_SENT);
+});
+
+it('zákaznice se zeptá znovu, zatímco karta „Poslat nabídku?“ čeká: Bářina odpověď, že ji připravuje, odejde a nové předání nevznikne', function () {
+    CardAnswers::answer($this->scene, $this->handoff, ['option' => TRS_TAP]);
+    Turns::drainEvents();
+    $room = CompanyContext::run($this->company->id, fn () => Proposal::query()->findOrFail($this->handoff)->subject_id);
+    $handoffs = count(Turns::handoffs($this->company));
+    Rooms::sms($this->company, '+420777555444', 'Tak co ta sleva?');
+    FakeModel::swap([ReplyTurns::call('Odpověď pro vás připravuju, brzy se ozvu.'), ReplyTurns::checkPasses()]);
+
+    Turns::run($this->company, $room);
+
+    expect(array_column(Turns::outbound($this->company, $room), 'body'))->toContain('Odpověď pro vás připravuju, brzy se ozvu.')
+        ->and(Turns::handoffs($this->company))->toHaveCount($handoffs);
 });
 
 it('ťukl volbu bez slevy: tah ví, co odklikl, a zpráva se nejdřív připravuje, pak odejde bez další karty', function () {

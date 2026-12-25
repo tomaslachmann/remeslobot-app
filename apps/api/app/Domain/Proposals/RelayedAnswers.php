@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -66,6 +67,26 @@ final readonly class RelayedAnswers
         $type = $this->types->find($card->type);
 
         return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
+    }
+
+    /**
+     * Odpovídá zpráva z karty `$card` zákazníkovi (#1819)? Buď na jeho zprávu z tahu s ním, nebo kartu založilo provedení
+     * odpovědi, která se mu předává (`follows_id`, po slevě ťuknutím „Poslat nabídku?“). Zprávu z tahu řemeslníka nebo
+     * z myšlení zákazník nečeká. Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
+     */
+    public function answersCustomer(Proposal $card): bool
+    {
+        if ($card->follows_id !== null) {
+            $answer = Proposal::query()->find($card->follows_id);
+
+            return $answer !== null && $this->toCustomer($answer);
+        }
+
+        try {
+            return $this->types->find($card->type)?->customerInputId($card) !== null && $this->fromCustomerTurn($card);
+        } catch (Rejection) {
+            return false;
+        }
     }
 
     /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */

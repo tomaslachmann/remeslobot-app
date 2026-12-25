@@ -144,15 +144,7 @@ it('pokyny pro model jsou v popisu nástroje, ne ve výsledku, a nástroj mají 
 });
 
 it('výsledek se v dalším tahu nepřehraje: paměť nástrojů dostane jen vstup volání (útrata a stav firmy se mezi zprávami mění)', function () {
-    $tool = new GetAccountOverviewTool;
-    $call = new ToolCall('call_direct', GetAccountOverviewTool::NAME, '{}');
-    $run = RecordTools::run($this->scene, AssistantMode::Tradesman, $this->scene->tradesman());
-    $queries = 0;
-    DB::listen(static function () use (&$queries): void {
-        $queries++;
-    });
-    $outcome = $tool->run($call, $run);
-    fwrite(STDERR, "\nSQL get_account_overview {$queries}\n");
+    $outcome = (new GetAccountOverviewTool)->run(new ToolCall('call_direct', GetAccountOverviewTool::NAME, '{}'), RecordTools::run($this->scene, AssistantMode::Tradesman, $this->scene->tradesman()));
 
     expect($outcome->isError)->toBeFalse()->and($outcome->memory->replaysInputOnly)->toBeTrue();
 });

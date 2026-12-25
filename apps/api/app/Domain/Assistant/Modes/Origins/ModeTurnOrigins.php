@@ -27,8 +27,16 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function fromCustomer(string $turnId): bool
     {
-        // Model režim přetypuje na AssistantMode (cast), proto se porovnává s případem výčtu.
-        return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
+        return $this->customersAmong([$turnId]) !== [];
+    }
+
+    public function customersAmong(array $turnIds): array
+    {
+        $ids = array_values(array_filter($turnIds, fn (string $id) => Str::isUuid($id)));
+
+        $customer = $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->where('mode', AssistantMode::Customer->value)->pluck('mode', 'id')->all();
+
+        return array_map(fn (int|string $id) => strtolower((string) $id), array_keys($customer));
     }
 
     public function fromThinking(string $turnId): bool

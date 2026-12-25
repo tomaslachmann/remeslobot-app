@@ -26,6 +26,12 @@ interface TurnOrigins
     public function fromCustomer(string $turnId): bool;
 
     /**
+     * @param  list<string>  $turnIds
+     * @return list<string> ID tahů se zákazníkem malými písmeny, bez neznámých a cizích tahů
+     */
+    public function customersAmong(array $turnIds): array;
+
+    /**
      * Je `$turnId` myslící tah (Hlídač, ADR 0044)? Neznámý tah ne. Odpověď na otázku jen z takového tahu
      * založí podnět (#1178): otázka z rozhovoru už navazující tah budí sama.
      */

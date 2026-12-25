@@ -1,4 +1,4 @@
-import type { LineKind } from '@/ui/conversation/assistantSentence/markup/lineKind';
+import type { LineKind } from '../../lineKind.ts';
 
 /**
  * Odrážka „- text“ nebo „* text“: oko vidí puntík, čtečka jen text. „+“ záměrně ne: na začátku

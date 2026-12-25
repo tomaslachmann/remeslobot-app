@@ -2,12 +2,15 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\Outdated;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ConsumerActions;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Quotes\Quote;
@@ -28,7 +31,7 @@ final readonly class OutdatedPriceNotices implements Consumer
     /** Totéž, když nabídku zákazník odmítl, řemeslník ji stáhl nebo jí skončila platnost. */
     public const string ENDED = 'Nabídka mezitím přestala platit, tak zákazníkovi zpráva s její cenou %sneodešla. Napiš mi, co mu mám říct.';
 
-    public function __construct(private TradesmanNotices $notices) {}
+    public function __construct(private TradesmanNotices $notices, private Actions $actions, private ConsumerActions $consumerActions) {}
 
     public function name(): string
     {
@@ -50,11 +53,18 @@ final readonly class OutdatedPriceNotices implements Consumer
         if ($message === null || $quoted === []) {
             return;
         }
-        $this->notices->raise($event->companyId, RoomSubject::NAME, $message->room_id, "outdated_price:{$event->id}", function () use ($message, $quoted): string {
-            $quotes = Quote::query()->findMany(array_column($quoted, 'quote_id'));
-            $ended = $quotes->contains(fn (Quote $quote): bool => QuoteClaim::standingRevision($quote) === null);
-
-            return sprintf($ended ? self::ENDED : self::CHANGED, $message->retries_unknown ? OutdatedQuoteNotices::AGAIN : '');
-        });
+        $key = "outdated_price:{$event->id}";
+        $actor = Actor::system($event->companyId);
+        // Text je z dnešního stavu nabídky: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
+        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
+            return;
+        }
+        $quotes = Quote::query()->findMany(array_column($quoted, 'quote_id'));
+        $ended = $quotes->contains(fn (Quote $quote): bool => QuoteClaim::standingRevision($quote) === null);
+        $text = sprintf($ended ? self::ENDED : self::CHANGED, $message->retries_unknown ? OutdatedQuoteNotices::AGAIN : '');
+        $notice = $this->notices->forJobOrRoom(null, $message->room_id, $text, $key);
+        if ($notice !== null) {
+            $this->consumerActions->run($actor, $notice, $key);
+        }
     }
 }

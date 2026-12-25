@@ -106,7 +106,8 @@ it('cena, která už neplatí: ráno neodejde a Bára to řemeslníkovi řekne u
         ->and($notices)->toBe($told = [['room', $this->room, sprintf($text, '')]])
         ->and(Outbound::outgoing($this->company, $this->room))->toHaveCount(1);
 
-    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem.
+    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem, a nabídka mezitím skončila: text by byl jiný.
+    Quotes::setState($this->company, $this->quote, Quote::DECLINED);
     CompanyContext::run($this->company->id, function () {
         $id = DB::table('domain_events')->where('type', 'room.message_status_changed')->where('aggregate_id', $this->queued->id)->orderByDesc('seq')->value('id');
         app(OutdatedPriceNotices::class)->handle(app(EventLog::class)->findById((string) $id) ?? throw new LogicException('Stažení v logu není.'));

@@ -38,6 +38,8 @@ use Tests\Support\Rules;
  * |---|---|
  * | ťukl slevu, čeká karta „Poslat nabídku?“ | `choice` = jeho volba, `relay` = čeká na souhlas |
  * | tu kartu schválil | `relay` = odešla |
+ * | kartu „Poslat nabídku?“ odmítl | `relay` = zákazník nic nedostal |
+ * | ťukl volbu bez slevy | `choice` = jeho volba, `relay` = připravuje se, pak čeká na souhlas |
  * | odpověděl větou, navazující tah ještě neběžel | `relay` = připravuje se |
  * | totéž, zpráva čeká na jeho souhlas | `relay` = čeká na souhlas |
  * | předání zavřel s tím, že zákazníkovi nic nenapíše | `relay` není |
@@ -46,6 +48,7 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 const TRS_TAP = 'Po slevě 10 %: 6 300 Kč';
+const TRS_NO_DISCOUNT = 'Bez slevy: 7 000 Kč';
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -97,6 +100,27 @@ it('sleva ťuknutím: tah ví, co řemeslník odklikl, a že zákaznice nabídku
     Turns::drainEvents();
 
     expect(trsOutcome($this))->toMatchArray(['choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::SENT]]);
+});
+
+it('kartu „Poslat nabídku?“ odmítl: tah ví, co předtím odklikl a že zákaznice nic nedostala', function () {
+    CardAnswers::answer($this->scene, $this->handoff, ['option' => TRS_TAP]);
+    Turns::drainEvents();
+    $send = CompanyContext::run($this->company->id, fn () => Proposal::query()->where('follows_id', $this->handoff)->where('status', ProposalStatus::Pending)->sole());
+    Outbound::at('2026-11-09 10:40');
+    CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    expect(trsOutcome($this))->toMatchArray(['choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
+});
+
+it('ťukl volbu bez slevy: tah ví, co odklikl, a zpráva se nejdřív připravuje, pak čeká na jeho souhlas', function () {
+    CardAnswers::answer($this->scene, $this->handoff, ['option' => TRS_NO_DISCOUNT]);
+    Turns::drainEvents();
+    $preparing = trsOutcome($this);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek slevu bohužel nedá.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+
+    expect($preparing)->toMatchArray(['choice' => TRS_NO_DISCOUNT, 'relay' => AnswerRelay::FACTS[AnswerRelay::PREPARING]])
+        ->and(trsOutcome($this))->toMatchArray(['choice' => TRS_NO_DISCOUNT, 'relay' => AnswerRelay::FACTS[AnswerRelay::WAITS]]);
 });
 
 it('odpověď větou: zpráva se nejdřív připravuje, pak čeká na jeho souhlas, nikdy není předaná', function () {

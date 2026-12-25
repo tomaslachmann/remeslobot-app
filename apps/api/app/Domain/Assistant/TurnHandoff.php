@@ -86,11 +86,11 @@ final readonly class TurnHandoff
     public function waiting(AssistantTurn $turn, array $topic): ?string
     {
         $kind = $topic['topic_kind'] ?? null;
-        $keyed = DecisionTopic::of($topic);
+        $keyed = self::keyed($topic);
 
         return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $topic): bool {
             $payload = $origin->payload;
-            $handoff = ($payload['kind'] ?? null) === HandoffContent::NAME;
+            $handoff = self::isHandoff($payload);
             if ($handoff && self::saysElse($payload, $topic)) {
                 return false;
             }
@@ -110,10 +110,22 @@ final readonly class TurnHandoff
     public static function asksSame(Proposal $answered, array $topic): bool
     {
         $payload = $answered->payload;
-        $keyed = DecisionTopic::of($topic);
+        $keyed = self::keyed($topic);
 
-        return ($payload['kind'] ?? null) === HandoffContent::NAME && $keyed !== null && DecisionTopic::of($payload) === $keyed
+        return self::isHandoff($payload) && $keyed !== null && self::keyed($payload) === $keyed
             && self::said($topic) !== [] && ! self::saysElse($payload, $topic);
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private static function isHandoff(array $payload): bool
+    {
+        return ($payload['kind'] ?? null) === HandoffContent::NAME;
+    }
+
+    /** @param  array<string, mixed>  $topic */
+    private static function keyed(array $topic): ?string
+    {
+        return DecisionTopic::of($topic);
     }
 
     /**
@@ -144,7 +156,7 @@ final readonly class TurnHandoff
      */
     public function securedInTurn(AssistantTurn $turn, array $topic): ?string
     {
-        $keyed = DecisionTopic::of($topic);
+        $keyed = self::keyed($topic);
 
         return $keyed === null ? null : $this->cards->securedInTurn($turn, $keyed);
     }

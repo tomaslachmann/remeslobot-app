@@ -188,7 +188,7 @@
         "app/Domain/Assistant/Tools/WithdrawQuote/WithdrawQuoteTool.php": {"Proposals/Commands/WithdrawQuote": ["used"]},
         "app/Domain/Assistant/Tools/WriteCustomer/OwnTextAgreement.php": {"Rules/Kinds/Autonomy": ["used", "used", "used"]},
         "app/Domain/Assistant/Tools/WriteCustomer/Waiting/WaitingOwnText.php": {"Proposals/Commands/CustomerReply": ["name"], "Proposals/Commands/CustomerReply/Contents/OwnText": ["name"], "Proposals/Subjects/Room": ["used"]},
-        "app/Domain/Assistant/TurnHandoff.php": {"Proposals/Types/Question": ["compared", "name", "name", "used", "used"]},
+        "app/Domain/Assistant/TurnHandoff.php": {"Proposals/Types/Question": ["compared", "name", "name", "used"]},
         "app/Domain/Company/Numbers/InternationalNumber.php": {"People/Identifiers/Phone": ["used"]},
         "app/Domain/Conversation/Kinds/LearnedWeek/LearnedWeekKind.php": {"Drawer/Records/Memories": ["name"]},
         "app/Domain/Crystallization/Sentences/Item/FreeItemCard.php": {"Proposals/Commands/ConfirmPriceListItem": ["name"]},

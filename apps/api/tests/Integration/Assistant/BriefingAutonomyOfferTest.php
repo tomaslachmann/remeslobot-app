@@ -159,7 +159,7 @@ it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta do
         ->and($result[1])->toBeFalse()
         ->and($cards)->toHaveCount(1)
         ->and([$cards[0]->type, $cards[0]->subject_type, $cards[0]->subject_id, $cards[0]->status, $cards[0]->requires_signature])->toBe(['approval', 'conversation', $this->scene->workerId, 'pending', true])
-        ->and($payload['text'])->toBe('Posledních 5 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.“ Platí pro: celá firma.')
+        ->and($payload['text'])->toBe('Posledních 5 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“ Platí pro: celá firma.')
         ->and($payload['command']['input'])->toMatchArray(['kind' => 'autonomy', 'scope_type' => 'company', 'origin' => 'proposal', 'params' => ['level' => 'do_and_tell', 'area' => 'money']])
         ->and($payload['command']['input']['evidence'])->toEqualCanonicalizing($approved)
         ->and(Rules::count($this->scene->company))->toBe(0)
@@ -176,7 +176,7 @@ it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta do
 
     expect($rule)->toMatchArray([
         'kind' => 'autonomy', 'scope_type' => 'company', 'origin' => 'proposal', 'origin_ref' => $cards[0]->id, 'confirmed_by' => $this->scene->workerId,
-        'canonical_sentence' => 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.',
+        'canonical_sentence' => 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.',
     ])->and(json_decode($rule['params'], true))->toBe(['level' => 'do_and_tell', 'topic' => 'money']);
 });
 

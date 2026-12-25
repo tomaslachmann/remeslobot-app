@@ -14,13 +14,17 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
 
@@ -179,6 +183,29 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
+     * Čekající karty se zprávou z některé ze šablon `$templates` o záznamu `$id` (druh tvrzení `$claim`), které zastaraly
+     * ({@see self::outdated()}): konzument logu, který ví, že se záznam změnil, je stáhne. Ve firmě z kontextu.
+     *
+     * @param  list<string>  $templates
+     * @return Collection<int, Proposal>
+     */
+    public function outdatedCards(string $companyId, array $templates, string $claim, string $id): Collection
+    {
+        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+            ->where('payload->command->type', CustomerReplyCommand::NAME)
+            ->whereIn('payload->command->input->reply->template', $templates)
+            // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
+            ->where("payload->command->input->reply->ids->{$claim}", $id)
+            ->orderBy('created_at')->get()
+            ->filter(function (Proposal $card) use ($companyId): bool {
+                /** @var array<string, mixed> $reply dotaz výš hlídá odpověď se šablonou */
+                $reply = data_get($card->payload, 'command.input.reply');
+
+                return $this->outdated($companyId, $card->id, $reply);
+            });
+    }
+
+    /**
      * Při schválení karty: tvrzení se ověří znovu nad ohniskem karty ({@see self::cardFocus()}) a šablona musí vyjít přesně
      * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde.
      * Platná zpráva, kterou nabídka teď drží ({@see HeldOffer}), neodejde s jejím důvodem.
@@ -200,7 +227,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
-     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty; jinak `null` (zmizelý tah, subjekt, šablona mimo
+     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak `null` (zmizelý tah, subjekt, šablona mimo
      * katalog, tvrzení neplatí nebo jiný text).
      *
      * @param  array<string, mixed>  $reply
@@ -212,11 +239,17 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $template = $reply['template'] ?? null;
             $offer = is_string($template) ? $this->offers->find($template) : null;
             $focus = $this->cardFocus($companyId, $proposalId);
+            if ($offer === null || $focus === null) {
+                return null;
+            }
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
-            $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
+            $draft = $this->compose($companyId, $offer, $ids, $focus);
+            if (is_string($draft) || $draft['text'] !== ($reply['text'] ?? null) || $draft['link']?->ref !== data_get($reply, 'link.ref')) {
+                return null;
+            }
 
-            return $offer !== null && $focus !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']] : null;
+            return ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']];
         });
     }
 

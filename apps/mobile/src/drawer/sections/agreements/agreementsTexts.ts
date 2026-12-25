@@ -22,10 +22,10 @@ export const agreementsTexts = {
     empty: (assistant: Assistant) => ({ title: 'Na všechno se ptám', message: `Až mi řekneš, co smím dělat ${assistantAlone(assistant)}, uvidíš to tady.` }),
     /**
      * `invoice_facts`: jen částka, splatnost a položky vystavené faktury, které Bára řekne zákazníkovi (#1930, #635). `messages`: jen
-     * zprávy, které Bára zákazníkovi píše vlastními slovy; upomínky a další šablony dál schvaluješ (zakladatel 14. 12. 2026:
-     * „Jen vlastní zprávy Báry (Doporučeno)“, #2023).
+     * zprávy, které Bára zákazníkovi píše vlastními slovy, ne šablony (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry
+     * (Doporučeno)“, #2023). `quote_follow_ups`: šablona připomenutí nabídky, rozhoduje o ní i novější dohoda o penězích (#56).
      */
-    areas: { appointments: 'Termíny', messages: 'Zprávy vlastními slovy', money: 'Peníze', invoice_facts: 'Částka, splatnost a položky faktury', accountant_pack: 'Podklady pro účetní', papers: 'Poslání dokumentů zákazníkovi' } as Readonly<Record<string, string>>,
+    areas: { appointments: 'Termíny', messages: 'Zprávy vlastními slovy', money: 'Peníze', invoice_facts: 'Částka, splatnost a položky faktury', accountant_pack: 'Podklady pro účetní', quote_follow_ups: 'Připomínání nabídek', papers: 'Poslání dokumentů zákazníkovi' } as Readonly<Record<string, string>>,
     levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone: assistantAlone } as Readonly<Record<string, string | ByAssistant>>,
     /** Úroveň, která dnes nic nepovolí (`allows: false`): v oblasti zatím žádný úkon samostatnost nemá. */
     notYet: 'zatím se stejně zeptá',

@@ -14,11 +14,13 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
@@ -29,6 +31,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
@@ -42,7 +45,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Zákazník | Řemeslník |
  * |---|---|---|
- * | oblast povolená, zpráva přijatá | zpráva „ozvu se do …“ | jedno oznámení s textem zprávy, založené až po předání |
+ * | oblast povolená, zpráva přijatá | zpráva „ozvu se do …“ | jedno oznámení, co a komu šlo, s textem uložené zprávy, založené až po předání (#56) |
  * | oblast povolená, odchozí zprávy zprávu odmítnou | nic | žádné oznámení, model dostane chybu |
  * | pád po zařazení zprávy, před oznámením | jedna zpráva | jedno oznámení s textem uložené zprávy (obnova zprávu neskládá, review #1286 L1) |
  * | pád po oznámení, před výsledkem | jedna zpráva | jedno oznámení s textem |
@@ -80,6 +83,14 @@ function noticeTurn(Company $company, string $room, string $appointment): FakeMo
     Turns::run($company, $room, AssistantMode::Watcher);
 
     return $model;
+}
+
+/** Oznámení o jediné zprávě místnosti `$room`: co Bára poslala, komu a celý text uložené zprávy (zakladatel 17. 12. 2026: „Jméno a co udělala (Doporučeno)“). */
+function noticeOf(Company $company, string $room): string
+{
+    $name = CompanyContext::run($company->id, fn () => Person::query()->with('identifiers')->findOrFail(Outbound::roomPerson($company, $room))->shownName());
+
+    return sprintf(TemplateNotice::TEMPLATE_SENT[0], app(MessageTemplates::class)->get(StillConfirmingTemplate::NAME)->noticeLabel(), $name, Turns::outbound($company, $room)[0]['body']);
 }
 
 /** @return list<string> texty oznámení řemeslníkovi */
@@ -130,8 +141,7 @@ it('oblast povolená: zpráva odejde a řemeslník dostane jedno oznámení s je
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(StillConfirmingTemplate::NAME)
         ->and($seen->getArrayCopy())->toBe([0]);
-    $text = RecordingOutbound::$sent[0]['message']->content->text(RecordingOutbound::$sent[0]['message']->persona);
-    expect(templateNotices($company))->toBe([sprintf(TemplateNotice::NOTICE[0], $text)]);
+    expect(templateNotices($company))->toBe([noticeOf($company, $room)]);
 });
 
 it('odchozí zprávy šablonu odmítnou: řemeslník oznámení nedostane a model chybu', function () {
@@ -146,7 +156,7 @@ it('odchozí zprávy šablonu odmítnou: řemeslník oznámení nedostane a mode
         ->and(templateNotices($company))->toBe([]);
 });
 
-it('obnovený tah oznámení nezdvojí: pád kolem oznámení, nový běh, jedna zpráva a jedno oznámení', function (string $table, ?string $step, bool $withText) {
+it('obnovený tah oznámení nezdvojí: pád kolem oznámení, nový běh, jedna zpráva a jedno oznámení', function (string $table, ?string $step) {
     [$company, $room, $appointment] = noticeScene();
     Turns::breakInserts($table, $step);
 
@@ -154,14 +164,12 @@ it('obnovený tah oznámení nezdvojí: pád kolem oznámení, nový běh, jedna
     Turns::repairInserts();
     Turns::run($company, $room, AssistantMode::Watcher);
 
-    [$sent] = RecordingOutbound::$sent;
-    $text = $sent['message']->content->text($sent['message']->persona);
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(Turns::outbound($company, $room))->toHaveCount(1)
-        ->and(templateNotices($company))->toBe([sprintf(TemplateNotice::NOTICE[0], $withText ? $text : Turns::outbound($company, $room)[0]['body'])]);
+        ->and(templateNotices($company))->toBe([noticeOf($company, $room)]);
 })->with([
-    'pád po zařazení zprávy, před oznámením' => ['proposals', null, false],
-    'pád po oznámení, před výsledkem nástroje' => ['assistant_turn_steps', 'tool_result', true],
+    'pád po zařazení zprávy, před oznámením' => ['proposals', null],
+    'pád po oznámení, před výsledkem nástroje' => ['assistant_turn_steps', 'tool_result'],
 ]);
 
 it('režim zákazník stejně: oznámení „rovnou odpověděla“ vznikne až po předání odpovědi (#1614)', function () {

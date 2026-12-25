@@ -33,4 +33,12 @@ interface MessageAreas
      * #1617)? Neznámá oblast ano.
      */
     public function autonomySigned(string $name): bool;
+
+    /**
+     * Oblasti, jejichž dohody mluví i o zprávě oblasti `$name`: ona sama a širší oblast, do které patří (připomínání
+     * nabídek je i o penězích, #56). Od nejužší.
+     *
+     * @return non-empty-list<string>
+     */
+    public function covering(string $name): array;
 }

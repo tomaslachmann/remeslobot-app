@@ -32,7 +32,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | Situace | Výsledek |
  * |---|---|
  * | dnes 5 karet, myšlení pošle slibující šablonu bez povolení | karta nevznikne s `daily_card_cap`, zákazníkovi nic, věc dostane večerní porada, model dostane text stropu |
- * | dnes 4 karty, táž šablona | karta vznikne jako pátá |
+ * | dnes 4 karty, táž šablona | karta vznikne jako pátá a zamyšlení jí končí (#56) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -93,5 +93,5 @@ it('slibující šablona pod stropem: karta vznikne jako pátá', function () {
     [$scene, , $model] = templateCapTurn(4);
 
     expect(templateCapReplyCards($scene))->toHaveCount(1)
-        ->and(ReplyTurns::results($model)[0][0])->not->toContain(DailyCardCap::FULL);
+        ->and($model->prompts())->toHaveCount(1);
 });

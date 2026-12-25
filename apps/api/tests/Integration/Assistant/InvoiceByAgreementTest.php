@@ -457,7 +457,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     invoiceByAgreementTurn($this);
 
     expect($card->requires_signature)->toBeTrue()
-        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.“ Platí pro: ')
+        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“ Platí pro: ')
         ->and(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });

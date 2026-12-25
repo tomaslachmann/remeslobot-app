@@ -53,11 +53,16 @@ final readonly class OwnTextAgreement
         return $level === null || AutonomyKind::grants($level) ? null : self::ASKS;
     }
 
-    /** Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohoda říká „sama“. */
-    public function tells(ToolRun $run, string $room, ?string $personId, ?string $topic): bool
+    /**
+     * Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohoda říká
+     * „sama“. `$type` je typ, jehož oblast rozhoduje: vlastní text, nebo oblast šablony (připomenutí nabídky, #56).
+     *
+     * @param  class-string  $type
+     */
+    public function tells(ToolRun $run, string $room, ?string $personId, ?string $topic, string $type = InitiatedText::class): bool
     {
         return ! $this->relaysMember($run, $room)
-            && $this->autonomy->agreedLevel($run->actor(), InitiatedText::class, $personId, $topic) !== AutonomyKind::ALONE;
+            && $this->autonomy->agreedLevel($run->actor(), $type, $personId, $topic) !== AutonomyKind::ALONE;
     }
 
     private function relaysMember(ToolRun $run, string $room): bool

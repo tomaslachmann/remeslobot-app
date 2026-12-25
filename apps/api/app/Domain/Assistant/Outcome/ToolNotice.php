@@ -9,8 +9,18 @@ namespace App\Domain\Assistant\Outcome;
 final readonly class ToolNotice
 {
     public function __construct(
-        public string $text,
+        /** `null`: oznámení řídí nástroj sám ({@see self::byAgreement()}). */
+        public ?string $text,
         public ?string $jobId = null,
         public bool $afterHandOver = false,
     ) {}
+
+    /**
+     * Oznámení po předání řídí nástroj sám podle dohody: nese ho v `ToolOutcome::$pendingNotice`, nebo žádné, když dohoda
+     * říká „sama“. Rozhodnutí „proveď a oznam“ k němu vlastní nepřidá (#56).
+     */
+    public static function byAgreement(): self
+    {
+        return new self(null, afterHandOver: true);
+    }
 }

@@ -164,7 +164,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, KeptFromReading, 
                 'unit' => $line['unit'],
                 'unit_price' => is_int($line['unit_price']) ? SpokenAmount::of($line['unit_price'], $revision->currency) : null,
                 'vat_code' => $line['vat_code'],
-                'vat_rate' => SpokenPercent::of($line['vat_rate_bp']),
+                'vat_rate' => is_int($line['vat_rate_bp']) ? SpokenPercent::of($line['vat_rate_bp']) : null,
                 'origin' => $line['origin'],
             ], $revision->lines()),
         ];

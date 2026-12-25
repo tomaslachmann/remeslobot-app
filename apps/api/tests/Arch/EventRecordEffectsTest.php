@@ -128,6 +128,7 @@ const EVENT_REFERENCES_ONLY = [
     'quote.created' => ['job_id', 'revision_id'],
     'quote.declined' => ['revision_id'],
     'quote.draft_deleted' => ['job_id', 'revision_id'],
+    'quote.edit_discarded' => ['job_id', 'revision_id'],
     'quote.edited' => ['job_id', 'revision_id'],
     'quote.sent' => ['revision_id'],
     'quote.withdrawn' => ['revision_id'],

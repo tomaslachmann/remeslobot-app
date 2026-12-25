@@ -126,6 +126,16 @@ final class QuoteRevision extends Model
         return SpokenAmount::payable($this->totals, $this->currency);
     }
 
+    /**
+     * Číslo verze a částka k vyslovení pro Báru; bez částky ({@see self::spokenPayable()}) pole `payable` chybí.
+     *
+     * @return array{revision_no: int, payable?: string}
+     */
+    public function spokenFacts(): array
+    {
+        return ['revision_no' => $this->revision_no, ...SpokenAmount::payableField($this->totals, $this->currency)];
+    }
+
     /** @return list<array<string, mixed>> */
     public function lines(): array
     {

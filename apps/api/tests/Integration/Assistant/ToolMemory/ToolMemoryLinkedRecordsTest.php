@@ -40,6 +40,7 @@ use App\Domain\Drawer\Records\Jobs\Sentences\WaitingOnCustomer\WaitingOnCustomer
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
@@ -51,6 +52,7 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
+use App\Domain\Quotes\Quote;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -105,6 +107,7 @@ use Tests\Support\Rules;
  * | výsledek `propose_invoice` s nerozhodnutou účtenkou zakázky (2 000 Kč) | oprava, přeřazení nebo zrušení nákladu, částka podle účtenky, odpojený doklad (#2384) | dřívější stav a není oporou částky |
  * | výsledek `propose_invoice` s nerozhodnutou účtenkou zakázky | oprava nákladu jiné zakázky | beze značky, dál opora |
  * | čtení zakázky | nabídka odejde, zákazník ji přijme nebo odmítne, řemeslník ji stáhne (#2384) | dřívější stav |
+ * | čtení zakázky s přijatou nabídkou a vyfakturovanou částkou | vystaví se dobropis nebo další faktura, koncept už byl | dřívější stav |
  * | čtení zakázky | termín se nabídne, potvrdí, odmítne, zruší nebo skončí (#2384) | dřívější stav |
  * | čtení zakázky, kde nabídka čeká na zákazníka | odmítnutí nabídky | dřívější stav a není oporou odpovědi |
  * | čtení zakázky | odmítnutá nabídka a nový termín jiné zakázky | beze značky |
@@ -503,6 +506,27 @@ it('čtení zakázky zastará, když nabídka odejde, zákazník ji přijme nebo
     ],
     'odmítnutá' => [linkedSentQuote(...), fn (mixed $test, string $quote): bool => linkedQuoteAnswer($test, $quote, DeclineQuote::class)],
     'stažená' => [linkedSentQuote(...), fn (mixed $test, string $quote): bool => Quotes::run($test->company, new WithdrawQuote($quote, 2))->ok()],
+]);
+
+it('čtení zakázky s vyfakturovanou částkou zastará vystavením dobropisu i další faktury', function (string $type, int $payable, string $amount, int $invoices) {
+    $quote = CompanyActions::string(CompanyActions::run($this->company, new CreateQuote($this->job, Quotes::content()))->data['quote_id'] ?? null, 'Nabídka nevznikla.');
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    Quotes::setState($this->company, $quote, Quote::ACCEPTED);
+    $invoice = linkedInvoice($this);
+    // Koncept je tu už před čtením: čtení tak zastará vystavením, ne založením konceptu.
+    $draft = $type === CreditNoteType::NAME ? DocumentDrafts::create($this->company, $type, $this->job, $invoice) : DocumentDrafts::create($this->company, job: $this->job);
+    Turns::drainEvents();
+    $read = linkedRead($this, GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$this->job]);
+
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($draft, lumpSum: $payable))->ok())->toBeTrue();
+
+    $now = CompanyContext::run($this->company->id, fn () => app(RecordKinds::class)->readForModel(JobsRecordKind::NAME.'/'.$this->job, $this->scene->tradesman()));
+    expect($read)->toContain('"already_invoiced":{"after_credit_notes":"2 375 Kč","issued_invoices":1}')
+        ->and($now['already_invoiced'] ?? null)->toBe(['after_credit_notes' => $amount, 'issued_invoices' => $invoices])
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+})->with([
+    'dobropis' => [CreditNoteType::NAME, -50000, '1 875 Kč', 1],
+    'další faktura' => [InvoiceType::NAME, 50000, '2 875 Kč', 2],
 ]);
 
 it('čtení zakázky zastará, když se termín nabídne, potvrdí, odmítne nebo zruší', function (?string $prepared, Closure $change) {

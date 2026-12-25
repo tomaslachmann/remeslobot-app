@@ -40,14 +40,11 @@ final readonly class MoveResult
 
     private const string PROPOSED_BEFORE = ' Přesun už je navržený: ';
 
-    /** Karta čeká, protože o některém zákazníkovi řekl řemeslník něco sám; co, stojí v řádku jeho termínu ({@see WaitingMoves::row()}). */
-    private const string SPOKEN = ' Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano, protože o některém z těch zákazníků nebo o jeho termínu řekl řemeslník něco sám; co, stojí u toho termínu. Pouhé ano pošle nový čas i těm, o kterých něco řekl.';
-
     /**
-     * Karta s víc termíny je jeden návrh: na jeho ano čekají všechny, ne jen zákazník, o kterém něco řekl. V živé zkoušce
-     * 24. 12. 2026 Bára řekla, že na ano čeká jen jmenovaný (P1), a kvůli jednomu termínu stáhla návrh všem (M1). `%d` je počet.
+     * Karta s víc termíny: změna jednoho z nich ostatní nezastaví. V živé zkoušce 24. 12. 2026 Bára kvůli jednomu termínu
+     * stáhla návrh všem (M1).
      */
-    private const string TOGETHER = ' Je to jeden návrh pro všechny tyhle termíny dohromady (celkem %d): jeho ano ho pošle každému z těch zákazníků, bez něj nedostane nic nikdo. Když se do té doby některý termín změní nebo zruší, nebo jeho navržený čas někdo zabere, přeskočí se jen ten a ostatním návrh po jeho ano odejde.';
+    private const string TOGETHER = ' Když se některý z těch termínů do té doby změní nebo zruší, nebo jeho navržený čas někdo zabere, přeskočí se jen ten a ostatním návrh po jeho ano odejde.';
 
     /** Karta čeká, protože se nepovedlo zjistit, jestli o některém zákazníkovi něco neřekl. */
     private const string UNSURE = ' Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano: nepovedlo se mi ověřit, jestli o některém z těch zákazníků neřekl něco sám.';
@@ -100,24 +97,17 @@ final readonly class MoveResult
      *
      * @param  string  $left  věta o termínech, které na kartu nejdou
      * @param  bool  $replaces  karta nahradila dřívější návrh
-     * @param  array<int, string>|null  $spoken  o kterých termínech řekl něco sám ({@see SpokenAbout\SpokenAbout::of()}); `null`, když čeká z jiného důvodu
+     * @param  bool  $unsure  nepovedlo se zjistit, jestli o některém zákazníkovi neřekl něco sám ({@see SpokenAbout\SpokenAbout::of()})
      */
-    public function waiting(ToolOutcome $recorded, Proposal $card, Timezone $timezone, string $left = '', bool $replaces = false, ?array $spoken = null): ToolOutcome
+    public function waiting(ToolOutcome $recorded, Proposal $card, Timezone $timezone, string $left = '', bool $replaces = false, bool $unsure = false): ToolOutcome
     {
-        $count = count(WaitingMoves::itemsOf([$card]));
-        $why = match (true) {
-            $spoken === null => '',
-            $spoken === [] => self::UNSURE,
-            default => self::SPOKEN,
-        };
-
-        return $recorded->saying($recorded->text.sprintf(self::PROPOSED, $replaces ? '; nahrazuje dřívější návrh' : '').self::rows($card, $timezone).($count > 1 ? sprintf(self::TOGETHER, $count) : '').$left.$why.CollidingMoves::CHOOSE)->waitingCard($card->id);
+        return $recorded->saying($recorded->text.sprintf(self::PROPOSED, $replaces ? '; nahrazuje dřívější návrh' : '').self::rows($card, $timezone).(count(WaitingMoves::itemsOf([$card])) > 1 ? self::TOGETHER : '').$left.($unsure ? self::UNSURE : '').CollidingMoves::CHOOSE)->waitingCard($card->id);
     }
 
     /** Kartu `$card` založilo už dřívější volání téhož zápisu a čeká na řemeslníka dál. */
-    public function proposedBefore(ToolOutcome $recorded, Proposal $card): ToolOutcome
+    public function proposedBefore(ToolOutcome $recorded, Proposal $card, string $left): ToolOutcome
     {
-        return $recorded->saying($recorded->text.self::PROPOSED_BEFORE.(is_string($text = $card->payload['text'] ?? null) ? $text : '').CollidingMoves::CHOOSE)->waitingCard($card->id);
+        return $recorded->saying($recorded->text.self::PROPOSED_BEFORE.(is_string($text = $card->payload['text'] ?? null) ? $text : '').$left.CollidingMoves::CHOOSE)->waitingCard($card->id);
     }
 
     /** Kartu `$card` dopočítá další zápis téže odpovědi. */

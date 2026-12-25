@@ -354,7 +354,7 @@ it('co o termínu řekl sám, vezme termín z čekající karty; zbylý čeká d
         ->and(MoveAppointmentsCommand::appointmentIds(($this->cards)()[1]->payload['command']['input']))->toBe([$second])
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe([null, null])
         ->and(($this->sent)())->toBe(0)
-        ->and($result)->toContain(CollidingMoves::HIS)->toContain('ať se rozhodne')->not->toContain('dohromady');
+        ->and($result)->toContain(CollidingMoves::HIS)->toContain('ať se rozhodne')->not->toContain('přeskočí se jen ten');
 });
 
 it('karta, o které rozhoduje jen řemeslník, nenabízí „příště se neptat“ a není důkazem pro samostatnost', function () {

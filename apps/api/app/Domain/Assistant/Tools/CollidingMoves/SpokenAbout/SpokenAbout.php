@@ -20,7 +20,6 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 use UnexpectedValueException;
 
 /**
@@ -32,14 +31,11 @@ use UnexpectedValueException;
  * kontrola slov řemeslníka na tutéž otázku propadla (30 z 54): jeho slova v ní zprávu podpírají, tady ji zastavují.
  *
  * Porozumění je na modelu (ADR 0041); kód jen čte verdikt: napřed „o všech najednou“, pak za každý termín. Cokoli jiného
- * než jasné „neřekl nic“ znamená, že karta čeká na řemeslníka celá (zakladatel 24. 12. 2026: „Celá karta počká
- * (Doporučeno)“). TODO(#746): pokyn bez evalu.
+ * než jasný verdikt znamená, že karta čeká na řemeslníka celá. TODO(#746): pokyn bez evalu.
  */
 final readonly class SpokenAbout
 {
     public const string PURPOSE = 'absence_moves_check';
-
-    private const string WORDS = 'Část jeho zprávy (said), kterou to řekl, opsaná doslova; prázdné, když je said_himself false.';
 
     private const string UNNAMED = 'zákazník beze jména';
 
@@ -47,8 +43,7 @@ final readonly class SpokenAbout
 
     /**
      * @param  list<array<string, mixed>>  $items  položky karty přesunů
-     * @return array<int, string>|null `null`, když o nikom nic neřekl; jinak u pořadí položky, o které něco řekl sám, jeho
-     *                                 slova ({@see self::words()}); `[]`, když to volání neřeklo (selhalo, verdikt chybí)
+     * @return list<int>|null pořadí položek, o kterých něco řekl sám; `null`, když to volání neřeklo (selhalo, verdikt chybí)
      */
     public function of(ToolRun $run, array $items, Timezone $timezone): ?array
     {
@@ -64,13 +59,13 @@ final readonly class SpokenAbout
             $reply = CompanyContext::actingFor($run->turn->companyId, fn (): Reply => $this->model->reply($this->prompt($moves, $said)));
             $answer = $reply->stopReason === StopReason::EndTurn ? $reply->outputObject() : null;
         } catch (ModelFailed|UnexpectedValueException) {
-            return [];
+            return null;
         }
         if (! is_bool($all = data_get($answer, 'about_all.said_himself'))) {
-            return [];
+            return null;
         }
         if ($all) {
-            return array_fill_keys(array_keys($items), self::words((array) data_get($answer, 'about_all'), $said));
+            return array_keys($items);
         }
         $named = [];
         foreach ($moves as $index => $move) {
@@ -78,28 +73,14 @@ final readonly class SpokenAbout
             $himself = $mine[0]['said_himself'] ?? null;
             // Chybějící nebo dvojí verdikt o termínu není „neřekl nic“.
             if (count($mine) !== 1 || ! is_bool($himself)) {
-                return [];
+                return null;
             }
             if ($himself) {
-                $named[$index] = self::words($mine[0], $said);
+                $named[] = $index;
             }
         }
 
-        return $named === [] ? null : $named;
-    }
-
-    /**
-     * Slova řemeslníka, o která se verdikt opírá. Uvidí je na kartě v uvozovkách, takže musí v některé jeho zprávě doslova
-     * stát; jinak prázdný text.
-     *
-     * @param  array<mixed>  $verdict
-     * @param  list<array<string, mixed>>  $said
-     */
-    private static function words(array $verdict, array $said): string
-    {
-        $words = Str::squish(is_string($verdict['words'] ?? null) ? $verdict['words'] : '');
-
-        return array_any($said, fn (array $content): bool => is_string($content['said'] ?? null) && str_contains(Str::squish($content['said']), $words)) ? $words : '';
+        return $named;
     }
 
     /**
@@ -130,13 +111,11 @@ final readonly class SpokenAbout
                 'about_all' => StrictSchema::object([
                     'reason' => ['type' => 'string', 'description' => 'Krátce: co řemeslník řekl o všech zákaznících nebo termínech v tom čase najednou (bez jména: „jim“, „zákazníkům“, „zbytek“), nebo že nic takového neřekl.'],
                     'said_himself' => ['type' => 'boolean', 'description' => 'true = o všech najednou něco sám řekl (řekne jim to sám, nemáš jim psát, co jim máš napsat, vyřídí si to sám); platí to pak pro každý termín z moves. false = nic takového neřekl, nebo jen chce, ať termíny přesune parťák.'],
-                    'words' => ['type' => 'string', 'description' => self::WORDS],
                 ]),
                 'moves' => ['type' => 'array', 'description' => 'Každý termín z moves právě jednou.', 'items' => StrictSchema::object([
                     'n' => ['type' => 'integer', 'description' => 'Pořadí termínu v moves, od 1.'],
                     'reason' => ['type' => 'string', 'description' => 'Krátce: co o tomhle zákazníkovi nebo jeho termínu řemeslník sám řekl, nebo že o něm neřekl nic.'],
                     'said_himself' => ['type' => 'boolean', 'description' => 'true = řemeslník o tomhle zákazníkovi nebo jeho termínu něco sám řekl a parťák mu sám nenapíše; false = neřekl nic.'],
-                    'words' => ['type' => 'string', 'description' => self::WORDS],
                 ])],
             ]), StrictSchema::JSON_FLAGS)),
             // Levná třída jako kontrola tvrzení: jen čte jeho slova.

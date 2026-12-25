@@ -29,8 +29,9 @@ use Closure;
  * odpovídala až po odpovědi řemeslníkovi, Bára o zprávách mluvila v budoucím čase a ptala se na ně (živá zkouška
  * 24. 12. 2026: správně 1 ze 4).
  *
- * Dohoda kartu nevyřídí a karta čeká na řemeslníka celá, když:
- * - o některém zákazníkovi nebo termínu řekl něco sám: jeho slova čte nezávislé volání stranou ({@see SpokenAbout\SpokenAbout});
+ * Dohoda kartu nevyřídí a karta čeká na řemeslníka, když:
+ * - o některém zákazníkovi nebo termínu řekl něco sám: jeho slova čte nezávislé volání stranou ({@see SpokenAbout\SpokenAbout})
+ *   a tenhle zákazník na kartě vůbec není;
  * - tah už před zápisem nebo v téže odpovědi sáhl na termín, sám psal zákazníkovi nebo jednal o kartě některého zákazníka
  *   ({@see self::touched()}): fakt z deníku tahu, který na modelu nestojí.
  * Při pochybnosti nic neodejde; omyl stojí jednu otázku. Co tah udělá až po zápisu, už odeslané zprávy nezastaví.

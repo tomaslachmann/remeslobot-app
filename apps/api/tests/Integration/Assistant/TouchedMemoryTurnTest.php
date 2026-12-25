@@ -1,7 +1,14 @@
 <?php
 
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
+use App\Domain\Ai\Internal\ChatCompletions\ChatTranslator;
+use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
+use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\Translator;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Tool;
@@ -10,7 +17,12 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TouchedMemories;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
@@ -19,12 +31,15 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -40,6 +55,8 @@ use Tests\Support\Risk\GrantedAreas;
  * jen řekne, čeho se výsledek týká; paměť k němu přikládá jádro tahu. Výsledek o víc než třech
  * lidech a zakázkách nepřikládá nic, na každého přijde řeč v tahu jednou, nejvýš deset vět
  * a počet zbylých. Krok tahu nese jen odkazy, takže po „tohle zapomeň“ v něm text nezůstane.
+ *
+ * Text, který z výsledku, vzpomínky a věty jádra dostane model a kontrola částek (#2377), je tu celý doslova.
  */
 
 uses(CleanDatabase::class);
@@ -101,7 +118,7 @@ function touchedMemoryTool(?string $risk = null): void
 
         public function run(ToolCall $call, ToolRun $run): ToolOutcome
         {
-            return (new ToolOutcome('Seznam.', notice: $this->risk === null ? null : new ToolNotice('Upraveno bez ptaní.')))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
+            return (new ToolOutcome(app()->bound('test.touched_text') ? app('test.touched_text') : 'Seznam.', notice: $this->risk === null ? null : new ToolNotice('Upraveno bez ptaní.')))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
         }
     });
     app()->tag(['test.touch_records'], AssistantServiceProvider::TOOLS);
@@ -408,3 +425,88 @@ it('proveď a oznam u povolené oblasti: výsledek, který se týká člověka, 
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(array_column(touchedMemoryBlock($done['text'])['lines'] ?? [], 'text'))->toBe(['U Dvořáků zvonit dvakrát.']);
 });
+
+/** Výsledek testovacího nástroje s adresou záznamu, který nese peníze, ale bez částky. */
+const TOUCHED_MEMORY_MONEY_RESULT = '{"source":"touch_records","body":{"address":"invoices/019a0000-0000-7000-8000-000000000001"}}';
+
+/**
+ * Text posledního výsledku nástroje v `$prompt`, jak ho každý překladač pošle poskytovateli.
+ *
+ * @return list<string>
+ */
+function touchedMemorySent(Prompt $prompt): array
+{
+    $images = Images::fromConfig();
+    $plain = new Prompt('', $prompt->messages, 'test');
+    $body = fn (Translator $translator): array => json_decode($translator->request($plain)->body, true, flags: JSON_THROW_ON_ERROR);
+
+    return [
+        array_last(array_last($body(new AnthropicTranslator('claude-haiku-5-5', 1024, $images))['messages'])['content'])['content'],
+        array_last($body(new OpenAiTranslator('gpt-6-luna', 1024, $images))['input'])['output'],
+        array_last($body(new ChatTranslator('mistral-small-2603', 1024, $images))['messages'])['content'],
+    ];
+}
+
+/** Rozhovor, jak by ho uložil kód před #2377: vzpomínka i věta jádra jsou součást `content` a klíč `notes` chybí. */
+function touchedMemoryOldRecord(Prompt $prompt, string $text): Prompt
+{
+    $record = json_decode(Codec::toCanonical($prompt), flags: JSON_THROW_ON_ERROR);
+    $block = array_last(array_last($record->messages)->content);
+    $block->content = $text;
+    unset($block->notes);
+
+    return Codec::promptFromCanonical(json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION));
+}
+
+it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrola dostanou doslova tentýž text, i v obnoveném tahu a ze starého záznamu', function (bool $crashes) {
+    $scene = Appointments::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    $memory = Memories::id(Memories::remember($scene->company, 'Dvořákovi jsme počítali 450 Kč za metr.', 'person', $dvorak->customerId, actor: $scene->tradesman()));
+    touchedMemoryTool();
+    touchedMemoryAddresses(["people/{$dvorak->customerId}"]);
+    app()->instance('test.touched_text', TOUCHED_MEMORY_MONEY_RESULT);
+    TradesmanTurns::scriptedChecks();
+    // Useknutá odpověď: za poslední výsledek přijde i věta jádra.
+    $cut = new Reply([new ToolCall('call_touch', TOUCHED_MEMORY_TOOL, '{}')], StopReason::MaxTokens);
+    $answer = [Reply::withText('Dvořák má fakturu.'), ReplyTurns::checkPasses()];
+
+    if ($crashes) {
+        FakeModel::swap([$cut, function () {
+            Turns::breakInserts('assistant_turn_steps', 'model_reply');
+
+            return Reply::withText('Dvořák má fakturu.');
+        }]);
+        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Co je u Dvořáka?']);
+        expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+        Turns::repairInserts();
+        $model = FakeModel::swap($answer);
+        TradesmanTurns::run($scene);
+    } else {
+        $model = TradesmanTurns::ask($scene, 'Co je u Dvořáka?', [$cut, ...$answer]);
+    }
+
+    $line = json_encode([
+        'address' => "memories/{$memory}",
+        'about' => 'Jan Dvořák',
+        'about_address' => "people/{$dvorak->customerId}",
+        'text' => 'Dvořákovi jsme počítali 450 Kč za metr.',
+        'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 10. 11. 2026',
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $text = TOUCHED_MEMORY_MONEY_RESULT."\n\n".TOUCHED_MEMORY_HEADING."\n".$line."\n\n".UnfinishedReply::CUT_NOTICE;
+    $evidence = [['tool' => TOUCHED_MEMORY_TOOL, 'input' => [], 'result' => $text]];
+    $prompts = $model->prompts();
+    $check = array_last($prompts);
+    $prompt = $prompts[count($prompts) - 2];
+    $old = touchedMemoryOldRecord($prompt, $text);
+    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman)->sole()->turn());
+    $message = ReplyTurns::firstMessage($check);
+
+    // Záznam s penězi kód pozná i s přilepenou vzpomínkou: kontrola běžela.
+    expect($model->remaining())->toBe(0)
+        ->and($check->purpose)->toBe(ConversationAnswerCheck::NAME)
+        ->and(json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR)['results'])->toBe($evidence)
+        ->and(touchedMemorySent($prompt))->toBe([$text, $text, $text])
+        ->and(touchedMemorySent(Codec::promptFromCanonical(Codec::toCanonical($prompt))))->toBe([$text, $text, $text])
+        ->and(touchedMemorySent($old))->toBe([$text, $text, $text])
+        ->and(app(CheckFacts::class)->results(new RestoredTurn($turn, app(TurnJournal::class), fn (): Prompt => $old)))->toBe($evidence);
+})->with(['celý tah' => false, 'obnovený tah' => true]);

@@ -76,7 +76,7 @@ final readonly class DraftQuoteTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     /** Karty nabídky, které nová verze předběhne, a co o jejich stažení řekne model. */
-    private const array STALE_CARDS = [
+    public const array STALE_CARDS = [
         SendQuoteCommand::NAME => QuoteSendCards::STALE_WITHDRAWN,
         WithdrawQuoteCommand::NAME => WithdrawQuoteTool::STALE_WITHDRAWN,
     ];

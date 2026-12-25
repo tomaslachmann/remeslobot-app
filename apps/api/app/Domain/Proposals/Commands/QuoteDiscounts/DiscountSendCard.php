@@ -39,7 +39,8 @@ final readonly class DiscountSendCard
     /**
      * Karta k odeslání nabídky `$edited[0]` ve verzi agregátu `$edited[1]` v rozhovoru řemeslníka, za kterého `$bara` jedná.
      * `$answers` je otázka, na kterou sleva odpověděla: podle ní je odesílatelem odpovědi zákazníkovi tahle karta
-     * (`RelayedAnswers::sentByCard()`). `$turnId`, `$toolCallId` a `$agentVersion` má jen karta z tahu.
+     * (`RelayedAnswers::sentByCard()`). Bez ní ji nová karta převezme od té, kterou nahradila: řemeslník jen změnil slevu a
+     * zákazník na odpověď čeká dál. `$turnId`, `$toolCallId` a `$agentVersion` má jen karta z tahu.
      *
      * @param  array{0: string, 1: int}  $edited
      *
@@ -65,6 +66,7 @@ final readonly class DiscountSendCard
             if (! $withdrawn->ok()) {
                 throw new Rejection($withdrawn->rejectionCode('rejected'), self::SETTLED);
             }
+            $answers ??= $old->follows_id;
         }
         $raised = $proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key, turnId: $turnId, toolCallId: $toolCallId, agentVersion: $agentVersion, followsId: $answers));
         // Za větou důvod odmítnutí.

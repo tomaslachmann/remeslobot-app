@@ -13,6 +13,7 @@ use InvalidArgumentException;
  * Vstup položky. Původ je metadata bez odlišného chování, nikoli varianta výpočtu. Položka z ceníku nebo s řečenou
  * cenou smí nést ID položky ceníku (#1295, #1224), ze kterého se počítá, v kolika odeslaných nabídkách položka ceníku
  * je. Sazba je odhad (`$vatEstimated`) jako u položky konceptu faktury (#1528): takovou verzi `SendQuote` neodešle.
+ * Položka snížená slevou drží cenu za jednotku před ní (`$priceBeforeDiscount`, jen `DiscountedTotals`), jinak `null`.
  * Položku z věty řemeslníka sestaví a ocení koncept faktury (`DraftLine::quoteLine()`), druhý převod nabídka nemá.
  */
 final readonly class QuoteLine
@@ -42,6 +43,7 @@ final readonly class QuoteLine
         public string $origin,
         public ?string $priceListItemId = null,
         public bool $vatEstimated = false,
+        public ?int $priceBeforeDiscount = null,
     ) {}
 
     /**

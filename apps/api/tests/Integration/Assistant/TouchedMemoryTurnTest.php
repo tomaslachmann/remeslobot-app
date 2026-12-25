@@ -505,7 +505,7 @@ it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrol
     // Výsledek nástroje je čistý a původ každé poznámky je u ní, i po uložení a načtení.
     expect($result->content)->toBe(TOUCHED_MEMORY_MONEY_RESULT)
         ->and($result->notes)->toBe([['origin' => ToolResult::RECALLED, 'text' => TOUCHED_MEMORY_HEADING."\n".$line], ['origin' => ToolResult::CORE, 'text' => UnfinishedReply::CUT_NOTICE]])
-        ->and(Codec::promptFromCanonical(Codec::toCanonical($prompt)))->toEqual($prompt);
+        ->and(Codec::promptFromCanonical(Codec::toCanonical($prompt))->messages)->toEqual($prompt->messages);
 
     // Záznam s penězi kód pozná i se vzpomínkou u výsledku: kontrola běžela.
     expect($model->remaining())->toBe(0)

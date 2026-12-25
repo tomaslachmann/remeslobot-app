@@ -30,6 +30,7 @@ use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
@@ -59,7 +60,7 @@ use Illuminate\Support\Str;
  * Důvod opravy a text karty vyprázdní výmaz zákazníka; u zákazníka vymazaného už dřív (#297) hned vystavení
  * ({@see IssueCreditNote}). Karta zůstane vyřízená, s číslem a PDF dobropisu.
  */
-final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
+final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, PayloadForModel, ReportsOutcome
 {
     use IssuesDraftInPlace;
 
@@ -168,6 +169,17 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         $note = $this->message->note($credit, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
 
         return sprintf(self::OUTCOME, IssuedPayment::of($credit)->documentNumber, $payment->documentNumber, $rest).$note;
+    }
+
+    /** Částka dobropisu a slevy jednotlivých oprav v korunách. */
+    public function payloadForModel(array $payload): array
+    {
+        $corrections = $payload['corrections'] ?? null;
+
+        return SpokenAmount::fields([
+            ...$payload,
+            'corrections' => is_array($corrections) ? array_map(fn (mixed $correction): mixed => is_array($correction) ? SpokenAmount::fields($correction, ['amount']) : $correction, $corrections) : $corrections,
+        ], ['payable']);
     }
 
     public function validate(array $input, SubjectRef $subject): void

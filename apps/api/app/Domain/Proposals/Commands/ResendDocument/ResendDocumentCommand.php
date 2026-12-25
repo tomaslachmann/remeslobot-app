@@ -14,6 +14,7 @@ use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
+use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -23,6 +24,7 @@ use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
@@ -46,7 +48,7 @@ use Illuminate\Support\Str;
  * Když zpráva neodejde (zákaz kontaktu, kanál mezitím nejde doručit), souhlas skončí odmítnutím s důvodem, ať Bára po
  * pravdě řekne, že doklad znovu neodešel; kudy jde, říká už text karty.
  */
-final readonly class ResendDocumentCommand implements CarriesMessageText, ComposesText, LabelsKind, OffersMorning
+final readonly class ResendDocumentCommand implements CarriesMessageText, ComposesText, LabelsKind, OffersMorning, PayloadForModel
 {
     public const string NAME = 'resend_document';
 
@@ -102,6 +104,12 @@ final readonly class ResendDocumentCommand implements CarriesMessageText, Compos
         $module = is_string($channel) ? $this->channels->find($channel) : null;
 
         return $document === null || $module === null ? null : sprintf(self::TEXT, ...[...$this->named($document), $module->viaWords()]);
+    }
+
+    /** Náhled dokladu s částkami v korunách ({@see SpokenCardPreview::forModel()}). */
+    public function payloadForModel(array $payload): array
+    {
+        return [...$payload, 'preview' => SpokenCardPreview::forModel($payload['preview'] ?? null)];
     }
 
     public function validate(array $input, SubjectRef $subject): void

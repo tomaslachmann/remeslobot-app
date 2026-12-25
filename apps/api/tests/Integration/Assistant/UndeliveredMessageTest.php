@@ -405,7 +405,7 @@ it('nedoručená s cenou nabídky: jiným kanálem odejde, jen dokud cena platí
     $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, $customer['person']), Quotes::content()))->data['quote_id'];
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $failed = Undelivered::message($company, $customer['room']);
-    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote]]]);
+    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote, 'stated' => ['total' => '7 000 Kč', 'valid_until' => '2026-12-05']]]]);
     $change($company, $quote);
 
     $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ...($lost === null ? [] : [ReplyTurns::silent()])]);
@@ -429,7 +429,7 @@ it('nedoručená s cenou nabídky přes kartu: po schválení odejde, jen když 
     $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, $customer['person']), Quotes::content()))->data['quote_id'];
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $failed = Undelivered::message($company, $customer['room']);
-    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote]]]);
+    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote, 'stated' => ['total' => '7 000 Kč', 'valid_until' => '2026-12-05']]]]);
     undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
     [$card] = Outbound::proposals($company);
     if ($edited) {

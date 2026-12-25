@@ -43,6 +43,6 @@ final readonly class LostSupportRecheck implements ExplainsStop, RechecksEveryOr
     {
         $claims = $message->claims ?? [];
 
-        return $claims === [] || app(ReplyClaims::class)->lostSupport($message->company_id, $message->room_id, $message->channel, $message->body, $claims) === null;
+        return $claims === [] || app(ReplyClaims::class)->lostSupport($message->company_id, $message->room_id, $message->channel, $claims) === null;
     }
 }

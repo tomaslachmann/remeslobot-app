@@ -48,6 +48,9 @@ final readonly class ReplyClaims implements ApprovedClaims
     /** Totéž u nedoručené zprávy, která se má poslat znovu ({@see lostSupport()}). TODO(#746): text pro model bez evalu. */
     public const string NO_LONGER_HOLDS = 'Údaj v ní už neplatí.';
 
+    /** Pole uloženého tvrzení s údaji, které text říká ({@see ExplainsLostSupport::stated()}). Model ho neposílá. */
+    public const string STATED = 'stated';
+
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk, private TurnSources $sources) {}
 
     /**
@@ -83,7 +86,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     /**
      * Předání, které v tahu neplatí ({@see HandsOff::appliesIn()}), a tvrzení, jehož opora se v tahu nestala
      * ({@see HappenedInTurn::happenedIn()}), nemají oporu: nic se neprovede a dál rozhoduje druh jako u každého
-     * tvrzení bez opory.
+     * tvrzení bez opory. Tvrzení, které umí zprávu zastavit ({@see ExplainsLostSupport}), nese dál i údaje, které text říká.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved
      * @return list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>
@@ -98,6 +101,9 @@ final readonly class ReplyClaims implements ApprovedClaims
                 (! ($kind instanceof HandsOff) || $kind->appliesIn($source))
                 && (! ($kind instanceof HappenedInTurn) || $kind->happenedIn($claim, $turn))
             );
+            if ($applies && $support !== null && $kind instanceof ExplainsLostSupport) {
+                $claim[self::STATED] = $kind->stated($support);
+            }
             $applying[] = ['claim' => $claim, 'kind' => $kind, 'support' => $applies ? $support : null];
         }
 
@@ -136,14 +142,14 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /**
-     * Proč zpráva `$text` s tvrzeními `$claims` zákazníkovi místnosti `$roomId` nesmí odejít, i když už jednou prošla (nedošla
-     * a posílá se znovu, nebo čeká ve frontě, {@see LostSupportRecheck}), nebo `null`: tvrzení už nemá oporu, nebo dnešní znění jeho údaje v textu není (mezitím odešla nová verze nabídky). Ptá se
-     * jen druhů, které umí říct, proč opora zmizela ({@see ExplainsLostSupport}); ostatní tvrzení zprávu nedrží.
+     * Proč zpráva s tvrzeními `$claims` zákazníkovi místnosti `$roomId` nesmí odejít, i když už jednou prošla (nedošla
+     * a posílá se znovu, nebo čeká ve frontě, {@see LostSupportRecheck}), nebo `null`: tvrzení už nemá oporu, nebo údaje, které text říká ({@see STATED}), nejsou dnešní (mezitím odešla nová
+     * verze nabídky). Text se neprohledává: „7 000 Kč“ je i v „17 000 Kč“. Tvrzení bez uložených údajů neprojde. Ptá se jen druhů, které umí říct, proč opora zmizela ({@see ExplainsLostSupport}); ostatní tvrzení zprávu nedrží.
      * Čte v kontextu firmy volajícího.
      *
      * @param  list<array<string, mixed>>  $claims  tvrzení uložená u zprávy
      */
-    public function lostSupport(string $companyId, string $roomId, string $channel, string $text, array $claims): ?string
+    public function lostSupport(string $companyId, string $roomId, string $channel, array $claims): ?string
     {
         $script = null;
         foreach ($claims as $claim) {
@@ -153,8 +159,9 @@ final readonly class ReplyClaims implements ApprovedClaims
             }
             // Scénář se čte, až když ho některé tvrzení potřebuje: ptá se i dispečer u každé zprávy s tvrzeními.
             $script ??= $this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now());
-            $phrase = $kind->phrase($claim, $script);
-            if ($phrase === null || ! str_contains($text, $phrase)) {
+            $support = $kind->support($claim, $script);
+            $stated = $claim[self::STATED] ?? null;
+            if ($support === null || ! is_array($stated) || ! $kind->stillStated($stated, $support)) {
                 return $kind->lostSupport($claim, $script) ?? self::NO_LONGER_HOLDS;
             }
         }

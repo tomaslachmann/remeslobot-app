@@ -41,6 +41,7 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
         // TODO(#1622): lhůta zaseknutí běží od založení exportu, ne od začátku skládání. Export, který ve frontě `exports`
         // (jeden worker pro všechny firmy) čeká déle, tu další spuštění označí za neúspěšný a jeho úloha pak skončí bez
         // oznámení. Exporty i balíky už spouští i Bára (#1624, #1626); než bude firem tolik, aby fronta čekala hodiny, má se lhůta měřit od začátku skládání.
+        // Prvního ráno navíc `MonthlyPackCommand` (#1625) zařadí balíky všech firem jednoho pásma naráz, takže fronta naroste skokem.
         DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', CompanyExport::stuckBefore())
             ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
 

@@ -22,7 +22,6 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Recall\Recollections;
 use App\Support\Tenancy\CompanyContext;
@@ -127,18 +126,18 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     }
 
     /**
-     * Nesl rozhovor tahu vzpomínku o penězích, stálou, vybavenou u výsledku nebo přečtenou nástrojem (adresa `memories/…`)?
-     * Že je o penězích, řekla Bára při zápisu, text kód nečte.
+     * Nesl rozhovor tahu vzpomínku o penězích, stálou, vybavenou u výsledku nebo přečtenou nástrojem?
+     * Které z přečtených záznamů jsou vzpomínky, pozná paměť podle ID (UUID), druh se tu neporovnává. Že je o penězích,
+     * řekla Bára při zápisu, text kód nečte.
      *
      * @param  list<RecordAddress>  $read  adresy záznamů z výsledků nástrojů tahu
      */
     private function moneyRemembered(RestoredTurn $restored, ContextAnnotations $context, array $read): bool
     {
-        $memories = array_filter($read, fn (RecordAddress $address): bool => $address->kind === MemoriesRecordKind::NAME);
         $shown = array_values(array_unique([
             ...$context->standingMemory,
             ...array_merge([], ...array_column($restored->steps()->recalled(), 'memories')),
-            ...array_column($memories, 'id'),
+            ...array_column($read, 'id'),
         ]));
 
         return $shown !== [] && CompanyContext::run($restored->turn->companyId, fn (): bool => $this->recollections->anyAboutMoney($shown));

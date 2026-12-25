@@ -152,6 +152,7 @@ it('Bára dostane kartu se slevou s částkami v korunách a slevou v procentech
 
     expect($numbers)->toBe([])
         ->and($payload)->toEqual([
+            'kind' => HandoffContent::NAME,
             ...array_diff_key(Turns::handoffs($company)[0]['payload'], ['requested_discount_bp' => true]),
             'requested_discount' => $requested,
             'discount_options' => ['Po slevě 10 %: 8 631 Kč s DPH', 'Po slevě 5 %: 9 110,50 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH'],

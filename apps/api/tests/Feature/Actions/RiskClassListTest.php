@@ -340,6 +340,8 @@ function approvedActionClasses(): array
         // nabídky (#1541) mění, co platí pro zákazníka, proto na povolení jako nastavení (rozhodnutí implementátora 8. 12. 2026).
         'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
+        // Zahození neodeslané úpravy odeslané nabídky (zakladatel 25. 12. 2026) jako úprava sama: zákazník ji neviděl.
+        'App\Domain\Quotes\Actions\DiscardQuoteEdit' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         // Záznam renderu PDF odeslané verze a jeho selhání (#2008, vzor #1952): zapisuje jen systém (`system_required`).
         'App\Domain\Quotes\Actions\RecordQuoteRender' => $untilGranted,

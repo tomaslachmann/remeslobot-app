@@ -30,13 +30,14 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 | stálá paměť | `stablePrefix[3]` | paměť Báry |
 | subjekt a historie | `system` + `annotations.subject_parts`: jména částí, které subjekt do popisu vložil | rozhovor |
 | paměť nástrojů | `system` + `annotations.tool_memory`: `[{id, shown: full|stale|marker}]` | `assistant_tool_records` |
-| výsledek nástroje | `ToolResult::$content` | nástroj |
+| výsledek nástroje, i s větou, kterou k němu připojil nástroj nebo brána (čekající karta) | `ToolResult::$content` | nástroj |
 | vybavená paměť u výsledku | `ToolResult::$notes` s původem `recalled` | paměť Báry |
 | rada režimu, připomínka zápisu, useknutá odpověď | `ToolResult::$notes` s původem `core` | jádro |
 
-Překladač providera z toho složí text pro model (`content` a poznámky oddělené prázdným
-řádkem). Anotace providerovi neposílá. Je to tatáž dvojice jako `for_prompt_annotated` →
-`for_prompt` v Codexu: jeden výběr, dvě čtení.
+Text pro model (`content` a poznámky oddělené prázdným řádkem) skládá `ToolResult::text()`,
+berou ho odtud překladače providerů i podklady kontroly. Anotace se providerovi
+neposílají. Je to tatáž dvojice jako `for_prompt_annotated` → `for_prompt` v Codexu:
+jeden výběr, dvě čtení.
 
 > Anotace popisují původ a podobu obsahu předaného modelu. Doménový stav, rozhodnutí
 > a obchodní pravidla zůstávají mimo ně.
@@ -101,8 +102,9 @@ Verze záznamu proto není `seq`, ale hranice transakcí:
 3. Výsledek je **změněný**, když v logu existuje událost, která některý z těch záznamů mění
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
    a její `causation_id` není žádná z akcí volání. Které záznamy typ mění, říká značka na typu; typ
-   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`,
-   kde jsou i typy, které navázaný záznam mění, ale zatím se nehlídají (#2384).
+   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`.
+   Čtení zakázky tak zastará i odesláním, přijetím, odmítnutím a stažením nabídky a změnou termínu,
+   čtení člověka založením jeho zakázky a změnou zákazníka zakázky (#2384).
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
 5. Volání, kterému se vrátil **uložený výsledek**, dostane `B = 0`: volání, které obnovený tah
    provádí podruhé (verdikt z kroku, `$resumed`), a volání, jehož akce se neprovedla znovu
@@ -144,7 +146,8 @@ zastarat má; rozlišení by chtělo údaj navíc u výsledku a spojení s `acti
 čtení. Přesnější obnova (hranice uložená v kroku s rozhodnutím brány, který vzniká před provedením)
 je možná později; stojí sloupec v `assistant_turn_steps`. Hranice z jiné databáze (pravidlo 4) se
 pozná, jen dokud ji nový cluster nedožene; v okně paměti 72 hodin to nenastane. Vazby čtené
-z payloadu (`job_id`, `original_document_id`, `supersedes_id`) nemají index (`TODO(#2386)`).
+z payloadu (`job_id`, `original_document_id`, `supersedes_id`, `from_person_id`,
+`customer_person_id`, `previous_customer_person_id`) nemají index (`TODO(#2386)`).
 
 Předpoklady, které hlídá test: událost a změna stavu se commitují v jedné transakci (`EventLog`);
 hranice je první dotaz volání, nástroj tedy nečte nic před ní; čtení neběží ve snímku starším než
@@ -240,6 +243,6 @@ v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
 | 1 (#2373) | hranice čtení (`EventLog::boundary()`) zachycená v `ToolCalls` před během, u obnoveného volání `0`; seznam akcí volání (`InvocationTrail`); vazba se čte z pole payloadu, které typ události jmenuje | `SnapshotVersions::column()` s `Str::uuid7()`; druhé volání `SnapshotVersions::of()` v `TurnReferences`; výpočet verzí při zápisu (`latest()` v `of()`); porovnání podle `seq` v `changed()`; TODO v `ToolMemory.php:85-86` |
 | 2 (nový) | `RestoredTurn` (líná hodnota, vrací `TurnRestore`) | opakovaná načtení téhož promptu a kroků na cestě kontroly; `Container` v `MeasuredReads`. `TurnRestore::prompt()` a `succeeded()` zůstanou, kde mají jiného volajícího |
 | 3 (#2372) | `ContextAnnotations`; volitelný klíč `annotations` v `Prompt` a kodeku (bez nové verze formátu, stejně jako `tool_usage` a `mode`, `Codec.php:44-47`) | `ToolMemoryBlock::in()`; `str_contains` v `ToolMemory::unchangedIn()`; druhé čtení okna paměti a druhé formátování záznamů při kontrole; veřejné `ToolMemoryBlock::entry()` |
-| 4 (nový) | `ToolResult::$notes` (volitelný klíč bloku), skládání v `ToolOutput` | lepení v `ToolCalls.php:241` a `TurnContext.php:152`; `explode("\n\n")` v `MeasuredReads.php:54` |
+| 4 (nový) | `ToolResult::$notes` (volitelný klíč bloku), skládání v `ToolResult::text()` | lepení v `ToolCalls.php:241` a `TurnContext.php:152`; `explode("\n\n")` v `MeasuredReads.php:54` |
 Proč poznámky patří do `ToolResult` a ne do kroku tahu: obnovený tah volání provede znovu a krok s výsledkem nepřepíše (`ToolCalls.php:205-207`). Hranice uložená v kroku by pak neseděla na text, který model dostal. Údaj o původu musí cestovat s textem.
 Žádná třída `PreparedContext` nevznikne. Anotovaným kontextem je sám `Prompt`, krok „odstraň metadata“ je překladač, který už existuje. Kdyby review odmítlo klíč `annotations` v portu `Ai`, náhradou je sloupec na `assistant_turns` zapsaný při sestavení kontextu; pak jsou ale sklady pravdy dva.

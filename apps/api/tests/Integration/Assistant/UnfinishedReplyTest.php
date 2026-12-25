@@ -8,8 +8,11 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\FreeSlots\CalendarEvidence;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -160,7 +163,7 @@ it('limit délky za úplným voláním: úplné volání se provede a model za j
         ->and(TradesmanTurns::lastBlock($scene))->not->toBeNull()
         ->and($results)->toHaveCount(1)
         ->and($results[0])->toBeInstanceOf(ToolResult::class)
-        ->and($results[0]->content)->toEndWith(UnfinishedReply::CUT_NOTICE)
+        ->and($results[0]->text())->toEndWith(UnfinishedReply::CUT_NOTICE)
         ->and(Turns::steps($scene->company))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply']);
 });
 
@@ -168,7 +171,15 @@ it('řádně ukončené volání větu o useknutí nenese', function () {
     $scene = Appointments::scene();
     $model = TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [Reply::withToolCall(FreeTimeTool::NAME, ['from' => '2026-11-10', 'to' => '2026-11-10']), Reply::withText('Zítra máš volno.')]);
 
-    expect(unfinishedLastSaid($model, 1)->content[0]->content)->not->toContain(UnfinishedReply::CUT_NOTICE);
+    expect(unfinishedLastSaid($model, 1)->content[0]->text())->not->toContain(UnfinishedReply::CUT_NOTICE);
+});
+
+it('výsledek volných časů s větou jádra dá kontrole stejný podklad o kalendáři jako bez ní', function () {
+    $call = new ToolCall('call_slots', FreeSlotsTool::NAME, '{"kind":"survey","from":"2026-11-11","to":"2026-11-12"}');
+    $result = new ToolResult('call_slots', '{"source":"list_free_slots","body":{"earliest_start":"2026-11-10T08:00:00+01:00"}}');
+
+    expect(CalendarEvidence::of([[$call, $result->withNote(ToolResult::CORE, UnfinishedReply::CUT_NOTICE)]]))
+        ->toBe([['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => '2026-11-11', 'to' => '2026-11-12']]]]]);
 });
 
 it('useknutí a kontrola částek sdílí strop: po useknuté odpovědi a vymyšlené částce odejde věta bez částky', function () {

@@ -52,17 +52,17 @@ final class BuildExport implements ShouldQueue
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
-        $export = $this->export();
-        if ($export->state !== CompanyExport::PREPARING) {
-            // Dřívější pokus archiv dokončil a spadl až na oznámení.
-            $this->announce($export, $announce);
-
-            return;
-        }
         $system = Actor::system($this->companyId);
         $begun = $actions->run($system, new BeginExport($this->exportId));
         if (! $begun->ok()) {
             throw new RuntimeException("Začátek skládání exportu nejde zapsat: {$begun->reason}");
+        }
+        $export = $this->export();
+        if ($begun->data['state'] !== CompanyExport::PREPARING) {
+            // Dřívější pokus archiv dokončil a spadl až na oznámení.
+            $this->announce($export, $announce);
+
+            return;
         }
         $kind = $kinds->get($export->kind);
         $archive = $store->begin($this->companyId, $this->exportId, $kind->missingFile());

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\DrawerSearch\Status;
 
 use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\AssistantTurn;
@@ -49,6 +50,11 @@ final readonly class DrawerSearchStatusStream
         return function (Event $event) use (&$written, $silent, $turn, $advance): void {
             if ($event instanceof TextDelta) {
                 $written .= $event->text;
+
+                return;
+            }
+            if ($event instanceof Restarted) {
+                $written = '';
 
                 return;
             }

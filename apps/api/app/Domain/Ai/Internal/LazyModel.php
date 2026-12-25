@@ -29,12 +29,12 @@ final readonly class LazyModel implements Model, ObservesUsage
         return ($this->driver)()->model($this->id)->reply($prompt, $onEvent);
     }
 
-    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage, Closure $mayRetry): Reply
+    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
     {
         $inner = ($this->driver)()->model($this->id);
 
         return $inner instanceof ObservesUsage
-            ? $inner->replyWithUsage($prompt, $onEvent, $onUsage, $mayRetry)
+            ? $inner->replyWithUsage($prompt, $onEvent, $onUsage)
             : $inner->reply($prompt, $onEvent);
     }
 

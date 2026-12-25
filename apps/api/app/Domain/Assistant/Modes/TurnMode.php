@@ -166,7 +166,8 @@ interface TurnMode extends Named
      * Kam jdou události streamu odpovědi modelu, jak přicházejí (návrh §1.7): `text_delta` jen
      * řemeslníkovi v aplikaci, zákazníkovi nikdy (dostane až celou zprávu po kontrole, §1.3).
      * `null` = režim nestreamuje. Příjemce nesmí vyhodit: stream je jen zrychlení, odpověď platí
-     * až uložená.
+     * až uložená. Po `restarted` začíná odpověď znovu: příjemce zahodí, co z ní zatím drží, takže
+     * dál smí předat jen to, co mu nová odpověď přepíše.
      *
      * @return (Closure(Event): void)|null
      */

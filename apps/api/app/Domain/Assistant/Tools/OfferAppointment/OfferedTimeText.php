@@ -33,7 +33,7 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
     public const string KEY = 'time';
 
     /** Věta karty nad zprávou: co ke schválenému textu při odeslání připojí {@see self::deadlineSentence()}. */
-    public const string DEADLINE_NOTE = 'K zprávě doplním, dokdy termín potvrdit.';
+    public const string DEADLINE_NOTE = 'Ke zprávě doplním, dokdy termín potvrdit.';
 
     /** Věta připojená ke zprávě; `%s` je lhůta („v úterý 10. listopadu ve 12:00“). */
     private const string DEADLINE = 'Termín prosím potvrďte nejpozději %s.';

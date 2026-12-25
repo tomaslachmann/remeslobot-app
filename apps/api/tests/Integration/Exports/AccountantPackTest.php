@@ -159,7 +159,7 @@ it('měsíc s fakturou, dobropisem a účtenkou: PDF, ISDOC, dvě tabulky a fotk
     expect($entries['uctenky/001.png'])->toBe(FileFixtures::png('hornbach'))
         ->and($entries['doklady/2026000001.pdf'])->toStartWith('%PDF')
         ->and($entries['doklady/D2026000001.isdoc'])->toContain('<ID>D2026000001</ID>')
-        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Stáhnout si ho můžeš 24 hodin.');
+        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
 });
 
 it('hotovost: „Celkem“ je částka dokladu, „K úhradě“ kolik se platí po zaokrouhlení, i u dobropisu', function () {
@@ -441,8 +441,8 @@ it('fotka, kterou nejde přečíst, balík nezastaví: řekne to tabulka, co-chy
         ->and(array_column(packRows($entries['naklady.csv']), 6))->toBe(['', 'uctenky/002.png'])
         ->and(array_column(packRows($entries['naklady.csv']), 8))->toBe(['chybí fotka', ''])
         ->and($entries['co-chybi.txt'])->toContain('uctenky/001.png: Fotka se ještě kontroluje, nebo ji nejde přečíst.')
-        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Stáhnout si ho můžeš 24 hodin.'
-            .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, seznam je přiložený v balíku.');
+        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.'
+            .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, zeptej se mě co.');
 });
 
 it('balík, export všech dat a balík jiného měsíce na sebe nečekají, týž balík podruhé nevznikne', function () {

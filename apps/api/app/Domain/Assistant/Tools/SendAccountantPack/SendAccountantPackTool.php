@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\SendAccountantPack;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -15,28 +14,24 @@ use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\MonthPack\MonthPack;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Exports\Actions\SharePack;
-use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
-use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
-use InvalidArgumentException;
 
 /**
  * „Pošli účetní podklady za říjen“ `send_accountant_pack(month, person_id?, rebuild?)` (#1626, UC-3 story #72): nad hotovým
@@ -46,7 +41,7 @@ use InvalidArgumentException;
  *
  * Účetní je člověk s rolí účetní; je-li jich víc, vybere řemeslník. Balík, který už odešel, se znovu nepošle; na výslovné
  * přání (`rebuild`) se sestaví nový. Balík z doby před koncem měsíce, který už skončil, úplný není: místo něj se sestaví nový,
- * i když už odešel ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see PackGaps}).
+ * i když už odešel ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see MonthPack::facts()}).
  * Jen v režimu řemeslník.
  */
 final readonly class SendAccountantPackTool implements TurnTool
@@ -63,16 +58,13 @@ final readonly class SendAccountantPackTool implements TurnTool
 
     /** TODO(#746): text pro model bez evalu. */
     private const array FIELDS = [
-        'month' => 'Měsíc, za který podklady jsou, YYYY-MM.',
+        'month' => MonthPack::MONTH,
         'person_id' => 'Jen když je účetních víc: ID nebo adresa people/… té, kterou řemeslník vybral; jinak vynech.',
         'rebuild' => 'True, jen když řemeslník výslovně chce podklady sestavit znovu: něco přibylo, nebo mají odejít znovu, i když už jednou odešly. Jinak vynech.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_SENT = 'Podklady účetní neodešly: ';
-
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string INVALID_MONTH = 'takový měsíc v kalendáři není. Pošli měsíc jako YYYY-MM.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_ACCOUNTANT = 'žádnou účetní nemá řemeslník zapsanou. Zeptej se ho na její jméno a e-mail, zapiš ji přes record_person s rolí accountant a zavolej send_accountant_pack znovu.';
@@ -87,9 +79,6 @@ final readonly class SendAccountantPackTool implements TurnTool
     public const string PREPARING = 'Podklady za %s se teprve připravují a účetní zatím nic neodešlo. Až budou hotové, řemeslníkovi přijde zpráva. '
         .'Řekni mu, že je připravuješ, a ať ti pak řekne, že je máš poslat; neslibuj, že odejdou samy. Pak zavolej send_accountant_pack znovu, už bez rebuild.';
 
-    /** Fakt k výsledku: co v poslaném balíku chybí. TODO(#746): změna textu pro model bez evalu. */
-    public const string GAPS = 'Co v podkladech není úplné: %s.';
-
     /** Co Bára s důvodem udělá, podle kódu odmítnutí. TODO(#746): změna textu pro model bez evalu. */
     public const array HINTS = [
         SendAccountantPackCommand::NO_EMAIL => ' Zeptej se řemeslníka na její e-mail, zapiš ho přes record_person a zavolej send_accountant_pack znovu.',
@@ -98,10 +87,7 @@ final readonly class SendAccountantPackTool implements TurnTool
 
     private const string FAILED = 'Poslání podkladů účetní nešlo navrhnout';
 
-    /** Klíč spuštění balíku odvozený z klíče volání: obnovený tah druhý nespustí. */
-    private const string PACK_KEY = ':pack';
-
-    public function __construct(private CommandCards $cards, private CardByAgreement $agreement, private Actions $actions) {}
+    public function __construct(private CommandCards $cards, private CardByAgreement $agreement, private MonthPack $packs) {}
 
     public function name(): string
     {
@@ -145,9 +131,9 @@ final readonly class SendAccountantPackTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $month = self::month($call);
+        $month = MonthPack::month($call);
         if ($month === null) {
-            return ToolOutcome::error(self::NOT_SENT.self::INVALID_MONTH);
+            return ToolOutcome::error(self::NOT_SENT.MonthPack::INVALID_MONTH);
         }
         $settled = $this->agreement->resumed($run);
         if ($settled !== null) {
@@ -181,15 +167,7 @@ final readonly class SendAccountantPackTool implements TurnTool
         if (! is_string($export)) {
             return $outcome;
         }
-        $facts = CompanyContext::run($run->turn->companyId, function () use ($outcome, $export): array {
-            $pack = CompanyExport::query()->findOrFail($export);
-            $gaps = PackGaps::of($pack);
-
-            return [
-                ...($outcome->cards->waitingId === null && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
-                ...($gaps === [] ? [] : [sprintf(self::GAPS, implode('; ', $gaps))]),
-            ];
-        });
+        $facts = CompanyContext::run($run->turn->companyId, fn (): array => MonthPack::facts(CompanyExport::query()->findOrFail($export), monthEnd: $outcome->cards->waitingId === null));
 
         return $facts === [] ? $outcome : $outcome->saying(implode(' ', [$outcome->text, ...$facts]));
     }
@@ -214,13 +192,12 @@ final readonly class SendAccountantPackTool implements TurnTool
         if ($pack !== null && ! $rebuild && ! $outdated) {
             SharePack::assertNotSent($pack->id);
         }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         if ($pack === null || $rebuild || $outdated || $pack->state !== CompanyExport::READY || $pack->expired()) {
-            $waiting = $pack === null ? new Collection : CommandCards::pending($subject, SendAccountantPackCommand::NAME, ['export_id' => [$pack->id]]);
-            $replaced = array_values($waiting->map(fn (Proposal $card): string => $card->id)->all());
+            $replaced = MonthPack::waitingCards($run, $pack);
 
             return new ToolOutcome('');
         }
+        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $input = ['export_id' => $pack->id, 'person_id' => $accountant->id, 'email' => $email];
         $command->validate($input, $subject);
 
@@ -228,20 +205,16 @@ final readonly class SendAccountantPackTool implements TurnTool
     }
 
     /**
-     * Spustí balík měsíce, nebo najde ten, který se už připravuje; měsíc bez dokladů i nákladů a budoucí měsíc balík nemá.
-     * Čekající karty `$replaced` nad starším balíkem stáhne, ať po nich neodejdou podklady, které už neplatí.
+     * Balík se napřed připraví ({@see MonthPack::start()}); poslat ho půjde dalším voláním.
      *
      * @param  list<string>  $replaced
      */
     private function prepare(ToolRun $run, LocalDate $month, array $replaced): ToolOutcome
     {
-        foreach ($replaced as $card) {
-            $withdrawn = $this->cards->withdrawn($run, $card, '');
-            if ($withdrawn?->isError === true) {
-                return $withdrawn;
-            }
+        $started = $this->packs->start($run, $month, $replaced);
+        if ($started instanceof ToolOutcome) {
+            return $started;
         }
-        $started = $this->actions->run($run->actor(), new StartExport(ExportKinds::ACCOUNTANT, $month), $run->idempotencyKey.self::PACK_KEY);
 
         return $started->ok()
             ? ToolOutcome::fromAction($started, sprintf(self::PREPARING, PackClaim::spoken($month)))
@@ -268,15 +241,5 @@ final readonly class SendAccountantPackTool implements TurnTool
     private static function refused(Rejection $rejection): ToolOutcome
     {
         return ToolOutcome::error(self::NOT_SENT.$rejection->getMessage().(self::HINTS[$rejection->reasonCode] ?? ''));
-    }
-
-    private static function month(ToolCall $call): ?LocalDate
-    {
-        $month = $call->input['month'] ?? null;
-        try {
-            return is_string($month) ? LocalDate::fromString("{$month}-01") : null;
-        } catch (InvalidArgumentException) {
-            return null;
-        }
     }
 }

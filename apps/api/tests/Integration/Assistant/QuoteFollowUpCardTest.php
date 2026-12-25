@@ -44,7 +44,7 @@ use Tests\Support\Rules;
  * | po kartě se chce model v témž zamyšlení zeptat, oznámit nebo napsat | nic z toho: kartou zamyšlení končí, rozhodnutí `acted` |
  * | porada nad firmou: karta k ceníku a pak další věc | porada pokračuje, jde přes víc věcí |
  * | „zeptej se“ jen u jiného zákazníka | odejde samo |
- * | karta čeká, nabídka přijatá / odmítnutá / stažená / nová verze | karta se stáhne sama (důvod `system`); schválení dřív, než log změnu zpracuje, nic nepošle |
+ * | karta čeká, nabídka přijatá / odmítnutá / stažená / upravená a neodeslaná / nová verze | karta se stáhne sama (důvod `system`); schválení dřív, než log změnu zpracuje, nic nepošle |
  * | karta čeká, změní se jiná nabídka téhož zákazníka | karta čeká dál |
  * | schválené na ráno, mezitím zákaz o nabídkách / o penězích | ráno neodejde |
  */
@@ -142,6 +142,7 @@ dataset('nabídka přestane čekat', [
     'zákazník ji přijal' => [fn (object $test, string $quote) => QuoteFollowUps::answer($test->company, $test->job, $test->novak, $quote)],
     'zákazník ji odmítl' => [fn (object $test, string $quote) => QuoteFollowUps::answer($test->company, $test->job, $test->novak, $quote, decline: true)],
     'řemeslník ji stáhl' => [fn (object $test, string $quote) => expect(Quotes::run($test->company, new WithdrawQuote($quote, 2))->ok())->toBeTrue()],
+    'řemeslník ji upravil a novou verzi neposlal' => [fn (object $test, string $quote) => QuoteFollowUps::unsentRevision($test->company, $quote)],
     'nová verze, jiná částka' => [fn (object $test, string $quote) => QuoteFollowUps::secondRevision($test->company, $test->job, $test->novak, $quote)],
     'nová verze, stejná částka a jiný odkaz' => [fn (object $test, string $quote) => QuoteFollowUps::secondRevision($test->company, $test->job, $test->novak, $quote, '20.000')],
 ]);

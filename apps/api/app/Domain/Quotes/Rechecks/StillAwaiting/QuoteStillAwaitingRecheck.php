@@ -11,7 +11,8 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Připomenutí nabídky z myšlení (#56) čeká na odeslání (tiché hodiny) a nabídka mezitím přestala čekat na zákazníka:
- * přijal ji, odmítl, řemeslník ji stáhl, padla se ztracenou zakázkou, nebo odešla novější verze. Zákazníkovi by přišla
+ * přijal ji, odmítl, řemeslník ji stáhl, padla se ztracenou zakázkou, odešla novější verze, nebo
+ * novější verze čeká na odeslání ({@see SentQuotes::withNewerVersion()}). Zákazníkovi by přišla
  * připomínka věci, která už neplatí, proto neodejde. Verzi nese klíč zprávy ({@see QuoteFollowUpKey}); ostatních zpráv
  * se to netýká. Že zákazník mezitím napsal, hlídá obecné přeověření `customer_wrote`.
  */
@@ -37,6 +38,7 @@ final readonly class QuoteStillAwaitingRecheck implements Recheck
         $quoteId = QuoteRevision::query()->whereKey($revisionId)->value('quote_id');
         $state = is_string($quoteId) ? Quote::query()->whereKey($quoteId)->value('state') : null;
 
-        return $state === Quote::SENT && SentQuotes::latest((string) $quoteId)?->id === $revisionId;
+        return $state === Quote::SENT && SentQuotes::latest((string) $quoteId)?->id === $revisionId
+            && SentQuotes::withNewerVersion([(string) $quoteId]) === [];
     }
 }

@@ -81,7 +81,7 @@ final class SentQuotes
     /**
      * Které z nabídek `$quoteIds` čekají na zákazníka (stav `sent`) a nad odeslanou verzí mají novější, ještě neodeslanou
      * (rozepsaná úprava nebo schválená sleva). Jediná definice „čeká novější verze“ (zakladatel 25. 12. 2026): Bára starou
-     * cenu sama neřekne ani na ni nepošle odkaz a zákazník starou verzi nepřijme. Jedním dotazem.
+     * cenu sama neřekne ani nepřipomene, nepošle na ni odkaz a zákazník starou verzi nepřijme. Jedním dotazem.
      *
      * @param  list<string>  $quoteIds
      * @return list<string> ID nabídek

@@ -22,6 +22,24 @@ final readonly class TurnCost
         public int $toolMs,
     ) {}
 
+    /**
+     * Odečte sjednocení intervalů modelu. Latence se zaokrouhluje na ms, proto ji ořízneme na konec tahu.
+     *
+     * @param  list<array{float, int}>  $intervals  začátek od startu tahu a délka volání v ms
+     */
+    public static function harnessMs(float $duration, array $intervals): float
+    {
+        sort($intervals);
+        $end = 0.0;
+        $harness = 0.0;
+        foreach ($intervals as [$start, $latency]) {
+            $harness += max(0.0, min($duration, $start) - $end);
+            $end = max($end, $start + $latency);
+        }
+
+        return $harness + max(0.0, $duration - $end);
+    }
+
     /** Řádek markdownové tabulky pro scénář `$scenario`. */
     public function row(string $scenario): string
     {

@@ -101,6 +101,7 @@ it('sleva ťuknutím: tah ví, co řemeslník odklikl, a že zákaznice nabídku
 
 it('odpověď větou: zpráva se nejdřív připravuje, pak čeká na jeho souhlas, nikdy není předaná', function () {
     FollowUpTurns::close($this->scene, $this->handoff, 'Ano, těch 10 % jí dej.');
+    Turns::drainEvents();
     $preparing = trsOutcome($this);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek vám slevu 10 % dá.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
@@ -110,6 +111,7 @@ it('odpověď větou: zpráva se nejdřív připravuje, pak čeká na jeho souhl
 
 it('předání zavřené s tím, že zákaznici nic nenapíše: o předání tah nic netvrdí', function () {
     FollowUpTurns::close($this->scene, $this->handoff, 'Zavolám jí sám.', tell: false);
+    Turns::drainEvents();
 
     expect(trsOutcome($this))->not->toHaveKey('relay');
 });

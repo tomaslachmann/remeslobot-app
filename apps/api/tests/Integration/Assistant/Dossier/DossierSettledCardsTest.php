@@ -84,9 +84,9 @@ it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a v
     $cards = array_column($dossier['settled_cards'], null, 'id');
 
     expect(array_keys($cards))->toEqualCanonicalizing([$answered, $declined])
-        ->and(array_keys($cards[$answered]))->toBe(['id', 'type', 'settled_at', 'text', 'answer', 'answered', 'result'])
+        ->and(array_keys($cards[$answered]))->toEqualCanonicalizing(['id', 'type', 'settled_at', 'text', 'answer', 'answered', 'result'])
         // Kdy řemeslník odpověděl, ve stejném tvaru jako podklad kontroly (#1281 A3): podle něj model převede „zítra“ na den.
-        ->and(array_keys($cards[$answered]['answered']))->toBe(['date', 'weekday', 'time'])
+        ->and(array_keys($cards[$answered]['answered']))->toEqualCanonicalizing(['date', 'weekday', 'time'])
         ->and($cards[$declined])->not->toHaveKey('answered')
         ->and($cards[$answered])->toMatchArray(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'v pátek', 'result' => 'answered'])
         ->and($cards[$declined])->toMatchArray(['type' => 'approval', 'text' => 'Poslat Novákovi odpověď?', 'result' => 'declined'])
@@ -101,7 +101,7 @@ it('potvrzené oznámení nemá odpověď slovy: prázdné pole ve složce klí�
 
     $shown = settledCardsOf($this->scene, $this->room)[$card] ?? [];
 
-    expect(array_keys($shown))->toBe(['id', 'type', 'settled_at', 'text', 'result'])
+    expect(array_keys($shown))->toEqualCanonicalizing(['id', 'type', 'settled_at', 'text', 'result'])
         ->and($shown)->toMatchArray(['type' => 'notice', 'text' => 'Novák poslal fotky koupelny.', 'result' => 'answered']);
 });
 

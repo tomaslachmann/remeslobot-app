@@ -189,7 +189,7 @@ it('kontext tahu zákazníka nese text jen z otázek tahů zákazníka, bez mož
         ->and($pending[0])->toBe(['id' => $own, 'created_at' => '2026-11-09T09:00:00+01:00', 'text' => 'Odvezeš starý kotel?', 'replaceable' => true])
         ->and(array_column(array_slice($pending, 1), 'id'))->toBe($internal);
     foreach (array_slice($pending, 1) as $question) {
-        expect(array_keys($question))->toBe(['id', 'created_at']);
+        expect(array_keys($question))->toEqualCanonicalizing(['id', 'created_at']);
     }
     expect($context)->not->toContain('sleva', 'slevu', 'marže', 'options', 'Odvezu ho', 'kind', 'weekend_reminders', 'initiated_limit', 'customer_note', 'Hlídač', 'Soused');
 });

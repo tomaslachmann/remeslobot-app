@@ -101,8 +101,9 @@ Verze záznamu proto není `seq`, ale hranice transakcí:
 3. Výsledek je **změněný**, když v logu existuje událost, která některý z těch záznamů mění
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
    a její `causation_id` není žádná z akcí volání. Které záznamy typ mění, říká značka na typu; typ
-   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`,
-   kde jsou i typy, které navázaný záznam mění, ale zatím se nehlídají (#2384).
+   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`.
+   Čtení zakázky tak zastará i odesláním, přijetím, odmítnutím a stažením nabídky a změnou termínu,
+   čtení člověka založením jeho zakázky a změnou zákazníka zakázky (#2384).
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
 5. Volání, kterému se vrátil **uložený výsledek**, dostane `B = 0`: volání, které obnovený tah
    provádí podruhé (verdikt z kroku, `$resumed`), a volání, jehož akce se neprovedla znovu
@@ -144,7 +145,8 @@ zastarat má; rozlišení by chtělo údaj navíc u výsledku a spojení s `acti
 čtení. Přesnější obnova (hranice uložená v kroku s rozhodnutím brány, který vzniká před provedením)
 je možná později; stojí sloupec v `assistant_turn_steps`. Hranice z jiné databáze (pravidlo 4) se
 pozná, jen dokud ji nový cluster nedožene; v okně paměti 72 hodin to nenastane. Vazby čtené
-z payloadu (`job_id`, `original_document_id`, `supersedes_id`) nemají index (`TODO(#2386)`).
+z payloadu (`job_id`, `original_document_id`, `supersedes_id`, `from_person_id`,
+`customer_person_id`, `previous_customer_person_id`) nemají index (`TODO(#2386)`).
 
 Předpoklady, které hlídá test: událost a změna stavu se commitují v jedné transakci (`EventLog`);
 hranice je první dotaz volání, nástroj tedy nečte nic před ní; čtení neběží ve snímku starším než

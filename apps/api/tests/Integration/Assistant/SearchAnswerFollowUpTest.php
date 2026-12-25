@@ -106,7 +106,7 @@ it('doplňující otázka s částkou z get_total tohoto tahu odejde přes {tota
     DrawerSearches::runTurn($scene);
 
     [$check] = DrawerTotals::checks($model);
-    expect(array_keys(DrawerTotals::checkSubject($check)))->toBe(['sentence', 'today', 'totals', 'records', 'follow_up'])
+    expect(array_keys(DrawerTotals::checkSubject($check)))->toEqualCanonicalizing(['sentence', 'today', 'totals', 'records', 'follow_up'])
         ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('Teď ti dluží '.SpokenAmount::of(847000 + 1513000).'.');
 });
 

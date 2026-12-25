@@ -96,20 +96,17 @@ final class DrawerTotals
     /** @return list<array{text: string, error: bool}> výsledky nástrojů tahu, jak je model dostal; kontrolní volání nástroje nemá */
     public static function toolResults(FakeModel $model): array
     {
-        $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== SearchAnswerCheck::NAME));
-
-        return array_map(function (Prompt $prompt): array {
-            $result = array_last($prompt->messages)->content[0];
+        return array_map(function (ToolResult $result): array {
             $cut = strpos($result->content, "\n\nV tomto tahu");
 
             return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
-        }, array_slice($turn, 1));
+        }, ReplyTurns::toolResults($model));
     }
 
     /** @return list<Prompt> volání kontroly věty hledání v tahu */
     public static function checks(FakeModel $model): array
     {
-        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === SearchAnswerCheck::NAME));
+        return ReplyTurns::checkCalls($model, SearchAnswerCheck::NAME);
     }
 
     /** @return array<string, mixed> data, která kontrola dostala k posouzení */

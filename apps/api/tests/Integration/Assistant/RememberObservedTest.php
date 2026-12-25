@@ -103,7 +103,7 @@ it('v rozhovoru s řemeslníkem si Bára drobnost zapíše jako to, čeho si vš
         Reply::withText('Dobře.'),
     ]);
 
-    expect(array_last($model->prompts()[1]->messages)->content[0]->isError)->toBeFalse()
+    expect(ReplyTurns::toolResult($model, 'call_remember')->isError)->toBeFalse()
         ->and(noticedRows($scene->company))->toHaveCount(1)
         ->and(noticedRows($scene->company)[0])->toMatchArray(['subject_type' => 'person', 'person_id' => $scene->customerId, 'origin' => 'observed', 'text' => OBSERVED_LATE]);
 });

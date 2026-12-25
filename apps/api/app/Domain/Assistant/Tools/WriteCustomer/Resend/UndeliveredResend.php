@@ -105,10 +105,10 @@ final readonly class UndeliveredResend
                 return $refusal(self::OTHER_CHANNEL);
             }
             $topic = $message->topic ?? $topic;
-            $stop = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL)
-                ?? app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $topic);
+            $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
+            $stop = $unreachable === null ? app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $topic) : $refusal($unreachable);
             if ($stop !== null) {
-                return $refusal($stop);
+                return $stop;
             }
 
             return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];

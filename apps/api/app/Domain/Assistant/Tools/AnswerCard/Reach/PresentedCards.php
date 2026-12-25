@@ -8,10 +8,12 @@ use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\TurnKey;
 
 /**
  * Které karty řemeslníkovi předložil tah, jenž napsal odpověď Báry ({@see CardInReach}, ADR 0049 dodatek). Jen fakta
@@ -29,6 +31,10 @@ use App\Domain\Proposals\Proposal;
  *   s `proposal_id` má i karta, kterou tah jen založil, a co z ní vznikne až po odpovědi, předložené není (patří mezi
  *   karty, které přišly po odpovědi, kolo 3 L1).
  *
+ * O čem mluvily výsledky nástrojů, předkládá jen odpověď, kterou tah skončil: ta je zapsaná až po všech jeho krocích. Větu,
+ * kterou nechal uprostřed práce (Hlídač po stažení karty), napsal dřív, než její krok a další kroky vznikly, takže o jejich
+ * kartách nemluví (review #2311 kolo 7 S1). Pozná se podle klíče odpovědi ({@see TurnKey::final()}), ne podle času: krok má čas databáze a odpověď čas aplikace.
+ *
  * Odpověď bez tahu (zpráva od systému) nepředkládá nic, místo po smazané odpovědi ({@see AnsweredQuestion::speaks()}) taky ne. Čte v rozhovoru a firmě z kontextu volajícího.
  */
 final readonly class PresentedCards
@@ -45,8 +51,9 @@ final readonly class PresentedCards
         $last = $results->last();
         $ids = QuestionCards::stored($reply->body) ?? [];
         $settled = $this->outcomesTaken($reply);
+        $endsTurn = $reply->id === EntryIds::derived(TurnKey::final($reply->turn_id));
         foreach ($results as $step) {
-            if (! $step->is_error || $step === $last) {
+            if ($endsTurn && (! $step->is_error || $step === $last)) {
                 $ids = [...$ids, ...($step->presented_proposal_ids ?? [])];
             }
             if (! $step->is_error && $step->proposal_id !== null) {

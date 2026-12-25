@@ -45,6 +45,10 @@ interface OutgoingChannel extends Named
      */
     public function evidence(RestoredTurn $restored, Draft $draft): array;
 
-    /** Text, který místo návrhu odejde, když pokusy došly na nálezu; `null` = jen výsledek, že došly. */
+    /**
+     * Text, který kanál nabízí místo návrhu, když pokusy došly na nálezu; `null` = jen výsledek, že došly. Co se s ním
+     * stane, určuje volající, ne šev: u odpovědi zákazníkovi a věty řemeslníkovi odejde místo návrhu, u zprávy z rozhovoru
+     * s řemeslníkem je to totéž znění, které samo odejít nesmí a jde jen ke schválení (#2311).
+     */
     public function fallback(AssistantTurn $turn, Draft $draft): ?string;
 }

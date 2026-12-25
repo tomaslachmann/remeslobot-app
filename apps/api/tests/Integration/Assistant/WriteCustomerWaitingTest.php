@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -49,6 +50,7 @@ use Tests\Support\Rules;
  * | nedoručená zpráva jiným kanálem (`resend`) | nic neodejde, týž fakt |
  * | Hlídač nad místností zákazníka | nic neodejde, týž fakt |
  * | jiný zákazník | odejde |
+ * | Bára zprávu vzala zpátky už v tahu 1, dřív než o ní řemeslník mohl rozhodnout | další znění čeká na jeho ano, dokud o něm nerozhodne |
  * | v místnosti čeká jiná karta (odpověď na dotaz) | odejde |
  */
 
@@ -201,6 +203,65 @@ it('jiná karta v místnosti (odpověď na dotaz zákaznice) zprávu nezastaví'
     Proposals::approval($this->scene->company, $this->novakova['room'], ['type' => $reply->name, 'input' => $reply->input]);
 
     TradesmanTurns::ask($this->scene, 'Napiš Novákové, že přijdu v devět.', [wcwNine($this->scene), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.')]);
+
+    expect(wcwBodies($this->scene))->toBe([WCW_NINE]);
+});
+
+/** Tah 1: kontrola ve zprávě s osmou něco našla a Bára ji v témž tahu vzala zpátky, nové znění nenapsala. */
+function wcwTakenBack(Appointments $scene): void
+{
+    $finding = json_encode(['checked' => [['quote' => 'v osm', 'reason' => 'v tradesman_said není', 'is_finding' => true]], 'instructed' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    TradesmanTurns::ask($scene, 'Napiš Novákové, že přijdu ráno.', [
+        WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WCW_EIGHT]), Reply::withText($finding),
+        fn (): Reply => Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => wcwCards($scene)[0]], id: 'call_withdraw'),
+        Reply::withText('Ještě se na to podívám.'),
+    ]);
+    expect(wcwCards($scene))->toHaveCount(1)
+        ->and(Proposals::load($scene->company, wcwCards($scene)[0])->status->value)->toBe('withdrawn')
+        ->and(wcwBodies($scene))->toBe([]);
+}
+
+/** Další tah, ve kterém Bára napíše Novákové zprávu s devátou a kontrola ji pustí; vrátí ID karet, které potom čekají. @return list<string> */
+function wcwNext(Appointments $scene, string $said): array
+{
+    TradesmanTurns::ask($scene, $said, [wcwNine($scene), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+
+    return array_values(array_filter(wcwCards($scene), fn (string $card): bool => Proposals::load($scene->company, $card)->status->value === 'pending'));
+}
+
+it('zpráva s nálezem vzatá zpátky dřív, než o ní mohl rozhodnout: další znění čeká na jeho ano, a až o něm rozhodne, další zprávy zase odchází', function (string $decision, array $bodies) {
+    wcwTakenBack($this->scene);
+
+    $waiting = wcwNext($this->scene, 'Díky.');
+    expect($waiting)->toHaveCount(1)
+        ->and(wcwBodies($this->scene))->toBe([]);
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, $waiting[0], ['decision' => $decision]);
+    WriteCustomerScene::drain();
+
+    expect(wcwNext($this->scene, 'Napiš jí, že přijdu v devět.'))->toBe([])
+        ->and(wcwBodies($this->scene))->toBe($bodies);
+})->with([
+    'schválil' => ['approve', [WCW_NINE, WCW_NINE]],
+    'odmítl' => ['decline', [WCW_NINE]],
+]);
+
+it('rozhodnutí o kartě, která nevznikla v rozhovoru, nález nezavře: další znění čeká na jeho ano', function () {
+    wcwTakenBack($this->scene);
+    $reply = CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => 'Pošlete nám prosím fotky koupelny.'], null, OwnTextReply::NAME);
+    $card = Proposals::approval($this->scene->company, $this->novakova['room'], ['type' => $reply->name, 'input' => $reply->input]);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'decline']);
+    WriteCustomerScene::drain();
+
+    expect(wcwNext($this->scene, 'Díky.'))->toHaveCount(1)
+        ->and(wcwBodies($this->scene))->toBe([]);
+});
+
+it('zpráva vzatá zpátky jiné zákaznici dalšímu zákazníkovi nebrání: odejde', function () {
+    WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420777666555');
+    wcwTakenBack($this->scene);
+
+    TradesmanTurns::ask($this->scene, 'Dvořákovi napiš, že přijdu v devět.', [wcwNine($this->scene, ['name' => 'Petr Dvořák']), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem mu to.')]);
 
     expect(wcwBodies($this->scene))->toBe([WCW_NINE]);
 });

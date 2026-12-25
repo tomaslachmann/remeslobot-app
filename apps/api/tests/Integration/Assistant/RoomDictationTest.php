@@ -153,7 +153,7 @@ it('zpráva bez místnosti žádné room_id parťákovi nenese', function () {
         ->and(roomDictationCards($this)[0]['subject_id'])->toBe($this->room);
 });
 
-it('kontrola jeho slov platí i z místnosti: co řemeslník neřekl, neodejde a nic ke schválení nevznikne', function () {
+it('kontrola jeho slov platí i z místnosti: co řemeslník neřekl, samo neodejde a znění čeká na jeho ano s označeným údajem', function () {
     roomDictationPut($this, $this->room)->assertOk();
     $wrong = fn (string $id) => roomDictationWrite($this, ['room_id' => $this->room], $id, 'Pan Hájek vám to udělá za 900 Kč.');
     $model = FakeModel::swap([
@@ -165,8 +165,11 @@ it('kontrola jeho slov platí i z místnosti: co řemeslník neřekl, neodejde a
     TradesmanTurns::run($this->scene);
     roomDictationDrain();
 
-    expect(array_last(RecordTools::results($model))['error'])->toBeTrue()
-        ->and(roomDictationCards($this))->toBe([])
+    $cards = roomDictationCards($this);
+
+    expect(array_last(RecordTools::results($model))['error'])->toBeFalse()
+        ->and($cards)->toHaveCount(1)
+        ->and(json_decode((string) $cards[0]['payload'], true, flags: JSON_THROW_ON_ERROR)['text'])->toContain('jen si nejsem jistá tímhle: „900 Kč“. Můžu to i tak poslat?')
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 });
 

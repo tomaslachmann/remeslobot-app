@@ -38,10 +38,9 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
         $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
-        // TODO(#1622): lhůta zaseknutí běží od založení exportu, ne od začátku skládání. Export, který ve frontě `exports`
-        // (jeden worker pro všechny firmy) čeká déle, tu další spuštění označí za neúspěšný a jeho úloha pak skončí bez
-        // oznámení. Exporty i balíky už spouští i Bára (#1624, #1626); než bude firem tolik, aby fronta čekala hodiny, má se lhůta měřit od začátku skládání.
-        DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', CompanyExport::stuckBefore())
+        $stuck = CompanyExport::query()->where('state', CompanyExport::PREPARING)->orderBy('id')->lockForUpdate()->get()
+            ->filter(fn (CompanyExport $export): bool => $export->stuck())->modelKeys();
+        DB::table('company_exports')->whereIn('id', $stuck)
             ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
 
         $id = (string) Str::uuid7();

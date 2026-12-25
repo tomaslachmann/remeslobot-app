@@ -2,6 +2,7 @@
 
 namespace App\Domain\Exports;
 
+use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
@@ -15,7 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Export dat firmy (CONTEXT: Export, #71): jedna žádost o archiv druhu z {@see ExportKinds}
  * (všechna data, nebo balík pro účetní za měsíc) a jak dopadla. Patří firmě, vidí ho každý
- * její člen (každý je vlastník). Zapisují ho jen {@see StartExport}, {@see FinishExport} a {@see SharePack}; model nikdo neukládá.
+ * její člen (každý je vlastník). Zapisují ho jen {@see StartExport}, {@see BeginExport},
+ * {@see FinishExport} a {@see SharePack}; model nikdo neukládá.
  *
  * @property string $id
  * @property string $company_id
@@ -24,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $requested_by uživatel, který o export požádal
  * @property 'preparing'|'ready'|'failed' $state {@see self::PREPARING}, {@see self::READY}, nebo {@see self::FAILED}
  * @property int $missing kolik věcí se do archivu nedostalo
+ * @property CarbonImmutable|null $started_at kdy ho úloha začala skládat, naposledy; `null`, dokud čeká ve frontě
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export
  * @property string|null $link_token_hash otisk tokenu odkazu bez přihlášení ({@see PackLink}); `null`, dokud ho účetní nedostala
@@ -42,8 +45,11 @@ final class CompanyExport extends Model
     /** Jak dlouho jde hotový archiv stáhnout (#71: „odkaz ke stažení na 24 hodin“). */
     public const int VALID_HOURS = 24;
 
-    /** Export, který se připravuje déle, nemá kdo dokončit (ztracená úloha): platí za neúspěšný a neblokuje další. */
+    /** Export, který se skládá déle, nemá kdo dokončit (ztracená úloha): platí za neúspěšný a neblokuje další. */
     public const int STUCK_AFTER_HOURS = 2;
+
+    /** Jak dlouho smí čekat ve frontě (jeden worker pro všechny firmy), než platí za ztracený i ten, který nikdo skládat nezačal. */
+    public const int QUEUED_AT_MOST_HOURS = 24;
 
     protected $table = 'company_exports';
 
@@ -67,16 +73,12 @@ final class CompanyExport extends Model
         return $this->state === self::READY && ! $this->expired();
     }
 
-    /** Připravuje se tak dlouho, že ho už nikdo nedokončí ({@see self::STUCK_AFTER_HOURS}). */
+    /** Skládá se, nebo na skládání čeká tak dlouho, že ho už nikdo nedokončí. */
     public function stuck(): bool
     {
-        return $this->state === self::PREPARING && $this->created_at->lessThan(self::stuckBefore());
-    }
+        $until = $this->started_at?->addHours(self::STUCK_AFTER_HOURS) ?? $this->created_at->addHours(self::QUEUED_AT_MOST_HOURS);
 
-    /** Export připravovaný od dřívějška je ztracený; totéž pravidlo pro {@see self::stuck()} i dotaz {@see StartExport}. */
-    public static function stuckBefore(): CarbonImmutable
-    {
-        return CarbonImmutable::now()->subHours(self::STUCK_AFTER_HOURS);
+        return $this->state === self::PREPARING && $until->lessThan(CarbonImmutable::now());
     }
 
     /** Poslední export druhu `$kind` (a měsíce `$month`) firmy v kontextu; běžící je vždy ten poslední. */
@@ -89,6 +91,7 @@ final class CompanyExport extends Model
     {
         return [
             'missing' => 'integer',
+            'started_at' => 'immutable_datetime',
             'ready_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',

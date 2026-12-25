@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
@@ -165,10 +166,17 @@ it('druhý požadavek během běhu vrátí stejný export a úloha je jedna; po 
     Queue::assertPushed(BuildExport::class, 2);
 });
 
-it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřejní', function () {
+it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřejní', function (bool $begun, int $hours) {
     $lost = ($this->start)()->json('id');
-    $this->travel(CompanyExport::STUCK_AFTER_HOURS * 60 - 1)->minutes();
+    if ($begun) {
+        // Čekání ve frontě se do lhůty skládání nepočítá.
+        $this->travel(20)->hours();
+        ($this->show)($lost)->assertJsonPath('state', 'preparing');
+        expect(CompanyActions::run($this->company, new BeginExport($lost))->ok())->toBeTrue();
+    }
+    $this->travel($hours * 60 - 1)->minutes();
     ($this->show)($lost)->assertJsonPath('state', 'preparing');
+    expect(($this->start)()->json('id'))->toBe($lost);
     $this->travel(2)->minutes();
     // Aplikace to pozná hned, ne až po další žádosti; jinak by „nové nezaloží“ platilo napořád.
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
@@ -178,6 +186,33 @@ it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřej
     ($this->build)($lost);
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
     expect(app(ArchiveStore::class)->find($this->companyId, $lost))->toBeNull();
+})->with([
+    'spadla při skládání' => [true, CompanyExport::STUCK_AFTER_HOURS],
+    'nikdy nezačala' => [false, CompanyExport::QUEUED_AT_MOST_HOURS],
+]);
+
+it('export, který ve frontě čekal déle než lhůtu skládání, se složí; každý pokus lhůtu začne znovu', function () {
+    $id = ($this->start)()->json('id');
+    $this->travel(CompanyExport::STUCK_AFTER_HOURS + 1)->hours();
+    $started = fn (): ?string => CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($id)->started_at?->toIso8601String());
+    exportOnly(brokenPart());
+
+    expect(fn () => ($this->build)($id))->toThrow(RuntimeException::class);
+    $first = $started();
+    $this->travel(5)->minutes();
+    ($this->build)($id, 3);
+
+    expect($first)->not->toBeNull()->and($started())->toBeGreaterThan($first);
+    ($this->show)($id)->assertJsonPath('state', 'ready');
+});
+
+it('začátek skládání zapisuje jen systém', function () {
+    $id = ($this->start)()->json('id');
+
+    $result = CompanyActions::run($this->company, new BeginExport($id), actor: Actor::tradesman($this->companyId, $this->user->id));
+
+    expect($result->ok())->toBeFalse();
+    ($this->show)($id)->assertJsonPath('state', 'preparing');
 });
 
 it('export, který doběhne ve chvíli druhého požadavku, se vrátí místo chyby', function () {

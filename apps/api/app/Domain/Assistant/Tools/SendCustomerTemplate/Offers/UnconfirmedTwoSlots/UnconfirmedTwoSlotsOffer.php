@@ -8,7 +8,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 
 /**
  * Zpráva po uvolnění termínu, který zákazník do lhůty nepotvrdil, a dva jiné časy ({@see UnconfirmedTwoSlotsTemplate},
- * neutrální, #231). Model dá jen ID uvolněného termínu; jestli ho uvolnila Bára podle dohody nebo systém, ne řemeslník,
+ * #231). Model dá jen ID uvolněného termínu; jestli ho uvolnila Bára podle dohody nebo systém, ne řemeslník,
  * ověří {@see ReleasedAppointment::unconfirmed()} a oba časy spočítá kód z kalendáře. Obsazený čas zprávu před odesláním
  * stáhne stejně jako omluvu (`SlotsStillFreeRecheck`). Bez dvou časů se Bára zákazníka zeptá vlastními slovy.
  */

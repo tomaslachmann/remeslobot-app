@@ -23,6 +23,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -60,7 +61,7 @@ beforeEach(function () {
     Outbound::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
-    GrantedAreas::install();
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
     Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     $this->busy = (string) Str::uuid7();

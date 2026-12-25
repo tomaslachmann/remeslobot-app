@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\DayBefore;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -32,14 +33,8 @@ final readonly class TomorrowConfirmTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Připomenutí domluveného termínu: nic nového neslibuje, je neutrální (#227). Tvrzení musí být domluvený termín, hlídá to ten, kdo šablonu posílá. */
-    public function area(): ?string
-    {
-        return null;
-    }
-
-    /** Je o termínu: drží ho zákaz zahajovat zprávy o termínech (#260). */
-    public function topic(): string
+    /** @return class-string<TemplateArea> */
+    public function area(): string
     {
         return AppointmentsArea::class;
     }

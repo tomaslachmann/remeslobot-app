@@ -65,14 +65,15 @@ use Tests\Support\Rules;
  * | zákazník bez kontaktu | termín domluvený, oznámení řekne, že kontakt chybí |
  * | zákazník „mluvím jen já“ | termín čeká na řemeslníka, karta |
  * | firma bez výchozích dohod | termín čeká na řemeslníka, karta |
- * | cena, sleva, šablona z myšlení | karta, jako dnes |
+ * | cena, sleva | karta, jako dnes |
+ * | šablona o termínu z myšlení | odejde a řemeslník dostane oznámení (#56, podrobně `AppointmentTemplatesAgreementTest`) |
  * | částka a splatnost vystavené faktury (tvrzení `invoice`, vlastní oblast `invoice_facts`, #1930) | odejde a řemeslník dostane oznámení |
  * | šablona o penězích nebo o faktuře z myšlení | karta, jako dnes: modul oblasti značku nenese |
  * | šablona zpráv z myšlení (upomínka) i s výchozí dohodou o zprávách | karta: dohoda pouští jen zprávy vlastními slovy (#2023) |
  * | faktura (asistent) | odmítnuto, jako dnes |
  * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
  * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
- * | každá šablona zprávy | oblast, téma i verdikt brány jako před výslovným zařazením šablon (#1613 část B); připomenutí nabídky podle výchozí dohody (#56) |
+ * | každá šablona zprávy | oblast, téma i verdikt brány podle tabulky; termíny a připomenutí nabídky podle výchozí dohody (#56) |
  */
 
 uses(CleanDatabase::class);
@@ -204,7 +205,7 @@ it('odpověď s potvrzenou cenou jde dál na kartu a zákazník cenu nedostane',
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
-it('výchozí dohody dají povolení oblasti termínů a tvrzení o faktuře: cena, sleva i šablony z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
+it('výchozí dohody dají povolení oblasti termínů i s jejími šablonami a tvrzení o faktuře: cena, sleva a ostatní šablony z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
     $scene = defaultAutonomyBase();
 
     expect(app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value)->toBe($decision);
@@ -214,7 +215,7 @@ it('výchozí dohody dají povolení oblasti termínů a tvrzení o faktuře: ce
     'částka a splatnost vystavené faktury' => [InvoiceClaim::class, 'execute_and_notify'],
     'předaná sleva' => [RelayedDiscountClaim::class, 'propose'],
     'faktura' => [IssueDocument::class, 'reject'],
-    'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
+    'šablona termínů z myšlení' => [AppointmentsArea::class, 'execute_and_notify'],
     // Review #1933 L3: oblast faktury je povolená výchozí dohodou, šablona z myšlení přesto jde na kartu.
     'šablona o faktuře z myšlení' => [InvoiceFactsArea::class, 'propose'],
     'šablona o penězích z myšlení' => [MoneyArea::class, 'propose'],
@@ -234,22 +235,22 @@ it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; r
 });
 
 /**
- * Zařazení produkčních šablon před výslovnou oblastí (#1613 část B, stav main 8. 12. 2026): šablona => [oblast `area()`,
+ * Zařazení produkčních šablon (#1613 část B, termíny podle dohody #56): šablona => [oblast `area()`,
  * téma `topic()`, verdikt brány o oblasti s výchozími dohodami, verdikty brány o `send_customer_template` s touto
  * šablonou]. Šablona mimo katalog myšlení oblast do brány nepřidá; nástroj ji pak odmítne sám.
  *
  * @return array<string, array{?string, ?string, ?string, list<string>}>
  */
-function templateAreasBeforeExplicit(): array
+function templateAreaTable(): array
 {
     return [
-        'appointment_confirmed' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
-        'still_confirming' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
-        'confirm_reminder' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
-        'tomorrow_confirm' => [null, 'appointments', null, ['execute']],
-        'apology_two_slots' => [null, 'appointments', null, ['execute']],
-        'apology_no_slots' => [null, 'appointments', null, ['execute']],
-        'unconfirmed_two_slots' => [null, 'appointments', null, ['execute']],
+        'appointment_confirmed' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'still_confirming' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'confirm_reminder' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'tomorrow_confirm' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'apology_two_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'apology_no_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
+        'unconfirmed_two_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
         'receipt_confirmation' => [null, 'messages', null, ['execute']],
         'invoice_issued' => [null, 'money', null, ['execute']],
         'credit_note_issued' => [null, 'money', null, ['execute']],
@@ -267,7 +268,7 @@ function templateAreasBeforeExplicit(): array
     ];
 }
 
-it('výslovná oblast šablon nic nemění: oblast, téma i verdikt brány s výchozími dohodami jsou jako dřív', function (string $template, ?string $area, ?string $topic, ?string $areaVerdict, array $gate) {
+it('oblast, téma i verdikt brány s výchozími dohodami má každá šablona podle tabulky', function (string $template, ?string $area, ?string $topic, ?string $areaVerdict, array $gate) {
     $scene = defaultAutonomyBase();
     $module = app(MessageTemplates::class)->get($template);
     $name = fn (?string $class): ?string => $class === null ? null : app(TemplateAreas::class)->ofClass($class)?->name();
@@ -278,10 +279,10 @@ it('výslovná oblast šablon nic nemění: oblast, téma i verdikt brány s vý
     expect([$name($module->area()), $name($module->topic())])->toBe([$area, $topic])
         ->and($module->area() === null ? null : $decide($module->area()))->toBe($areaVerdict)
         ->and(array_map($decide, [$tool->riskType(), ...$tool->callRiskTypes($call)]))->toBe($gate);
-})->with(array_combine(array_keys(templateAreasBeforeExplicit()), array_map(fn (string $template, array $row) => [$template, ...$row], array_keys(templateAreasBeforeExplicit()), templateAreasBeforeExplicit())));
+})->with(array_combine(array_keys(templateAreaTable()), array_map(fn (string $template, array $row) => [$template, ...$row], array_keys(templateAreaTable()), templateAreaTable())));
 
 it('tabulka zařazení šablon pokrývá každou produkční šablonu', function () {
     $production = array_filter(app(MessageTemplates::class)->all(), fn ($template) => str_starts_with($template::class, 'App\\'));
 
-    expect(array_map(fn ($template) => $template->name(), array_values($production)))->toEqualCanonicalizing(array_keys(templateAreasBeforeExplicit()));
+    expect(array_map(fn ($template) => $template->name(), array_values($production)))->toEqualCanonicalizing(array_keys(templateAreaTable()));
 });

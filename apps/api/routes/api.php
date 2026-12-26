@@ -33,6 +33,7 @@ use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
 use App\Http\Controllers\Exports\ExportController;
+use App\Http\Controllers\Files\FileContentController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolPdfController;
 use App\Http\Controllers\HealthController;
@@ -124,6 +125,9 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
         Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
             ->name('companies.conversation.messages.put');
+        // Co přečíst nahlas z uložené odpovědi (#2446); ptá se služba `voice` pod tokenem řemeslníka.
+        Route::get('/companies/{company}/conversation/entries/{entry}/speech', [ConversationController::class, 'speech'])->whereUuid(['company', 'entry'])
+            ->name('companies.conversation.entries.speech');
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
         Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.conversation.seen');
@@ -212,6 +216,9 @@ Route::middleware('user')->group(function () {
             ->name('companies.handover-protocols.pdf');
         Route::get('/companies/{company}/papers/{paper}/pdf', PaperPdfController::class)->whereUuid(['company', 'paper'])
             ->name('companies.papers.pdf');
+        // Obsah uloženého souboru firmy (#1548): fotka účtenky i jiný soubor, jedna adresa pro všechny.
+        Route::get('/companies/{company}/files/{file}', FileContentController::class)->whereUuid(['company', 'file'])
+            ->name('companies.files.show');
         // Dokument v jiném formátu (#2287): hotový soubor a jeho vyžádání.
         Route::get('/companies/{company}/papers/{paper}/files/{format}', [PaperFileController::class, 'show'])->whereUuid(['company', 'paper'])
             ->name('companies.papers.files.show');

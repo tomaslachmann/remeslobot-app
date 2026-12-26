@@ -91,12 +91,14 @@ beforeEach(function () {
 afterEach(fn () => HoldTurns::repair());
 
 /** Tah: zákazník napíše `$text`, Bára zavolá nástroj `$tool` se vstupem `$input` a odpoví. Vrátí výstup volání. */
-function agreedTimeTurn(mixed $test, string $text, string $tool, array $input): ToolOutcome
+function agreedTimeTurn(mixed $test, string $text, string $tool, array $input, AssistantMode $mode = AssistantMode::Customer): ToolOutcome
 {
     Rooms::sms($test->scene->company, AGREED_PHONE, $text);
     RecordingDecision::forget();
-    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_agreed'), ReplyTurns::call('Vyřídila jsem to.', id: 'call_reply_agreed'), ReplyTurns::checkPasses()]);
-    Turns::run($test->scene->company, $test->room);
+    // Hovor nemá reply_customer, mozek odpoví textem.
+    $answer = $mode === AssistantMode::Phone ? [Reply::withText('Hotovo.'), ReplyTurns::forcedFails()] : [ReplyTurns::call('Vyřídila jsem to.', id: 'call_reply_agreed'), ReplyTurns::checkPasses()];
+    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_agreed'), ...$answer]);
+    Turns::run($test->scene->company, $test->room, $mode);
     Turns::drainEvents();
 
     return RecordingDecision::output('call_agreed');
@@ -145,11 +147,11 @@ function agreedTimeReached(): array
 }
 
 /** Přesun ze čtvrtka v tahu; vrátí ID původního termínu, přesunu a karty řemeslníka. */
-function agreedTimeMovedInTurn(mixed $test, bool $outside = false): array
+function agreedTimeMovedInTurn(mixed $test, bool $outside = false, AssistantMode $mode = AssistantMode::Customer): array
 {
     $original = agreedTimeOriginal($test, $outside);
     Turns::drainEvents();
-    $result = agreedTimeTurn($test, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove());
+    $result = agreedTimeTurn($test, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove(), $mode);
     expect($result->isError)->toBeFalse();
     $moved = HoldTurns::facts($result)['appointment_id'];
     $card = CompanyContext::run($test->scene->company->id, fn () => (string) Proposal::query()->where('type', 'question')->where('payload->appointment_id', $moved)->value('id'));
@@ -220,6 +222,22 @@ it('zrušení v hovoru (režim phone) jde stejnou cestou', function () {
 
     expect(RecordingDecision::output('call_phone')->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
         ->and($this->scene->load($id)->end_reason)->toBe(EndReason::Cancelled);
+});
+
+it('v hovoru Bára čte časy termínů slovy: podržený přesun, platný termín místo přesunutého i domluvené termíny', function () {
+    PhoneTestMode::register();
+    [$original, $moved, $card] = agreedTimeMovedInTurn($this, mode: AssistantMode::Phone);
+    CardAnswers::answer($this->scene, $card, ['option' => 'confirm']);
+    $spoken = '2026-11-12T09:00:00+01:00 (slovy: ve čtvrtek dvanáctého listopadu v devět hodin)';
+
+    $superseded = agreedTimeTurn($this, 'Tu středu zrušte.', CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], AssistantMode::Phone);
+    $missing = agreedTimeTurn($this, 'Zrušte ten pátek.', CancelAgreedTimeTool::NAME, ['starts_at' => '2026-11-13T09:00:00+01:00', 'job_id' => null], AssistantMode::Phone);
+    $again = agreedTimeTurn($this, 'Radši pátek v devět.', MoveAgreedTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => null, 'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']]], AssistantMode::Phone);
+
+    expect($superseded->text)->toBe(sprintf(AgreedTimeOfTurn::MOVED, $original, $moved, $spoken))
+        ->and($missing->text)->toBe(AgreedTimeOfTurn::NOT_AGREED.' '.sprintf(AgreedTimeOfTurn::AGREED_TIMES, $spoken))
+        ->and($again->isError)->toBeFalse()
+        ->and(HoldTurns::facts($again)['parts'])->toBe([['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00', 'spoken' => 'v pátek třináctého listopadu v devět hodin']]);
 });
 
 it('poptávka z rozhovoru: tah, který domluvený termín zruší, jí kartu poptávky znovu nezaloží', function () {

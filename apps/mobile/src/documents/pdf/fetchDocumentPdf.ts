@@ -4,7 +4,7 @@ import { isRejection } from '@/api/rejection';
 import { pdfFile, type DocumentFile } from './documentFile';
 
 /** PDF vystaveného dokladu: bajty a jméno souboru (tištěné číslo dokladu), nebo „ještě se připravuje“. */
-export type DocumentPdf = { status: 'ready'; bytes: Uint8Array; fileName: string } | { status: 'preparing' };
+export type DocumentPdf = { status: 'ready'; bytes: Uint8Array; fileName: string; file: DocumentFile } | { status: 'preparing' };
 
 /**
  * Jméno z `Content-Disposition` (`inline; filename=2026000015.pdf`, #1453). Hlavička je strukturovaná,
@@ -32,7 +32,9 @@ export async function readDocumentPdf(api: ApiClient, companyId: string, documen
     const bytes = await answer(request);
     const { response } = await request;
 
-    return { status: 'ready', bytes: new Uint8Array(bytes), fileName: fileNameOf(response, documentId, file.extension) };
+    const actual = { ...file, ...file.byContentType?.[response?.headers.get('Content-Type') ?? ''] };
+
+    return { status: 'ready', bytes: new Uint8Array(bytes), fileName: fileNameOf(response, documentId, actual.extension), file: actual };
   } catch (error) {
     if (!isRejection(error) || error.status !== 404) throw error;
 

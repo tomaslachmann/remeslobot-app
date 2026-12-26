@@ -40,8 +40,8 @@ interface CustomerPaymentQuestions
     public function answeredIn(string $roomId): Builder;
 
     /**
-     * Odpověděl řemeslník na poslední otázku na platbu zákazníka z místnosti `$roomId` (i sloučených), že zákazník
-     * zaplatil fakturu `$documentId`, a zapsala se tím její úhrada? Bez otázky ne.
+     * Byla poslední odpověď řemeslníka na otázku na platbu zákazníka z místnosti `$roomId` (i sloučených), že zákazník
+     * zaplatil fakturu `$documentId`? Otázka, na kterou neodpověděl (čeká, nebo ji stáhl systém), se nepočítá.
      */
     public function lastConfirmedPaid(string $roomId, string $documentId): bool;
 

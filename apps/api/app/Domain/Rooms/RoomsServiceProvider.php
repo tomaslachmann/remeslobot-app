@@ -66,6 +66,7 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatters;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
@@ -205,7 +206,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([AssistantAuthor::class, CustomerAuthor::class, TradesmanAuthor::class], self::STOREFRONT_AUTHORS);
         StorefrontAuthors::bind($this->app, self::STOREFRONT_AUTHORS);
 
-        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class, ReturnedChanges::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
         $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);

@@ -44,6 +44,9 @@ use App\Domain\Proposals\WithdrawnBy;
  * výsledek jde tomu, kdo ji vyřídil, i karta bez tahu, #823, #1819, nebo karta, na jejíž výsledek čeká tah, #1821), zareaguje Bára tam
  * a podnět nevznikne. Podmínku sdílí se zápisem do rozhovoru ({@see CardConversation::outcomeStartsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
  * kolegou (#777) vlastník dostane jen jako větu, tah nevznikne, a podnět proto ano.
+ * Neplatí to pro zprávu, která měla zákazníkovi odpovědět a z karty neodešla ({@see RelayedAnswers::answerNotSent()}, #1819):
+ * tah řemeslníka se zeptá, co dál, ale když řemeslník mlčí, zákazník čeká bez odpovědi. Podnět proto vznikne vždy a stráž
+ * `unsent_answer` v modulu Hlídače mu dá čas; Hlídač pak posoudí, jestli zákazník ještě čeká.
  *
  * Karta, kterou vyprázdnil výmaz člověka ({@see Proposal::erased()}), podnět nezaloží, ani když ji výmaz stáhl za
  * řemeslníka nebo se po něm neprovedla: její zakázka už může patřit jinému zákazníkovi (#1570).
@@ -96,11 +99,13 @@ final class ProposalSettled implements Cueing
     /**
      * Dostane výsledek karty řemeslník v rozhovoru jako vstup tahu ({@see CardConversation::outcomeStartsTurn()}, tatáž
      * podmínka jako zápis do rozhovoru)? Pak by mu podnět řekl totéž podruhé (#1177). Výjimkou je odpověď předávaná
-     * zákazníkovi (#1218): myšlení ji nebudí kvůli výsledku, ale kvůli zapamatování po předání, a to zůstává.
+     * zákazníkovi (#1218): myšlení ji nebudí kvůli výsledku, ale kvůli zapamatování po předání, a to zůstává. Druhou výjimkou
+     * je odpověď zákazníkovi, která z karty neodešla (#1819): myšlení přijde až po čase a hlídá, jestli zákazník ještě čeká.
      */
     private function toldInConversation(Proposal $proposal, bool $answered): bool
     {
-        return app(CardConversation::class)->outcomeStartsTurn($proposal) && ! ($answered && app(RelayedAnswers::class)->toCustomer($proposal));
+        return app(CardConversation::class)->outcomeStartsTurn($proposal)
+            && ! ($answered ? app(RelayedAnswers::class)->toCustomer($proposal) : app(RelayedAnswers::class)->answerNotSent($proposal));
     }
 
     /**

@@ -47,6 +47,8 @@ import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { useQuickReplies } from './quickReplies/useQuickReplies';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
+import { useSpeech } from './speech/useSpeech';
+import { VoicePanel } from './speech/VoicePanel';
 import { placeThinking, showsThinking } from './thinking/placeThinking';
 import { useConversation } from './useConversation';
 
@@ -77,6 +79,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
+  const speech = useSpeech(companyId, focused);
   const signals = useSignatureSignals(focused);
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, forgotten, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
@@ -95,7 +98,11 @@ function Conversation({ userId, companyId }: Props) {
   const signature = useSignatureConfirmation(cards);
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
-  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(sendCounted(reply.send ?? send, () => setSent((count) => count + 1)), clearSendError, explainBusy);
+  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(sendCounted(reply.send ?? send, () => {
+    // Každá odeslaná zpráva (lišta, rychlá odpověď, „Ukončit“ i odpověď na kartu) umlčí čtení.
+    speech.stop();
+    setSent((count) => count + 1);
+  }), clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
   const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
@@ -211,7 +218,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { readAloud: speech.read, onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (
@@ -235,15 +242,19 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : null}
           <View style={styles.bar}>
+            <VoicePanel state={speech.state} stop={speech.stop} />
             {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
             <AskBar
               kind="conversation"
               voice="idle"
               text={shownText}
               disabled={waiting}
-              onChangeText={onChangeText}
+              onChangeText={(text) => {
+                speech.stop();
+                onChangeText(text);
+              }}
               onSend={() => void submit()}
-              onMicrophonePress={noop}
+              onMicrophonePress={speech.stop}
               onCancelRecording={noop}
               onLockRecording={noop}
             />

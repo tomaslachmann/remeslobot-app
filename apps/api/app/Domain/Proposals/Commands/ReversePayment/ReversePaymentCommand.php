@@ -18,7 +18,7 @@ use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\Outbound\Returned\ReturnedMessages;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\DB;
  * 23. 11. 2026).
  *
  * Když kvůli platbě zákazník nedostal připomínku nebo odpověď se zůstatkem, Bára se po stornu zeptá, jestli mu ji poslat
- * ({@see ReturnedMessages}, {@see ReturnedInvoice}). Pravidlo se bere z kontejneru až při použití: sahá na svátky, scoped
- * službu, a příkaz drží katalog nástrojů celý běh workeru (`TurnToolsGraphTest`).
+ * ({@see ReturnedInvoice}); tady se jen čte, že už se ptá. {@see ReturnedChanges} se bere z kontejneru až při použití:
+ * sahá na svátky, scoped službu, a příkaz drží katalog nástrojů celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
@@ -90,7 +90,9 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         }
         $issued = IssuedPayment::of($document);
 
-        return sprintf(self::OUTCOME, $issued->documentNumber, SpokenAmount::of($outstanding, $issued->currency)).app(ReturnedMessages::class)->note(ReturnedInvoice::NAME, $document->id);
+        $asks = app(ReturnedChanges::class)->note(ReturnedInvoice::NAME, $document->id);
+
+        return sprintf(self::OUTCOME, $issued->documentNumber, SpokenAmount::of($outstanding, $issued->currency)).($asks === '' ? '' : " {$asks}");
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -116,13 +118,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         /** @var array{payment_id: string} $input vstup ověřený ve {@see validate()} */
         $input = $command->input;
 
-        $reversed = $this->actions->run($actor, new ReversePayment($input['payment_id']), $command->idempotencyKey);
-        $documentId = $reversed->ok() ? $reversed->data['document_id'] ?? null : null;
-        if (is_string($documentId)) {
-            app(ReturnedMessages::class)->settle(ReturnedInvoice::NAME, $documentId, Actor::assistantFor($command->companyId, $command->approvedBy), $command->idempotencyKey, $command->proposalId);
-        }
-
-        return $reversed;
+        return $this->actions->run($actor, new ReversePayment($input['payment_id']), $command->idempotencyKey);
     }
 
     /**

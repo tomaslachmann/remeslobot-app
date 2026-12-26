@@ -3,6 +3,7 @@
 namespace App\Domain\Company\Persona\Pairs;
 
 use App\Domain\Company\Persona\AssistantGender;
+use Illuminate\Support\Facades\Config;
 
 /**
  * Čtyři hotové dvojice jméno a hlas parťáka (#1649, story #75 příběh 5): Bára, Eva, Tomáš, Petr. Jména a popisy hlasu
@@ -12,8 +13,8 @@ use App\Domain\Company\Persona\AssistantGender;
  * #457). Tvary vlastního jména z přejmenování větou jsou #1645.
  *
  * `assistant_voice` ve firmě je klíč dvojice ({@see self::value}). Identifikátor hlasu u poskytovatele
- * ({@see self::providerVoice()}) a odkaz na ukázku ({@see self::sampleUrl()}) jsou prázdné, dokud není hlas (#18) ani
- * ukázka (#1650); TODO(#18).
+ * ({@see self::providerVoice()}) je v konfiguraci, odkaz na ukázku ({@see self::sampleUrl()}) je prázdný, dokud
+ * ukázky nejsou (#1650).
  */
 enum AssistantPair: string
 {
@@ -26,13 +27,13 @@ enum AssistantPair: string
     public const self DEFAULT = self::Bara;
 
     private const array DATA = [
-        'bara' => ['name' => 'Bára', 'gender' => 'female', 'voice' => 'ženský hlas', 'description' => 'klidná, vlídná', 'sample_url' => null, 'provider_voice' => null,
+        'bara' => ['name' => 'Bára', 'gender' => 'female', 'voice' => 'ženský hlas', 'description' => 'klidná, vlídná', 'sample_url' => null,
             'forms' => ['genitive' => 'Báry', 'dative' => 'Báře', 'accusative' => 'Báru', 'instrumental' => 'Bárou', 'possessive_plural' => 'Bářiny']],
-        'eva' => ['name' => 'Eva', 'gender' => 'female', 'voice' => 'ženský hlas', 'description' => 'rázná, rychlá', 'sample_url' => null, 'provider_voice' => null,
+        'eva' => ['name' => 'Eva', 'gender' => 'female', 'voice' => 'ženský hlas', 'description' => 'rázná, rychlá', 'sample_url' => null,
             'forms' => ['genitive' => 'Evy', 'dative' => 'Evě', 'accusative' => 'Evu', 'instrumental' => 'Evou', 'possessive_plural' => 'Eviny']],
-        'tomas' => ['name' => 'Tomáš', 'gender' => 'male', 'voice' => 'mužský hlas', 'description' => 'klidný, hluboký', 'sample_url' => null, 'provider_voice' => null,
+        'tomas' => ['name' => 'Tomáš', 'gender' => 'male', 'voice' => 'mužský hlas', 'description' => 'klidný, hluboký', 'sample_url' => null,
             'forms' => ['genitive' => 'Tomáše', 'dative' => 'Tomášovi', 'accusative' => 'Tomáše', 'instrumental' => 'Tomášem', 'possessive_plural' => 'Tomášovy']],
-        'petr' => ['name' => 'Petr', 'gender' => 'male', 'voice' => 'mužský hlas', 'description' => 'věcný, stručný', 'sample_url' => null, 'provider_voice' => null,
+        'petr' => ['name' => 'Petr', 'gender' => 'male', 'voice' => 'mužský hlas', 'description' => 'věcný, stručný', 'sample_url' => null,
             'forms' => ['genitive' => 'Petra', 'dative' => 'Petrovi', 'accusative' => 'Petra', 'instrumental' => 'Petrem', 'possessive_plural' => 'Petrovy']],
     ];
 
@@ -81,13 +82,15 @@ enum AssistantPair: string
         return self::row($this)['sample_url'];
     }
 
-    /** Identifikátor hlasu u poskytovatele; prázdný, dokud není převod textu na řeč (TODO(#18)). */
+    /** Identifikátor hlasu u poskytovatele (`speech.voices`); prázdný, dokud pro dvojici není vybraný. */
     public function providerVoice(): ?string
     {
-        return self::row($this)['provider_voice'];
+        $voice = Config::get('speech.voices.'.$this->value);
+
+        return is_string($voice) && $voice !== '' ? $voice : null;
     }
 
-    /** @return array{name: string, gender: string, voice: string, description: string, forms: array{genitive: string, dative: string, accusative: string, instrumental: string, possessive_plural: string}, sample_url: string|null, provider_voice: string|null} */
+    /** @return array{name: string, gender: string, voice: string, description: string, forms: array{genitive: string, dative: string, accusative: string, instrumental: string, possessive_plural: string}, sample_url: string|null} */
     private static function row(self $pair): array
     {
         return self::DATA[$pair->value];

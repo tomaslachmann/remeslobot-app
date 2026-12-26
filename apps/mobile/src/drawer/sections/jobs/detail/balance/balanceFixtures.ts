@@ -26,5 +26,5 @@ export const costRow = (id: number, title: string, hellers: number | null, statu
   initial: null,
   origin: null,
   job: null,
-  cost: { cost_id: `cost-${id}`, total_hellers: hellers, work_balance_hellers: counted, currency: hellers === null ? null : 'CZK', receipt: status === 'complete', unclear, job: 'jobs/1' },
+  cost: { cost_id: `cost-${id}`, total_hellers: hellers, work_balance_hellers: counted, currency: hellers === null ? null : 'CZK', receipt: status === 'complete', receipt_file_id: status === 'complete' ? `file-${id}` : null, unclear, job: 'jobs/1' },
 });

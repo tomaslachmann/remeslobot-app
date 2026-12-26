@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\ToolTimes\WrittenToolTimes;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -422,7 +423,7 @@ it('nástroj nabízí tvrzení free_window a Báře už nikde neříkáme, že v
     $claim = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['free_window']))[0];
     $instructions = app(TurnModes::class)->of(AssistantMode::Customer)->instructions();
     $slot = new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 09:00'));
-    $refused = HoldTexts::refused('Čas není volný.', [$slot], Timezone::fromName(Appointments::TIMEZONE));
+    $refused = HoldTexts::refused('Čas není volný.', [$slot], Timezone::fromName(Appointments::TIMEZONE), null, new WrittenToolTimes);
 
     expect($claim['required'])->toBe(['kind', 'window_id', 'starts_at'])
         ->and($definition->description)->toContain('tvrzením free_window', 'ask_tradesman')->not->toContain('Další volné časy a časy na práci')

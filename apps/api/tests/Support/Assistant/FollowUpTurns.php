@@ -5,6 +5,7 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Company\Company;
@@ -26,6 +27,11 @@ final class FollowUpTurns
     public const string PLAIN = 'Řekni mu, že si to projdu a ozvu se.';
 
     public const string ASKED = 'Dostanu slevu?';
+
+    /** Podklad kontroly o příjemci odpovědi: zákazník z {@see self::room()}, jméno zatím neřekl. */
+    public const array RECIPIENT = ['kind' => ClaimCheck::RECIPIENT, 'content' => [
+        ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => null, 'identifiers' => [['type' => 'phone', 'value' => '+420 602 111 222']],
+    ]];
 
     /**
      * Zákazník napsal a Bára si nevěděla rady ani ve vynucené odpovědi (#1070): šablona předání a otázka

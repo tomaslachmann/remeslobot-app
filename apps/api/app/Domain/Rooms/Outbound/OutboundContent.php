@@ -68,9 +68,9 @@ interface OutboundContent
      * Odpověď parťáka nese i svá tvrzení (`claims`, #793): podle nich kód pozná, co zákazník slyšel.
      *
      * Vlastní text zahajovaný parťákem nese oblast, kterou označila Bára (`topic`, #260). Šablona s odkazem nese odkaz
-     * (`link`, #277): text má jen jeho zástupné místo.
+     * (`link`, #277): text má jen jeho zástupné místo. Nedoručená zpráva poslaná znovu jinudy nese ID té původní (`resend_of`, #2064).
      *
-     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>, topic?: string, link?: MessageLinkRef}
+     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>, topic?: string, link?: MessageLinkRef, resend_of?: string}
      */
     public function references(): array;
 }

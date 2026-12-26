@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\ChooseAssistantPair;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -81,4 +82,25 @@ it('aplikace u odpovědi dostane, že jde přečíst; u textu řemeslníka a bez
 
     config(['speech.voices.bara' => null]);
     expect(array_map(fn (array $entry) => $entry['read_aloud'] ?? 'chybí', $read()->json('entries')))->toBe(['chybí', 'chybí', 'chybí']);
+});
+
+it('hlas parťáka zjistí stránka jednou, ne u každé odpovědi', function () {
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+    $cost = function () use (&$queries): int {
+        $queries = 0;
+        $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day")->assertOk();
+
+        return $queries;
+    };
+    storedReply($this);
+    $cost();
+    $one = $cost();
+    foreach (['Hotovo.', 'Posláno.', 'Zapsáno.'] as $text) {
+        storedReply($this, $text);
+    }
+
+    expect($cost())->toBe($one);
 });

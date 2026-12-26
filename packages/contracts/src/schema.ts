@@ -466,6 +466,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/conversation/entries/{entry}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem
+         * @description Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
+         *     a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
+         *     i parťák bez vybraného hlasu jsou 404.
+         */
+        get: operations["companies.conversation.entries.speech"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/conversation/seen": {
         parameters: {
             query?: never;
@@ -5562,6 +5584,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.conversation.entries.speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user_id: string;
+                        text: string;
+                        voice: string;
+                        language: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

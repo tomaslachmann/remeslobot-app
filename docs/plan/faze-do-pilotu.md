@@ -37,7 +37,7 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 **Vejde se `pilot-must` do 1. 4. 2027?** Na papíře ano, s rezervou asi 40 % kapacity agentů. Pilot ale nestojí na tempu agentů, nýbrž na čtyřech řetězcích, které začínají u zakladatele:
 
 1. **Přepis řeči:** nahrávky ze stavby a měření providerů (#109) → gateway (#108) → mikrofon a blok v telefonu (#282, #283). Výsledek #109 je potřeba do 11. 12.
-2. **Vonage:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 16) → telefon (#120 a #45, fáze 18). Registrace čísla má dlouhou dobu vyřízení; začít hned.
+2. **Vonage:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 16) → telefon (#120 a #45, fáze 18). Po českém čísle Vonage nechtěl doklady, jen platební kartu (#17).
 3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 15.
 4. **Nativní plochy:** Apple Developer účet (do 5. 3. 2027), APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce na skutečném telefonu a TestFlight pro generálku (fáze 19). Do té doby aplikace běží na zakladatelově iPhonu z Xcode bez licence: po 7 dnech se musí nainstalovat znovu, oznámení z APNs a přihlášení přes Apple tam nejdou, Face ID ano.
 
@@ -56,7 +56,7 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 | Do kdy | Co | Ticket |
 |---|---|---|
 | 7. 11. | Pull `main`, `ANTHROPIC_API_KEY` do `apps/api/.env`, `pnpm install && pnpm dev`, ověřit přihlášení v simulátoru kódem z `storage/logs/laravel.log` | README |
-| 10. 11. | Založit účet poskytovatele čísla (Vonage) a požádat o české číslo s hlasem i SMS (doklady, čekání) | #17 |
+| 10. 11. | Založit účet Telnyx a požádat o české číslo s hlasem i SMS (doklady, čekání) | #17 |
 | 12. 11. | Zavolat O2, T-Mobile, Vodafone: kódy přesměrování nepřijatých hovorů, cena, omezení tarifů | #19 |
 | 13. 11. | Projít scénář fáze 1 v simulátoru a zapsat, co nesedí | fáze 1 |
 | 14. 11. | Začít nahrávat 30–60 min řeči ze stavby (čísla, jména, hluk); dokončit do 27. 11. | #109 |
@@ -323,11 +323,11 @@ Zakladatel 14. 11. 2026, doslova: „Až budeme mít báru celou hotovou, poc m�
 - **Služba `voice`** (#120): #1005 dokumenty, #1008 kontrakt, #1009 kostra, #250 Vonage řízení hovoru, #1010 média, #1011 ústa (Gemini), #251 mozek Realtime, #252 automat hovoru, #253 klient Laravelu, #1012 hlídač relace, #1013 předsyntetizované věty, #1014 nástroje, #1040 srovnání soudců, #1041 a #1042 kontrola vět a soudce, #1043 zápis hovoru, #1044 řízení hovoru, #1045 opravná odpověď, #1015 a #1016 skákání do řeči, #254 zálohy, #1017 `/end`, #1018 metriky, #1029 latence, #1046 evaly soudce.
 - **Hovor v Laravelu** (#45): #255 `/calls` a podpis, #256 úvodní věta a věty z kódu, #1019 režim `phone`, #1020 a #1021 fráze času a ceny, #1022 nástroje, #1047 hovor jako jeden tah, #258 zápis do místnosti, #1026 přerušená a opravená odpověď, #1024 neznámé a soukromé číslo, #1028 evaly.
 
-**Odladění:** týden měření: konec řeči a skákání do řeči v češtině, ozvěna, čtení čísel. Útrata: Vonage minuty, mozek a hlas (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv, u kontroly vět a u zápisu jen toho, co zaznělo.
+**Odladění:** týden měření: konec řeči a skákání do řeči v češtině, ozvěna, čtení čísel. Útrata: Vonage minuty, mozek a hlas (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv a u invariantu odchozí zprávy v hovoru.
 
-**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami.
+**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami. Jestli LiveKit zůstává zálohou, není rozhodnuto.
 
-**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky hovoru (#1018) jsou zapsané.
+**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky z #18 jsou zapsané.
 
 ### Druhá polovina týdne: vzkaz, přepojení a přesměrování
 **Co si vyzkoušíš:** Po hovoru přijde na telefon vzkaz: kdo, co, kdy, s přepisem a shrnutím; ty ťukneš a Bára zákazníkovi potvrdí termín. Bára tě přepojí na hovor, když řekneš, a smyčka přesměrování se nezacyklí. V aplikaci projdeš průvodce přesměrováním: vybereš operátora, Bára ti nadiktuje kód a ověřovacím hovorem zkontroluje, že to funguje. Minuty hovoru se počítají.

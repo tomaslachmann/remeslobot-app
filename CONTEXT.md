@@ -621,7 +621,7 @@ _Kód_: `persons.contact_refused`, SetContactRefusal, `refuse_contact`, `contact
 _Avoid_: odhlášení, blokace
 
 **Zpráva**:
-Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
+Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor se zapisuje po zprávách: promluvy volajícího a vyslovené odpovědi Báry, jen co zaznělo; zvuk se neukládá, jen přepis (ADR 0036).
 _Kód_: Message
 _Avoid_: komunikace, notifikace
 

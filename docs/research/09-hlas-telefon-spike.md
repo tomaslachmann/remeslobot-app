@@ -11,7 +11,7 @@ Zdroje: `spikes/voice-s2s/RESULTS.md`, `spikes/voice-google/RESULTS.md` a `spike
 - Vítěz spiku je **W6g**: OpenAI Realtime 2.1 slyší volajícího a píše text, Gemini 3.8 Flash Lite TTS (Kore, `cs-CZ`, styl) ho přečte přes Google Cloud Agent Platform. Ověřeno třemi hovory přes Vonage; zakladatel: „tohle zni jako přirozená konverzace“.
 - Cena: AI asi 0,032 $/min (od 2027 asi 0,037 $), Vonage 0,0112 $/min. Asi 4,3 až 4,8 $ za 100 minut a 8,6 až 9,6 $ za 200 minut, plus číslo.
 - Proof of concept zakladatel 12. 11. uzavřel: „toto bych asi teď ukončil jako proof of concept vydařený celkem“.
-- Priorita podle zakladatele: „přesnost údajů a výkyvy latence mají pro použití větší dopad než drobnosti ve formulacích.“
+- Priorita podle zakladatele: „Následně přesnost údajů a výkyvy latence. Adresa 37 → 307 a „za tři týdny“ → „příští týden“ mají pro použití větší dopad než drobnosti ve formulacích.“
 
 ## Tabulka variant (12. 11.)
 
@@ -59,8 +59,8 @@ Regiony `eu` a `global` se v latenci lišily jen v rámci šumu. `speechConfig.l
 | ticho po skočení do řeči (4×) | 181 ms | 190 ms |
 
 - `response_stalled` 0×.
-- Cena 0,077 $/min s promptem z backendu, 0,051 $/min s mock nástroji (delší prompt).
-- Backend do prvního zvuku nezasahuje. Cíl ADR 0036 (medián 1,5 s) nesplnila žádná varianta.
+- Cena 0,051 $/min s mock nástroji, 0,077 $/min s promptem z backendu (ten je delší).
+- Backend do prvního zvuku nezasahuje. Cíl ADR 0036 (medián 1,5 s) nesplnila žádná varianta PoC #1006.
 - Historie místnosti v instrukcích roste a s ní cena i čas první odpovědi.
 
 ## Kontrola vět v PoC (druhé měření 14. 11.)

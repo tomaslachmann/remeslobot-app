@@ -1,0 +1,41 @@
+{
+  "description": "Podpis požadavků služby voice na /internal/phone/* (#1008). Hlavička X-Voice-Timestamp nese čas odeslání v unixových sekundách, X-Voice-Signature HMAC-SHA256 malými hexadecimálními číslicemi, klíč je sdílené tajemství. Podepisují se bajty UTF-8 {timestamp}\\n{metoda}\\n{cesta}\\n{tělo}: oddělovač je LF a na konci nic není, metoda je velkými písmeny, cesta přesně tak, jak odešla, od /internal/ a bez hostitele, tělo přesně tak, jak odešlo, ne znovu složený JSON. Bez metody a cesty by zachycený požadavek platil i pro jiný hovor nebo nástroj, protože ty jsou jen v cestě. Kontrakt dotaz v adrese nemá a požadavek s ním Laravel odmítne (401). Laravel porovnává v konstantním čase a pustí jen čas nejvýš window_seconds od svého (oběma směry); jinak 401. Každé opakování se podepíše znovu s novým časem, klíč idempotence zůstává. Tajemství ve vektorech je vymyšlené.",
+  "timestamp_header": "X-Voice-Timestamp",
+  "signature_header": "X-Voice-Signature",
+  "window_seconds": 300,
+  "secret": "testovaci-tajemstvi-jen-pro-vektor-0001",
+  "vectors": [
+    {
+      "name": "volání nástroje s diakritikou",
+      "timestamp": "1795093200",
+      "method": "POST",
+      "path": "/internal/phone/calls/hovor-1/tools/create_enquiry",
+      "body": "{\"tool_call_id\":\"volani-1\",\"utterance_seq\":2,\"input\":{\"title\":\"Pokládka podlahy\"}}",
+      "signature": "47723070ad84b39c53b1f15da4962c125af39b311f14bb1fac788a37b4d047e0"
+    },
+    {
+      "name": "stejné tělo, jiný hovor",
+      "timestamp": "1795093200",
+      "method": "POST",
+      "path": "/internal/phone/calls/hovor-2/tools/create_enquiry",
+      "body": "{\"tool_call_id\":\"volani-1\",\"utterance_seq\":2,\"input\":{\"title\":\"Pokládka podlahy\"}}",
+      "signature": "00c1c9595b0891bc39f9880720faf07af916c6c6900047ce085083ca38fe1fbd"
+    },
+    {
+      "name": "stejné tělo, jiný nástroj",
+      "timestamp": "1795093200",
+      "method": "POST",
+      "path": "/internal/phone/calls/hovor-1/tools/take_message",
+      "body": "{\"tool_call_id\":\"volani-1\",\"utterance_seq\":2,\"input\":{\"title\":\"Pokládka podlahy\"}}",
+      "signature": "e8d646a94332cb12f2281de21bca38d58d9e0e42f7804730e2a0f7f42f48cdf4"
+    },
+    {
+      "name": "tělo s mezerami se nepřeskládá",
+      "timestamp": "1795093200",
+      "method": "POST",
+      "path": "/internal/phone/calls/hovor-1/utterances",
+      "body": "{ \"seq\": 1 }",
+      "signature": "b245108bf270ebb7fbb260aa2db53e06b521937b06ad939055d36da1bfb90afc"
+    }
+  ]
+}

@@ -31,7 +31,7 @@ Důvody: latence („tah by přidal moc latence“), přirozenost a porozumění
 
 ## Considered Options
 
-- Vlastní hlasový stack (přepis, model, syntéza): levnější na minutu, ale latence a čeština v hluku neověřené; až po pilotu podle nákladů.
+- Vlastní hlasový stack (přepis, model, syntéza): levnější na minutu, ale latence a čeština v hluku neověřené; až po pilotu podle nákladů. Po spiku #18 překonáno: přijatá cesta je vlastní služba `voice` (oddíl „Telefon“).
 - Celý backend v Node kvůli WebSocketům: zamítnuto v ADR 0010 (návrh), pro jednoho vývojáře je soudržný framework levnější.
 - Laravel Reverb nebo Octane pro streamování: zamítnuto, perzistentní stav workerů u multi-tenant aplikace je zbytečné riziko.
 
@@ -42,8 +42,14 @@ Telefon:
 - Azure Vlasta jako hlas: nepoužije se, hlasem je Gemini.
 - Realtime jako ucho a náš tah parťáka jako mozek: zamítnuto 13. 11. 2026 kvůli latenci.
 
+Zálohy z dřívější navržené změny telefonu (původní znění). Jestli některá zůstává zálohou, není rozhodnuto:
+
+- Self-host LiveKit s agents-js nad týmž Telnyxem a týmž kontraktem (záloha 1): turn detector češtinu neumí, SIP služba potřebuje Redis a veřejné UDP porty proti ADR 0035.
+- LiveKit Cloud (záloha 2, až s barge-inem): chytré přerušování běží jen jako cloudová inference a bez pinningu regionu jdou média mimo EU.
+- Hotová platforma s modelem, která volá naše nástroje (Telnyx AI Assistants s vlastním LLM): nouzová záloha podle ADR 0036, každé volání nástroje pod stejnou bránou nástrojů jako náš tah.
+
 ## Consequences
 
 - Vznikne druhý nasazovaný proces (gateway v Node) a druhá hlasová integrace; obě musí mít stejnou autentizaci jako aplikace.
 - Telefon přidává zpracovatele osobních údajů OpenAI a Google. Region (`eu`, nebo `global`) zůstává otevřený.
-- O providerovi přepisu pro diktát a o přesměrování u operátorů tohle rozhodnutí neříká nic.
+- Spiky fáze 0 rozhodují o detailech: provider přepisu češtiny, Telnyx hlas a SMS na jednom čísle, přesměrování u tří operátorů.

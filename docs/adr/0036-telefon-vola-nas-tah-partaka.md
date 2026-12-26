@@ -4,7 +4,7 @@ status: accepted, upřesněno ADR 0041; mozek hovoru změněn 13. 11. 2026
 
 # V telefonu přemýšlí Realtime ve `voice`, nástroje a data jsou naše
 
-Hovor vede mozek ve službě `voice`: relace OpenAI Realtime (ADR 0034). Rozumí řeči, odpovídá a volá nástroje. Na data ale mozek sám nesahá: nástroje provádí Laravel pod **branou nástrojů** (ADR 0041) se skutečnými daty, takže hranice toho, co smí parťák zapsat a slíbit, jsou stejné jako ve výloze. Je to cesta, která byla v původním znění zálohou (model v hlasové vrstvě volá naše nástroje pod stejnou bránou).
+Hovor vede mozek ve službě `voice`: relace OpenAI Realtime (ADR 0034). Rozumí řeči, odpovídá a volá nástroje. Na data ale mozek sám nesahá: nástroje provádí Laravel pod **branou nástrojů** (ADR 0041) se skutečnými daty; každé volání nástroje jde pod stejnou bránou jako z našeho tahu. Je to cesta, která byla v původním znění zálohou (model v hlasové vrstvě volá naše nástroje pod stejnou bránou).
 
 Zakladatel 13. 11. 2026 (#1006): „Realtime bude tady mozek, protože tah by přidal moc latence, jen bude napojené PoC na naše nástroje a workflow.“ 14. 11. 2026: „protože realtime musi byt mnozek a ne ucho“.
 
@@ -37,12 +37,18 @@ Vlastní HTTP v interní síti, podepsané HMAC: `/calls`, `/calls/{call_id}/utt
 
 ## Zálohy a co zůstává
 
-- Zálohy při výpadku Realtime, soudce, Laravelu a hlasu: hovor nesmí padnout.
-- Když je nedostupný Laravel, `voice` přehraje předsyntetizovanou větu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
-- Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
-- Schválenou odpověď z hovoru pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038).
+- Zálohy při výpadku Realtime, soudce, Laravelu a hlasu: hovor nesmí padnout. Každá záloha přepojí na řemeslníka bez Laravelu, nebo řekne „ozveme se“ a zavěsí (#254).
+- Když Laravel nebo model neodpoví, `voice` přehraje předsyntetizovanou větu a přepojí hovor na mobil řemeslníka bez Laravelu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
+- Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas a model se nevolá. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
+- Schválenou odpověď z hovoru pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038). Při `ask` a „mluvím jen já“ jde hovor jen se zápisem, návrh `reply_customer` z něj nevzniká a řemeslník odpoví později SMS.
 - Úvodní věta je první zprávou kanálu `phone` v místnosti volajícího.
 - Převzetí hovoru řemeslníkem (živý přepis v aplikaci, „Převzít“) zůstává v další fázi.
+
+## Další rozhodnutí zakladatele ze spiku (#1005), doslova
+
+- Cena: „Ano, jen od řemeslníka“.
+- Číslo volajícího: „dál ještě asi ukládat rovnou číslo ze kterého se volá, ne ?“
+- Poptávky: „a při těchto dotazech nemluvit o zakázkách, ale poptávkách ještě.“
 
 ## Nahrazeno 13. 11. 2026
 
@@ -50,6 +56,6 @@ Původní rozhodnutí: v telefonu přemýšlel náš tah parťáka a hlasová pl
 
 ## Consequences
 
-- Mozek hovoru je mimo Laravel a mimo port `App\Domain\Ai` (úzká výjimka v ADR 0041). Nová pravidla pro zápis nebo slib se dělají v bráně nástrojů v Laravelu; co smí zaznít, hlídá soudce vět.
+- Mozek hovoru je mimo Laravel a mimo port `App\Domain\Ai` (úzká výjimka v ADR 0041). Nová pravidla pro zápis a akce se dělají v bráně nástrojů v Laravelu.
 - Cíl latence z 2. 11. 2026 (medián 1,5 s od konce promluvy do první věty odpovědi, přemosťovací fráze do 0,5 s) PoC nesplnilo (`docs/research/09-hlas-telefon-spike.md`).
 - `voice` do databáze nesahá; s Laravelem mluví jen kontraktem.

@@ -15,6 +15,9 @@ export type { CallToolRequest, CallToolResponse } from './phone/callTool.ts';
 export type { CallerUtterance, RecordedMessage, ReplySentence, SpokenReply } from './phone/transcript.ts';
 export type { EndCallRequest, RoleSpend } from './phone/endCall.ts';
 export type { PhoneError } from './phone/phoneError.ts';
+export { TOOL_EXECUTORS } from './phone/openCall.ts';
+export { TOOL_DECISIONS } from './phone/callTool.ts';
+export { UNPROCESSABLE_CODES } from './phone/phoneError.ts';
 export type { Middleware } from 'openapi-fetch';
 
 /**

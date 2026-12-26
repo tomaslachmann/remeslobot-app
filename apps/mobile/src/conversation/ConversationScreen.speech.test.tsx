@@ -85,6 +85,7 @@ it.each<[string, (screen: TestInstance) => Promise<unknown>]>([
   ['psaní', (screen) => act(async () => byType(screen, 'TextInput')[0]?.props.onChangeText('Po'))],
   ['odeslání z lišty', (screen) => typeAndSend(screen, 'Počkej.')],
   ['rychlá odpověď', (screen) => tap(buttonNamed(screen, 'Pošli ji.'))],
+  ['mikrofon', (screen) => tap(buttonNamed(screen, 'Mluvit'))],
   ['odchod do jiné obrazovky', () => act(async () => setScreenFocused(false))],
   ['aplikace na pozadí', () => act(async () => setAppState('background'))],
 ])('čtení zastaví %s', async (_what, interrupt) => {

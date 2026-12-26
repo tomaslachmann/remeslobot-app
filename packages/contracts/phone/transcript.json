@@ -9,8 +9,8 @@
       "properties": {
         "seq": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" },
         "text": { "type": "string", "minLength": 1 },
-        "speech_started_at": { "type": "string", "format": "date-time" },
-        "speech_ended_at": { "type": "string", "format": "date-time" }
+        "speech_started_at": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/time" },
+        "speech_ended_at": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/time" }
       },
       "required": ["seq", "text", "speech_started_at", "speech_ended_at"],
       "additionalProperties": false,
@@ -19,10 +19,11 @@
       ]
     },
     "reply": {
-      "description": "Jedna odpověď Báry je jedna zpráva v místnosti. Úvodní věta, fráze a zálohy z kódu se zapisují taky, s origin code.",
+      "description": "Jedna odpověď Báry je jedna zpráva v místnosti. voice ji pošle, až když má každá věta konečný stav, tedy po dohrání i po všech verdiktech soudce: opakování se stejným seq vrátí uložené a pozdější změnu nezapíše. Úvodní věta, fráze a zálohy z kódu se zapisují taky, s origin code.",
       "type": "object",
       "properties": {
         "seq": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" },
+        "started_at": { "description": "První zvuk odpovědi; když nic nezaznělo, čas jejího vzniku.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/time" },
         "origin": { "description": "Kdo větu složil: mozek, nebo kód.", "enum": ["brain", "code"] },
         "repairs_seq": {
           "description": "Opravná odpověď: seq odpovědi se zamítnutou větou, kterou opravuje; jinak null. Opravu může volající přerušit nebo ji soudce zamítne, proto není stavem věty.",
@@ -30,11 +31,12 @@
         },
         "sentences": { "description": "V pořadí, v jakém měly zaznít.", "type": "array", "items": { "$ref": "#/$defs/sentence" }, "minItems": 1 }
       },
-      "required": ["seq", "origin", "repairs_seq", "sentences"],
+      "required": ["seq", "started_at", "origin", "repairs_seq", "sentences"],
       "additionalProperties": false,
       "examples": [
         {
           "seq": 5,
+          "started_at": "2026-11-19T13:00:14.300Z",
           "origin": "brain",
           "repairs_seq": 3,
           "sentences": [
@@ -44,7 +46,7 @@
             { "state": "unspoken", "text": "Hodí se vám to?" }
           ]
         },
-        { "seq": 1, "origin": "code", "repairs_seq": null, "sentences": [{ "state": "spoken", "text": "Dobrý den, tady Bára, AI asistentka firmy Podlahy Novák." }] }
+        { "seq": 1, "started_at": "2026-11-19T13:00:01.050Z", "origin": "code", "repairs_seq": null, "sentences": [{ "state": "spoken", "text": "Dobrý den, tady Bára, AI asistentka firmy Podlahy Novák." }] }
       ]
     },
     "sentence": {
@@ -58,7 +60,7 @@
       "additionalProperties": false
     },
     "interrupted": {
-      "description": "Přerušil to volající. text má jen celé věty, které zazněly; prázdný, když nezazněla celá žádná.",
+      "description": "Přerušil to volající. text má jen celé věty, které zazněly; prázdný, když nezazněla celá žádná. Věty, které jsou v odpovědi zvlášť jako spoken, se tu neopakují.",
       "type": "object",
       "properties": { "state": { "const": "interrupted" }, "text": { "type": "string" } },
       "required": ["state", "text"],

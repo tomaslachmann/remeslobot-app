@@ -8,7 +8,7 @@
       "type": "object",
       "properties": {
         "tool_call_id": { "description": "ID volání z relace mozku.", "type": "string", "minLength": 1, "maxLength": 255 },
-        "utterance_seq": { "description": "seq promluvy, ze které volání vzniklo.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" },
+        "utterance_seq": { "description": "seq promluvy, ze které volání vzniklo; její záznam může přijít později, nebo vůbec (skipped_seqs).", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" },
         "input": { "description": "Argumenty tak, jak je poslal model; ověří je až Laravel. Argumenty, které nejsou JSON objekt, voice nepošle a mozku vrátí session.tool_failure.", "type": "object" }
       },
       "required": ["tool_call_id", "utterance_seq", "input"],
@@ -30,7 +30,7 @@
       "additionalProperties": false,
       "examples": [
         { "text": "Poptávka je zapsaná.", "is_error": false, "decision": "executed", "backend_ms": 44 },
-        { "text": "Takový nástroj v hovoru nemáš. Pokračuj bez něj.", "is_error": true, "decision": null }
+        { "text": "Takový nástroj v hovoru nemáš. Pokračuj bez něj.", "is_error": true, "decision": null, "backend_ms": 3 }
       ]
     }
   }

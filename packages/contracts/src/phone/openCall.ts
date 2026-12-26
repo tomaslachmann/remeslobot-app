@@ -14,7 +14,7 @@ export type SessionTool = {
   name: string;
   description: string;
   /** JSON Schema argumentů. */
-  parameters_schema: { type: 'object'; [keyword: string]: unknown };
+  parameters_schema: { type: 'object'; properties?: Record<string, unknown>; [keyword: string]: unknown };
   executed_by: (typeof TOOL_EXECUTORS)[number];
 };
 
@@ -40,7 +40,8 @@ export type CallVariant = (typeof CALL_VARIANTS)[number];
 /** Hovor nepřebírat, volajícímu dál zvoní. */
 export type DeclinedCall = { answer: false; backend_ms?: number };
 
-export type AnsweredCall = { answer: true; phrases: CallPhrases; tradesman_phone: string; backend_ms?: number } & (
+/** `tradesman_phone` je `null`, když řemeslník číslo nemá: přepojit nejde. */
+export type AnsweredCall = { answer: true; phrases: CallPhrases; tradesman_phone: string | null; backend_ms?: number } & (
   | { variant: Exclude<CallVariant, 'no_brain'>; session: SessionConfig }
   | { variant: 'no_brain'; session: null }
 );

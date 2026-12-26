@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contract.remeslobot/phone/open-call.json",
   "title": "OpenCall",
-  "description": "POST /internal/phone/calls: začátek hovoru. Idempotence podle call_id: opakování vrátí stejnou odpověď a druhý hovor ani člověka nezaloží. Stav 200; volané číslo, které nepatří žádné firmě, je 422.",
+  "description": "POST /internal/phone/calls: začátek hovoru. Idempotence podle call_id: opakování vrátí stejnou odpověď a druhý hovor ani člověka nezaloží. Stav 200; volané číslo, které nepatří žádné firmě, je 422 unknown_number.",
   "$defs": {
     "request": {
       "type": "object",
@@ -10,7 +10,7 @@
         "call_id": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/call_id" },
         "called_number": { "description": "Číslo Báry, určuje firmu.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" },
         "caller_number": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/caller_number" },
-        "started_at": { "type": "string", "format": "date-time" }
+        "started_at": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/time" }
       },
       "required": ["call_id", "called_number", "caller_number", "started_at"],
       "additionalProperties": false,
@@ -40,7 +40,10 @@
           "enum": ["brain", "record_only", "no_brain"]
         },
         "phrases": { "$ref": "#/$defs/phrases" },
-        "tradesman_phone": { "description": "Mobil řemeslníka pro přepojení, i když Laravel mezitím vypadne.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" },
+        "tradesman_phone": {
+          "description": "Mobil řemeslníka pro přepojení, i když Laravel mezitím vypadne. null = řemeslník číslo nemá a přepojit nejde: relace nedostane transfer_to_tradesman a záloha řekne phrases.fallback.callback.",
+          "oneOf": [{ "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" }, { "type": "null" }]
+        },
         "session": { "description": "Konfigurace relace mozku; null právě u varianty no_brain." },
         "backend_ms": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/backend_ms" }
       },
@@ -87,8 +90,9 @@
             "handoff": "Tohle vám řekne řemeslník sám, napíšu mu to.",
             "fallback": { "transfer": "Přepojuji vás.", "callback": "Ozveme se vám." }
           },
-          "tradesman_phone": "+420603123456",
-          "session": null
+          "tradesman_phone": null,
+          "session": null,
+          "backend_ms": 60
         }
       ]
     },
@@ -137,7 +141,7 @@
         "parameters_schema": {
           "description": "JSON Schema argumentů.",
           "type": "object",
-          "properties": { "type": { "const": "object" } },
+          "properties": { "type": { "const": "object" }, "properties": { "type": "object" } },
           "required": ["type"]
         },
         "executed_by": { "description": "Kdo volání provede: backend = POST …/tools/{name}, voice = řízení hovoru (#1044).", "enum": ["backend", "voice"] }

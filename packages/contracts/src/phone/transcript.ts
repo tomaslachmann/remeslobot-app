@@ -10,9 +10,11 @@ export type ReplySentence =
 
 export const REPLY_ORIGINS = ['brain', 'code'] as const;
 
-/** `POST /internal/phone/calls/{call_id}/sentences`: jedna odpověď Báry. */
+/** `POST /internal/phone/calls/{call_id}/sentences`: jedna odpověď Báry, až když má každá věta konečný stav. */
 export type SpokenReply = {
   seq: number;
+  /** První zvuk odpovědi; když nic nezaznělo, čas jejího vzniku. */
+  started_at: string;
   origin: (typeof REPLY_ORIGINS)[number];
   /** `seq` odpovědi, kterou opravuje; `null` = není to oprava. */
   repairs_seq: number | null;

@@ -9,8 +9,11 @@ export type RoleSpend = { input_tokens: number; output_tokens: number; cost_micr
 /** `POST /internal/phone/calls/{call_id}/end` (`phone/end-call.json`), odpověď 204. */
 export type EndCallRequest = {
   reason: (typeof END_REASONS)[number];
+  /** Od zvednutí do zavěšení nebo přepojení. */
   duration_ms: number;
   last_seq: number;
+  /** Přidělená `seq` bez záznamu (promluva bez přepisu). */
+  skipped_seqs: number[];
   undelivered: { utterances: CallerUtterance[]; replies: SpokenReply[] };
   spend: { brain: RoleSpend; judge: RoleSpend; speech: RoleSpend };
   /** Záznam ze zálohy; stačí na vzkaz i bez úspěšného `/calls`. */

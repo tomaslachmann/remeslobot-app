@@ -21,12 +21,12 @@
       "examples": [{ "code": "unknown_call", "message": "Hovor neexistuje." }]
     },
     "unprocessable": {
-      "description": "422: tělo neodpovídá schématu, nebo volané číslo nepatří žádné firmě.",
+      "description": "422: invalid_request = tělo neodpovídá schématu, invalid_utf8 = tělo není platné UTF-8 (obojí chyba programu); unknown_number = volané číslo nepatří žádné firmě (chyba nastavení).",
       "type": "object",
-      "properties": { "code": { "const": "invalid_request" }, "message": { "type": "string" } },
+      "properties": { "code": { "enum": ["invalid_request", "invalid_utf8", "unknown_number"] }, "message": { "type": "string" } },
       "required": ["code", "message"],
       "additionalProperties": false,
-      "examples": [{ "code": "invalid_request", "message": "Požadavek neodpovídá kontraktu." }]
+      "examples": [{ "code": "invalid_request", "message": "Požadavek neodpovídá kontraktu." }, { "code": "unknown_number", "message": "Volané číslo nepatří žádné firmě." }]
     }
   }
 }

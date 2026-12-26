@@ -36,6 +36,7 @@ use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\Devices\DevicesTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
+use App\Domain\Assistant\Tools\DiscountQuote\DiscountQuoteTool;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
@@ -246,6 +247,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,
             SendQuoteTool::class,
+            DiscountQuoteTool::class,
             ResendDocumentTool::class,
             RemindInvoiceTool::class,
             SendAccountantPackTool::class,

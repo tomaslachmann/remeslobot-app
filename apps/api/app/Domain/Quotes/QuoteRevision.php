@@ -42,6 +42,8 @@ final class QuoteRevision extends Model
 
     /**
      * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel.
+     * Položka, kterou úprava nechala s cenou po slevě, si nechá i cenu před slevou, i když `$current` už odešel: podle ní
+     * se pozná, že v ceně sleva je a z čeho se počítala.
      * Volající drží zámek kořene agregátu ({@see Quote::forChange()}).
      *
      * @throws Rejection
@@ -50,6 +52,10 @@ final class QuoteRevision extends Model
     {
         $totals = $content->totals();
         $revision = $current;
+        $beforeDiscount = [];
+        foreach ($current?->lines() ?? [] as ['name' => $name, 'unit' => $unit, 'unit_price' => $price, 'price_before_discount' => $before]) {
+            $beforeDiscount[json_encode([$name, $unit, $price], JSON_THROW_ON_ERROR)] = $before;
+        }
         if ($revision === null || $revision->sent_at !== null) {
             $revision = new self(['quote_id' => $quote->id, 'revision_no' => ($current->revision_no ?? 0) + 1]);
         } else {
@@ -84,6 +90,7 @@ final class QuoteRevision extends Model
                 'origin' => $line->origin,
                 'price_list_item_id' => $line->priceListItemId,
                 'vat_estimated' => $line->vatEstimated,
+                'price_before_discount' => $line->priceBeforeDiscount ?? $beforeDiscount[json_encode([$line->name, $line->unit->value, $line->unitPrice], JSON_THROW_ON_ERROR)] ?? null,
             ]);
             $position++;
         }

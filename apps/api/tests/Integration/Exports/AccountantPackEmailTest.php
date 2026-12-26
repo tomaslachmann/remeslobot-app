@@ -73,6 +73,7 @@ use Tests\Support\Proposals;
  * | souhlas těsně před koncem 14 dní od přípravy, po úklidu exportů | e-mail odejde a balík jde stáhnout |
  * | balík vyprší mezi kartou a souhlasem | nic neodejde, odkaz nevznikne |
  * | mezi kartou a souhlasem doklad nebo náklad přibyde, opraví se, nebo zruší | nic neodejde, sestaví se nový balík a ten odejít jde |
+ * | karta nad balíkem z doby před koncem měsíce schválená po něm | nic neodejde: nový se sestaví; už připravený se řekne, další nevznikne; už odeslaný také |
  * | mezi kartou a souhlasem přibyde náklad jiného měsíce; část balíku se nesložila | není změna, e-mail odejde |
  * | výmaz zákazníka: neodeslaný, odeslaný, právě připravovaný balík | zahodí se i s archivem; zůstane; skončí jako nepřipravený a řekne to |
  * | účetní přijde mezi kartou a souhlasem o kontakt (nepište mi) | nic neodejde, platnost balíku se nezmění |
@@ -314,7 +315,7 @@ it('podklady se mezi kartou a souhlasem změnily: starý balík neodejde, sestav
 
     expect(InvoiceMessages::sent($this->company))->toBe([])
         ->and(packEmailRow($this->company, $export)->link_token_hash)->toBeNull()
-        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Podklady se mezitím změnily, tak je připravuju znovu. Až budou hotové, dám ti vědět.');
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.');
 
     $new = CompanyContext::run($this->company->id, fn () => CompanyExport::newest(ExportKinds::ACCOUNTANT, '2026-10-01'));
     expect($new->id)->not->toBe($export)->and($new->state)->toBe(CompanyExport::PREPARING);
@@ -328,6 +329,34 @@ it('podklady se mezi kartou a souhlasem změnily: starý balík neodejde, sestav
     'náklad se opravil' => [fn (Company $company, object $cost) => packEmailDone($company, new CorrectCost($cost->id, $cost->version, total: 30000))],
     'náklad se zrušil' => [fn (Company $company, object $cost) => packEmailDone($company, new CancelCost($cost->id))],
     'faktura přibyla' => [fn (Company $company) => GoldenDocuments::issue($company, DocumentDrafts::create($company), [...CreditNotes::INVOICE, 'taxable_date' => '2026-10-30'], now()->toIso8601String())],
+]);
+
+it('karta nad balíkem z doby před koncem měsíce po něm schválit nejde, i když se nic nezměnilo', function (Closure $newer, string $spoken, int $exports, int $emails) {
+    Outbound::at('2026-11-30 20:00');
+    $early = AccountantPacks::ready($this->company, '2026-11-01');
+    $card = Proposals::id(packEmailRaise($this->company, $early, $this->accountant));
+    Outbound::at('2026-12-01 08:00');
+    $newer($this->company, $this->accountant);
+    CreditNotes::approveCard($this->company, $card, null);
+    Outbound::dispatch('2026-12-01 08:05');
+
+    expect(packEmailRow($this->company, $early)->link_token_hash)->toBeNull()
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: '.$spoken)
+        ->and(CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('month', '2026-11-01')->count()))->toBe($exports)
+        ->and(app(FakeEmailSender::class)->sent())->toHaveCount($emails);
+})->with([
+    'nový ještě není' => [fn () => null, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 2, 0],
+    'nový je připravený' => [fn (Company $company) => AccountantPacks::ready($company, '2026-11-01'), 'Balík mezitím zastaral a nový už je připravený. Když mi řekneš, pošlu ho účetní.', 2, 0],
+    'nový už odešel' => [fn (Company $company, string $accountant) => packEmailApprove($company, AccountantPacks::ready($company, '2026-11-01'), $accountant), 'Tyhle podklady už účetní odešly.', 2, 1],
+    'nový také zastaral' => [function (Company $company) {
+        AccountantPacks::ready($company, '2026-11-01');
+        Outbound::at('2026-12-01 08:01');
+        AccountantPacks::cost($company, '2026-11-29');
+    }, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 3, 0],
+    'nový vypršel' => [function (Company $company) {
+        $newer = AccountantPacks::ready($company, '2026-11-01');
+        DB::connection(Connections::OWNER)->table('company_exports')->where('id', $newer)->update(['expires_at' => '2026-12-01 07:00Z']);
+    }, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 3, 0],
 ]);
 
 it('jediný náklad měsíce se mezi kartou a souhlasem zrušil: nic neodejde a řekne, že není co poslat', function () {

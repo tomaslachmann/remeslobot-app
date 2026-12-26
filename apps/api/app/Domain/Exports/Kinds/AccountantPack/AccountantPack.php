@@ -4,6 +4,7 @@ namespace App\Domain\Exports\Kinds\AccountantPack;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
@@ -95,9 +96,10 @@ final readonly class AccountantPack implements ExportKind
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
-        $early = CompanyContext::run($export->company_id, fn (): bool => PackClaim::of($export)->beforeMonthEnd);
+        [$early, $sentBefore] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export)]);
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
+            .($sentBefore ? ' Část podkladů za tenhle měsíc už účetní odešla dřív.' : '')
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '');
     }

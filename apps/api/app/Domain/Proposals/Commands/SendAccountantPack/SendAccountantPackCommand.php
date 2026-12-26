@@ -54,7 +54,7 @@ use Throwable;
  * ({@see CustomerOutbox}, původ `tradesman`) a odejde hned.
  *
  * Tentýž balík odejde jednou, i po druhé kartě: hlídá to {@see SharePack} pod zámkem exportu. Znovu jde poslat, jen když
- * předchozí zpráva nedošla. Změnily-li se podklady od přípravy, starý balík neodejde a sestaví se nový ({@see self::rebuilt()}).
+ * předchozí zpráva nedošla. Balík, který mezitím zastaral ({@see PackClaim::outdated()}), neodejde ({@see self::replaced()}).
  *
  * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
  * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
@@ -85,7 +85,9 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
     private const string INCOMPLETE = ' Něco v balíku chybí, seznam je v něm přiložený.';
 
-    private const string REBUILDING = 'Podklady se mezitím změnily, tak je připravuju znovu. Až budou hotové, dám ti vědět.';
+    private const string REBUILDING = 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.';
+
+    private const string NEWER_READY = 'Balík mezitím zastaral a nový už je připravený. Když mi řekneš, pošlu ho účetní.';
 
     public function __construct(
         private Actions $actions,
@@ -186,8 +188,8 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     private function send(Actor $actor, ApprovedCommand $command): Result
     {
         $shared = $this->actions->run($actor, new SharePack(PayloadFields::text($command->input, 'export_id', self::CODE), PayloadFields::text($command->input, 'person_id', self::CODE)), $command->idempotencyKey);
-        if (! $shared->ok() && $shared->rejectionCode('') === SharePack::CHANGED) {
-            return $this->rebuilt($actor, $command);
+        if (! $shared->ok() && $shared->rejectionCode('') === SharePack::OUTDATED) {
+            return $this->replaced($actor, $command);
         }
         if (! $shared->ok() || $shared->data['shared'] !== true) {
             return $shared;
@@ -209,17 +211,24 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     }
 
     /**
-     * Podklady se od přípravy změnily: starý balík neodejde a rovnou se sestaví nový, hotový se oznámí sám. Měsíc, ve kterém
-     * už není co balit, řekne proč.
+     * Balík z karty už neplatí a neodejde. Novější, který platí, se řekne; jinak se rovnou sestaví nový a hotový se oznámí
+     * sám. Měsíc, ve kterém už není co balit, řekne proč.
      *
      * @throws Rejection
      */
-    private function rebuilt(Actor $actor, ApprovedCommand $command): Result
+    private function replaced(Actor $actor, ApprovedCommand $command): Result
     {
         $export = CompanyExport::query()->findOrFail(PayloadFields::text($command->input, 'export_id', self::CODE));
+        $newest = CompanyExport::newest($export->kind, $export->month);
+        if ($newest !== null && $newest->id !== $export->id && ! PackClaim::outdated($newest)) {
+            SharePack::assertNotSent($newest->id);
+            if ($newest->downloadable()) {
+                return Result::rejected(new Rejection(SharePack::OUTDATED, self::NEWER_READY));
+            }
+        }
         $started = $this->actions->run($actor, new StartExport($export->kind, LocalDate::fromString((string) $export->month)), "{$command->idempotencyKey}:pack");
 
-        return $started->ok() ? Result::rejected(new Rejection(SharePack::CHANGED, self::REBUILDING)) : $started;
+        return $started->ok() ? Result::rejected(new Rejection(SharePack::OUTDATED, self::REBUILDING)) : $started;
     }
 
     /**

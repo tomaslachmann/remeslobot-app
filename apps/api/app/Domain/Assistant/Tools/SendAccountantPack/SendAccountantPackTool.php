@@ -40,9 +40,8 @@ use Illuminate\Database\Eloquent\Builder;
  * připravuje: skládá ho fronta a hotový oznámí řemeslníkovi jako jiný export, poslat ho pak jde dalším voláním.
  *
  * Účetní je člověk s rolí účetní; je-li jich víc, vybere řemeslník. Balík, který už odešel, se znovu nepošle; na výslovné
- * přání (`rebuild`) se sestaví nový. Balík z doby před koncem měsíce, který už skončil, úplný není: místo něj se sestaví nový,
- * i když už odešel ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see MonthPack::facts()}).
- * Jen v režimu řemeslník.
+ * přání (`rebuild`) se sestaví nový. Místo balíku, který už neplatí, se sestaví nový bez ptaní
+ * ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see MonthPack::facts()}). Jen v režimu řemeslník.
  */
 final readonly class SendAccountantPackTool implements TurnTool
 {

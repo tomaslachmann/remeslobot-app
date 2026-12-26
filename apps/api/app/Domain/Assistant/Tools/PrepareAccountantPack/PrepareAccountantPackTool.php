@@ -134,9 +134,9 @@ final readonly class PrepareAccountantPackTool implements TurnTool
     }
 
     /**
-     * Co říct o hotovém balíku měsíce, s tím, kdy vznikl a jestli už účetní odešel. Poslaný platí, i když vypršel nebo je
-     * z doby před koncem měsíce: nový chce řemeslník výslovně. Neposlaný vypršelý nebo z doby před koncem měsíce, který už
-     * skončil, je `null` stejně jako žádný.
+     * Co říct o hotovém balíku měsíce, s tím, kdy vznikl a jestli už účetní odešel. Balík, místo kterého se má sestavit nový
+     * ({@see PackClaim::outdated()}), a neposlaný vypršelý je `null` stejně jako žádný. Jiný poslaný platí, i když vypršel:
+     * nový chce řemeslník výslovně.
      */
     private static function ready(ToolRun $run, LocalDate $month): ?string
     {
@@ -146,7 +146,7 @@ final readonly class PrepareAccountantPackTool implements TurnTool
                 return null;
             }
             $email = SharePack::messageWith($pack->id);
-            if ($email === null && (! $pack->downloadable() || PackClaim::outdated($pack))) {
+            if (($email === null && ! $pack->downloadable()) || PackClaim::outdated($pack)) {
                 return null;
             }
 

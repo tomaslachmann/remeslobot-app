@@ -6,7 +6,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
@@ -82,12 +81,12 @@ final class MonthlyPackCommand extends Command
     }
 
     /**
-     * Má firma z kontextu za `$month` balík, který platí: účetní už odešel (i neúplný), nebo vznikl až po konci měsíce?
-     * Neposlaný z doby před koncem měsíce je jako žádný ({@see PackClaim::outdated()}). Právě skládaný pozná {@see StartExport}.
+     * Má firma z kontextu za `$month` hotový balík, místo kterého se nemá sestavit nový ({@see PackClaim::outdated()})?
+     * Právě skládaný pozná {@see StartExport}.
      */
     private static function packed(LocalDate $month): bool
     {
         return CompanyExport::query()->where('kind', AccountantPack::NAME)->where('month', (string) $month)->where('state', CompanyExport::READY)->get()
-            ->contains(fn (CompanyExport $pack): bool => ! PackClaim::outdated($pack) || SharePack::messageWith($pack->id) !== null);
+            ->contains(fn (CompanyExport $pack): bool => ! PackClaim::outdated($pack));
     }
 }

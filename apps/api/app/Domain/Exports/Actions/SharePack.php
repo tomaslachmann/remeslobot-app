@@ -10,20 +10,20 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\ExportKind;
-use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\InAccountantPackArea;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Zpřístupní balík pro účetní odkazem bez přihlášení ({@see PackLink}, #1626): zapíše otisk tokenu a prodlouží platnost
  * exportu na dobu platnosti odkazu, takže odkaz i balík končí spolu. Balík, který už e-mailem odešel nebo odchází, nechá
  * být (`shared` = false); zámek exportu drží souběžné souhlasy za sebou. Zpráva, která nedošla, novému odeslání nebrání.
- * Balík, jehož podklady se od přípravy změnily, neodejde ({@see self::changed()}).
+ * Balík, místo kterého se má sestavit nový, neodejde ({@see PackClaim::outdated()}).
  *
  * Patří do oblasti podkladů pro účetní ({@see InAccountantPackArea}): výchozí dohodu nemá, takže se Bára zeptá (zakladatel
  * 25. 11. 2026, #72: „Pokaždé se zeptá (Doporučeno)“), a řemeslník to může dohodou povolit i zakázat. Dohoda platí pro
@@ -36,8 +36,8 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     /** Kód odmítnutí: balík už účetní odešel nebo odchází. */
     public const string ALREADY_SENT = 'pack_already_sent';
 
-    /** Kód odmítnutí: doklady nebo náklady se od přípravy balíku změnily, účetní by dostala staré. */
-    public const string CHANGED = 'pack_changed';
+    /** Kód odmítnutí: balík už neplatí, účetní by dostala staré podklady. */
+    public const string OUTDATED = 'pack_outdated';
 
     /** @param  string  $personId  účetní, které balík jde */
     public function __construct(public string $exportId, public string $personId) {}
@@ -55,8 +55,8 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
             return ['export_id' => $export->id, 'shared' => false];
         }
         self::assertAvailable($export);
-        if (self::changed($export)) {
-            throw new Rejection(self::CHANGED, 'Podklady se od přípravy balíku změnily.');
+        if (PackClaim::outdated($export)) {
+            throw new Rejection(self::OUTDATED, 'Balík mezitím zastaral.');
         }
         DB::table('company_exports')->where('id', $export->id)->update([
             'link_token_hash' => PackLink::hashOf($export->id),
@@ -76,12 +76,6 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
         }
     }
 
-    /** Změnily se podklady balíku od jeho přípravy ({@see ExportKind::changed()})? Volá se ve firmě exportu. */
-    public static function changed(CompanyExport $export): bool
-    {
-        return app(ExportKinds::class)->get($export->kind)->changed($export);
-    }
-
     /** Odešel balík už e-mailem, nebo odchází? Zpráva, která nedošla nebo ji řemeslník vrátil, se nepočítá. */
     private static function sent(string $exportId): bool
     {
@@ -91,8 +85,24 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     /** Poslední zpráva, kterou balík odešel nebo odchází ({@see self::sent()}); `null`, když ho účetní nedostala. Volá se ve firmě exportu. */
     public static function messageWith(string $exportId): ?RoomMessage
     {
-        return RoomMessage::kept()->where('link_kind', PackLink::NAME)->where('link_ref', $exportId)
-            ->orderByDesc('created_at')->orderByDesc('id')->first();
+        return self::messages()->where('link_ref', $exportId)->orderByDesc('created_at')->orderByDesc('id')->first();
+    }
+
+    /**
+     * Zprávy s balíkem, které účetní zůstaly.
+     *
+     * @return Builder<RoomMessage>
+     */
+    private static function messages(): Builder
+    {
+        return RoomMessage::kept()->where('link_kind', PackLink::NAME);
+    }
+
+    /** Dostala účetní za týž měsíc už dřívější balík ({@see self::messageWith()})? Volá se ve firmě exportu. */
+    public static function sentBefore(CompanyExport $export): bool
+    {
+        return self::messages()->whereIn('link_ref', CompanyExport::query()->select('id')->where('kind', $export->kind)
+            ->where('month', $export->month)->where('created_at', '<', $export->created_at))->exists();
     }
 
     /** @throws Rejection balík už odešel: karta, která by po souhlasu nic neposlala, nemá vzniknout */

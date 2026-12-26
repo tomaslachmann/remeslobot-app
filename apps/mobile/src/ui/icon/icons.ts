@@ -5,6 +5,7 @@ import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareO
 import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
+import { BrowserIcon } from 'phosphor-react-native/src/icons/Browser';
 import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
 import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
 import { CaretDownIcon } from 'phosphor-react-native/src/icons/CaretDown';
@@ -36,6 +37,7 @@ import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { ScanSmileyIcon } from 'phosphor-react-native/src/icons/ScanSmiley';
+import { ShareNetworkIcon } from 'phosphor-react-native/src/icons/ShareNetwork';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
 import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
@@ -63,6 +65,7 @@ export const icons = {
   back: { glyph: CaretLeftIcon, weight: 'bold' },
   bank: { glyph: BankIcon, weight: 'bold' },
   bell: { glyph: BellIcon, weight: 'bold' },
+  browser: { glyph: BrowserIcon, weight: 'bold' },
   calendar: { glyph: CalendarBlankIcon, weight: 'bold' },
   caretDown: { glyph: CaretDownIcon, weight: 'bold' },
   caretUp: { glyph: CaretUpIcon, weight: 'bold' },
@@ -87,6 +90,7 @@ export const icons = {
   phone: { glyph: PhoneIcon, weight: 'bold' },
   phoneIncoming: { glyph: PhoneIncomingIcon, weight: 'bold' },
   receipt: { glyph: ReceiptIcon, weight: 'bold' },
+  shareNetwork: { glyph: ShareNetworkIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
   storefront: { glyph: StorefrontIcon, weight: 'bold' },

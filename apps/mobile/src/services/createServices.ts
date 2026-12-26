@@ -11,6 +11,7 @@ import { BiometricLock } from '@/biometrics/BiometricLock';
 import { expoBiometrics } from '@/biometrics/expoBiometrics';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
+import { nativeSpeech, type SpeechSource } from '@/conversation/speech/speechPlayer';
 import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
 import { DeviceIdentity } from '@/device/DeviceIdentity';
 import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
@@ -44,6 +45,8 @@ export type Services = {
   sha256Hex: (value: string) => Promise<string>;
   /** Stream rozhovoru z gateway (#219). */
   openConversationSocket: OpenConversationSocket;
+  /** Čtení odpovědí nahlas (#2446): služba `voice` a přehrávač telefonu. */
+  speech: SpeechSource;
   /** Systémový náhled nebo sdílení PDF dokladu z dočasného souboru (#1508). */
   pdfViewer: PdfViewer;
   /** Systémové sdílení odkazu do portálu u dokladu (#2038). */
@@ -91,6 +94,7 @@ export function createServices(): Services {
       token: () => session?.token() ?? null,
       open: openNativeSocket,
     }),
+    speech: nativeSpeech,
     pdfViewer: nativePdfViewer,
     linkSharer: nativeLinkSharer,
     archiveSharer: nativeArchiveSharer,

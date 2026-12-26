@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Events\AppointmentReleased;
+use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Calendar\AppointmentState;
@@ -19,7 +21,9 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
+use App\Domain\Rooms\Outbound\Returned\ReturnedMatters;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -33,6 +37,7 @@ use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rules;
 
 /*
  * Potvrzení čtvrtka zákazníkovi čeká na odeslání, řemeslník navrhne přesun na pátek (potvrzení se stáhne) a pátek padne,
@@ -281,10 +286,10 @@ it('o přesun žádal zákazník a řemeslník ho odmítl: potvrzení se znovu n
         ->and(returnedTexts($this, 'notice'))->not->toContain(RETURNED_CONFIRMED);
 });
 
-it('„mluvím jen já“: zákazníkovi nic, řemeslník se místo otázky dozví, že zákazník o termínu neví', function (bool $granted) {
+it('zákaz řemeslníka: zákazníkovi nic, řemeslník se místo otázky dozví, že zákazník o termínu neví', function (Closure $forbid, bool $granted) {
     GrantedAreas::install($granted);
     $moved = returnedMoveProposed($this);
-    Outbound::silent($this->scene->company, $this->scene->customerId);
+    $forbid($this->scene);
 
     returnedMoveDeclined($this, $moved);
 
@@ -292,7 +297,47 @@ it('„mluvím jen já“: zákazníkovi nic, řemeslník se místo otázky dozv
         ->and(returnedCards($this, 'approval'))->toBe([])
         ->and(returnedTexts($this, 'notice'))->toHaveCount(1)
         ->and(returnedTexts($this, 'notice')[0])->toStartWith(RETURNED_UNKNOWN);
-})->with(['dohoda povoluje' => true, '„zeptej se“' => false]);
+})->with([
+    '„mluvím jen já“' => [fn (Appointments $scene) => Outbound::silent($scene->company, $scene->customerId)],
+    'dohoda „nikdy nezahajuj“' => [fn (Appointments $scene) => Appointments::ok(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']))],
+])->with(['dohoda o termínech povoluje' => true, '„zeptej se“' => false]);
+
+it('zákazník psal a řemeslník mu mezitím odpověděl sám: čtvrtek se potvrdí stejně, potvrzení není odpověď na dotaz', function () {
+    $moved = returnedMoveProposed($this);
+    expect(returnedConfirmations($this)[0]->reply_to_id)->not->toBeNull();
+    expect(app(TradesmanMessages::class)->write($this->scene->tradesman(), HoldTurns::room($this->scene), 'Ozvu se zítra.', null, 'test:own')->ok())->toBeTrue();
+
+    returnedMoveDeclined($this, $moved);
+
+    expect(returnedConfirmations($this))->toHaveCount(2)
+        ->and(returnedTexts($this, 'notice'))->toBe([RETURNED_CONFIRMED]);
+});
+
+it('zprávy zákazníkům jsou vypnuté: řemeslník místo „potvrdím“ slyší, že zákazník o termínu neví', function () {
+    $moved = returnedMoveProposed($this);
+    expect(Outbound::window($this->scene->company, [])->ok())->toBeTrue();
+
+    returnedMoveDeclined($this, $moved);
+
+    expect(returnedTexts($this, 'notice'))->toHaveCount(1)
+        ->and(returnedTexts($this, 'notice')[0])->toStartWith(RETURNED_UNKNOWN);
+});
+
+// Pravidlo se ptá modulu u každé události každé firmy (review #2447 kolo 2, L3).
+it('událost, která přesun neuvolnila, se odbaví podle typu bez čtení databáze', function () {
+    $moved = returnedMoveProposed($this);
+
+    CompanyContext::run($this->scene->company->id, function () use ($moved): void {
+        $event = app(EventLog::class)->latest(AppointmentRequested::class, $moved);
+        $matter = app(ReturnedMatters::class)->get(Appointment::AGGREGATE);
+        DB::enableQueryLog();
+        $returned = $matter->returnedBy($event);
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        expect($returned)->toBeNull()->and($queries)->toBe([]);
+    });
+});
 
 it('přesun padne, až když čtvrtek začal: zákazníkovi nic, řemeslník se to dozví', function () {
     GrantedAreas::install(false);

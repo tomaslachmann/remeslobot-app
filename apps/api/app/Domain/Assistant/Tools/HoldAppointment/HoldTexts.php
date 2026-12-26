@@ -3,9 +3,9 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
+use App\Domain\Assistant\ToolTimes\ToolTimes;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Profile\TradesmanProfile;
-use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
@@ -75,9 +75,10 @@ final readonly class HoldTexts
      * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
+     * @param  list<TimeRange>  $parts  části podrženého termínu
      * @param  ?array{id: string, title: string}  $pickedJob
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, ?array $pickedJob = null): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null): string
     {
         $state = self::state($hold);
         $text = (self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."))
@@ -85,10 +86,11 @@ final readonly class HoldTexts
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 
-        return self::withPickedJob($text, self::PICKED_JOB_HELD, $freeSlots, $timezone, [
+        return self::withPickedJob($text, self::PICKED_JOB_HELD, $freeSlots, $timezone, $times, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
+            ...$times->sentParts($parts, $timezone),
             'state' => $state,
-            'hold_expires_at' => is_string($expires) ? IsoTimeRange::instantIn(CarbonImmutable::parse($expires), $timezone) : null,
+            ...(is_string($expires) ? $times->moment('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
             'new_enquiry_job_id' => $enquiryJobId,
         ], $pickedJob);
     }
@@ -100,11 +102,11 @@ final readonly class HoldTexts
      * @param  list<TimeRange>  $freeSlots
      * @param  ?array{id: string, title: string}  $pickedJob  zakázka, kterou k podržení vybral kód
      */
-    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId = null, ?array $pickedJob = null): string
+    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId, ToolTimes $times, ?array $pickedJob = null): string
     {
         $text = "Termín se nepodržel: {$reason}".($enquiryJobId === null ? '' : self::ENQUIRY_KEPT);
 
-        return self::withPickedJob($text, self::PICKED_JOB_REFUSED, $freeSlots, $timezone, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId], $pickedJob);
+        return self::withPickedJob($text, self::PICKED_JOB_REFUSED, $freeSlots, $timezone, $times, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId], $pickedJob);
     }
 
     /**
@@ -152,22 +154,14 @@ final readonly class HoldTexts
      * @param  array<string, mixed>  $facts
      * @param  ?array{id: string, title: string}  $pickedJob
      */
-    private static function withPickedJob(string $text, string $pickedText, array $freeSlots, Timezone $timezone, array $facts, ?array $pickedJob): string
+    private static function withPickedJob(string $text, string $pickedText, array $freeSlots, Timezone $timezone, ToolTimes $times, array $facts, ?array $pickedJob): string
     {
-        if ($pickedJob === null) {
-            return self::withFacts($text, $freeSlots, $timezone, $facts);
+        if ($pickedJob !== null) {
+            $text .= $pickedText;
+            $facts['job_id'] = $pickedJob['id'];
+            $facts['job_title'] = TradesmanProfile::clean($pickedJob['title']);
         }
-
-        return self::withFacts($text.$pickedText, $freeSlots, $timezone, [...$facts, 'job_id' => $pickedJob['id'], 'job_title' => TradesmanProfile::clean($pickedJob['title'])]);
-    }
-
-    /**
-     * @param  list<TimeRange>  $freeSlots
-     * @param  array<string, mixed>  $facts
-     */
-    private static function withFacts(string $text, array $freeSlots, Timezone $timezone, array $facts): string
-    {
-        $slots = array_map(fn (TimeRange $slot) => IsoTimeRange::toFieldsIn($slot, $timezone), $freeSlots);
+        $slots = array_map(fn (TimeRange $slot) => $times->slot($slot, $timezone), $freeSlots);
         if ($slots !== []) {
             $text .= self::FREE_SLOTS;
             $facts['free_slots'] = $slots;

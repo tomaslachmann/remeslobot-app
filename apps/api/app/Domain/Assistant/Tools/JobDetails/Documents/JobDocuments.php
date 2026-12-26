@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\JobDetails\Documents;
 
+use App\Domain\Assistant\ToolTimes\ToolTimes;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
@@ -39,21 +40,21 @@ final class JobDocuments
     /**
      * @return list<array<string, mixed>>
      */
-    public static function ofJob(string $jobId, LocalDate $today): array
+    public static function ofJob(string $jobId, LocalDate $today, ToolTimes $times): array
     {
-        return self::of(DocumentBilling::issuedForJobs([$jobId]), $today);
+        return self::of(DocumentBilling::issuedForJobs([$jobId]), $today, $times);
     }
 
     /**
      * @param  list<Document>  $documents  vystavené doklady zákazníka místnosti
      * @return list<array<string, mixed>>
      */
-    public static function of(array $documents, LocalDate $today): array
+    public static function of(array $documents, LocalDate $today, ToolTimes $times): array
     {
         $balances = DocumentBilling::balances($documents, $today);
 
         return array_map(
-            fn (array $facts, Document $document) => [...$facts, ...self::content($document, $balances[$document->id])],
+            fn (array $facts, Document $document) => [...$facts, ...self::content($document, $balances[$document->id], $times)],
             DocumentBilling::issuedFacts($documents, $balances),
             $documents,
         );
@@ -63,7 +64,7 @@ final class JobDocuments
      * @param  array{state: BillingState, outstanding: int}  $balance
      * @return array<string, mixed>
      */
-    private static function content(Document $document, array $balance): array
+    private static function content(Document $document, array $balance, ToolTimes $times): array
     {
         $payment = IssuedPayment::of($document);
         $totals = $document->totals ?? [];
@@ -72,7 +73,7 @@ final class JobDocuments
             'totals' => SpokenAmount::totals($totals, $payment->currency),
             ...SpokenAmount::payableField($totals, $payment->currency),
             ...($balance['state'] === BillingState::None ? [] : ['outstanding' => SpokenAmount::of($balance['outstanding'], $payment->currency)]),
-            'due_date' => (string) $payment->dueDate,
+            ...$times->day('due_date', $payment->dueDate),
             'lines' => self::lines($document, $payment->currency),
         ];
     }

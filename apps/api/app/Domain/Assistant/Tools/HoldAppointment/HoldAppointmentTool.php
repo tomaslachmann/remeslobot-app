@@ -17,6 +17,7 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
@@ -99,6 +100,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         private TurnQuestion $question,
         private AppointmentKinds $kinds,
         private MootCards $moot,
+        private TurnModes $modes,
     ) {}
 
     public function name(): string
@@ -254,7 +256,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $slots = in_array($code, self::TIME_REFUSALS, true) ? app(ReachableTimes::class)->insteadOf($run->turn->companyId, $scene->workerUserId, $request->kind, $request->parts[0], $scene->enquiry->jobId ?? $enquiryJobId) : [];
         [$timezone, $picked] = CompanyContext::run($run->turn->companyId, fn () => [Company::current()->timezone, self::pickedJob($request, $scene->enquiry->jobId, $enquiryJobId)]);
 
-        return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId, $picked), true, $hold?->invocationId);
+        return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId, $this->modes->toolTimesOf($run->turn->mode), $picked), true, $hold?->invocationId);
     }
 
     /**
@@ -281,7 +283,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             ];
         });
         $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $appointment->worker_user_id, $request->kind, $request->parts[0], $jobId, $appointment->id);
-        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
+        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
             // Karta termínu (rovnou domluvený termín, návrh řešení srážky) je jediná karta k rozhodnutí o termínu (#1181).

@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -12,6 +13,7 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -55,17 +57,34 @@ beforeEach(function () {
     Proposals::registerTestModules();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 
-    $this->readDetails = function (Appointments $scene, string $jobId): ToolOutcome {
+    $this->readDetails = function (Appointments $scene, string $jobId, AssistantMode $mode = AssistantMode::Customer): ToolOutcome {
         $room = (string) Rooms::sms($scene->company, '777123456', 'Jak to vypadá se zakázkou?')->roomId;
         FakeModel::swap([
             Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => $jobId], id: 'call_details'),
             Reply::withText('Podívám se.'),
             ReplyTurns::forcedFails(),
         ]);
-        Turns::run($scene->company, $room);
+        Turns::run($scene->company, $room, $mode);
 
         return RecordingDecision::output('call_details');
     };
+});
+
+it('v hovoru má termín zakázky i splatnost faktury vedle strojového údaje i mluvenou podobu', function () {
+    $scene = Appointments::scene();
+    $invoice = DocumentDrafts::create($scene->company, job: $scene->jobId);
+    GoldenDocuments::billedBuyer($scene->company, $invoice);
+    GoldenDocuments::issue($scene->company, $invoice, CreditNotes::INVOICE);
+    $scene->agreed(Appointments::slot('2026-11-19 14:00'));
+    PhoneTestMode::register();
+
+    $result = ($this->readDetails)($scene, $scene->jobId, AssistantMode::Phone);
+    $body = json_decode($result->text, true, flags: JSON_THROW_ON_ERROR)['body'];
+
+    expect($body['appointments'][0]['parts'][0])->toMatchArray([
+        'starts_at' => '2026-11-19T14:00:00+01:00',
+        'spoken' => 've čtvrtek devatenáctého listopadu ve čtrnáct hodin',
+    ])->and($body['documents'][0])->toMatchArray(['due_date' => '2026-11-19', 'spoken_due_date' => 've čtvrtek devatenáctého listopadu']);
 });
 
 it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a obsahem, bez účtu (#635)', function () {

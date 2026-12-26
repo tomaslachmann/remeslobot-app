@@ -312,9 +312,11 @@ it('připomínka stažená omylem zapsanou platbou: po stornu se Bára jednou ze
     ($this->answer)($offers[0]->id, ['decision' => $decision]);
     Outbound::dispatch('2026-11-24 09:10');
     $sent = Outbound::message($this->company, $queued->id);
-    ($this->reverse)(($this->pay)());
+    $again = ($this->reverse)(($this->pay)());
 
     expect($sent->status)->toBe($status)
+        // Otázka už nečeká, tak o ní Bára po dalším stornu nemluví.
+        ->and(queuedBalanceSpoken($this, $again))->toEndWith('je znovu k úhradě, zbývá zaplatit 12 400 Kč.')
         ->and($sent->body)->toEndWith($queued->body)
         ->and(($this->offers)())->toHaveCount(1);
 })->with([

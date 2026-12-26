@@ -42,17 +42,6 @@ function callWithFailingTransaction(Company $company): void
     config(['ai.calls.retention_days' => 30]);
 }
 
-function renamingSpendTable(Closure $work): void
-{
-    $owner = DB::connection(Connections::OWNER);
-    $owner->statement('alter table company_spend_days rename to company_spend_days_off');
-    try {
-        $work();
-    } finally {
-        $owner->statement('alter table company_spend_days_off rename to company_spend_days');
-    }
-}
-
 it('selhaná transakce: útrata se samostatně zapíše z fronty a spustí alarm bez obsahu volání', function () {
     $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
@@ -112,7 +101,7 @@ it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte je
     Exceptions::fake();
     callWithFailingTransaction($a);
 
-    renamingSpendTable(fn () => CompanySpends::work());
+    CompanySpends::whileUnwritable(fn () => CompanySpends::work());
 
     $job = CompanySpends::queue()->sole();
 
@@ -132,7 +121,7 @@ it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly 
     Log::spy();
     $this->freezeTime();
 
-    renamingSpendTable(function () {
+    CompanySpends::whileUnwritable(function () {
         foreach ([10, 60, 300, 900, 3600] as $attempt => $delay) {
             CompanySpends::work();
             $job = CompanySpends::queue()->sole();

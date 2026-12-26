@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { createApiClient } from '@remeslobot/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { voiceServer } from './app/server.ts';
+import { speechReporter, type ReportSpeech } from './app/spend.ts';
 import { geminiSpeech, speechFrames } from './synthesis/gemini/gemini.ts';
 import { SpeechFailed, type SpeechSynthesizer } from './synthesis/speech.ts';
 
@@ -20,6 +21,7 @@ beforeEach(() => { output.mockClear(); });
 afterEach(() => {
   close.splice(0).forEach((stop) => stop());
   vi.unstubAllGlobals();
+  vi.mocked(Date.now).mockRestore?.();
 });
 
 async function listen(speech: SpeechSynthesizer, answer: () => Response = () => Response.json(spoken)) {
@@ -28,7 +30,8 @@ async function listen(speech: SpeechSynthesizer, answer: () => Response = () => 
     asked(new URL(req.url).pathname, req.headers.get('authorization'));
     return answer();
   } });
-  const server = voiceServer(api, speech, 24_000);
+  const report = vi.fn<ReportSpeech>().mockResolvedValue(undefined);
+  const server = voiceServer(api, speech, 24_000, report);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   close.push(() => { server.closeAllConnections(); server.close(); });
@@ -36,7 +39,7 @@ async function listen(speech: SpeechSynthesizer, answer: () => Response = () => 
   if (!address || typeof address === 'string') throw new Error('Server nemá port.');
   const url = (id: string) => `http://127.0.0.1:${address.port}/companies/${company}/speech/${id}.wav`;
 
-  return { url, asked };
+  return { url, asked, report };
 }
 
 /** Syntéza, která po prvním rámci čeká na zrušení. */
@@ -56,7 +59,7 @@ function endless() {
 
 it('první zvuk odejde před koncem syntézy, odpojení telefonu ji zastaví a není to chyba', async () => {
   const { speech, cancelled } = endless();
-  const { url, asked } = await listen(speech);
+  const { url, asked, report } = await listen(speech);
   const response = await fetch(url(entry), { headers });
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toContain('no-store');
@@ -70,6 +73,7 @@ it('první zvuk odejde před koncem syntézy, odpojení telefonu ji zastaví a n
   await reader.cancel();
   await vi.waitFor(() => expect(logged()).toHaveLength(1));
 
+  expect(report).toHaveBeenCalledExactlyOnceWith(company, expect.any(Number), 0, undefined);
   expect(cancelled).toEqual(['přečtení 1']);
   expect(logged()[0]).toMatchObject({ level: 'info', event: 'speech_synthesized', complete: false });
   expect(asked.mock.calls).toEqual([[`/companies/${company}/conversation/entries/${entry}/speech`, headers.authorization]]);
@@ -80,10 +84,11 @@ it('text, hlas a jazyk určí API; text se čte bez značek', async () => {
     yield Buffer.alloc(48_000);
     observe({ inputTokens: 5, outputTokens: 25 });
   });
-  const { url } = await listen(speech);
+  const { url, report } = await listen(speech);
 
   await (await fetch(url(entry), { headers })).arrayBuffer();
 
+  expect(report).toHaveBeenCalledExactlyOnceWith(company, expect.any(Number), 1000, { inputTokens: 5, outputTokens: 25 });
   expect(speech.mock.calls[0]?.[0]).toMatchObject({ text: 'Cena 42 Kč.', voice: 'Hlas', language: 'cs-CZ', sampleRate: 24_000 });
   await vi.waitFor(() => expect(logged()).toEqual([{ level: 'info', event: 'speech_synthesized', seconds: 1, complete: true, inputTokens: 5, outputTokens: 25 }]));
 });
@@ -104,10 +109,11 @@ it('ťuknutí na jinou odpověď předchozí čtení zastaví a začne nové', a
 
 it.each([401, 403, 404])('odmítnutí API %i dostane telefon beze změny a nic se nesyntetizuje', async (status) => {
   const speech = vi.fn<SpeechSynthesizer>();
-  const { url } = await listen(speech, () => Response.json({ message: 'Ne.' }, { status }));
+  const { url, report } = await listen(speech, () => Response.json({ message: 'Ne.' }, { status }));
 
   expect((await fetch(url(entry), { headers })).status).toBe(status);
   expect(speech).not.toHaveBeenCalled();
+  expect(report).not.toHaveBeenCalled();
 });
 
 it('bez tokenu se na API ani neptá', async () => {
@@ -225,6 +231,88 @@ it('událost Gemini rozdělená mezi pakety se přečte jednou a spotřeba se oh
   for await (const frame of speechFrames(input, observe)) frames.push(frame);
   expect(frames).toEqual([Buffer.from([1, 2])]);
   expect(observe).toHaveBeenCalledExactlyOnceWith({ inputTokens: 3, outputTokens: 7 });
+});
+
+it('po ztrátě potvrzení opakuje stejný výkaz, nové čtení má vlastní ID', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(new Response(null, { status: 204 }));
+  const secret = 'a'.repeat(48);
+  const report = speechReporter('http://api.test/api', secret, settings.model, send);
+
+  await report(company, 123, 280, { inputTokens: 5, outputTokens: 7 });
+  await report(company, 124, 40);
+
+  expect(send).toHaveBeenCalledTimes(3);
+  const [url, first] = send.mock.calls[0]!;
+  expect(String(url)).toBe('http://api.test/internal/speech-spend');
+  expect(first).toMatchObject({ method: 'POST', redirect: 'error', headers: { authorization: 'Bearer ' + secret } });
+  const data = JSON.parse(String(first?.body));
+  expect(data).toEqual({
+    company_id: company, call_id: expect.any(String), occurred_at: 123,
+    model: settings.model, input_tokens: 5, output_tokens: 7, audio_ms: 280,
+  });
+  expect(send.mock.calls[1]![1]?.body).toBe(first?.body);
+  expect(JSON.parse(String(send.mock.calls[2]![1]?.body))).toMatchObject({
+    call_id: expect.not.stringMatching(data.call_id), input_tokens: 0, output_tokens: 0, audio_ms: 40,
+  });
+});
+
+it('odmítnutý výkaz neopakuje a v logu nechá jen stav', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response('tajné', { status: 401 }));
+  await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(logged()).toEqual([{ level: 'error', event: 'speech_spend_failed', status: 401 }]);
+});
+
+it('při nedostupném API výkaz po třetím pokusu vzdá, nevyhodí a selhání nechá v logu', async () => {
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 503 }));
+  await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(new Set(send.mock.calls.map(([, init]) => init?.body)).size).toBe(1);
+  expect(logged()).toEqual([{ level: 'error', event: 'speech_spend_failed', status: 503 }]);
+});
+
+it('výkaz přerušeného čtení nese délku přijatého zvuku, i rámce, který už telefonu neodešel', async () => {
+  const { url, report } = await listen(async function* ({ signal }) {
+    yield Buffer.alloc(24_000);
+    if (!signal.aborted) await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }); });
+    yield Buffer.alloc(12_036);
+  });
+
+  await (await fetch(url(entry), { headers })).body!.cancel();
+
+  // 36 036 bajtů po 48 000 za sekundu = 750,75 ms.
+  await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(company, expect.any(Number), 751, undefined));
+});
+
+it('nahrazené čtení výkaz pošle také, telefon na odpověď API nečeká', async () => {
+  const { speech } = endless();
+  const { url, report } = await listen(speech);
+  report.mockReturnValue(new Promise(() => {}));
+  const first = await fetch(url(entry), { headers });
+  void first.arrayBuffer().catch(() => {});
+  const second = await fetch(url(other), { headers });
+  await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+  await second.body!.cancel();
+  await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(2));
+
+  const broken = await listen(async function* () { yield Buffer.alloc(48_000); throw new SpeechFailed('speech_failed'); });
+  broken.report.mockReturnValue(new Promise(() => {}));
+  await expect(fetch(broken.url(entry), { headers }).then((response) => response.arrayBuffer())).rejects.toThrow();
+  expect(broken.report).toHaveBeenCalledOnce();
+});
+
+it('spotřeba bez zvuku se vykáže také, čas je začátek čtení v sekundách', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_999);
+  const { url, report } = await listen(async function* ({ observe }) { observe({ inputTokens: 5, outputTokens: 0 }); });
+  expect((await fetch(url(entry), { headers })).status).toBe(502);
+  expect(report).toHaveBeenCalledExactlyOnceWith(company, 1_800_000_000, 0, { inputTokens: 5, outputTokens: 0 });
+});
+
+it('selhání před prvním zvukem se do útraty nehlásí, krátké tajemství službu nespustí', async () => {
+  const { url, report } = await listen(async function* () { throw new SpeechFailed('speech_failed', 429); });
+  expect((await fetch(url(entry), { headers })).status).toBe(502);
+  expect(report).not.toHaveBeenCalled();
+  expect(() => speechReporter('http://api.test/api', 'a'.repeat(31), settings.model)).toThrow('VOICE_SPEND_SECRET');
 });
 
 it('chyba Gemini uprostřed proudu a useknutá událost jsou selhání, ne konec řeči', async () => {

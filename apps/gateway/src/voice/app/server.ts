@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { heardSentence, type ApiClient } from '@remeslobot/contracts';
 import { log } from '../../logging/logger.ts';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../synthesis/speech.ts';
+import type { ReportSpeech } from './spend.ts';
 
 const route = /^\/companies\/([a-f0-9-]{36})\/speech\/([a-f0-9-]{36})\.wav$/i;
 /** Technické meze jednoho přečtení (zaseknutá syntéza), ne strop útraty. */
@@ -17,7 +18,7 @@ type Reading = { entry: string; cancel: AbortController };
  * Řeč k uložené odpovědi pro aplikaci (#2446): `GET /companies/{firma}/speech/{záznam}.wav` s tokenem
  * řemeslníka. Co se smí přečíst a jakým hlasem, rozhodne API jedním dotazem; služba text jen převede.
  */
-export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampleRate: number) {
+export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampleRate: number, report: ReportSpeech) {
   const bytesPerSecond = sampleRate * 2;
   const readings = new Map<string, Reading>();
 
@@ -56,15 +57,17 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     running?.cancel.abort();
     const reading: Reading = { entry, cancel };
     readings.set(data.user_id, reading);
+    const started = Math.floor(Date.now() / 1000);
     let bytes = 0;
     let complete = false;
     let usage: SpeechUsage | undefined;
     try {
       for await (const frame of synthesize({ text, voice: data.voice, language: data.language, sampleRate, signal, observe: (reported) => { usage = reported; } })) {
         if (!frame.length) continue;
-        signal.throwIfAborted();
         const first = bytes === 0;
+        // Zaplacený je i rámec, který už telefonu neodejde.
         bytes += frame.length;
+        signal.throwIfAborted();
         if (bytes > maxSeconds * bytesPerSecond) throw new SpeechFailed('speech_failed');
         if (first) {
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'X-Accel-Buffering': 'no', 'Accept-Ranges': 'none' });
@@ -77,8 +80,11 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
       res.end();
     } finally {
       if (readings.get(data.user_id) === reading) readings.delete(data.user_id);
-      // Do společné útraty firmy se hlas zatím nezapisuje: zápis odsud do API neexistuje (#2446).
-      if (bytes || usage) log.info('speech_synthesized', { seconds: bytes / bytesPerSecond, complete, ...usage });
+      if (bytes || usage) {
+        log.info('speech_synthesized', { seconds: bytes / bytesPerSecond, complete, ...usage });
+        // Nečekáme na účetnictví při ukončení streamu a odpojení telefonu výkaz nezruší.
+        void report(company, started, Math.round(bytes / bytesPerSecond * 1000), usage);
+      }
     }
   }
 

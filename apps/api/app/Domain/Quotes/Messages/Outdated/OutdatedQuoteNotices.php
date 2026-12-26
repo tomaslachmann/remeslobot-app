@@ -19,12 +19,12 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Schválená zpráva s nabídkou ráno neodešla, protože ji řemeslník mezitím upravil ({@see QuoteStillAwaitingRecheck}): Bára
  * mu to řekne u zakázky (zakladatel 25. 12. 2026: „Stáhnout, Bára řemeslníkovi řekne (Doporučeno)“). Jen dokud nová verze
- * čeká na odeslání: když ji už poslal, stará neodešla tiše a není co dodělat. Jedna zpráva na verzi, i když se událost
- * zpracuje znovu.
+ * čeká na odeslání: když ji už poslal, stará neodešla tiše a není co dodělat. Jedna zpráva na pokus o odeslání verze, i když
+ * se událost zpracuje znovu: původní, kterou si po zahozené úpravě nechal poslat, může zastavit další úprava.
  */
 final readonly class OutdatedQuoteNotices implements Consumer
 {
-    /** Platí i potom, co řemeslník úpravu zahodí: odeslanou verzi podruhé poslat nejde. `%s` je {@see AGAIN}, nebo nic. */
+    /** Když řemeslník úpravu místo toho zahodí, Bára se zeptá, jestli poslat původní (`ReturnedQuote`). `%s` je {@see AGAIN}, nebo nic. */
     public const string TEXT = 'Nabídka se po schválení změnila, tak zákazníkovi původní %sneodešla. Zpráva s nabídkou mu odejde, až pošleš novou verzi.';
 
     /** Opakovaný pokus zprávy, o které se neví, jestli došla (`retries_unknown`): první pokus zákazník možná dostal. */
@@ -47,13 +47,15 @@ final readonly class OutdatedQuoteNotices implements Consumer
         if (! $event->is(MessageStatusChanged::class) || ($event->payload['reason'] ?? null) !== QuoteStillAwaitingRecheck::NAME) {
             return;
         }
+        /** @var array{attempt: int} $payload schéma typu události */
+        $payload = $event->payload;
         $message = RoomMessage::query()->find($event->aggregateId);
         $revisionId = $message === null ? null : QuoteSentAttachment::revisionOf($message);
         $quoteId = $revisionId === null ? null : QuoteRevision::query()->whereKey($revisionId)->value('quote_id');
         if (! is_string($quoteId) || SentQuotes::latest($quoteId)?->id !== $revisionId || SentQuotes::withNewerVersion([$quoteId]) === []) {
             return;
         }
-        $key = "quote:{$revisionId}:outdated_notice";
+        $key = "quote:{$revisionId}:outdated_notice:{$payload['attempt']}";
         $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message->retries_unknown ? self::AGAIN : ''), $key);
         if ($notice !== null) {
             $this->actions->run(Actor::system($event->companyId), $notice, $key);

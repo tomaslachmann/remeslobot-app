@@ -14,7 +14,9 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
@@ -76,6 +78,7 @@ use Tests\Support\Quotes;
  * | totéž při opakování zprávy, o které se neví, jestli došla | nic neodejde a Bára řekne, že původní neodešla znovu |
  * | podpis v noci, zákazník do rána nabídku přijme | zpráva neodejde a nic se neříká |
  * | karta k odeslání úpravy odmítnutá | „kterou už zákazník dostal“ jen když zpráva odešla; stažená nebo čekající řekne svůj stav; když se neví, jestli došla, o odkazu se nic netvrdí |
+ * | totéž, když se ranní zpráva kvůli úpravě stáhla | Bára se zeptá, jestli poslat původní, a řekne to i ve větě odmítnutí; u zákazníka, který řekl „nepište mi“, ne (`ReturnedQuoteTest`) |
  * | podpis v noci, úprava, kterou řemeslník do rána zahodil | zpráva ráno odejde |
  * | podpis v noci, pak řemeslník pošle novou verzi | ráno odejde jen zpráva s novou cenou, o staré se nic neříká |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
@@ -129,6 +132,16 @@ beforeEach(function () {
         return array_values(array_map(fn (Proposal $notice): array => [$notice->subject_type, $notice->subject_id, $notice->payload['text'] ?? null],
             array_filter(Outbound::proposals($this->company), fn (Proposal $proposal): bool => $proposal->type === NoticeType::NAME)));
     };
+    // `decline` řekne ne kartě (bez ní nové „Poslat nabídku?“) a vrátí ji.
+    $this->decline = function (?string $card = null): string {
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $card ??= ($this->card)(), ['decision' => 'decline']);
+        // Odmítnutí zahodí úpravu v jednom průchodu konzumentů, pravidlo vrácené změny čte její událost v dalším.
+        while (app(EventConsumers::class)->run() > 0);
+
+        return $card;
+    };
+    // Otázky, jestli poslat původní nabídku, od nejstarší.
+    $this->offers = fn (): array => array_values(array_filter(Outbound::proposals($this->company), fn (Proposal $proposal): bool => ($proposal->payload['command']['type'] ?? null) === ResendMessageCommand::NAME));
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456)';
     $this->sentAs = "Schváleno, je to hotové. Nabídka {$this->said} je odeslaná s platností do 5. prosince.";
 });
@@ -344,14 +357,13 @@ it('podpis v noci a do rána přijatá nabídka: zpráva neodejde a řemeslníko
         ->and(($this->notices)())->toBe([]);
 });
 
-it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídku dostal, jen když mu zpráva odešla', function (Closure $before, string $ending) {
+it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídku dostal, jen když mu zpráva odešla', function (Closure $before, string $ending, int $offers = 0) {
     $before($this);
-    $card = ($this->card)();
+    $card = ($this->decline)();
 
-    Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'decline']);
-    app(EventConsumers::class)->run();
-
-    expect(($this->spoken)($card))->toBe("Nechci to. Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka {$this->said} s platností do 5. prosince{$ending}");
+    expect(($this->spoken)($card))->toBe("Nechci to. Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka {$this->said} s platností do 5. prosince{$ending}")
+        // Poslat původní Bára nabídne, jen když ji zákazník určitě nemá a sama už neodejde.
+        ->and(($this->offers)())->toHaveCount($offers);
 })->with([
     'zpráva odešla' => [function (object $test) {
         ($test->approve)(($test->card)());
@@ -361,6 +373,11 @@ it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídk
     'ranní zpráva se stáhla' => [function (object $test) {
         ($test->editedOvernight)();
         Outbound::dispatch('2026-11-24 08:00');
+    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena. '.ReturnedQuote::NOTE, 1],
+    'ranní zpráva se stáhla a zákazník řekl „nepište mi“' => [function (object $test) {
+        ($test->editedOvernight)();
+        Outbound::dispatch('2026-11-24 08:00');
+        expect(CompanyActions::run($test->company, new SetContactRefusal(($test->customer)(), true))->ok())->toBeTrue();
     }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'],
     'zpráva ještě čeká na ráno' => [fn (object $test) => ($test->editedOvernight)(), '. Odkaz na ni odejde zákazníkovi SMS v úterý 24. listopadu v 8:00.'],
     'neví se, jestli zpráva došla' => [function (object $test) {

@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Calendar\AppointmentState;
@@ -53,7 +54,7 @@ final readonly class AgreedTimeOfTurn
     public const string AMBIGUOUS = 'V tomhle čase má zákazník víc domluvených termínů. Nic se nezměnilo a sama nevybereš, který to je: '
         .'pošli job_id zakázky, o které mluví; když to z rozhovoru poznat nejde, řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
 
-    public function __construct(private CustomerAppointments $appointments, private CustomerJobs $jobs) {}
+    public function __construct(private CustomerAppointments $appointments, private CustomerJobs $jobs, private TurnModes $modes) {}
 
     /** Domluvený termín zákazníka místnosti z volání, nebo text pro model, proč žádný není. */
     public function of(ToolCall $call, AssistantTurn $turn): Appointment|string
@@ -90,15 +91,16 @@ final readonly class AgreedTimeOfTurn
             }
         }
         $timezone = CompanyContext::run($turn->companyId, fn () => Company::current()->timezone);
+        $times = $this->modes->toolTimesOf($turn->mode);
         $cancelled = $this->appointments->allStartingAt($turn, $start, AppointmentState::Cancelled, $job);
         if ($cancelled !== []) {
             $current = CompanyContext::run($turn->companyId, fn () => self::successor($cancelled[0]));
 
             return $current === null
                 ? sprintf(self::CANCELLED, $cancelled[0]->id)
-                : sprintf(self::MOVED, $cancelled[0]->id, $current->id, CompanyContext::run($turn->companyId, fn () => IsoTimeRange::instantIn($current->startsAt(), $timezone)));
+                : sprintf(self::MOVED, $cancelled[0]->id, $current->id, CompanyContext::run($turn->companyId, fn () => $times->momentInText($current->startsAt(), $timezone)));
         }
-        $starts = array_map(fn (CarbonImmutable $starts) => IsoTimeRange::instantIn($starts, $timezone), array_values($this->appointments->startsInState($turn, AppointmentState::Agreed)));
+        $starts = array_map(fn (CarbonImmutable $starts) => $times->momentInText($starts, $timezone), array_values($this->appointments->startsInState($turn, AppointmentState::Agreed)));
 
         return $starts === [] ? self::NOT_AGREED : self::NOT_AGREED.' '.sprintf(self::AGREED_TIMES, implode(', ', $starts));
     }

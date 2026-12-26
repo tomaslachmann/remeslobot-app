@@ -4,6 +4,7 @@ namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
@@ -57,14 +58,18 @@ final class BuildExport implements ShouldQueue
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
+        $system = Actor::system($this->companyId);
+        $begun = $actions->run($system, new BeginExport($this->exportId));
+        if (! $begun->ok()) {
+            throw new RuntimeException("Začátek skládání exportu nejde zapsat: {$begun->reason}");
+        }
         $export = $this->export();
-        if ($export->state !== CompanyExport::PREPARING) {
+        if ($begun->data['state'] !== CompanyExport::PREPARING) {
             // Dřívější pokus archiv dokončil a spadl až na oznámení.
             $this->announce($export, $announce);
 
             return;
         }
-        $system = Actor::system($this->companyId);
         $kind = $kinds->get($export->kind);
         $archive = $store->begin($this->companyId, $this->exportId, $kind->missingFile());
         foreach ($kind->parts($export) as $part) {

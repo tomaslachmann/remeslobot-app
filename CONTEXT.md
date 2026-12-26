@@ -601,6 +601,16 @@ Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknut�
 _Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 
+**Přeověření zprávy**:
+Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu).
+_Kód_: Recheck, `status_reason`
+_Avoid_: validace, kontrola obsahu
+
+**Vrácená změna**:
+Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`), ReturnedMessageQuestion
+_Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
+
 **Mluvím jen já**:
 Režim u zákazníka, ve kterém parťák za řemeslníka nic neříká: zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh.
 _Kód_: ReplyMode::Silent
@@ -841,7 +851,7 @@ _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
 **Útrata firmy**:
-Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu; volání, které samo není tahem (karanténa, souhrn, i volání stranou uvnitř tahu, např. kontrola tvrzení), jde pod svůj účel. Stropy sčítají všechny režimy dohromady. Drží jen čísla a id volání dopsaných z fronty, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
+Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu; volání, které samo není tahem (karanténa, souhrn, i volání stranou uvnitř tahu, např. kontrola tvrzení), jde pod svůj účel a čtení nahlas pod řeč. Stropy sčítají všechny režimy dohromady. Drží jen čísla a id volání dopsaných z fronty a výkazů řeči, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu (řeč cenou nejdražšího hlasu v ceníku), přerušené volání tím, co se stihlo vyúčtovat, a řeč bez ohlášených zvukových tokenů odhadem z délky zvuku.
 _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 

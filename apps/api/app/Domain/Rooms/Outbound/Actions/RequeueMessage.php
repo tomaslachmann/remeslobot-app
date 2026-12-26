@@ -19,9 +19,11 @@ use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
@@ -41,6 +43,9 @@ use LogicException;
  *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
  *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedSince()}): stáří ho znovu
  *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
+ * - `withdrawn`, kterou stáhlo přeověření obsahu bez otázky a po vrácené změně zase platí (ADR 0050): otázku založilo
+ *   pravidlo vrácené změny. Když mezitím platit přestala, nový pokus nevznikne a karta řekne proč
+ *   ({@see Rechecks::stillStale()}).
  *
  * Nový pokus má vlastní referenci u poskytovatele a okno na vrácení jako první zařazení
  * ({@see UndoWindow}, #752); tiché hodiny a strop platí dál. Akci smí provést jen odložený příkaz
@@ -58,6 +63,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 {
     /** Výsledek bez nového pokusu: zákazník mezitím napsal a o zprávě rozhodne úsudek (#199). */
     public const string NEEDS_JUDGMENT = 'needs_judgment';
+
+    /** Důvod pro Báru u přeověření, které vlastní větu nemá ({@see StopFacts::why()}). TODO(#746): text pro model bez evalu. */
+    private const string STALE = 'Neodešla, protože to, co říká, mezitím přestalo platit.';
 
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
@@ -107,6 +115,11 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
         if (! self::resendable($message, $reason)) {
             throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
+        }
+        // Otázka po vrácené změně mohla čekat, než se věc změnila znovu (odešla nová verze, zákazník nabídku přijal):
+        // nový pokus by přeověření stáhlo tiše a karta by řekla „hotovo“ (review #2447 S1).
+        if (app(Rechecks::class)->stillStale($message)) {
+            throw new Rejection('not_resendable', StopFacts::why($reason) ?? self::STALE, ['status' => $message->status?->value]);
         }
         $judgments = app(ResendJudgments::class);
         $blocking = $judgments->blocking($message);

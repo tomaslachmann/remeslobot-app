@@ -31,7 +31,7 @@ final class RaiseCardAfterExport implements ShouldQueue
 
     public function retryUntil(): CarbonImmutable
     {
-        return CarbonImmutable::now()->addHours(CompanyExport::STUCK_AFTER_HOURS + 1);
+        return CarbonImmutable::now()->addHours(CompanyExport::QUEUED_AT_MOST_HOURS + CompanyExport::STUCK_AFTER_HOURS + 1);
     }
 
     /** @throws Rejection kartu založit nešlo */

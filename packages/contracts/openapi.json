@@ -4499,7 +4499,7 @@
         "/companies/{company}/exports/{export}": {
             "get": {
                 "operationId": "companies.exports.show",
-                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch nebo kdy\u017e ho nahradil nov\u011bj\u0161\u00ed, a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch nebo kdy\u017e ho\nnahradil nov\u011bj\u0161\u00ed, a `failed`, kdy\u017e se slo\u017eit nepoda\u0159il nebo ho u\u017e nem\u00e1 kdo dokon\u010dit: skl\u00e1d\u00e1 se d\u00e9le ne\u017e 2 hodiny,\nnebo na skl\u00e1d\u00e1n\u00ed \u010dek\u00e1 p\u0159es 24 hodin. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa archivu, kter\u00e1 plat\u00ed do\n`expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed, kter\u00e9 se do archivu\nnedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
                 "summary": "Jak je export na tom",
                 "tags": [
                     "Export"

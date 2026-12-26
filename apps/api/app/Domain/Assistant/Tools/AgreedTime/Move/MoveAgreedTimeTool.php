@@ -16,6 +16,7 @@ use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
@@ -28,6 +29,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
@@ -90,6 +92,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         private AgreedTimeOfTurn $agreed,
         private TurnNotice $notice,
         private NoticedAppointments $noticed,
+        private TurnModes $modes,
     ) {}
 
     public function name(): string
@@ -175,7 +178,13 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         if (! is_string($id) || ! is_string($original)) {
             throw new LogicException('Přesun termínu nevrátil nový ani původní termín.');
         }
-        $facts = json_encode(['appointment_id' => $id, 'replaces_appointment_id' => $original, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $timezone = CompanyContext::run($run->turn->companyId, fn () => Company::current()->timezone);
+        $facts = json_encode([
+            'appointment_id' => $id,
+            'replaces_appointment_id' => $original,
+            'state' => $result->data['state'] ?? null,
+            ...$this->modes->toolTimesOf($run->turn->mode)->sentParts(IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? [], $timezone),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $text = self::MOVED."\n".$facts;
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $id, 'version' => $result->data['version'] ?? null];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));

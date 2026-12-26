@@ -26,7 +26,6 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\AiDisclosure;
-use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -81,7 +80,7 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     Queue::fake([RunAssistantTurn::class]);
     RecordingOutbound::reset();
-    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
+    GrantedAreas::install(granted: true);
 });
 
 /** Podnět `event` nad místností `$room` a myslící tah s odpověďmi `$replies`; vrátí model tahu. @param list<Reply|\Closure(Prompt): Reply> $replies */

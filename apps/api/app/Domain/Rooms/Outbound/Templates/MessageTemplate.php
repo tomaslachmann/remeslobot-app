@@ -93,12 +93,11 @@ abstract readonly class MessageTemplate implements Named
      * Oblast samostatnosti šablony ({@see TemplateArea}; CONTEXT: Šablona zprávy). Šablona z myšlení jde podle dohody
      * o své oblasti, i když nic nového neslibuje (zakladatel 25. 12. 2026: „i neutralni sablony ma ridit dohoda“):
      * brána ji rozhodne třídou rizika oblasti (nástroj `send_customer_template`, #227). `null` = šablona bez oblasti:
-     * neutrální, z myšlení odejde bez dohody. Z nabízených je to už jen zpráva o přijetí (TODO(#56): vlastní oblast);
-     * ostatní šablony bez oblasti myšlení neposílá.
+     * myšlení ji neposílá, každá nabízená šablona oblast má.
      *
      * Zařazení nese modul, ne text ani model (ADR 0041, zakladatel 5. 11. 2026: „Zařazení se proto bere z modulu
-     * šablony“): model vybírá jen `template_id`. Výchozí hodnota není: každá šablona zařazení říká výslovně, i neutrální
-     * (`null`), ať šablona, která ho zapomněla, neodejde pod povolením cizí oblasti (review #1278 S1, #1613).
+     * šablony“): model vybírá jen `template_id`. Výchozí hodnota není: každá šablona zařazení říká výslovně, i `null`, ať
+     * šablona, která ho zapomněla, neodejde pod povolením cizí oblasti (review #1278 S1, #1613).
      *
      * @return class-string<TemplateArea>|null
      */
@@ -107,7 +106,7 @@ abstract readonly class MessageTemplate implements Named
     /**
      * Oblast, které se zpráva týká, pro dohodu „nikdy nezahajuj“ s oblastí (#260; zakladatel 22. 11. 2026: zákazy
      * různých oblastí vedle sebe). Jiná otázka než {@see area()}: ta říká, čí povolení brána potřebuje, takže šablona
-     * bez oblasti ji nemá, ale o něčem je i ona: zpráva o přijetí patří mezi ostatní zprávy. Výchozí je oblast šablony;
+     * bez oblasti ji nemá, ale o něčem je i ona: odeslaná faktura je o penězích. Výchozí je oblast šablony;
      * šablona bez oblasti i bez tématu (`null`) se počítá za neznámou oblast a drží ji každý zákaz (orchestrátor
      * 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *

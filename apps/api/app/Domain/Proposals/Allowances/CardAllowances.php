@@ -25,13 +25,17 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * dostane zákazník, na kterého míří úkon, ne místnost karty. Volbu nemá karta, jejíž úkony míří na víc zákazníků nebo na
  * jiného, než u kterého čeká, ani otázka, na kterou se Bára ptá i s dohodou (srážka). Pro koho
  * povolit jde, říkají dohody ({@see AreaGrants}). Karta, která chce podpis zařízení, volbu nemá nikdy (zakladatel
- * 5. 11. 2026: „Peníze jen v nastavení (Recommended)“). Volby jsou jen ve výpisu pro aplikaci, Bára je nevidí a za uživatele je poslat nemůže.
+ * 5. 11. 2026: „Peníze jen v nastavení (Recommended)“). Ukončí-li povolení jinou dohodu („zeptej se“ o potvrzení přijetí),
+ * volba nese její větu a karta ji řekne; bez ní se povolení nezapíše. Volby jsou jen ve výpisu pro aplikaci, Bára je nevidí a za uživatele je poslat nemůže.
  */
 final readonly class CardAllowances
 {
     private const string AREA = 'area';
 
     private const string FOR = 'for';
+
+    /** Věty dohod, které povolení ukončí; jen když nějaké jsou. */
+    private const string ENDS = 'ends';
 
     public function __construct(private AreaGrants $grants, private ProposalSubjects $subjects) {}
 
@@ -47,8 +51,8 @@ final readonly class CardAllowances
             if ($target === null) {
                 continue;
             }
-            foreach (ScopedMemo::remember(self::class.':'.implode(':', $target), fn (): array => $this->grants->offered(...$target)) as $for) {
-                $allowing[] = [...$choice, Answer::ALLOW => [self::AREA => $target['area'], self::FOR => $for]];
+            foreach (ScopedMemo::remember(self::class.':'.implode(':', $target), fn (): array => $this->offered($target)) as $allow) {
+                $allowing[] = [...$choice, Answer::ALLOW => $allow];
             }
         }
 
@@ -68,9 +72,10 @@ final readonly class CardAllowances
      */
     public function chosen(ActionContext $context, Proposal $proposal, array $answer, array $allow): array
     {
-        PayloadFields::only($allow, [self::AREA, self::FOR], [], 'invalid_answer');
+        PayloadFields::only($allow, [self::AREA, self::FOR], [self::ENDS], 'invalid_answer');
         $area = PayloadFields::text($allow, self::AREA, 'invalid_answer');
         $for = PayloadFields::oneOf($allow, self::FOR, [AreaGrants::CUSTOMER, AreaGrants::EVERYONE], 'invalid_answer');
+        $told = array_key_exists(self::ENDS, $allow) ? PayloadFields::texts($allow, self::ENDS, 'invalid_answer') : [];
         $target = $this->target($proposal, $answer, $this->subjects->get($proposal->subject_type)->customerId($proposal->subject_id));
         if ($target === null || $target['area'] !== $area) {
             throw self::notOffered();
@@ -80,11 +85,27 @@ final readonly class CardAllowances
         if ($this->grants->holds($area, $for, $target['personId'])) {
             return ['rule' => null, 'allowed' => $allowed];
         }
-        if (! in_array($for, $this->grants->offered(...$target), true)) {
+        // Povolení nesmí ukončit dohodu, kterou karta neřekla.
+        if (! in_array($for, $this->grants->offered(...$target), true) || array_diff($this->grants->ends($area, $for, $target['personId']), $told) !== []) {
             throw self::notOffered();
         }
 
         return ['rule' => $this->grants->agreement($area, $for, $target['personId'], $proposal->id), 'allowed' => $allowed];
+    }
+
+    /**
+     * Povolení, která karta nabídne, každé s dohodami, které ukončí.
+     *
+     * @param  array{area: string, personId: string|null, topic: string|null}  $target
+     * @return list<array{area: string, for: string, ends?: list<string>}>
+     */
+    private function offered(array $target): array
+    {
+        return array_map(function (string $for) use ($target): array {
+            $ends = $this->grants->ends($target['area'], $for, $target['personId']);
+
+            return [self::AREA => $target['area'], self::FOR => $for, ...($ends === [] ? [] : [self::ENDS => $ends])];
+        }, $this->grants->offered(...$target));
     }
 
     private static function notOffered(): Rejection

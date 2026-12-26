@@ -66,6 +66,7 @@ use Tests\Support\Rules;
  * | potvrzeno s `customer` | termín domluvený, příště u ní Bára termín domluví sama, u jiného zákazníka se zeptá |
  * | karta zprávy vlastními slovy potvrzená s `everyone` | Bára příště píše sama všem |
  * | firma má v oblasti „zeptej se“ | nová dohoda ji nahradí |
+ * | firma má „zeptej se“ o potvrzení přijetí, karta běžné zprávy | volba pro všechny nese větu dohody, kterou ukončí; bez ní odmítnuto |
  * | „zeptej se“ jen u toho zákazníka / firma už povoleno / „mluvím jen já“ / „zeptej se“ v tématu zprávy | jen `customer` / nic / nic / nic |
  * | karta s podpisem (cena, vlastní zpráva), i podepsaná; odpověď „jiný čas“ nebo odmítnutí; jiná oblast; karta bez zákazníka s `customer` | odmítnuto, nezapíše se nic |
  * | stejný klíč podruhé | tentýž výsledek, dohoda jedna |
@@ -262,10 +263,42 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
         allowAgreed($test, 'ask', 'money');
         allowAgreed($test, 'do_and_tell', 'quote_follow_ups');
     }, 'quote_follow_ups', ['customer', 'everyone']],
+    // Potvrzení přijetí patří do zpráv (#56): dohodu o zprávách povolení nahradí. Vlastní „zeptej se“ potvrzení by ukončilo,
+    // jeho karta ho proto nenabídne: vzala by řemeslníkovi dohodu, podle které se právě ptá.
+    'firma „zeptej se“ o zprávách, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'message_receipts', ['customer', 'everyone']],
+    '„zeptej se“ v tématu uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'message_receipts'), 'message_receipts', []],
     'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
+    've všem „zeptej se“, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', null), 'message_receipts', ['customer', 'everyone']],
+    // Povolení zpráv „ve všem se zeptej“ u peněz ani termínů nezruší, Bára by se ptala dál (review #2429 kolo 4 S2).
+    've všem „zeptej se“, zpráva o penězích' => [fn ($test) => allowAgreed($test, 'ask', null), 'money', []],
+    've všem „zeptej se“, zpráva o termínu' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', []],
+    've všem „zeptej se“, zpráva o ostatním' => [fn ($test) => allowAgreed($test, 'ask', null), 'messages', ['customer', 'everyone']],
+    'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
+        allowAgreed($test, 'do_and_tell', 'appointments');
+        allowAgreed($test, 'ask', 'messages');
+    }, 'appointments', ['customer', 'everyone']],
+    'zprávy i téma mimo ně „zeptej se“' => [function ($test): void {
+        allowAgreed($test, 'ask', 'appointments');
+        allowAgreed($test, 'ask', 'messages');
+    }, 'appointments', []],
     '„zeptej se“ v jiném tématu' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'messages', ['customer', 'everyone']],
     'zákazník „mluvím jen já“' => [fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId), 'messages', []],
 ]);
+
+// Zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“.
+it('volba řekne dohodu, kterou povolení ukončí, a bez ní se nezapíše nic', function () {
+    allowAgreed($this, 'ask', 'messages');
+    allowAgreed($this, 'ask', 'message_receipts');
+    $card = allowMessageCard($this);
+    $told = ['area' => 'messages', 'for' => 'everyone', 'ends' => ['Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, se nejdřív zeptej.']];
+    expect(array_column(allowOffered($this, $card), 'allow'))->toBe([['area' => 'messages', 'for' => 'customer'], $told]);
+
+    allowAnswer($this, $card, ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'everyone']])->assertUnprocessable()->assertJsonPath('code', 'allow_not_offered');
+    allowNothingWritten($this, $card, rules: 2);
+
+    allowAnswer($this, $card, ['decision' => 'approve', 'allow' => $told])->assertOk();
+    expect(array_map(fn (RuleInEffect $rule) => $rule->params, allowRules($this)))->toBe([['level' => 'do_and_tell', 'topic' => 'messages']]);
+});
 
 it('karta bez zákazníka nabídne jen povolení pro všechny a povolení pro zákazníka odmítne', function () {
     $hidden = (string) Rooms::hiddenCall($this->scene->company, 'call-1')->roomId;

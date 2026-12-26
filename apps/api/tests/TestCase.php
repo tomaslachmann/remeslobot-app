@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\NightForSetClock;
 use Tests\Support\Assistant\WatcherJobsDeferred;
 use Tests\Support\Database\ParallelDatabase;
 
@@ -50,6 +51,9 @@ abstract class TestCase extends BaseTestCase
         // Joby myšlení (`watcher`) z fronty se v testech jen zapíšou: na `sync` by tah běžel uvnitř akce,
         // která job poslala (vnořená akce s klíčem), na databázové frontě ho vezme až worker ({@see WatcherJobsDeferred}).
         WatcherJobsDeferred::install();
+
+        // Hlídač v noci mlčí (#2472) jen v testu, který si nastavil hodiny ({@see NightForSetClock}).
+        NightForSetClock::install();
 
         // Fake model je slepý (#1661): smí poslat jen id, která v promptu viděl. Vyhodnotí se na konci testu.
         BlindFake::begin($this->app, $this);

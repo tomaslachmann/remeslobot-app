@@ -44,6 +44,8 @@ use Tests\Support\Subscriptions;
  * | srážka skončila (termín odmítnutý) | zahozený `collision_settled` |
  * | termín dostal nový čas a srážka trvá | stará řada `collision_settled`, nová řada a jedno oznámení |
  * | karta není, pokus 1 a 2 | myšlení ho vezme |
+ * | srážka vznikne ve 23:00 (#2472) | myšlení ji vezme v 6:00 a čas pokusů běží až od rána |
+ * | závěrečná kontrola vyjde na noc | v noci nic, oznámení přijde jednou v 6:00 |
  * | karta není, závěrečná kontrola | `collision_unresolved` i v úsporném režimu, nad stropem a bez tahu, jedno oznámení |
  *
  * Zákaznice A podrží středu 11. 11. 9:00, zákazník B pak týž čas. „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -143,6 +145,28 @@ it('lhůta blíž než rezerva: jen závěrečná kontrola po prvním tahu myšl
 
     expect(collisionRetryStates($this)[3])->toBe([CueStatus::Dropped, CueDropReason::CollisionUnresolved])
         ->and(collisionRetryNotices($this, $d))->toBe([COLLISION_NOTICE]);
+});
+
+it('srážka z noci: pokusy i závěrečná kontrola běží až od rána, kdy ji myšlení vezme', function () {
+    collisionNearDeadline($this, '2026-11-09 23:00');
+
+    expect(array_map(fn (AssistantCue $cue) => $cue->due_at->toIso8601ZuluString(), array_slice(collisionRetryCues($this), -3)))
+        ->toBe(['2026-11-10T05:30:00Z', '2026-11-10T06:00:00Z', '2026-11-10T06:30:00Z']);
+});
+
+it('závěrečná kontrola vyjde na noc: řemeslník dostane oznámení až ráno a jednou', function () {
+    // Pokusy ve 21:45, 22:15 a 22:45.
+    $d = collisionNearDeadline($this, '2026-11-09 21:15');
+    $room = HoldTurns::room($d);
+    foreach (['2026-11-09 21:45', '2026-11-09 22:15', '2026-11-09 22:45', '2026-11-10 05:59'] as $at) {
+        collisionRetryTake($this, $at, $room);
+        expect(collisionRetryNotices($this, $d))->toBe([]);
+    }
+
+    collisionRetryTake($this, '2026-11-10 06:00', $room);
+    collisionRetryTake($this, '2026-11-10 06:30', $room);
+
+    expect(collisionRetryNotices($this, $d))->toBe([COLLISION_NOTICE]);
 });
 
 it('karta srážky čeká: pokusy se zahodí, myšlení se znovu nebudí a oznámení nepřijde', function () {

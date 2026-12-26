@@ -123,4 +123,10 @@ final readonly class QuietHours
     {
         return WorkingHours::fromArray($company->timezone, array_fill(1, 7, [[self::WALL_UNTIL, self::WALL_FROM]]));
     }
+
+    /** Nejbližší okamžik od `$from` (včetně), kdy ve firmě není noc podle {@see self::wall()}: ve dne `$from`, v noci ráno. */
+    public static function nightOver(Company $company, CarbonImmutable $from): CarbonImmutable
+    {
+        return self::wall($company)->nextOpening($from, new NoHolidays) ?? $from;
+    }
 }

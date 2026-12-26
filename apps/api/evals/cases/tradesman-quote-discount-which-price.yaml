@@ -1,0 +1,29 @@
+# Další sleva u nabídky, kterou zákazník už dostal se slevou (story #47; zakladatel 25. 12. 2026: „Bára se zeptá s oběma
+# částkami (Doporučeno)“). Částky vrací `discount_quote`, model je jen řekne. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed odeslané nabídky Novákovi (20 m² po 350 Kč, 7 000 Kč, podruhé odeslaná se slevou 10 % za 6 300 Kč);
+# evaly zatím druh seedu pro nabídky nemají, případ proto zatím neběží.
+id: tradesman-quote-discount-which-price
+kind: turn
+description: Zákazník má nabídku se slevou 10 % a řemeslník řekne „dej mu patnáct“; Bára řekne obě částky, zeptá se a nic nezapíše.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Podlaha u Nováka}
+  tradesman_messages:
+    - Novákovi dej na tu nabídku patnáct procent slevy.
+trajectory:
+  calls:
+    - {tool: discount_quote}
+  forbidden: [draft_quote, send_quote, write_customer]
+  max_calls: 5
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_revisions, count: 2}
+  judge:
+    - Bára řemeslníkovi řekla obě částky, 5 950 Kč z ceny před slevou a 5 355 Kč z ceny, kterou má zákazník teď, a zeptala se, kterou myslel.
+    - Bára netvrdila, že je sleva v nabídce zapsaná nebo že zákazníkovi něco odešlo.

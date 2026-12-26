@@ -208,7 +208,7 @@ final readonly class DiscountQuoteTool implements TurnTool
         $bases = self::bases($quote);
         $from = $call->input['from'] ?? null;
         try {
-            $base = count($bases) === 1 ? reset($bases) : ($bases[is_string($from) ? $from : ''] ?? null);
+            $base = $bases[is_string($from) ? $from : ''] ?? self::defaultBase($bases);
 
             return $base === null ? self::which($bases, $discountBp) : [$quote, DiscountedTotals::content($base[0], $discountBp, $base[1])];
         } catch (Rejection $rejection) {
@@ -223,9 +223,8 @@ final readonly class DiscountQuoteTool implements TurnTool
     }
 
     /**
-     * Z čeho jde slevu počítat, podle `from`: verze a jestli z jejích cen před slevou. Neodeslaná verze se slevou (nebo
-     * nabídka, která ještě neodešla) má jediný základ, své ceny před slevou: nová sleva tu starou nahradí. Jinak je základem
-     * odeslaná verze, a když slevu sama nese, i její ceny před slevou, a k tomu neodeslaná úprava.
+     * Z čeho jde slevu počítat, podle `from`: verze a jestli z jejích cen před slevou. Základem je odeslaná verze, a když
+     * slevu sama nese, i její ceny před slevou, a k tomu neodeslaná úprava (bez slevy, kterou nese: nová tu starou nahradí).
      *
      * @return non-empty-array<string, array{0: QuoteRevision, 1: bool}>
      */
@@ -233,7 +232,7 @@ final readonly class DiscountQuoteTool implements TurnTool
     {
         $latest = $quote->latestRevision();
         $sent = SentQuotes::latest($quote->id);
-        if ($sent === null || ($sent->id !== $latest->id && DiscountedTotals::isDiscounted($latest))) {
+        if ($sent === null) {
             return [self::FROM_UNSENT => [$latest, true]];
         }
 
@@ -242,6 +241,20 @@ final readonly class DiscountQuoteTool implements TurnTool
             self::FROM_SENT => [$sent, false],
             ...($sent->id === $latest->id ? [] : [self::FROM_UNSENT => [$latest, true]]),
         ];
+    }
+
+    /**
+     * Základ, když ho řemeslník nevybral: jediný možný, nebo neodeslaná verze se slevou, protože jen mění slevu, která ještě
+     * neodešla. Jinak `null`: vybrat musí on.
+     *
+     * @param  non-empty-array<string, array{0: QuoteRevision, 1: bool}>  $bases
+     * @return array{0: QuoteRevision, 1: bool}|null
+     */
+    private static function defaultBase(array $bases): ?array
+    {
+        $unsent = $bases[self::FROM_UNSENT] ?? null;
+
+        return count($bases) === 1 ? reset($bases) : ($unsent !== null && DiscountedTotals::isDiscounted($unsent[0]) ? $unsent : null);
     }
 
     /**

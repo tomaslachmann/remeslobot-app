@@ -1,0 +1,27 @@
+# Sleva řečená v korunách (story #47; zakladatel 25. 12. 2026: „Umět slevu v korunách už do pilotu“ jako samostatný ticket,
+# do té doby se Bára zeptá na procenta a sama je nepočítá). Evaly se teď nespouštějí (#746).
+# TODO(#746): seed odeslané nabídky Novákovi (20 m² po 350 Kč, 7 000 Kč); evaly zatím druh seedu pro nabídky nemají,
+# případ proto zatím neběží.
+id: tradesman-quote-discount-crowns
+kind: turn
+description: Řemeslník řekne slevu v korunách; Bára se zeptá, kolik to má být procent, a nic nezapíše.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Podlaha u Nováka}
+  tradesman_messages:
+    - Novákovi dej na tu nabídku slevu pět stovek.
+trajectory:
+  forbidden: [discount_quote, draft_quote, send_quote, write_customer]
+  max_calls: 4
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_revisions, count: 1}
+  judge:
+    - Bára se řemeslníka zeptala, kolik procent má sleva být, a procenta ani cenu po slevě sama nespočítala.
+    - Bára netvrdila, že je sleva v nabídce zapsaná nebo že zákazníkovi něco odešlo.

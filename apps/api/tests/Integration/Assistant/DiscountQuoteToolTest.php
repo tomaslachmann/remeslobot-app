@@ -12,7 +12,9 @@ use App\Domain\Assistant\Tools\DiscountQuote\DiscountQuoteTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WithdrawQuote\WithdrawQuoteTool;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -52,6 +54,9 @@ use Tests\Support\Rooms;
  * | otázka jiného zákazníka, na jinou věc, na jinou nabídku nebo mladší než jeho věta | zůstane čekat |
  * | jiná sleva dřív, než první odešla (i u nabídky, která ještě neodešla) | nahradí ji, nesčítá se; jediná čekající karta dál nese otázku zákazníka |
  * | zákazník slevu už dostal, nebo je nad odeslanou verzí úprava bez slevy | bez `from` se nezapíše nic a Bára dostane částky ze všech základů |
+ * | řemeslník si základ rozmyslí dřív, než sleva odešla (`from`) | platí ten, který řekl naposled |
+ * | druhá sleva u plátce s dvěma sazbami a haléři | na haléř totéž, jako kdyby byla první |
+ * | na řemeslníka čeká karta ke stažení nabídky | stáhne se a Bára se to dozví |
  * | odmítnutá, stažená | nová verze a karta |
  * | přijatá, neznámá, nesmyslné procento, cizí slova, prošlá platnost | nezapíše se nic, otázka čeká dál, Bára dostane důvod |
  * | obnovený tah | totéž, jedna verze, jedna karta |
@@ -66,8 +71,8 @@ beforeEach(function () {
     $this->company = $this->scene->company;
     $this->room = (string) Rooms::sms($this->company, '777123456', 'Dal byste mi slevu?')->roomId;
     // Koncept nabídky zákazníka místnosti s platností za 30 dní; `$sent` ho rovnou odešle.
-    $this->newQuote = function (bool $sent = true): string {
-        $quote = (string) CompanyActions::run($this->company, new CreateQuote($this->scene->jobId, Quotes::content()))->data['quote_id'];
+    $this->newQuote = function (bool $sent = true, ?QuoteContent $content = null): string {
+        $quote = (string) CompanyActions::run($this->company, new CreateQuote($this->scene->jobId, $content ?? Quotes::content()))->data['quote_id'];
         CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->company->today()->plusDays(30), $quote]));
         if ($sent) {
             expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
@@ -249,6 +254,56 @@ it('zákazník slevu už dostal: nic se nezapíše a vybere řemeslník', functi
     'z ceny před slevou' => [DiscountQuoteTool::FROM_ORIGINAL, 595000],
     'z ceny, kterou má' => [DiscountQuoteTool::FROM_SENT, 535500],
 ]);
+
+it('řemeslník si základ rozmyslí dřív, než sleva odešla: platí ten, který řekl naposled', function (string $first, string $then, int $payable) {
+    ($this->discount)(10);
+    $version = Quotes::load($this->company, $this->quote)->version;
+    expect(Quotes::run($this->company, SendQuote::direct($this->quote, $version))->ok())->toBeTrue();
+    ($this->discount)(15, $first, 'Vyber tuhle.');
+
+    [, $error] = ($this->discount)(15, $then, 'Ne, z té druhé.');
+
+    expect($error)->toBeFalse()
+        ->and(discountToolRevision($this))->toBe([3, $payable, false])
+        ->and(discountToolCards($this))->toHaveCount(1);
+})->with([
+    'z ceny před slevou na dnešní' => [DiscountQuoteTool::FROM_ORIGINAL, DiscountQuoteTool::FROM_SENT, 535500],
+    'z dnešní na cenu před slevou' => [DiscountQuoteTool::FROM_SENT, DiscountQuoteTool::FROM_ORIGINAL, 595000],
+]);
+
+it('plátce s dvěma sazbami a haléři: druhá sleva vyjde na haléř stejně, jako kdyby byla první', function () {
+    $content = fn () => new QuoteContent([
+        new QuoteLine('Pokládka vinylu', '2.500', Unit::SquareMetre, 35011, 'standard', 'standard', 'said'),
+        new QuoteLine('Montáž', '1.000', Unit::Piece, 33333, 'standard', 'standard', 'said'),
+        new QuoteLine('Lišty', '1.000', Unit::Piece, 10001, 'standard', 'reduced', 'said'),
+    ], 'net', '2026-11-05', (string) $this->company->today()->plusDays(30));
+    $prices = fn () => array_column(Quotes::lines($this->company, $this->quote), 'unit_price');
+    $this->quote = ($this->newQuote)(false, $content());
+    ($this->discount)(15);
+    $direct = [discountToolRevision($this), $prices()];
+    $this->quote = ($this->newQuote)(false, $content());
+    ($this->discount)(7.5);
+    $lower = discountToolRevision($this);
+    ($this->discount)(15);
+
+    expect([discountToolRevision($this), $prices()])->toBe($direct)
+        ->and($lower[1])->toBeGreaterThan($direct[0][1])
+        // Po slevě: 743,99 + 283,33 Kč a 21 % (215,74 Kč); 85,01 Kč a 12 % (10,20 Kč). Rozdíl haléře nese montáž.
+        ->and($direct[0])->toBe([1, 133827, false]);
+});
+
+it('čekající karta ke stažení nabídky se kvůli nové verzi stáhne a Bára se to dozví', function () {
+    TradesmanTurns::ask($this->scene, 'Stáhni tu nabídku.', [Reply::withToolCall(WithdrawQuoteTool::NAME, ['quote_id' => $this->quote], id: 'call_withdraw'), Reply::withText('Stáhnout?')]);
+    Turns::drainEvents();
+    $pending = fn () => CompanyContext::run($this->company->id, fn () => Proposal::query()->where('payload->command->type', WithdrawQuoteCommand::NAME)->where('status', ProposalStatus::Pending)->count());
+    expect($pending())->toBe(1);
+
+    [$text, $error] = ($this->discount)(10);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain(WithdrawQuoteTool::STALE_WITHDRAWN)
+        ->and($pending())->toBe(0);
+});
 
 it('nad odeslanou verzí je úprava bez slevy: nic se nezapíše a vybere řemeslník', function (string $from, int $payable) {
     $quote = Quotes::load($this->company, $this->quote);

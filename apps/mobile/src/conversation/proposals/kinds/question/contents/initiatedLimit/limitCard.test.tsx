@@ -117,9 +117,10 @@ it('kanál se slovem a ikonou z registru pod jménem, nad textem', async () => {
   expect(byType(card, 'Icon').map((icon) => icon.props.name)).toContain('chatText');
 });
 
-it('kanál bez ikony v registru má jen slovo', async () => {
+it('e-mail má vedle popisku obálku', async () => {
   const card = await show(limit({ customer: known, channel: 'email' }));
 
+  expect(byType(card, 'Icon').map((icon) => icon.props.name)).toContain('email');
   expect(textsOf(card)).toContain('e-mail');
   expect(spokenOf(card)).toContain('e-mail');
 });

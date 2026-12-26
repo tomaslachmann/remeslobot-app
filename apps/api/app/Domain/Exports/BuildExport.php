@@ -69,7 +69,7 @@ final class BuildExport implements ShouldQueue
         foreach ($kind->parts($export) as $part) {
             $this->write($part, $system, $archive);
         }
-        $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
+        $expiresAt = $kind->validUntil(CarbonImmutable::now())->startOfSecond();
         $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
         $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount(), $archive->items()));
         $this->announce($this->export(), $announce);

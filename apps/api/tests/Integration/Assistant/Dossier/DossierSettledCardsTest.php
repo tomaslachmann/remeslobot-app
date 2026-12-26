@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\DossierSettledCards;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
@@ -33,6 +35,7 @@ use Tests\Support\Rooms;
  * | Situace | Ve složce (`settled_cards`) |
  * |---|---|
  * | zodpovězená otázka, zamítnuté schválení | znění, odpověď a výsledek; čekající karta jen v otevřených věcech |
+ * | schválení zamítnuté větou v rozhovoru / ťuknutím | co k němu řekl, v `said` / `said` chybí |
  * | potvrzené oznámení (bez odpovědi slovy) | znění a výsledek, prázdné pole klíčem chybí |
  * | schválení, které do místnosti dalo zprávu | chybí (je ve zprávách) |
  * | karta stažená Bárou / zrušená řemeslníkem | chybí / je tam |
@@ -91,6 +94,21 @@ it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a v
         ->and($cards[$answered])->toMatchArray(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'v pátek', 'result' => 'answered'])
         ->and($cards[$declined])->toMatchArray(['type' => 'approval', 'text' => 'Poslat Novákovi odpověď?', 'result' => 'declined'])
         ->and(array_column($dossier['open_items']['waiting_for_tradesman'], 'id'))->toBe([$pending]);
+});
+
+it('schválení zamítnuté větou nese, co k němu řemeslník řekl; ťuknutí slova nemá (#1819)', function () {
+    $said = 'Ne, nic jí nepiš, zavolám jí.';
+    $bySentence = Proposals::approval($this->scene->company, $this->room);
+    $tapped = Proposals::approval($this->scene->company, $this->room, text: 'Poslat Novákovi ještě jednu odpověď?');
+    Turns::drainEvents();
+    $sentence = new AnswerCardBySentence($bySentence, ['decision' => 'decline'], $said, $said, awaitedInTurn: true);
+    expect(app(Actions::class)->run(Actor::assistantFor($this->scene->company->id, $this->scene->workerId), $sentence, (string) Str::uuid7())->ok())->toBeTrue();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $tapped, ['decision' => 'decline']);
+    Turns::drainEvents();
+    $cards = settledCardsOf($this->scene, $this->room);
+
+    expect($cards[$bySentence] ?? null)->toMatchArray(['result' => 'declined', 'said' => $said])
+        ->and($cards[$tapped] ?? null)->toMatchArray(['result' => 'declined'])->not->toHaveKey('said');
 });
 
 it('potvrzené oznámení nemá odpověď slovy: prázdné pole ve složce klíčem chybí, ne jako null (review #1258 kolo 2 L2)', function () {
@@ -185,7 +203,9 @@ it('dlouhé znění i odpověď zkrátí jako zprávy složky a řekne to příz
 
     expect(mb_strlen($shown['text']))->toBe(Dossier::BODY_LENGTH)
         ->and(mb_strlen($shown['answer']))->toBe(Dossier::BODY_LENGTH)
-        ->and($shown)->toMatchArray(['text_truncated' => true, 'answer_truncated' => true]);
+        ->and($shown)->toMatchArray(['text_truncated' => true, 'answer_truncated' => true])
+        // Vlastní slova už nese odpověď, podruhé tu nejsou.
+        ->not->toHaveKey('said');
 });
 
 it('bere jen poslední 2 týdny a jen karty subjektu', function () {

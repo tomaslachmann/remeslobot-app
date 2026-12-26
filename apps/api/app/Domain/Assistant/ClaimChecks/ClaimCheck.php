@@ -80,6 +80,12 @@ final readonly class ClaimCheck
     public const string REACHED_TRADESMAN = 'reached_tradesman';
 
     /**
+     * Podklad kontroly: že zpráva zákazníkovi už jednou šla a nedošla, kudy šla a kudy jde teď (#2064, `resend`). Dodává ho
+     * kód; pokyn „pošli jí to e-mailem“ by jinak kontrola k tomu textu nepřiřadila.
+     */
+    public const string UNDELIVERED_MESSAGE = 'undelivered_message';
+
+    /**
      * Podklad kontroly: za koho parťák mluví (zastupovaný člen, #1061), jeho jméno s oslovením ve všech pádech.
      * Dodává ho kód, jen když jméno zná; řemeslník je v odpovědi zákazníkovi tenhle člověk.
      */
@@ -128,7 +134,7 @@ final readonly class ClaimCheck
      */
     public function findings(string $companyId, string $kind, array $subject): array
     {
-        return self::read($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, [])), [])->findings;
+        return self::read($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, self::places())), [])->findings;
     }
 
     /**
@@ -146,13 +152,29 @@ final readonly class ClaimCheck
      */
     public function verdict(string $companyId, string $kind, array $subject, array $questions = []): CheckVerdict
     {
-        $prompt = $this->prompt($this->kinds->get($kind), $subject, $questions);
+        $prompt = $this->prompt($this->kinds->get($kind), $subject, [...self::places(), ...self::asked($questions)]);
         $output = $this->ask($companyId, $prompt);
         if (self::repeats(self::found($output))) {
             $output = $this->ask($companyId, $prompt);
         }
 
         return self::read($output, array_keys($questions));
+    }
+
+    /**
+     * Jen odpovědi na otázky `$questions` o textu, který už jednou prošel (tatáž zpráva znovu, #2064): jedno volání,
+     * posouzená místa schéma odpovědi nechce.
+     *
+     * @param  array<string, mixed>  $subject
+     * @param  array<string, string>  $questions  jako u {@see verdict()}
+     * @return array<string, bool>
+     *
+     * @throws ModelFailed když volání selže
+     * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
+     */
+    public function answersOnly(string $companyId, string $kind, array $subject, array $questions): array
+    {
+        return self::answers($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, self::asked($questions))), array_keys($questions));
     }
 
     /**
@@ -194,15 +216,15 @@ final readonly class ClaimCheck
 
     /**
      * @param  array<string, mixed>  $subject
-     * @param  array<string, string>  $questions
+     * @param  array<string, array<string, mixed>>  $fields  pole odpovědi ({@see self::places()}, {@see self::asked()})
      */
-    private function prompt(CheckKind $kind, array $subject, array $questions): Prompt
+    private function prompt(CheckKind $kind, array $subject, array $fields): Prompt
     {
         return new Prompt(
             system: '',
             messages: [Message::user($kind->heading()."\n".json_encode($subject, StrictSchema::JSON_FLAGS))],
             purpose: $kind->name(),
-            outputSchema: new OutputSchema('claim_check', json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema('claim_check', json_encode(StrictSchema::object($fields), StrictSchema::JSON_FLAGS)),
             // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
             effort: $this->modes->sideCallEffort(),
             thinking: $this->modes->sideCallThinking(),
@@ -212,16 +234,15 @@ final readonly class ClaimCheck
     }
 
     /**
-     * Schéma verdiktu: posouzená místa, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
-     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Za nimi otázky
-     * volajícího, každá také s důvodem před odpovědí ({@see self::asked()}).
+     * Pole verdiktu s posouzenými místy, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
+     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Otázky
+     * volajícího jdou za nimi, každá také s důvodem před odpovědí ({@see self::asked()}).
      *
-     * @param  array<string, string>  $questions
-     * @return array<string, mixed>
+     * @return array<string, array<string, mixed>>
      */
-    private static function schema(array $questions): array
+    private static function places(): array
     {
-        return StrictSchema::object([
+        return [
             'checked' => [
                 'type' => 'array',
                 'description' => 'Místa textu, která kontrola posoudila, každé jednou. Nález je jen místo s is_finding = true; když takové není, text smí dál.',
@@ -233,8 +254,7 @@ final readonly class ClaimCheck
                     'about_money' => ['type' => 'boolean', 'description' => 'true = místo nebo důvod se týká peněz (částka, cena, sleva, DPH, platba), i bez čísla; jinak false.'],
                 ]),
             ],
-            ...self::asked($questions),
-        ]);
+        ];
     }
 
     /**

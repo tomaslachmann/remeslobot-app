@@ -165,7 +165,7 @@ it('neposlaný balík z doby před koncem měsíce nahradí balík za celý měs
     'ještě jde poslat' => ['2026-10-31 20:00Z'],
 ]);
 
-it('balík z doby před koncem měsíce, který už účetní odešel, platí a nový nevznikne', function () {
+it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a oznámení řekne, že část už odešla', function () {
     $accountant = AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
     $card = Proposals::raise($this->company, ApprovalType::NAME, [
@@ -176,8 +176,17 @@ it('balík z doby před koncem měsíce, který už účetní odešel, platí a 
     expect(CompanyContext::run($this->company->id, fn () => SharePack::messageWith($export)))->not->toBeNull();
 
     monthlyPackAt();
-
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready']]);
+
+    AccountantPacks::cost($this->company, '2026-10-25');
+    monthlyPackAt('2026-11-01 07:00Z');
+    expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready'], ['accountant_pack', '2026-10-01', 'preparing']]);
+
+    $new = CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('state', CompanyExport::PREPARING)->sole()->id);
+    AccountantPacks::build($this->company, $new);
+    $notice = fn (string $pack): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_id', $pack)->value('payload->text'));
+    expect($notice($new))->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Část podkladů za tenhle měsíc už účetní odešla dřív.')
+        ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
 });
 
 it('balík jiného měsíce ani export všech dat měsíc nezabírá', function (?string $month, string $kind) {

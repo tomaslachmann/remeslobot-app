@@ -466,6 +466,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/conversation/entries/{entry}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem
+         * @description Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
+         *     a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
+         *     i parťák bez vybraného hlasu jsou 404.
+         */
+        get: operations["companies.conversation.entries.speech"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/conversation/seen": {
         parameters: {
             query?: never;
@@ -1349,6 +1371,29 @@ export interface paths {
          *     `export_expired` a archiv se maže; nová data připraví nový export.
          */
         get: operations["companies.exports.archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/files/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Obsah uloženého souboru firmy (#1548), třeba fotka účtenky
+         * @description Čte ho uživatel firmy souboru; `Content-Type` je typ uloženého obsahu a obsah se posílá proudem. Obrázek nese
+         *     `Content-Disposition: inline; filename=fotka.<přípona>`, aby náhled v telefonu neukazoval id souboru. Soubor
+         *     smazaný (i výmazem), ještě nezkontrolovaný, závadný nebo cizí firmy vrací stejné 404, ať odpověď neprozradí,
+         *     jestli existuje.
+         */
+        get: operations["companies.files.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2584,6 +2629,8 @@ export interface components {
             } | null;
             /** @description Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
             quick_replies?: string[];
+            /** @description Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
+            read_aloud?: boolean;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -3163,7 +3210,8 @@ export interface components {
              *     jednotce měny `currency` (obojí `null`, když je částka nebo měna nejasná, a pak je to v `unclear`),
              *     `work_balance_hellers` je částka, kterou náklad vstupuje do „zbývá na práci“ zakázky ve stejném základu jako
              *     `work_balance` (u plátce DPH bez DPH, jinak celková, vždy v CZK); `null`, když do výpočtu nevstoupí (režie,
-             *     nejasná částka nebo měna, jiná měna než CZK). `receipt` je, jestli má náklad doklad (fotku účtenky), `unclear` jména nejasných údajů a `job` adresa
+             *     nejasná částka nebo měna, jiná měna než CZK). `receipt` je, jestli má náklad doklad (fotku účtenky), `receipt_file_id` id toho souboru
+             *     pro `GET /companies/{company}/files/{file}` (`null` bez dokladu), `unclear` jména nejasných údajů a `job` adresa
              *     zakázky (`null` u režie).
              */
             cost?: {
@@ -3172,6 +3220,7 @@ export interface components {
                 work_balance_hellers: number | null;
                 currency: string | null;
                 receipt: boolean;
+                receipt_file_id: string | null;
                 unclear: string[];
                 job: string | null;
             };
@@ -5542,6 +5591,44 @@ export interface operations {
             };
         };
     };
+    "companies.conversation.entries.speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user_id: string;
+                        text: string;
+                        voice: string;
+                        language: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.conversation.seen": {
         parameters: {
             query?: never;
@@ -6891,6 +6978,41 @@ export interface operations {
                     };
                 };
             };
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.files.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
             /** @description Odmítnutí s kódem (`code`). */
             422: {
                 headers: {

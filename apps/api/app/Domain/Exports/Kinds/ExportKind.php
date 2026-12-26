@@ -8,10 +8,11 @@ use App\Domain\Exports\ExportsServiceProvider;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Support\Registry\Named;
 use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
 
 /**
  * Druh exportu: z jakých částí se archiv složí a co se o něm řekne. Modul v podsložce `Kinds/<Druh>` registrovaný pod
- * {@see ExportsServiceProvider::KINDS}; fronta, úložiště, platnost a oznámení jsou společné a podle druhu se nevětví.
+ * {@see ExportsServiceProvider::KINDS}; fronta, úložiště a oznámení jsou společné a podle druhu se nevětví.
  */
 interface ExportKind extends Named
 {
@@ -32,6 +33,12 @@ interface ExportKind extends Named
 
     /** Jméno souboru v archivu, který vyjmenuje, co se do něj nedostalo (malými písmeny). */
     public function missingFile(): string;
+
+    /** Do kdy jde archiv hotový v `$ready` stáhnout; pak ho `exports:clean` smaže. */
+    public function validUntil(CarbonImmutable $ready): CarbonImmutable;
+
+    /** Změnilo se od začátku přípravy to, co archiv `$export` nese, takže nesmí odejít jako platný? Volá se ve firmě exportu. */
+    public function changed(CompanyExport $export): bool;
 
     /** Oznámení o hotovém exportu, i s tím, že se do něj něco nedostalo ({@see CompanyExport::$missing}). */
     public function readyText(CompanyExport $export): string;

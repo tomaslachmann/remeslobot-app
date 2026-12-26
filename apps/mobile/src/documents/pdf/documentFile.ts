@@ -8,6 +8,8 @@ export type DocumentFile = {
   mimeType: string;
   /** Typ souboru pro nabídku sdílení na iOS. */
   uti: string;
+  /** Když formát určí až `Content-Type` odpovědi (fotka, #1548): přepíše příponu a typ. */
+  byContentType?: Readonly<Record<string, Pick<DocumentFile, 'extension' | 'mimeType' | 'uti'>>>;
   texts: Readonly<Record<keyof typeof documentPdfTexts, string>>;
   /** Vyžádá soubor, který sám nevzniká; zavolá se, když ještě není. Opakovaná žádost na serveru nic nezdvojí. */
   order?: (api: ApiClient, companyId: string, documentId: string) => Promise<unknown>;

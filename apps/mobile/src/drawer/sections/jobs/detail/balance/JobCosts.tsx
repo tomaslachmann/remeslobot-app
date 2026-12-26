@@ -6,6 +6,7 @@ import { colors, typography } from '@/ui/theme';
 import { RecordList } from '../../../../records/list/RecordList';
 import type { RecordFilters, RecordRow } from '../../../../records/recordSource';
 import { useRecords, type RecordsState } from '../../../../records/useRecords';
+import { ReceiptRow } from './receipt/ReceiptRow';
 import { workBalanceTexts } from './workBalanceTexts';
 
 const texts = workBalanceTexts.list;
@@ -38,15 +39,15 @@ function amountOfCost({ cost }: RecordRow): string | undefined {
  * ho nepožaduje: detail tenhle oddíl vykreslí jen u vlastníka.
  */
 export function JobCosts({ companyId, jobId }: { companyId: string; jobId: string }) {
-  return <CostsList costs={useJobCosts(companyId, jobId)} />;
+  return <CostsList companyId={companyId} costs={useJobCosts(companyId, jobId)} />;
 }
 
 /**
  * Náklady zakázky pod dlaždicí (#1548): název, pod ním slovo „Bez dokladu“ nebo „K upřesnění“ (hotový náklad
- * žádné nemá) a vpravo částka ze serveru. Zakázka bez nákladů oddíl nemá (dlaždice to řekne sama); nenačtený
+ * žádné nemá) a vpravo částka ze serveru. Náklad s fotkou účtenky má miniaturu a ťuknutí ji otevře ({@link ReceiptRow}). Zakázka bez nákladů oddíl nemá (dlaždice to řekne sama); nenačtený
  * výpis ukáže stav čtení.
  */
-export function CostsList({ costs }: { costs: RecordsState }) {
+export function CostsList({ companyId, costs }: { companyId: string; costs: RecordsState }) {
   if (costs.rows !== null && costs.rows.length === 0) return null;
 
   return (
@@ -61,14 +62,14 @@ export function CostsList({ costs }: { costs: RecordsState }) {
               const words = wordsOf(row);
               const amount = amountOfCost(row);
 
-              return (
-                <ListRow
-                  key={row.address}
-                  title={row.title}
-                  {...(words === undefined ? {} : { subtitle: words })}
-                  {...(amount === undefined ? {} : { trailing: { kind: 'value' as const, text: amount } })}
-                />
-              );
+              const content = {
+                title: row.title,
+                ...(words === undefined ? {} : { subtitle: words }),
+                ...(amount === undefined ? {} : { trailing: { kind: 'value' as const, text: amount } }),
+              };
+              const receipt = row.cost?.receipt_file_id ?? null;
+
+              return receipt === null ? <ListRow key={row.address} {...content} /> : <ReceiptRow key={row.address} companyId={companyId} fileId={receipt} {...content} />;
             })}
           </RowGroup>
         )}

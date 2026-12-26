@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\QuoteCards\QuoteCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -43,9 +44,9 @@ use LogicException;
  * ({@see EditQuote}) a založí kartu „Poslat nabídku?“ ({@see DiscountSendCard}). Čekající otázku zákazníka na slevu tím
  * vyřídí ({@see AskedDiscount}). Vše je jeden celek: když jedna část neprojde, nezapíše se nic a Bára dostane důvod.
  *
- * Z čeho se sleva počítá, má jednu definici ({@see self::bases()}): nová sleva nahrazuje slevu, která ještě neodešla.
- * Když zákazník slevu už dostal nebo je nad odeslanou verzí úprava bez slevy, základů je víc; kód nic nezapíše, řekne
- * částku z každého a vybere řemeslník (`from`).
+ * Z čeho se sleva počítá, má jedno pravidlo ({@see self::bases()}): slevy se nesčítají, nová sleva nahrazuje slevu, která
+ * ještě neodešla. Kdykoli jsou ceny, ze kterých ji jde počítat, dvě a řemeslník neřekl kterou, kód nic nezapíše, řekne
+ * částku z každé a vybere on (`from`; zakladatel 26. 12. 2026: „Zeptat se znovu“).
  *
  * Zákazníkovi nic neodchází. Slevu v korunách ani na jednu položku nástroj neumí. Jen režim řemeslníka.
  */
@@ -208,7 +209,7 @@ final readonly class DiscountQuoteTool implements TurnTool
         $bases = self::bases($quote);
         $from = $call->input['from'] ?? null;
         try {
-            $base = $bases[is_string($from) ? $from : ''] ?? self::defaultBase($bases);
+            $base = count($bases) === 1 ? reset($bases) : ($bases[is_string($from) ? $from : ''] ?? null);
 
             return $base === null ? self::which($bases, $discountBp) : [$quote, DiscountedTotals::content($base[0], $discountBp, $base[1])];
         } catch (Rejection $rejection) {
@@ -223,8 +224,9 @@ final readonly class DiscountQuoteTool implements TurnTool
     }
 
     /**
-     * Z čeho jde slevu počítat, podle `from`: verze a jestli z jejích cen před slevou. Základem je odeslaná verze, a když
-     * slevu sama nese, i její ceny před slevou, a k tomu neodeslaná úprava (bez slevy, kterou nese: nová tu starou nahradí).
+     * Ceny, ze kterých jde slevu počítat, podle `from`: verze a jestli z jejích cen před slevou. Je to cena, kterou má
+     * zákazník, když v ní sleva už je, i cena před ní, a cena neodeslané verze (před slevou, kterou nese). Když je
+     * neodeslaná verze za tutéž cenu jako některá z nich, není to další cena: počítá se z ní, ať její úpravy nezmizí.
      *
      * @return non-empty-array<string, array{0: QuoteRevision, 1: bool}>
      */
@@ -235,26 +237,17 @@ final readonly class DiscountQuoteTool implements TurnTool
         if ($sent === null) {
             return [self::FROM_UNSENT => [$latest, true]];
         }
-
-        return [
+        $bases = [
             ...(DiscountedTotals::isDiscounted($sent) ? [self::FROM_ORIGINAL => [$sent, true]] : []),
             self::FROM_SENT => [$sent, false],
-            ...($sent->id === $latest->id ? [] : [self::FROM_UNSENT => [$latest, true]]),
         ];
-    }
+        if ($sent->id === $latest->id) {
+            return $bases;
+        }
+        $unsent = self::totals($latest, 0, true)?->total;
+        $same = $unsent === null ? null : array_find_key($bases, fn (array $base): bool => self::totals($base[0], 0, $base[1])?->total === $unsent);
 
-    /**
-     * Základ, když ho řemeslník nevybral: jediný možný, nebo neodeslaná verze se slevou, protože jen mění slevu, která ještě
-     * neodešla. Jinak `null`: vybrat musí on.
-     *
-     * @param  non-empty-array<string, array{0: QuoteRevision, 1: bool}>  $bases
-     * @return array{0: QuoteRevision, 1: bool}|null
-     */
-    private static function defaultBase(array $bases): ?array
-    {
-        $unsent = $bases[self::FROM_UNSENT] ?? null;
-
-        return count($bases) === 1 ? reset($bases) : ($unsent !== null && DiscountedTotals::isDiscounted($unsent[0]) ? $unsent : null);
+        return [...$bases, $same ?? self::FROM_UNSENT => [$latest, true]];
     }
 
     /**
@@ -275,8 +268,16 @@ final readonly class DiscountQuoteTool implements TurnTool
     /** Částka verze po slevě k vyslovení; `null`, když ji nejde spočítat nebo o ní říct pravdivou větu. */
     private static function spoken(QuoteRevision $revision, int $discountBp, bool $beforeDiscount): ?string
     {
+        $totals = self::totals($revision, $discountBp, $beforeDiscount);
+
+        return $totals === null ? null : SpokenAmount::payable($totals->toArray(), $revision->currency);
+    }
+
+    /** Součty verze po slevě; `null`, když je nejde spočítat. */
+    private static function totals(QuoteRevision $revision, int $discountBp, bool $beforeDiscount): ?ComputedTotals
+    {
         try {
-            return SpokenAmount::payable(DiscountedTotals::of($revision, $discountBp, $beforeDiscount)->toArray(), $revision->currency);
+            return DiscountedTotals::of($revision, $discountBp, $beforeDiscount);
         } catch (Rejection) {
             return null;
         }

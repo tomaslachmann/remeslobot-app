@@ -54,6 +54,8 @@ use Tests\Support\Rooms;
  * | otázka jiného zákazníka, na jinou věc, na jinou nabídku nebo mladší než jeho věta | zůstane čekat |
  * | jiná sleva dřív, než první odešla (i u nabídky, která ještě neodešla) | nahradí ji, nesčítá se; jediná čekající karta dál nese otázku zákazníka |
  * | zákazník slevu už dostal, nebo je nad odeslanou verzí úprava bez slevy | bez `from` se nezapíše nic a Bára dostane částky ze všech základů |
+ * | zákazník slevu už dostal a řemeslník ťukl na další, která ještě neodešla | zase obě částky a výběr (zakladatel 26. 12. 2026: „Zeptat se znovu“) |
+ * | neodeslaná úprava se slevou s jinou cenou, než má zákazník / za tutéž cenu | zase částky a výběr / neptá se, úprava zůstane |
  * | řemeslník si základ rozmyslí dřív, než sleva odešla (`from`) | platí ten, který řekl naposled |
  * | druhá sleva u plátce s dvěma sazbami a haléři | na haléř totéž, jako kdyby byla první |
  * | na řemeslníka čeká karta ke stažení nabídky | stáhne se a Bára se to dozví |
@@ -343,6 +345,56 @@ it('volba na kartě ťuknutá dřív: věta slevu nahradí a otázka zákazníka
     expect($error)->toBeFalse()
         ->and(discountToolRevision($this))->toBe([2, 595000, false])
         ->and(discountToolCards($this)->sole()->follows_id)->toBe($question);
+});
+
+it('zákazník slevu už dostal a řemeslník ťukl na další: jiná sleva řečená větou se zase ptá s oběma částkami', function (string $from, int $payable) {
+    ($this->discount)(10);
+    expect(Quotes::run($this->company, SendQuote::direct($this->quote, Quotes::load($this->company, $this->quote)->version))->ok())->toBeTrue();
+    $question = ($this->handoff)();
+    Proposals::answer($this->company, $this->scene->workerId, $question, ['option' => 'Po slevě 5 %: 5 985 Kč']);
+    Turns::drainEvents();
+    $tapped = discountToolCards($this)->sole()->id;
+
+    $unclear = ($this->discount)(15, text: 'Ne, radši patnáct.');
+    $between = [discountToolRevision($this), discountToolCards($this)->sole()->id];
+    [, $error] = ($this->discount)(15, $from, 'Vyber tuhle.');
+
+    expect($unclear)->toBe([sprintf(DiscountQuoteTool::WHICH, sprintf(DiscountQuoteTool::BASES['original'], '7 000 Kč', '5 950 Kč').sprintf(DiscountQuoteTool::BASES['sent'], '6 300 Kč', '5 355 Kč')), true])
+        ->and($between)->toBe([[3, 598500, false], $tapped])
+        ->and($error)->toBeFalse()
+        ->and(discountToolRevision($this))->toBe([3, $payable, false])
+        ->and(discountToolCards($this)->sole()->follows_id)->toBe($question);
+})->with([
+    'z ceny před slevou' => [DiscountQuoteTool::FROM_ORIGINAL, 595000],
+    'z ceny, kterou má' => [DiscountQuoteTool::FROM_SENT, 535500],
+]);
+
+it('neodeslaná úprava se slevou má jinou cenu, než má zákazník: jiná sleva se zase ptá', function () {
+    $edit = function (int $price): void {
+        $quote = Quotes::load($this->company, $this->quote);
+        $line = Quotes::content()->lines[0];
+        expect(CompanyActions::run($this->company, new EditQuote($quote->id, $quote->version, new QuoteContent([new QuoteLine($line->name, $line->quantity, $line->unit, $price, $line->vatMode, $line->vatCode, $line->origin)], 'net', Quotes::content()->taxableDate, (string) $this->company->today()->plusDays(30))))->ok())->toBeTrue();
+    };
+    $edit(40000);
+    ($this->discount)(10, DiscountQuoteTool::FROM_UNSENT);
+
+    [$text, $error] = ($this->discount)(15);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toContain('5 950 Kč')->toContain('6 800 Kč')
+        ->and(discountToolRevision($this))->toBe([2, 720000, false]);
+});
+
+it('neodeslaná úprava za tutéž cenu není druhá cena: neptá se a úprava zůstane', function () {
+    $quote = Quotes::load($this->company, $this->quote);
+    $line = Quotes::content()->lines[0];
+    expect(CompanyActions::run($this->company, new EditQuote($quote->id, $quote->version, new QuoteContent([new QuoteLine('Pokládka s lištami', $line->quantity, $line->unit, $line->unitPrice, $line->vatMode, $line->vatCode, $line->origin)], 'net', Quotes::content()->taxableDate, (string) $this->company->today()->plusDays(30))))->ok())->toBeTrue();
+
+    [, $error] = ($this->discount)(10);
+
+    expect($error)->toBeFalse()
+        ->and(discountToolRevision($this))->toBe([2, 630000, false])
+        ->and(array_column(Quotes::lines($this->company, $this->quote), 'name'))->toBe(['Pokládka s lištami']);
 });
 
 it('když sleva zapsat nejde, nezapíše se nic, otázka čeká dál a Bára dostane důvod', function (Closure $prepare, array $input, string $said) {

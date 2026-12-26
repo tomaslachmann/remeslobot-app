@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/error.json",
+  "title": "PhoneError",
+  "description": "Chybové odpovědi všech /internal/phone/*, tvar jako odmítnutí veřejného API (code, message). message je bez osobních údajů, voice ho smí zapsat do deníku. voice opakuje jen chybu sítě a 5xx, tyhle nikdy.",
+  "$defs": {
+    "unauthorized": {
+      "description": "401: podpis chybí, nesedí, nebo je mimo okno (signatures/voice-request.json).",
+      "type": "object",
+      "properties": { "code": { "const": "invalid_signature" }, "message": { "type": "string" } },
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "examples": [{ "code": "invalid_signature", "message": "Podpis požadavku neplatí." }]
+    },
+    "not_found": {
+      "description": "404: hovor s tímhle call_id Laravel nezná.",
+      "type": "object",
+      "properties": { "code": { "const": "unknown_call" }, "message": { "type": "string" } },
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "examples": [{ "code": "unknown_call", "message": "Hovor neexistuje." }]
+    },
+    "unprocessable": {
+      "description": "422: invalid_request = tělo neodpovídá schématu, invalid_utf8 = tělo není platné UTF-8 (obojí chyba programu); unknown_number = volané číslo nepatří žádné firmě (chyba nastavení).",
+      "type": "object",
+      "properties": { "code": { "enum": ["invalid_request", "invalid_utf8", "unknown_number"] }, "message": { "type": "string" } },
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "examples": [{ "code": "invalid_request", "message": "Požadavek neodpovídá kontraktu." }, { "code": "unknown_number", "message": "Volané číslo nepatří žádné firmě." }]
+    }
+  }
+}

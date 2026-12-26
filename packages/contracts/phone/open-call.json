@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/open-call.json",
+  "title": "OpenCall",
+  "description": "POST /internal/phone/calls: začátek hovoru. Idempotence podle call_id: opakování vrátí stejnou odpověď a druhý hovor ani člověka nezaloží. Stav 200; volané číslo, které nepatří žádné firmě, je 422 unknown_number.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "call_id": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/call_id" },
+        "called_number": { "description": "Číslo Báry, určuje firmu.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" },
+        "caller_number": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/caller_number" },
+        "started_at": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/time" }
+      },
+      "required": ["call_id", "called_number", "caller_number", "started_at"],
+      "additionalProperties": false,
+      "examples": [
+        { "call_id": "hovor-1", "called_number": "+420910123456", "caller_number": "+420777123456", "started_at": "2026-11-19T13:00:00.000Z" },
+        { "call_id": "hovor-2", "called_number": "+420910123456", "caller_number": null, "started_at": "2026-11-19T13:05:00.000Z" }
+      ]
+    },
+    "response": { "oneOf": [{ "$ref": "#/$defs/declined" }, { "$ref": "#/$defs/answered" }] },
+    "declined": {
+      "description": "Hovor nepřebírat, volajícímu dál zvoní (soukromé číslo, #1024).",
+      "type": "object",
+      "properties": {
+        "answer": { "const": false },
+        "backend_ms": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/backend_ms" }
+      },
+      "required": ["answer"],
+      "additionalProperties": false,
+      "examples": [{ "answer": false, "backend_ms": 12 }]
+    },
+    "answered": {
+      "type": "object",
+      "properties": {
+        "answer": { "const": true },
+        "variant": {
+          "description": "Varianta hovoru (#1047): brain = běžný hovor s mozkem; record_only = mozek má konfiguraci jen se zápisem, nic neslibuje; no_brain = po denním stropu, relace se neotevře, zazní phrases.opening a phrases.handoff a voice zavěsí.",
+          "enum": ["brain", "record_only", "no_brain"]
+        },
+        "phrases": { "$ref": "#/$defs/phrases" },
+        "tradesman_phone": {
+          "description": "Mobil řemeslníka pro přepojení, i když Laravel mezitím vypadne. null = řemeslník číslo nemá a přepojit nejde: relace nedostane transfer_to_tradesman a záloha řekne phrases.fallback.callback.",
+          "oneOf": [{ "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" }, { "type": "null" }]
+        },
+        "session": { "description": "Konfigurace relace mozku; null právě u varianty no_brain." },
+        "backend_ms": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/backend_ms" }
+      },
+      "required": ["answer", "variant", "phrases", "tradesman_phone", "session"],
+      "additionalProperties": false,
+      "if": { "properties": { "variant": { "const": "no_brain" } } },
+      "then": { "properties": { "session": { "type": "null" } } },
+      "else": { "properties": { "session": { "$ref": "#/$defs/session" } } },
+      "examples": [
+        {
+          "answer": true,
+          "variant": "brain",
+          "phrases": {
+            "opening": "Dobrý den, tady Bára, AI asistentka firmy Podlahy Novák.",
+            "bridging": ["Moment, podívám se."],
+            "handoff": "Tohle vám řekne řemeslník sám, napíšu mu to.",
+            "fallback": { "transfer": "Přepojuji vás.", "callback": "Ozveme se vám." }
+          },
+          "tradesman_phone": "+420603123456",
+          "session": {
+            "instructions": "Jsi Bára a mluvíš v telefonním hovoru.",
+            "tools": [
+              {
+                "name": "create_enquiry",
+                "description": "Založí poptávku volajícího.",
+                "parameters_schema": { "type": "object", "properties": { "title": { "type": "string" } }, "required": ["title"] },
+                "executed_by": "backend"
+              }
+            ],
+            "repair": {
+              "unheard": "Větu „{sentence}“ volající neslyšel, protože: {reason}. Odpověz znovu bez omluvy.",
+              "heard": "Věta „{sentence}“ byla chybná, protože: {reason}. Krátce ji oprav."
+            },
+            "tool_failure": "Nepodařilo se. Nic neslibuj."
+          },
+          "backend_ms": 147
+        },
+        {
+          "answer": true,
+          "variant": "no_brain",
+          "phrases": {
+            "opening": "Dobrý den, tady Bára, AI asistentka firmy Podlahy Novák.",
+            "bridging": ["Moment, podívám se."],
+            "handoff": "Tohle vám řekne řemeslník sám, napíšu mu to.",
+            "fallback": { "transfer": "Přepojuji vás.", "callback": "Ozveme se vám." }
+          },
+          "tradesman_phone": null,
+          "session": null,
+          "backend_ms": 60
+        }
+      ]
+    },
+    "phrases": {
+      "description": "Věty z kódu, které voice předsyntetizuje (#256, #1013).",
+      "type": "object",
+      "properties": {
+        "opening": { "description": "Úvodní věta s oznámením AI.", "type": "string", "minLength": 1 },
+        "bridging": { "description": "Přemosťovací fráze, než je odpověď hotová.", "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "handoff": { "description": "Šablona předání: hovor bez mozku a obrat, kde neprošla ani opravná odpověď.", "type": "string", "minLength": 1 },
+        "fallback": {
+          "description": "Záložní věty při výpadku (#254): před přepojením na řemeslníka a před zavěšením.",
+          "type": "object",
+          "properties": { "transfer": { "type": "string", "minLength": 1 }, "callback": { "type": "string", "minLength": 1 } },
+          "required": ["transfer", "callback"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["opening", "bridging", "handoff", "fallback"],
+      "additionalProperties": false
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "instructions": { "description": "Prompt, scénář a profil volajícího jako jeden text.", "type": "string", "minLength": 1 },
+        "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } },
+        "repair": {
+          "description": "Instrukce pro opravnou odpověď po zamítnuté větě (#1045): unheard = nezazněla, nová odpověď bez omluvy; heard = mohla zaznít, krátká oprava. voice jen nahradí {sentence} zamítnutou větou a {reason} důvodem.",
+          "type": "object",
+          "properties": { "unheard": { "$ref": "#/$defs/repair_instruction" }, "heard": { "$ref": "#/$defs/repair_instruction" } },
+          "required": ["unheard", "heard"],
+          "additionalProperties": false
+        },
+        "tool_failure": { "description": "Výsledek nástroje pro mozek, když volání selže nebo nestihne limit (#1014).", "type": "string", "minLength": 1 }
+      },
+      "required": ["instructions", "tools", "repair", "tool_failure"],
+      "additionalProperties": false
+    },
+    "repair_instruction": { "type": "string", "allOf": [{ "pattern": "\\{sentence\\}" }, { "pattern": "\\{reason\\}" }] },
+    "tool": {
+      "description": "Nástroj v kanonickém formátu portu App\\Domain\\Ai (name, description, parameters_schema). Do tvaru poskytovatele ho přeloží jen adaptér mozku ve voice (ADR 0041).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "description": { "type": "string", "minLength": 1 },
+        "parameters_schema": {
+          "description": "JSON Schema argumentů.",
+          "type": "object",
+          "properties": { "type": { "const": "object" }, "properties": { "type": "object" } },
+          "required": ["type"]
+        },
+        "executed_by": { "description": "Kdo volání provede: backend = POST …/tools/{name}, voice = řízení hovoru (#1044).", "enum": ["backend", "voice"] }
+      },
+      "required": ["name", "description", "parameters_schema", "executed_by"],
+      "additionalProperties": false
+    }
+  }
+}

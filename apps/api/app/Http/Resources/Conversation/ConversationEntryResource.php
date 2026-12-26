@@ -73,14 +73,14 @@ final class ConversationEntryResource extends JsonResource
             'quick_replies' => $offered ?? new MissingValue,
             /** Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
             'read_aloud' => $this->readAloud() ?: new MissingValue,
-            /** Proč čtení nahlas teď nejde (#2471), věta pro řemeslníka: aplikace tlačítko zablokuje a větu u něj ukáže. Platí pro celou firmu v okamžiku odpovědi, takže rozhoduje nejnovější záznam, který aplikace má. Pole je jen vedle `read_aloud`, a jen když číst nejde (tvrdý strop útraty); jinak chybí. */
+            /** Proč čtení nahlas teď nejde (#2471), věta pro řemeslníka: aplikace tlačítko zablokuje a větu u něj ukáže. Platí pro celou firmu v okamžiku odpovědi, takže rozhoduje nejnovější záznam, který aplikace má. Pole je jen vedle `read_aloud`, a jen když číst nejde (úsporný režim firmy, i na tvrdém stropu útraty); jinak chybí. */
             'read_aloud_blocked' => $blocked ?? new MissingValue,
         ];
     }
 
     /**
      * Stránka záznamů zjistí, po kterém záznamu rychlé odpovědi mizí, jedním dotazem pro všechny (review #1869 S2), ne
-     * dotazem na každý záznam; jen když některý záznam nějaké nese. Stejně tak hlas parťáka a strop útraty pro čtení nahlas (#2446, #2471).
+     * dotazem na každý záznam; jen když některý záznam nějaké nese. Stejně tak hlas parťáka a úsporný režim pro čtení nahlas (#2446, #2475).
      *
      * @param  mixed  $resource
      */

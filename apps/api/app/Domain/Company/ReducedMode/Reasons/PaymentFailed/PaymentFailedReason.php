@@ -23,4 +23,9 @@ final class PaymentFailedReason implements ReducedModeReason
     {
         return false;
     }
+
+    public function explanation(): string
+    {
+        return 'Neprošla platba předplatného.';
+    }
 }

@@ -161,6 +161,10 @@ it('dva souběžné hovory si nevymění zvuk ani přerušení', async () => {
 it.each([
   ['odběratel', async ({ onAudio }: CallMedia) => { onAudio(() => { throw new Error('tajné'); }); }],
   ['asynchronní odběratel', async ({ onAudio }: CallMedia) => { onAudio(async () => { throw new Error('tajné'); }); }],
+  ['odběratel odeslaného zvuku', ({ onSent, outbound }: CallMedia) => {
+    onSent(() => { throw new Error('tajné'); });
+    outbound.writer('a').write({ kind: 'audio', responseId: 'a', segmentId: 1, pcm: frame(1) });
+  }],
   ['připojení', () => { throw new Error('tajné'); }],
   ['asynchronní připojení', async () => { throw new Error('tajné'); }],
 ])('selže-li %s, skončí jen jeho hovor', async (_, setup) => {
@@ -265,4 +269,26 @@ it('hovor, který neodpovídá na ping, skončí, živý zůstane', async () => 
   await vi.waitFor(() => expect(dead.media.signal.aborted).toBe(true), { timeout: 2_000 });
   await delay(300);
   expect(alive.media.signal.aborted).toBe(false);
+});
+
+it('ukončení hovoru zruší syntézu a odběratele hned, i když linka zavření nepotvrdí', async () => {
+  const { media, socket } = await (await startServer()).call();
+  const synthesis = vi.fn<(signal: AbortSignal) => void>();
+  const response = callResponse(media.outbound, 'a', async function* ({ signal }) {
+    synthesis(signal);
+    yield Buffer.alloc(960);
+    await once(signal, 'abort');
+  }, { speech: vi.fn() }, voice);
+  void response.write('Věta.');
+  await vi.waitFor(() => expect(synthesis).toHaveBeenCalled());
+  const listener = vi.fn();
+  media.onAudio(listener);
+  socket.pause();
+  socket.send(frame(1));
+
+  media.close();
+  expect(synthesis.mock.lastCall![0].aborted).toBe(true);
+  expect(media.signal.aborted).toBe(true);
+  await delay(50);
+  expect(listener).not.toHaveBeenCalled();
 });

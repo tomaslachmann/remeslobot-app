@@ -19,6 +19,7 @@ export function callJournal(caller: string | null) {
   log.info('call_started', { journalId, caller: caller ? '***' : 'withheld' });
 
   return {
+    status: (phase: 'started' | 'ringing' | 'answered' | 'media_closed' | 'completed' | 'failed') => log.info('call_status', { journalId, phase }),
     transcript: () => log.info('call_transcript_redacted', { journalId }),
     /** Jen řádek pro metriky. Útratu hovoru zapíše souhrn v /end (#1017, #1018), ne výkaz `app/spend.ts`. */
     speech(segment: SpokenSegment, anomaly: boolean) {

@@ -27,6 +27,8 @@ use RuntimeException;
  * Bára zprávu vidí mezi nedávnými oznámeními a navrhne dohodu znovu (`propose_rule`), platí po potvrzení kartou.
  * Opačný směr k řadě zahozených návrhů téhož druhu ({@see RememberRejectedKind}).
  *
+ * Zpráva přijde hned i v noci: odpovídá na třetí „ne“, které řemeslník právě řekl (#2480, ADR 0044).
+ *
  * Běží jako příprava složky (`PreparesCue`) před myslícím tahem nad vyřízením karty: tah už vypnutou dohodu ve složce
  * nevidí a podle ní nejedná. Opakování události nic nezdvojí: akce i zpráva mají klíč podle verze dohody.
  */

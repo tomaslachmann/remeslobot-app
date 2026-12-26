@@ -64,6 +64,7 @@ use Tests\Support\Rules;
  * | myšlení nad firmou, odkaz na dohodu firmy | karta nese verzi, složka `company` |
  * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
+ * | třetí „ne“ ve 23:00 | zpráva přijde hned: je to reakce na jeho vlastní čin (#2480) |
  * | kdo třetí krok zahodil, už není člen | zpráva v rozhovoru nejstaršího vlastníka |
  * | dva zahozené, schválený, zahozený | dohoda platí dál |
  * | zahozený, stažený Bárou, zahozený, zahozený | vypnutá (stažení řadu nepřeruší ani neprodlouží) |
@@ -283,6 +284,20 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
         ->and(CompanyActions::events($company, 'rule.ended'))->toHaveCount(1)
         // Samovypnutá dohoda už skončila, nezměnila se (review #2090 L5).
         ->and(CompanyActions::run($company, new EndRule($version), actor: Actor::tradesman($company->id, $decider))->data['code'] ?? null)->toBe('rule_already_ended');
+});
+
+it('třetí „ne“ v noci: zpráva o vypnutí je reakce na jeho čin a přijde hned', function () {
+    $company = Companies::create('Truhlářství Novák');
+    $room = Proposals::room($company);
+    $version = Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+    selfDisableDecide($company, $room, $version);
+    selfDisableDecide($company, $room, $version);
+
+    test()->travelTo(now('Europe/Prague')->addDay()->setTime(23, 0));
+    selfDisableDecide($company, $room, $version);
+
+    expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto)
+        ->and(selfDisableNotices($company))->toHaveCount(1);
 });
 
 it('kdo třetí krok zahodil a už není člen, místo něj zprávu dostane nejstarší vlastník', function () {

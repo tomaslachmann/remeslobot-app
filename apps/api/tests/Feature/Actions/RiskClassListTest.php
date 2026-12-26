@@ -201,6 +201,7 @@ function approvedActionClasses(): array
         'App\Domain\Drawer\Searches\Actions\StartDrawerSearch' => ['customer_never', 'free'],
         // Export dat firmy (#71): výsledek zapisuje jen systém (`system_required`); spuštění je volné za uživatele, nic nejde
         // ven a archiv si stáhne jen člen firmy, zákazník nikdy. Třídy zvolila implementace.
+        'App\Domain\Exports\Actions\BeginExport' => $untilGranted,
         'App\Domain\Exports\Actions\FinishExport' => $untilGranted,
         // Odkaz na balík pro účetní (#1626): zakladatel 25. 11. 2026 „Pokaždé se zeptá (Doporučeno)“: bez dohody karta, dohoda to může povolit; zákazník nikdy.
         'App\Domain\Exports\Actions\SharePack' => $settings,

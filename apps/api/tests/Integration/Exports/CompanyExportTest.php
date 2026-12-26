@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
@@ -165,19 +166,59 @@ it('druhý požadavek během běhu vrátí stejný export a úloha je jedna; po 
     Queue::assertPushed(BuildExport::class, 2);
 });
 
-it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřejní', function () {
+it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřejní', function (bool $begun, int $hours) {
     $lost = ($this->start)()->json('id');
-    $this->travel(CompanyExport::STUCK_AFTER_HOURS * 60 - 1)->minutes();
+    if ($begun) {
+        // Čekání ve frontě se do lhůty skládání nepočítá.
+        $this->travel(20)->hours();
+        ($this->show)($lost)->assertJsonPath('state', 'preparing');
+        expect(CompanyActions::run($this->company, new BeginExport($lost))->ok())->toBeTrue();
+    }
+    $this->travel($hours * 60 - 1)->minutes();
     ($this->show)($lost)->assertJsonPath('state', 'preparing');
+    expect(($this->start)()->json('id'))->toBe($lost);
     $this->travel(2)->minutes();
     // Aplikace to pozná hned, ne až po další žádosti; jinak by „nové nezaloží“ platilo napořád.
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
     $this->withToken($this->token)->getJson($this->base)->assertOk()->assertJsonPath('latest.state', 'failed');
 
     expect(($this->start)()->json('id'))->not->toBe($lost);
+    // Neúspěšný se už neskládá: vadná část by úlohu shodila.
+    exportOnly(brokenPart());
     ($this->build)($lost);
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
     expect(app(ArchiveStore::class)->find($this->companyId, $lost))->toBeNull();
+})->with([
+    'spadla při skládání' => [true, CompanyExport::STUCK_AFTER_HOURS],
+    'nikdy nezačala' => [false, CompanyExport::QUEUED_AT_MOST_HOURS],
+]);
+
+it('export, který ve frontě čekal déle než lhůtu skládání, se složí; každý pokus lhůtu začne znovu', function () {
+    $id = ($this->start)()->json('id');
+    $this->travel(CompanyExport::STUCK_AFTER_HOURS + 1)->hours();
+    $started = fn (): ?string => CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($id)->started_at?->toIso8601String());
+    $version = fn (): int => CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($id)->version);
+    $queued = $version();
+    exportOnly(brokenPart());
+
+    expect(fn () => ($this->build)($id))->toThrow(RuntimeException::class);
+    // Na verzi stojí spuštění, které export mezitím přečetlo jako zaseknutý.
+    expect($version())->toBeGreaterThan($queued);
+    $first = $started();
+    $this->travel(5)->minutes();
+    ($this->build)($id, 3);
+
+    expect($first)->not->toBeNull()->and($started())->toBeGreaterThan($first);
+    ($this->show)($id)->assertJsonPath('state', 'ready');
+});
+
+it('začátek skládání zapisuje jen systém', function () {
+    $id = ($this->start)()->json('id');
+
+    $result = CompanyActions::run($this->company, new BeginExport($id), actor: Actor::tradesman($this->companyId, $this->user->id));
+
+    expect($result->ok())->toBeFalse();
+    ($this->show)($id)->assertJsonPath('state', 'preparing');
 });
 
 it('export, který doběhne ve chvíli druhého požadavku, se vrátí místo chyby', function () {
@@ -194,6 +235,24 @@ it('export, který doběhne ve chvíli druhého požadavku, se vrátí místo ch
     expect($finished)->toBeTrue();
 });
 
+it('export, který úloha začne skládat ve chvíli druhého požadavku, běží dál', function () {
+    $waiting = ($this->start)()->json('id');
+    $this->travel(CompanyExport::QUEUED_AT_MOST_HOURS + 1)->hours();
+    $begun = false;
+    DB::listen(function (QueryExecuted $query) use ($waiting, &$begun): void {
+        // Spuštění už čekající export přečetlo jako zaseknutý, ale ještě ho neoznačilo.
+        if (! $begun && str_starts_with($query->sql, 'select * from "company_exports"') && str_contains($query->sql, 'order by "id" asc')) {
+            $begun = true;
+            DB::connection(Connections::OWNER)->table('company_exports')->where('id', $waiting)
+                ->update(['started_at' => now(), 'version' => DB::raw('version + 1')]);
+        }
+    });
+
+    ($this->start)()->assertOk()->assertJsonPath('id', $waiting)->assertJsonPath('state', 'preparing');
+    expect($begun)->toBeTrue();
+    Queue::assertPushed(BuildExport::class, 1);
+});
+
 it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaže', function () {
     $this->travelTo('2027-03-01 10:00:00');
     $export = ($this->ready)();
@@ -202,6 +261,8 @@ it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaž
 
     $this->travelTo('2027-03-02 09:59:59');
     $this->artisan('exports:clean')->assertSuccessful();
+    // Lhůta zaseknutí se hotového exportu netýká (#1622).
+    ($this->show)($id)->assertJsonPath('state', 'ready');
     $this->withToken($this->token)->get($url)->assertOk();
 
     $this->travelTo('2027-03-02 10:00:00');

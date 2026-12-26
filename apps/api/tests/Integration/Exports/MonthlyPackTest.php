@@ -146,7 +146,7 @@ it('balík, který vznikl až po konci měsíce, platí a nový nevznikne', func
 
 it('balík, který se právě skládá, podruhé nevznikne', function () {
     AccountantPacks::ready($this->company);
-    rewriteMonthlyPack($this->company, ['state' => 'preparing', 'ready_at' => null, 'expires_at' => null, 'created_at' => '2026-11-01 05:30Z']);
+    rewriteMonthlyPack($this->company, ['state' => 'preparing', 'ready_at' => null, 'expires_at' => null, 'created_at' => '2026-11-01 05:30Z', 'started_at' => '2026-11-01 05:30Z']);
 
     monthlyPackAt();
 

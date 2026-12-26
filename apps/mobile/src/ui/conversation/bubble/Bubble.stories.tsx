@@ -4,6 +4,7 @@ import { spacing } from '@/ui/theme';
 import { storyPeople } from '@/ui/identity/stories/people';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
+import { channelKinds, type ChannelName } from '@/ui/conversation/channel/channelKinds';
 import { Bubble } from './Bubble';
 
 const horakova = storyPeople[3];
@@ -59,6 +60,19 @@ export const Room: Story = {
       <Bubble kind="tradesman" channel="sms" time="út 12:10" text="V sobotu se stavím kolem desáté." />
       <Bubble kind="toAssistant" text="Pošli Dvořákovi, že můžu od prvního." voice={{ seconds: 6 }} />
     </View>
+  ),
+};
+
+export const Channels: Story = {
+  name: 'Kanály zpráv',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Zprávy od zákazníka" layout="column">
+        {(Object.keys(channelKinds) as ChannelName[]).map((channel) => (
+          <Bubble key={channel} kind="customer" name={horakova.name} personId={horakova.personId} channel={channel} time="11:40" text="Platí zítřejší termín?" />
+        ))}
+      </StorySection>
+    </StoryPage>
   ),
 };
 

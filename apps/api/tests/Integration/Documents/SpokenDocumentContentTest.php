@@ -85,8 +85,8 @@ it('detail dobropisu v Šuplíku nese k úhradě, součty a položky s názvem, 
         ->and($read['payable'])->toBe('-10 580 Kč')
         ->and($read['totals'])->toBe(['base' => '-10 580 Kč', 'vat' => '0 Kč', 'total' => '-10 580 Kč'])
         ->and($read['lines'])->toBe([
-            ['name' => "Pokládka podlahy\nvčetně lišt", 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'vat_code' => null, 'vat_rate_bp' => 0],
-            ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'vat_code' => null, 'vat_rate_bp' => 0],
+            ['name' => "Pokládka podlahy\nvčetně lišt", 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'vat_code' => null, 'vat_rate' => '0 %'],
+            ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'vat_code' => null, 'vat_rate' => '0 %'],
         ]);
 });
 

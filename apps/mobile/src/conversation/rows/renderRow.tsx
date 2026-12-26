@@ -17,6 +17,8 @@ import { ErasedPlace } from './kinds/erased/ErasedPlace';
 
 /** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
 export type RowActions = {
+  /** Přečte uloženou odpověď nahlas; chybí, když aplikace službu hlasu nemá. */
+  readonly readAloud?: ((entryId: string) => void) | undefined;
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;
   readonly openRoom: (roomId: string, opening?: RoomOpening) => void;
@@ -50,8 +52,9 @@ type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationR
 /** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
 const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
-  assistant: ({ key, text, complete, quickReplies }, speaking, { onSpoken, quickReplies: actions }) => (
+  assistant: ({ key, text, complete, quickReplies, spokenEntry }, speaking, { onSpoken, quickReplies: actions, readAloud }) => (
     <AssistantRow
+      onReadAloud={readAloud && spokenEntry !== undefined ? () => readAloud(spokenEntry) : undefined}
       text={text}
       complete={complete}
       speaking={speaking}

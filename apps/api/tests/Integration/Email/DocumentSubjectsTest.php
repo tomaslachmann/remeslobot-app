@@ -21,6 +21,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
@@ -120,6 +121,7 @@ it('nabídka celou cestou: schválený název z karty v předmětu, karta bez n�
     Config::set('email.subject.write', true);
     Outbound::at('2026-11-23 10:00');
     $quote = Quotes::create($this->company);
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $revision = Quotes::revision($this->company, $quote);
     $customer = CompanyContext::run($this->company->id, fn () => JobCustomer::of(Quotes::load($this->company, $quote)->job_id));
     People::run($this->company, new AddPersonIdentifier($customer, 'email', 'jan.novak@example.cz'));

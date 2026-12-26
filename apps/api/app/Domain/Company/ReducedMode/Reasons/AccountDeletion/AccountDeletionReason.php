@@ -23,4 +23,9 @@ final class AccountDeletionReason implements ReducedModeReason
     {
         return false;
     }
+
+    public function explanation(): string
+    {
+        return 'Účet je ke smazání.';
+    }
 }

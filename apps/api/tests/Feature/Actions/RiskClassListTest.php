@@ -293,6 +293,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\SetReplyMode' => $always,
         // Zápis fakturačních údajů z podepsané karty, která mění IČO (#1572).
         'App\Domain\People\Actions\SetSignedPersonBillingDetails' => $settings,
+        // Hovor ze služby voice (#255): zapisuje jen systém, ven nic nejde.
+        'App\Domain\PhoneCalls\Actions\RecordPhoneCall' => ['customer_never', 'free'],
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,

@@ -1,21 +1,11 @@
 <?php
 
-use Opis\JsonSchema\Errors\ErrorFormatter;
 use Tests\Support\Contracts;
 
 /*
  * Kontrakt služby voice a Laravelu pro telefon (#1008): schémata `packages/contracts/phone` jdou načíst
  * a příklady v nich, které mají v TypeScriptu typ (`src/phone/phone.test.ts`), jim odpovídají.
  */
-
-/** @return array<string, mixed> chyby podle cesty, prázdné = odpovídá */
-function phoneContractErrors(string $definition, mixed $data): array
-{
-    [$file, $name] = explode('#', $definition);
-    $result = Contracts::validator()->validate($data, "https://contract.remeslobot/phone/{$file}.json#/\$defs/{$name}");
-
-    return $result->error() === null ? [] : (new ErrorFormatter)->format($result->error());
-}
 
 /** @return non-empty-list<stdClass> */
 function phoneContractExamples(string $definition): array
@@ -27,7 +17,7 @@ function phoneContractExamples(string $definition): array
 
 it('příklady odpovídají schématu', function (string $definition) {
     foreach (phoneContractExamples($definition) as $example) {
-        expect(phoneContractErrors($definition, $example))->toBe([]);
+        expect(Contracts::phoneErrors($definition, $example))->toBe([]);
     }
 })->with([
     'open-call#request',
@@ -45,16 +35,16 @@ it('příklady odpovídají schématu', function (string $definition) {
 ]);
 
 it('odpověď na začátek hovoru je odmítnutí, nebo převzatý hovor', function () {
-    expect(phoneContractErrors('open-call#response', phoneContractExamples('open-call#declined')[0]))->toBe([])
-        ->and(phoneContractErrors('open-call#response', phoneContractExamples('open-call#answered')[0]))->toBe([])
-        ->and(phoneContractErrors('open-call#response', (object) ['answer' => true]))->not->toBe([]);
+    expect(Contracts::phoneErrors('open-call#response', phoneContractExamples('open-call#declined')[0]))->toBe([])
+        ->and(Contracts::phoneErrors('open-call#response', phoneContractExamples('open-call#answered')[0]))->toBe([])
+        ->and(Contracts::phoneErrors('open-call#response', (object) ['answer' => true]))->not->toBe([]);
 });
 
 it('schéma odmítne, co kontrakt nedovoluje', function (string $definition, Closure $change) {
     [$data] = phoneContractExamples($definition);
     $change($data);
 
-    expect(phoneContractErrors($definition, $data))->not->toBe([]);
+    expect(Contracts::phoneErrors($definition, $data))->not->toBe([]);
 })->with([
     'číslo není E.164' => ['open-call#request', fn (stdClass $call) => $call->caller_number = '420777123456'],
     'čas není RFC 3339' => ['open-call#request', fn (stdClass $call) => $call->started_at = '19. 11. 2026 14:00'],

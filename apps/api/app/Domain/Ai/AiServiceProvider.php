@@ -77,10 +77,8 @@ final class AiServiceProvider extends ServiceProvider
             }
         });
 
-        // `artisan serve` pouští do požadavků jen vyjmenované proměnné; bez tajemství by výkaz řeči (#2446) dostal 401.
-        if (! in_array('VOICE_SPEND_SECRET', ServeCommand::$passthroughVariables, true)) {
-            ServeCommand::$passthroughVariables[] = 'VOICE_SPEND_SECRET';
-        }
+        // `artisan serve` pouští do požadavků jen vyjmenované proměnné; bez tajemství by výkaz řeči (#2446) i telefon (#255) dostaly 401.
+        ServeCommand::$passthroughVariables = array_values(array_unique([...ServeCommand::$passthroughVariables, 'VOICE_SPEND_SECRET', 'VOICE_REQUEST_SECRET']));
 
         if ($this->app->runningInConsole()) {
             $this->commands([ModelCallsCommand::class, FetchUsdRateCommand::class]);

@@ -114,7 +114,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */
-    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool
+    public function held(ToolCall $call, ToolRun $run, array $target, array $answers): bool
     {
         return false;
     }
@@ -126,7 +126,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
-    public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run, array $answers): InitiatedBy
     {
         return InitiatedBy::Assistant;
     }

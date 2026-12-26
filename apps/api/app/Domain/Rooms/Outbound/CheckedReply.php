@@ -24,8 +24,9 @@ final readonly class CheckedReply implements OutboundContent
      * @param  string|null  $via  kanál na přání zákazníka (#1593), jen z nabídky kanálů; `null` = výchozí pravidlo kanálu
      * @param  MessageLinkRef|null  $link  odkaz, jehož zástupné místo text nese právě jednou (#1965)
      * @param  string|null  $replyTo  zpráva kontaktní osoby, které zahajovaný text patří místo člověka místnosti (#137, `ContactThread`)
+     * @param  string|null  $resendOf  nedoručená zpráva, kterou tahle posílá znovu jinudy (#2064); podruhé ji zařazení nepustí
      */
-    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null, public ?string $via = null, private ?MessageLinkRef $link = null, public ?string $replyTo = null) {}
+    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null, public ?string $via = null, private ?MessageLinkRef $link = null, public ?string $replyTo = null, private ?string $resendOf = null) {}
 
     /**
      * Totéž jako zpráva, kterou parťák zahajuje sám (#1281): není odpovědí tahu v rozhovoru, takže po hovoru jde psaně
@@ -33,7 +34,7 @@ final readonly class CheckedReply implements OutboundContent
      */
     public function initiated(): self
     {
-        return new self($this->text, $this->claims, false, $this->topic, $this->via, $this->link, $this->replyTo);
+        return new self($this->text, $this->claims, false, $this->topic, $this->via, $this->link, $this->replyTo, $this->resendOf);
     }
 
     /** Zástupné místo odkazu jen s odkazem a právě jednou ({@see MessageLinks::checked()}), jinak `unrenderable_reply`. */
@@ -77,10 +78,10 @@ final readonly class CheckedReply implements OutboundContent
 
     /**
      * Text není ze šablony ani z návrhu: odkud je, říká krok tahu pod klíčem zprávy. Tvrzení zůstanou u zprávy (#793),
-     * oblast, kterou Bára označila (#260), taky, a odkaz z tvrzení (#1965).
+     * oblast, kterou Bára označila (#260), taky, odkaz z tvrzení (#1965) a zpráva, kterou posílá znovu (#2064).
      */
     public function references(): array
     {
-        return [...($this->claims === [] ? [] : ['claims' => $this->claims]), ...($this->topic === null ? [] : ['topic' => $this->topic]), ...($this->link === null ? [] : ['link' => $this->link])];
+        return [...($this->claims === [] ? [] : ['claims' => $this->claims]), ...($this->topic === null ? [] : ['topic' => $this->topic]), ...($this->link === null ? [] : ['link' => $this->link]), ...($this->resendOf === null ? [] : ['resend_of' => $this->resendOf])];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Domain\Dictation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -21,7 +22,7 @@ use App\Domain\Dictation\Records\SegmentRecord;
  *
  * Třída rizika jako {@see StartDictation}.
  */
-final readonly class FinishDictation implements Action, CustomerNever, Free
+final readonly class FinishDictation implements Action, CustomerNever, Free, PersonalInput
 {
     /**
      * @param  int  $expectedLastSeq  poslední přijaté `seq`, nad kterým finální průchod běžel
@@ -39,6 +40,11 @@ final readonly class FinishDictation implements Action, CustomerNever, Free
         public array $questions,
         public ?string $remainder = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['block', 'corrections', 'questions', 'remainder'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

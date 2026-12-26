@@ -4,7 +4,9 @@ namespace App\Domain\HandoverProtocols\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -23,13 +25,23 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * dokončená být (protokol ji pak jen doloží); ztracenou ani zrušenou předat nejde. Na zakázku je nejvýš jeden
  * nepodepsaný protokol: další se odmítne s ID toho rozpracovaného.
  */
-final readonly class DraftHandoverProtocol implements Action, CustomerNever, FreeForUser
+final readonly class DraftHandoverProtocol implements Action, ConcernsCustomer, CustomerNever, FreeForUser, PersonalInput
 {
     public const string JOB_CLOSED = 'handover_job_closed';
 
     public const string UNSIGNED_EXISTS = 'handover_protocol_unsigned_exists';
 
     public function __construct(public string $jobId, public HandoverContent $content) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of($this->jobId);
+    }
+
+    public static function personalInput(): array
+    {
+        return ['content'];
+    }
 
     /**
      * @throws Rejection zakázka jde jen uzavřít jinak než dokončením, rozpracovaný protokol už je, obsah mimo meze, vymazaný zákazník

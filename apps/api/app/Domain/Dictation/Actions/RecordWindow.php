@@ -4,6 +4,7 @@ namespace App\Domain\Dictation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -23,7 +24,7 @@ use App\Domain\Dictation\Windows\WindowOutcome;
  *
  * Třída rizika jako {@see StartDictation}.
  */
-final readonly class RecordWindow implements Action, CustomerNever, Free
+final readonly class RecordWindow implements Action, CustomerNever, Free, PersonalInput
 {
     /**
      * @param  int  $expectedLastSeq  poslední přijaté `seq`, nad kterým okno běželo
@@ -44,6 +45,11 @@ final readonly class RecordWindow implements Action, CustomerNever, Free
         public ?string $turnId = null,
         public ?string $remainder = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['block', 'corrections', 'remainder'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

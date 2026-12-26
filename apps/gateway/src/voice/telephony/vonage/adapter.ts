@@ -114,7 +114,7 @@ export function vonage(options: Options, connected: Connected): Telephony {
         expire = setTimeout(end, lostEndMs).unref();
       }, { once: true });
       options.record?.(media);
-      connected(call, media);
+      return connected(call, media);
     });
     const endpoint = { type: 'websocket', uri: new URL(path, origin).href, 'content-type': 'audio/l16;rate=16000' };
     active.ncco = JSON.stringify([

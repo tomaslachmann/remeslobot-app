@@ -22,6 +22,8 @@ export type LogEvent =
   | 'call_started'
   | 'call_transcript_redacted'
   | 'call_ended'
+  | 'call_media_failed'
+  | 'call_media_stalled'
   | 'voice_listening'
   | 'tts_anomaly'
   | 'speech_synthesized'

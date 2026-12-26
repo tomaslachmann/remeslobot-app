@@ -59,6 +59,20 @@ it('zavřená média hovor neukončí, výsledek od operátora se zapíše', asy
   expect(logs().map(({ event, phase }) => phase ?? event)).toEqual(['call_started', 'media_closed', 'completed', 'call_ended']);
 });
 
+it('chyba automatu zavře jen média, hovor čeká na konec od operátora', async () => {
+  const { post, connect, connected, logs } = await operator();
+  connected.mockRejectedValueOnce(new Error('tajné'));
+  const { socket, media, ended } = await connect();
+  const [code] = await once(socket, 'close');
+  expect(code).toBe(1011);
+  expect(media.signal.aborted).toBe(true);
+  expect(ended).not.toHaveBeenCalled();
+  await post('event', completed);
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(logs().map(({ event, phase }) => phase ?? event)).toEqual(['call_started', 'call_media_failed', 'media_closed', 'completed', 'call_ended']);
+  expect(JSON.stringify(logs())).not.toContain('tajné');
+});
+
 it('nedoručený konec nahradí po zavření médií až pojistka delší než nejdelší hovor', async () => {
   fakeTimers();
   const { connect } = await operator();
@@ -129,7 +143,7 @@ it('nahrávání vyžaduje výslovný vývojový režim, upozorní a uloží jen
   await once(socket, 'open');
   const [, media] = connected.mock.calls[0]!;
   socket.send(Buffer.alloc(640, 1));
-  media.outbound.writer()({ kind: 'audio', responseId: 'test', segmentId: 1, pcm: Buffer.alloc(640, 2) });
+  media.outbound.writer('test').write({ kind: 'audio', responseId: 'test', segmentId: 1, pcm: Buffer.alloc(640, 2) });
   await once(socket, 'message');
   socket.close();
   await once(socket, 'close');

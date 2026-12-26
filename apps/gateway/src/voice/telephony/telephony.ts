@@ -13,5 +13,5 @@ export interface Call {
   transfer(number: string): Promise<void>;
 }
 
-export type Connected = (call: Call, media: CallMedia) => void;
+export type Connected = (call: Call, media: CallMedia) => void | Promise<void>;
 export type Telephony = (req: IncomingMessage, res: ServerResponse, reserve: ReturnType<typeof attachCallMedia>) => Promise<void>;

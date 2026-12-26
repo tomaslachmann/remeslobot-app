@@ -16,7 +16,11 @@ export function developmentRecording(env: NodeJS.ProcessEnv, directory = recordi
   return (media: CallMedia) => record(media, directory);
 }
 
-/** Dvě lokální stopy L16 16 kHz, bez čísla v názvu; po týdnu je smaže `retention.ts`. Při pomalém disku hovor nezdržujeme. */
+/**
+ * Dvě lokální stopy L16 16 kHz, bez čísla v názvu; po týdnu je smaže `retention.ts`.
+ * Stopa `out` není časově přesná: zachycuje odeslání, tedy až o 100 ms dřív, než rámec zazní.
+ * Při pomalém disku hovor nezdržujeme.
+ */
 function record(media: CallMedia, directory: string) {
   const id = randomUUID();
   function track(name: string, subscribe: CallMedia['onAudio']) {

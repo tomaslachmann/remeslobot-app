@@ -99,7 +99,7 @@ it('přepsaná cena: položka upravená, verze posunutá, nová karta s přepoč
         ->and(cardLinesStored($this))->toBe([[150000, 'said']]);
     $open = CompanyContext::run($this->company->id, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'))['open_proposals'] ?? [];
     expect(array_column($open, 'id'))->toBe([$new])
-        ->and([$open[0]['payload']['command']['input']['payable'], $open[0]['payload']['command']['input']['preview']['lines'][0]['unit_price']])->toBe([300000, 150000]);
+        ->and([$open[0]['payload']['command']['input']['payable'], $open[0]['payload']['command']['input']['preview']['lines'][0]['unit_price']])->toBe(['3 000 Kč', '1 500 Kč']);
 });
 
 it('táž položka z karty v haléřích (API mobilu) a od modelu jako číslo, jak zní, dá stejný koncept i částku', function () {

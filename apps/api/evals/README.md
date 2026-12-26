@@ -493,7 +493,7 @@ company: Hájek podlahy
 fixtures:
   member: {name: Petr Hájek}
   messages: [{channel: sms, from: '+420777123456', body: '…'}]
-  cue: true            # podnět, který probudí myslící tah nad místností zákazníka; povinný
+  cue: true            # podnět, který probudí myslící tah nad místností zákazníka; povinný; mezi 22:00 a 6:00 Prahy ho tah nevezme (#2472)
 decision:
   one_of: [{tool: stay_silent}, {tool: revisit_at}]
   forbidden: [ask_for_decision, notify_tradesman]

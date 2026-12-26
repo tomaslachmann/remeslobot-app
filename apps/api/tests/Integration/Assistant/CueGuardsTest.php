@@ -211,9 +211,8 @@ it('strop je na den firmy: další den se počítá znovu', function () {
     expect(recordEventCue($this->company, $this->room, '2026-11-10')['wake'])->toBeTrue();
 });
 
-it('dávka přes půlnoc firmy patří do nového dne', function () {
+it('podnět odložený přes půlnoc firmy patří do nového dne', function () {
     $this->travelTo(Appointments::at('2026-11-09 23:50'));
-    thinkTurns($this->company, $this->room, 20);
 
     $cue = cueById($this->company, recordEventCue($this->company, $this->room)['cue_id']);
 

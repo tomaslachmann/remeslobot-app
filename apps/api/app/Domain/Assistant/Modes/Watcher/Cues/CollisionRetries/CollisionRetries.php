@@ -22,6 +22,7 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
+use App\Domain\Rooms\Outbound\QuietHours;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\Config;
  * pokusy myšlení a závěrečnou kontrolu, která už nebudí. Podržení, které čeká na řemeslníka, má lhůtu
  * (`hold_expires_at`, `ExpireHold`), po které se uvolní; závěrečná kontrola proto přijde s rezervou
  * `assistant.cues.collision_notice_reserve_minutes` před nejbližší lhůtou podržení srážky, a když je lhůta moc blízko,
- * zbude jen ona (review #1345, S1).
+ * zbude jen ona (review #1345, S1). Srážku z noci vezme myšlení až ráno (`NightGuard`, #2472), čas pokusů proto běží od rána.
  * Jestli pokus pustit, rozhoduje stráž `collision_retry` (modul v registru stráží podnětů): když mezitím srážku
  * vyřešila karta, srážka skončila nebo ji nese novější událost, řadu zahodí. Když zahodí závěrečnou kontrolu, protože
  * karta pořád není, řemeslník dostane oznámení stávající cestou (`notice` k termínu, {@see CollisionNotice}), i bez
@@ -79,7 +80,7 @@ final readonly class CollisionRetries implements Consumer
         }
         $timezone = Company::current()->timezone;
         $times = CollisionRetry::dueTimes(
-            CarbonImmutable::now(),
+            QuietHours::nightOver(Company::current(), CarbonImmutable::now()),
             Config::integer('assistant.cues.collision_retry_minutes'),
             Config::integer('assistant.cues.collision_retry_min_minutes'),
             self::deadline($event->aggregateId, $other),

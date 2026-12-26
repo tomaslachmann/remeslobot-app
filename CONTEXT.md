@@ -104,7 +104,7 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
 _Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`) a dalšími platnými důvody v `held_mode_reasons`, SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
@@ -608,7 +608,7 @@ _Avoid_: validace, kontrola obsahu
 
 **Vrácená změna**:
 Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
-_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `invoice`), ReturnedMessageQuestion
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `invoice`, `appointment`), ReturnedMessageQuestion
 _Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
 
 **Mluvím jen já**:
@@ -856,7 +856,7 @@ _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 
 **Strop útraty**:
-Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu a odpovědi parťáka nejde přečíst nahlas. Při měkkém stropu, při 80 % tvrdého a při tvrdém stropu to Bára firmě oznámí jednou větou do rozhovoru každého aktivního člena, s procentem měsíčního objemu (tvrdého stropu), ne částkou; nejvýš jednou za měsíc a hranici a jen nejvyšší dosaženou hranici. Firma v úsporném režimu z jiného důvodu než útraty oznámení nedostane. Při tvrdém stropu dostane alarm provozovatel.
+Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu. Při měkkém stropu, při 80 % tvrdého a při tvrdém stropu to Bára firmě oznámí jednou větou do rozhovoru každého aktivního člena, s procentem měsíčního objemu (tvrdého stropu), ne částkou; nejvýš jednou za měsíc a hranici a jen nejvyšší dosaženou hranici. Firma v úsporném režimu z jiného důvodu než útraty oznámení nedostane. Při tvrdém stropu dostane alarm provozovatel.
 _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThreshold (hranice útraty), SpendWatch
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
@@ -952,12 +952,12 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 
 **Stráž podnětů**:
-Pojistka ceny a frekvence proti myšlení bez konce. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
+Pojistka ceny a frekvence proti myšlení bez konce a pevná hranice noci. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
 _Kód_: CueGuard
 _Avoid_: pravidlo chování, filtr podnětů
 

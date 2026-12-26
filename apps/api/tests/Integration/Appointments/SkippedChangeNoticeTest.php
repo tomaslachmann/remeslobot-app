@@ -34,6 +34,7 @@ use Tests\Support\Subscriptions;
  * | úsporný režim (konec zkušební doby) | zákazník přes odkaz zruší domluvený termín | zahozený | jedno, i po dalším běhu konzumentů; po návratu z úsporného režimu nese řádek složky `tradesman_notified` |
  * | úsporný režim | táž událost `assistant.cue_updated` přijde konzumentovi znovu | zahozený | dál jedno (klíč z ID události) |
  * | úsporný režim | řemeslník zamítne podržení zákazníka (věta pro řemeslníka není) | zahozený | žádné |
+ * | úsporný režim ve 23:00 (#2472) | zákazník přes odkaz zruší domluvený termín | v noci čeká, ráno zahozený | v noci žádné, v 6:00 jedno |
  * | tvrdý strop útraty | řemeslník nepotvrdí podržení do lhůty | sloučený do ranní porady | jedno, věta o vypršelém podržení |
  * | tvrdý strop útraty | řemeslník nepotvrdí žádost zákazníka o přesun do lhůty | sloučený do ranní porady | jedno, věta, že platí původní termín |
  * | denní strop tahů firmy | zákazník přes odkaz zruší domluvený termín | sloučený do večerní porady | jedno |
@@ -104,6 +105,27 @@ it('úsporný režim zahodí podnět zrušení od zákazníka: řemeslník dosta
         ->and(skippedNotices($scene))->toBe(['Zákazník zrušil domluvený termín.'])
         ->and(array_map(fn (array $row) => [$row['event'], $row['tradesman_notified'] ?? false], $changes))
         ->toBe([['appointment.requested', false], ['appointment.agreed', false], ['appointment.cancelled', true]]);
+});
+
+it('v noci řemeslníka nebudí ani oznámení od kódu: podnět zahodí stráž až ráno a oznámení přijde jednou', function () {
+    $scene = skippedCancellation(function (Appointments $scene) {
+        enterReducedMode($scene);
+        $this->travelTo(Appointments::at('2026-11-09 23:00'));
+    });
+    $schedule = function (string $at): void {
+        $this->travelTo(Appointments::at($at));
+        $this->artisan('assistant:cues')->assertSuccessful();
+        app(EventConsumers::class)->run();
+    };
+
+    $schedule('2026-11-10 05:59');
+    expect(skippedCueStates($scene, 'appointment.cancelled'))->toBe([CueStatus::Pending->value])
+        ->and(skippedNotices($scene))->toBe([]);
+
+    $schedule('2026-11-10 06:00');
+    $schedule('2026-11-10 06:01');
+    expect(skippedCueStates($scene, 'appointment.cancelled'))->toBe([CueStatus::Dropped->value])
+        ->and(skippedNotices($scene))->toBe(['Zákazník zrušil domluvený termín.']);
 });
 
 it('táž událost zahozeného podnětu přijde pojistce znovu: oznámení zůstane jedno', function () {

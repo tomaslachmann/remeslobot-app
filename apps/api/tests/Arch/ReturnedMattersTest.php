@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatters;
@@ -20,14 +21,16 @@ test('každé přeověření, které zprávu stahuje bez otázky, má věc v reg
         'quote_not_awaiting' => 'quote',
         'invoice_not_open' => 'invoice',
         'payment_question' => 'invoice',
+        // Jen potvrzení termínu. Připomenutí (`tomorrow_confirm`) stahuje totéž přeověření, ale posílá ho myšlení: uvolněný
+        // přesun je jeho podnět a stažené připomenutí novému nebrání.
+        'appointment_not_agreed' => Appointment::AGGREGATE,
     ];
-    // Výčet se zkracuje s dalšími díly; do té doby u těchto věcí zpráva po vrácené změně zůstane stažená a Bára se nezeptá.
+    // U věcí, kterým modul teprve přidá další díl, zpráva po vrácené změně do té doby zůstane stažená a Bára se nezeptá.
     $exceptions = [
         'claim_lost_support' => 'Obecné přeověření tvrzení v odpovědi: které věci se tvrzení týká, říká druh tvrzení, a odpověď s ním vybírá modul věci podle tvrzení (nabídka `quote_id`, faktura `invoice_id`). Nový druh tvrzení, který zprávu drží, tenhle test nehlídá.',
-        'appointment_not_agreed' => 'Termín: modul přidá díl C (#2449); po padlém přesunu se původní čas potvrdí rovnou podle dohody (výjimka v ADR 0050).',
-        'appointment_not_awaiting' => 'Termín: posoudí díl C (#2449). Zprávu nese verze čekání termínu.',
+        'appointment_not_awaiting' => 'Vrátit se nemůže: zpráva nese verzi termínu, na kterou čekala, a verze jen roste. Čeká-li termín znovu, je to nové čekání s novou lhůtou a novou zprávou.',
+        'offered_slots_taken' => 'Není to schválená věc, která se změnila: nabídnuté volné časy obsadil jiný termín a zpráva nic nepotvrzuje. Její stažení je podnět myšlení, které pošle novou nabídku s časy volnými teď; stará by jí konkurovala.',
         'paper_not_current' => 'Dokument: starší verzi dokumentu nejde vrátit (zahození ruší celý dokument), takže se nemá co vrátit (ADR 0050). Modul s otázkou přibude, až to půjde.',
-        'offered_slots_taken' => 'Termín: posoudí díl C (#2449). Nabídnutý čas, který někdo obsadil, se uvolní jen rozhodnutím o cizím termínu.',
     ];
     $silent = array_values(array_map(fn (Recheck $recheck): string => $recheck->name(), array_filter(app(Rechecks::class)->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())));
     $registered = app(ReturnedMatters::class)->names();

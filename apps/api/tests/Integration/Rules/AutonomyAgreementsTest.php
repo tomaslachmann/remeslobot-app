@@ -258,8 +258,9 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
-// Zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“.
-it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká: téma, širší oblast, zprávy, vše', function (array $levels, string $expected, string $topic = 'quote_follow_ups') {
+// O zprávě vlastními slovy zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“. Dohody o zprávách a o tématu mimo ně
+// (termíny, nabídky, peníze) se kříží, konkrétnější z nich není žádná: platí přísnější (orchestrátor 14. 12. 2026).
+it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější', function (array $levels, string $expected, string $topic = 'quote_follow_ups') {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
@@ -273,15 +274,19 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
     'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
     'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],
-    'zprávy „zeptej se“, potom nabídky „sama“' => [['messages' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
-    'nabídky „sama“, potom zprávy „zeptej se“: zprávy nejsou konkrétnější' => [['quote_follow_ups' => 'alone', 'messages' => 'ask'], 'alone'],
+    'kříží se: zprávy „zeptej se“, potom nabídky „sama“' => [['messages' => 'ask', 'quote_follow_ups' => 'alone'], 'ask'],
+    'kříží se: termíny „sama“, potom zprávy „zeptej se“' => [['appointments' => 'alone', 'messages' => 'ask'], 'ask', 'appointments'],
+    'kříží se: zprávy „dej vědět“, nabídky „sama“' => [['messages' => 'do_and_tell', 'quote_follow_ups' => 'alone'], 'do_and_tell'],
+    'zprávy „zeptej se“, peníze „sama“, text o nabídce' => [['messages' => 'ask', 'money' => 'alone'], 'ask'],
     'jen zprávy' => [['messages' => 'do_and_tell'], 'do_and_tell'],
-    'jen peníze „sama“: jejich věta připomínání nabídek jmenuje' => [['messages' => 'ask', 'money' => 'alone'], 'alone'],
     'text o penězích, peníze „sama“: jejich věta zprávy nejmenuje' => [['messages' => 'ask', 'money' => 'alone'], 'ask', 'money'],
     'text o penězích, peníze „zeptej se“' => [['messages' => 'alone', 'money' => 'ask'], 'ask', 'money'],
     'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'alone', 'messages' => 'ask'], 'ask', 'message_receipts'],
     'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'alone'], 'alone', 'message_receipts'],
     've všem „zeptej se“, potom zprávy „sama“' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'appointments'],
+    've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'alone'], 'alone', 'appointments'],
+    've všem „zeptej se“, potom peníze „sama“: jejich věta připomínání nabídek jmenuje' => [['' => 'ask', 'money' => 'alone'], 'alone'],
+    've všem „zeptej se“, potom peníze „sama“, text o penězích' => [['' => 'ask', 'money' => 'alone'], 'ask', 'money'],
     'jen ve všem „zeptej se“' => [['' => 'ask'], 'ask', 'appointments'],
 ]);
 

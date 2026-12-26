@@ -17,8 +17,8 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  *
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
- * - Jinak platí nejkonkrétnější dohoda, která se tématu zprávy týká: o tématu, o širší oblasti, do které patří, a když
- *   žádná není, o zprávách (zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“, {@see AutonomyRules::agreedLevel()}).
+ * - Jinak platí nejkonkrétnější dohoda, která se tématu zprávy týká: (zakladatel 25. 12. 2026:
+ *   „Platí nejkonkrétnější dohoda“); definici má {@see AutonomyRules::agreedLevel()}.
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
  *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
@@ -27,7 +27,7 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  */
 final readonly class OwnTextAgreement
 {
-    /** Kód odmítnutí: nejkonkrétnější dohoda o zprávě říká „zeptej se“. */
+    /** Kód odmítnutí: dohoda, která o zprávě rozhoduje, říká „zeptej se“. */
     public const string ASKS = 'asks';
 
     /** Kód odmítnutí: firma dohodu, která by se zprávy týkala, nemá (třeba ji zrušila). */

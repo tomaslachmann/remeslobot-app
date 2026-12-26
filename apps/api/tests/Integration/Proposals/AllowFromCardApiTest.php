@@ -270,6 +270,14 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', []],
     've všem „zeptej se“, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', null), 'message_receipts', ['customer', 'everyone']],
     've všem „zeptej se“, jiné téma' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', ['customer', 'everyone']],
+    'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
+        allowAgreed($test, 'do_and_tell', 'appointments');
+        allowAgreed($test, 'ask', 'messages');
+    }, 'appointments', ['customer', 'everyone']],
+    'zprávy i téma mimo ně „zeptej se“' => [function ($test): void {
+        allowAgreed($test, 'ask', 'appointments');
+        allowAgreed($test, 'ask', 'messages');
+    }, 'appointments', []],
     '„zeptej se“ v jiném tématu' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'messages', ['customer', 'everyone']],
     'zákazník „mluvím jen já“' => [fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId), 'messages', []],
 ]);

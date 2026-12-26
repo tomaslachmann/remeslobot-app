@@ -178,7 +178,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     /**
      * „Zeptej se“ v kterékoli oblasti drží zprávy, které Bára v ní píše vlastními slovy a které by pustila dohoda o
-     * zprávách: rozhoduje nejkonkrétnější dohoda ({@see AutonomyRules::agreedLevel()}). Povolení nedrží nic.
+     * zprávách ({@see AutonomyRules::agreedLevel()}). Povolení nedrží nic.
      */
     public function heldTopic(array $params): ?string
     {

@@ -56,10 +56,11 @@ use Tests\Support\Rules;
  * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní) | karta stejně |
- * | zpráva o termínu, termíny „zeptej se“ | karta: platí dohoda tématu, je konkrétnější |
+ * | zpráva o termínu, termíny „zeptej se“ | karta |
  * | potvrzení přijetí vlastními slovy, u potvrzení „zeptej se“; připomenutí nabídky, u nabídek „zeptej se“ | karta (#56) |
- * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | odejde: platí nejkonkrétnější dohoda (#56; zakladatel 25. 12. 2026) |
+ * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | odejde: platí nejkonkrétnější dohoda (#56; zakladatel 25. 12. 2026); oznámení chce dohoda o zprávách |
  * | potvrzení přijetí, „na zprávy se zeptej“ a potom „potvrzení posílej sama“ | odejde ze stejného důvodu |
+ * | zpráva o termínu, termíny výchozí „dej vědět“, „na zprávy se zeptej“ | karta: dohody se kříží, platí přísnější |
  * | zpráva o penězích, „u peněz se nejdřív zeptej“ (zakladatel 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“) | karta |
  * | zpráva o penězích, peníze „sama“, zprávy „zeptej se“ | karta: dohoda o penězích zprávy nepouští |
  * | „zeptej se“ a kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
@@ -205,6 +206,7 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
     'zprávy „zeptej se“ pro celou firmu' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask'), 'messages'],
     'firma bez dohody o zprávách' => [fn (Company $company) => null, 'messages'],
     'zpráva o termínu, termíny „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'appointments', 'ask'), 'appointments'],
+    'zpráva o termínu, termíny výchozí, zprávy „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask'), 'appointments'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
     'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {
@@ -218,7 +220,7 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
 ]);
 
 // Zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“, stejně v obou užších oblastech.
-it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o užší odejde bez karty', function (string $wider, string $topic) {
+it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o užší odejde bez karty', function (string $wider, string $topic, array $cards) {
     $defaults = agreedOwnTextDefaults($this->company);
     $wider === 'money' ? agreedOwnTextMoney($this->company, 'ask') : agreedOwnTextLevel($this->company, $defaults, $wider, 'ask');
     Outbound::at('2026-11-09 10:02');
@@ -227,8 +229,8 @@ it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o 
     agreedOwnTextThought($this->company, $this->customer['room'], $topic);
 
     expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
-        ->and(agreedOwnTextCards($this->company))->toBe([]);
-})->with(['připomenutí nabídky v penězích' => ['money', 'quote_follow_ups'], 'potvrzení přijetí ve zprávách' => ['messages', 'message_receipts']]);
+        ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe($cards);
+})->with(['připomenutí nabídky v penězích' => ['money', 'quote_follow_ups', ['notice']], 'potvrzení přijetí ve zprávách' => ['messages', 'message_receipts', []]]);
 
 it('„zeptej se“ a údaj bez opory: nic neodejde ani se nepředloží řemeslníkovi', function () {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');

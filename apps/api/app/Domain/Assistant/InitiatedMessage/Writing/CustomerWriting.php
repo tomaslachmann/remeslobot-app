@@ -79,10 +79,9 @@ interface CustomerWriting extends Named
      * kontrole, protože záleží na původu ({@see origin()}). Čte ve firmě tahu.
      *
      * @param  Target  $target
-     * @param  array<string, bool>|null  $answers  odpovědi kontroly na otázky kanálu modulu (`AsksCheck`); `null`, když text
-     *                                             kontrolou nešel (tatáž zpráva znovu, `resend`)
+     * @param  array<string, bool>  $answers  odpovědi kontroly na otázky kanálu modulu (`AsksCheck`); prázdné, když se ho na nic neptal
      */
-    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool;
+    public function held(ToolCall $call, ToolRun $run, array $target, array $answers): bool;
 
     /**
      * Podklady kontroly tvrzení pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`): dodá je kód, model
@@ -96,9 +95,9 @@ interface CustomerWriting extends Named
     /**
      * Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. Čte ve firmě tahu sám.
      *
-     * @param  array<string, bool>|null  $answers  jako u {@see held()}
+     * @param  array<string, bool>  $answers  jako u {@see held()}
      */
-    public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy;
+    public function origin(ToolCall $call, ToolRun $run, array $answers): InitiatedBy;
 
     /** Text pro model, když zprávu po kontrole odmítnou odchozí zprávy; `%s` je jejich důvod. */
     public function notSent(): string;

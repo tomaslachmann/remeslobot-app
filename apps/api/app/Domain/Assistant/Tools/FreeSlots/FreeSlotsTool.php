@@ -18,7 +18,7 @@ use App\Domain\Appointments\Travel\WindowTravel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\FollowUpAppointments;
-use App\Domain\Assistant\Modes\ToolTimes;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
@@ -27,6 +27,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\ToolTimes\ToolTimes;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
@@ -93,7 +94,7 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
     private const string DESCRIPTION = 'Podíváš se řemeslníkovi do kalendáře, kdy má ve dnech od–do volno (nejvýš 31 dní a nejvýš rok dopředu). Vezmi období, na které se zákazník ptá; když žádné neřekne, dnešek a šest dalších dní. '
         .'Okna (windows) začínají až od earliest_start: dřívější čas se už nestihne ověřit, ten domluví řemeslník sám. Když období zasahuje před earliest_start, too_late říká, které jeho dny se už nestihnou ověřit; o volnu v nich nic nevíš. minutes říká, jak dlouhý čas v okně vybrat; null znamená, že délku určí práce. Okno je volno, ne domluvený termín.';
 
-    public function __construct(private AppointmentKinds $kinds, private FollowUpAppointments $followUps) {}
+    public function __construct(private AppointmentKinds $kinds, private FollowUpAppointments $followUps, private TurnModes $modes) {}
 
     public function name(): string
     {
@@ -157,14 +158,13 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         // Síť, proto až po transakci.
         $travelled = app(WindowTravel::class)->shorten($company->id, $legs, $free->minutes, $destination->placeId, $home);
         $timezone = $company->timezone;
-        $times = ToolTimes::for($run->turn->mode);
-        $tooLate = self::tooLate($input, $timezone->localDate($free->earliest));
+        $times = $this->modes->toolTimesOf($run->turn->mode);
+        $tooLate = self::tooLate($input, $timezone->localDate($free->earliest), $times);
 
         return SourcedResult::of(self::NAME, [
-            'from' => (string) $input->from,
-            'to' => (string) $input->to,
-            ...$times->days($input->from, $input->to),
-            ...$times->deadline('earliest_start', $free->earliest, $timezone),
+            ...$times->day('from', $input->from),
+            ...$times->day('to', $input->to),
+            ...$times->dayStart('earliest_start', $free->earliest, $timezone),
             ...($tooLate === null ? [] : ['too_late' => $tooLate]),
             'minutes' => $free->minutes,
             'travel' => self::travel($travelled->coverage, $destination->reason),
@@ -178,17 +178,17 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
      * Fakt od kódu o dnech období před nejdřívějším začátkem (`$earliest` je jeho den): ty se už nestihnou
      * ověřit a výsledek o volnu v nich nic neříká; `null`, když období před ním nezačíná.
      */
-    public static function tooLate(InputDays $input, LocalDate $earliest): ?string
+    private static function tooLate(InputDays $input, LocalDate $earliest, ToolTimes $times): ?string
     {
         ['late' => $late, 'seen' => $seen] = CalendarEvidence::split($input, $earliest);
         if ($late === null) {
             return null;
         }
         $whole = $seen === null;
-        $last = $late[1];
-        $sentence = (string) $input->from === (string) $last
-            ? "Den {$input->from} se už nestihne ověřit: čas v něm nabídnout ani podržet nejde a o volnu v něm výsledek nic neříká."
-            : "Dny {$input->from}–{$last} se už nestihnou ověřit: čas v nich nabídnout ani podržet nejde a o volnu v nich výsledek nic neříká.";
+        [$first, $last] = array_map($times->dayInText(...), $late);
+        $sentence = $first === $last
+            ? "Den {$first} se už nestihne ověřit: čas v něm nabídnout ani podržet nejde a o volnu v něm výsledek nic neříká."
+            : "Dny {$first}–{$last} se už nestihnou ověřit: čas v nich nabídnout ani podržet nejde a o volnu v nich výsledek nic neříká.";
 
         return $sentence.($whole ? '' : ' Okna jsou jen ze dnů od earliest_start.');
     }

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\PreparesContext;
+use App\Domain\Assistant\Modes\SpeaksTimes;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -21,6 +22,8 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\ToolTimes\SpokenToolTimes;
+use App\Domain\Assistant\ToolTimes\ToolTimes;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
@@ -33,7 +36,7 @@ use Closure;
  * nástroje ho ale deklarují. Chová se jako zákaznický režim a zastoupí ho i v jeho kanálech, jen
  * tah běží jako `phone`, takže brána rozhoduje v režimu hovoru.
  */
-final readonly class PhoneTestMode implements PreparesContext
+final readonly class PhoneTestMode implements PreparesContext, SpeaksTimes
 {
     public function __construct(private CustomerMode $customer) {}
 
@@ -59,6 +62,11 @@ final readonly class PhoneTestMode implements PreparesContext
     public function mode(): AssistantMode
     {
         return AssistantMode::Phone;
+    }
+
+    public function toolTimes(): ToolTimes
+    {
+        return new SpokenToolTimes;
     }
 
     public function actor(AssistantTurn $turn): Actor

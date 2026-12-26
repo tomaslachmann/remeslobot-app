@@ -8,7 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Modes\ToolTimes;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
@@ -21,6 +21,7 @@ use App\Domain\Company\Company;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\TimeRange;
 
 /**
  * Čtecí nástroj subjektu `get_job_details(job_id)` (#345, část 4c): stav jedné
@@ -50,6 +51,8 @@ final readonly class JobDetailsTool implements Free, TurnTool
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
         .'},"required":["job_id"]}';
+
+    public function __construct(private TurnModes $modes) {}
 
     public function name(): string
     {
@@ -97,13 +100,13 @@ final readonly class JobDetailsTool implements Free, TurnTool
             }
             $company = Company::current();
             $today = $company->today();
-            $times = ToolTimes::for($run->turn->mode);
+            $times = $this->modes->toolTimesOf($run->turn->mode);
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
-                'appointments' => array_map(fn (Appointment $appointment) => $times->details($appointment, $company->timezone), Appointment::ofJob($job->id)->get()->all()),
+                'appointments' => array_map(fn (Appointment $appointment) => $appointment->factsWith(fn (TimeRange $part): array => $times->slot($part, $company->timezone)), Appointment::ofJob($job->id)->get()->all()),
                 'quotes' => SentQuotes::factsOfJob($job->id, $today),
-                'documents' => JobDocuments::ofJob($job->id, $today),
+                'documents' => JobDocuments::ofJob($job->id, $today, $times),
             ]);
         });
     }

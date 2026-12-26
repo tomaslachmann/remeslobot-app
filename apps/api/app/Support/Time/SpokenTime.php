@@ -21,18 +21,23 @@ final class SpokenTime
         'třicátého', 'třicátého prvního',
     ];
 
-    /** Číslovky pro hodiny a minuty, po „v“ a po „od/do“. */
+    /** Číslovky pro hodiny a minuty, po „v“ a po „od/do“; složené se skládají z desítky a jednotky ({@see counted()}). */
     private const array AT = [
-        'nula', 'jednu', 'dvě', 'tři', 'čtyři', 'pět', 'šest', 'sedm', 'osm', 'devět', 'deset',
+        1 => 'jednu', 'dvě', 'tři', 'čtyři', 'pět', 'šest', 'sedm', 'osm', 'devět', 'deset',
         'jedenáct', 'dvanáct', 'třináct', 'čtrnáct', 'patnáct', 'šestnáct', 'sedmnáct', 'osmnáct', 'devatenáct',
         20 => 'dvacet', 30 => 'třicet', 40 => 'čtyřicet', 50 => 'padesát',
     ];
 
     private const array FROM = [
-        'nuly', 'jedné', 'dvou', 'tří', 'čtyř', 'pěti', 'šesti', 'sedmi', 'osmi', 'devíti', 'deseti',
+        1 => 'jedné', 'dvou', 'tří', 'čtyř', 'pěti', 'šesti', 'sedmi', 'osmi', 'devíti', 'deseti',
         'jedenácti', 'dvanácti', 'třinácti', 'čtrnácti', 'patnácti', 'šestnácti', 'sedmnácti', 'osmnácti', 'devatenácti',
         20 => 'dvaceti', 30 => 'třiceti', 40 => 'čtyřiceti', 50 => 'padesáti',
     ];
+
+    /** Tvary počítaného slova: „jednu hodinu“, „dvě hodiny“ i „od jedné hodiny“, „pět hodin“. */
+    private const array HOUR = ['hodinu', 'hodiny', 'hodin'];
+
+    private const array MINUTE = ['minutu', 'minuty', 'minut'];
 
     /** Den v týdnu s předložkou podle ISO čísla dne. */
     private const array ON_WEEKDAY = [1 => 'v pondělí', 2 => 'v úterý', 3 => 've středu', 4 => 've čtvrtek', 5 => 'v pátek', 6 => 'v sobotu', 7 => 'v neděli'];
@@ -46,72 +51,70 @@ final class SpokenTime
         return self::formatted($at->toDateTimeImmutable(), $timezone, 'EEEE d. M.').' '.self::atHour($at, $timezone);
     }
 
-    /** Datum pro hlas (#1020). Samotné MMMM by mohlo vrátit první pád, proto zachováme den ve vzoru ICU. */
+    /** Den pro hlas, bez číslic („ve čtvrtek devatenáctého listopadu“, #1020). */
     public static function aloudDay(LocalDate $date): string
     {
-        $day = str_replace($date->day.'.', self::ORDINAL[$date->day], self::date($date));
-
-        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.$day;
+        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.self::ORDINAL[$date->day].' '.self::formattedDay($date, 'MMMM');
     }
 
-    /** Začátek nabízeného času nebo termínu v hovoru. */
+    /**
+     * Okamžik pro hlas („ve čtvrtek devatenáctého listopadu ve čtrnáct hodin“). Po půlnoci se hodina neříká a předložka
+     * taky ne; samotné „o půlnoci“ by zákazník pochopil jako konec toho dne.
+     */
     public static function aloud(CarbonImmutable $at, Timezone $timezone): string
     {
         $local = $at->setTimezone($timezone->name);
-        $day = self::aloudDay($timezone->localDate($at));
-        if ($local->hour === 0 && $local->minute === 0) {
-            return $day.' o půlnoci';
-        }
+        $clock = match (true) {
+            $local->hour > 0 => self::preposition($local->hour).' '.self::clock($local, false),
+            $local->minute > 0 => self::clock($local, false),
+            default => 'hned po půlnoci',
+        };
 
-        return $day.' '.self::preposition($local->hour).' '.self::clock($local, false);
+        return self::aloudDay($timezone->localDate($at)).' '.$clock;
     }
 
-    /** Volné okno v hovoru. Při přechodu přes půlnoc musí být slyšet i druhý den. */
+    /**
+     * Okno pro hlas („… od osmi hodin do šestnácti hodin“). Den konce se říká, jen když okno sahá do dalšího dne;
+     * půlnoc na konci patří ke dni, který jí končí.
+     */
     public static function aloudBetween(TimeRange $during, Timezone $timezone): string
     {
-        $start = $during->start->setTimezone($timezone->name);
-        $end = $during->end->setTimezone($timezone->name);
-        $day = self::aloudDay($timezone->localDate($during->start));
-        $until = $start->isSameDay($end) ? '' : ' '.self::aloudDay($timezone->localDate($during->end));
+        $firstDay = self::aloudDay($timezone->localDate($during->start));
+        $lastDay = self::aloudDay($timezone->localDate($during->end->subSecond()));
 
-        return $day.' od '.self::clock($start, true).' do '.self::clock($end, true).$until;
+        return $firstDay.' od '.self::clock($during->start->setTimezone($timezone->name), true)
+            .' do '.self::clock($during->end->setTimezone($timezone->name), true).($lastDay === $firstDay ? '' : ' '.$lastDay);
     }
 
+    /** Hodiny a minuty slovy, po „v“, nebo (`$range`) po „od/do“; v první hodině dne minuty po půlnoci. */
     private static function clock(CarbonImmutable $local, bool $range): string
     {
-        $hour = $local->hour;
-        $minute = $local->minute;
-        if ($range && $hour === 0 && $minute === 0) {
-            return 'půlnoci';
+        $minutes = $local->minute === 0 ? null : self::counted($local->minute, self::MINUTE, $range);
+        if ($local->hour === 0) {
+            return $minutes === null ? 'půlnoci' : $minutes.' po půlnoci';
         }
-        $hours = $range ? ($hour === 1 ? 'hodiny' : 'hodin') : match ($hour) {
-            1 => 'hodinu',
-            2, 3, 4 => 'hodiny',
-            default => 'hodin',
-        };
-        $time = self::number($hour, $range).' '.$hours;
-        if ($minute === 0) {
-            return $time;
-        }
-        $minutes = $range ? ($minute === 1 ? 'minuty' : 'minut') : match ($minute) {
-            1 => 'minutu',
-            2, 3, 4 => 'minuty',
-            default => 'minut',
-        };
 
-        return $time.' a '.self::number($minute, $range).' '.$minutes;
+        return self::counted($local->hour, self::HOUR, $range).($minutes === null ? '' : ' a '.$minutes);
     }
 
-    private static function number(int $value, bool $range): string
+    /**
+     * Číslovka s počítaným slovem ve 4. pádě („dvacet dvě hodiny“), nebo (`$range`) ve 2. pádě („dvaceti dvou hodin“).
+     * Tvar slova u složené číslovky řídí její poslední číslice, jen po „dvacet jedna“ je množné „hodin“.
+     *
+     * @param  array{string, string, string}  $noun
+     */
+    private static function counted(int $value, array $noun, bool $range): string
     {
         $words = $range ? self::FROM : self::AT;
+        $unit = isset($words[$value]) ? $value : $value % 10;
+        $number = $unit === $value ? $words[$value] : $words[$value - $unit].' '.($unit === 1 && ! $range ? 'jedna' : $words[$unit]);
+        $form = match (true) {
+            $range => $unit === 1 ? 1 : 2,
+            $value === 1 => 0,
+            default => in_array($unit, [2, 3, 4], true) ? 1 : 2,
+        };
 
-        if (isset($words[$value])) {
-            return $words[$value];
-        }
-        $unit = $value % 10;
-
-        return $words[$value - $unit].' '.($unit === 1 && ! $range ? 'jedna' : $words[$unit]);
+        return $number.' '.$noun[$form];
     }
 
     /** Den v týdnu česky („čtvrtek“) v pásmu, které okamžik nese. */
@@ -173,17 +176,13 @@ final class SpokenTime
     /** Den s měsícem slovem („5. prosince“), bez dne v týdnu: za předložku, kterou dává věta („do 5. prosince“). */
     public static function date(LocalDate $date): string
     {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'd. MMMM');
-
-        return (string) $formatter->format($date->utcMidnight());
+        return self::formattedDay($date, 'd. MMMM');
     }
 
     /** Kalendářní den česky pro text člověku („pondělí 2. 11.“), bez času a pásma. */
     public static function day(LocalDate $date): string
     {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'EEEE d. M.');
-
-        return (string) $formatter->format($date->utcMidnight());
+        return self::formattedDay($date, 'EEEE d. M.');
     }
 
     /** Hodina s předložkou („v 8:00“, „ve 13:00“). */
@@ -203,6 +202,13 @@ final class SpokenTime
     private static function localDay(CarbonImmutable $at): string
     {
         return self::day(LocalDate::fromString($at->format('Y-m-d')));
+    }
+
+    private static function formattedDay(LocalDate $date, string $pattern): string
+    {
+        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, $pattern);
+
+        return (string) $formatter->format($date->utcMidnight());
     }
 
     private static function formatted(DateTimeImmutable $at, Timezone $timezone, string $pattern): string

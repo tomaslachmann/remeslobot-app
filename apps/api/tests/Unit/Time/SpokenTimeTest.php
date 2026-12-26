@@ -78,23 +78,118 @@ it('okno z časů s posunem se řekne v jejich pásmu, bez pásma firmy (#1235)'
 ]);
 
 it('v hovoru řekne den i hodinu slovy v pásmu firmy', function (string $iso, string $expected) {
-    $at = CarbonImmutable::parse($iso);
-    $phrase = SpokenTime::aloud($at, Timezone::fromName('Europe/Prague'));
+    $phrase = SpokenTime::aloud(CarbonImmutable::parse($iso), Timezone::fromName('Europe/Prague'));
 
     expect($phrase)->toBe($expected)->not->toMatch('/[0-9:]/');
 })->with([
-    ['2026-11-16T00:00:00Z', 'v pondělí šestnáctého listopadu v jednu hodinu'],
-    ['2026-11-17T01:30:00Z', 'v úterý sedmnáctého listopadu ve dvě hodiny a třicet minut'],
-    ['2026-11-18T07:37:00Z', 've středu osmnáctého listopadu v osm hodin a třicet sedm minut'],
-    ['2026-11-19T13:00:00Z', 've čtvrtek devatenáctého listopadu ve čtrnáct hodin'],
-    ['2026-11-20T08:01:00Z', 'v pátek dvacátého listopadu v devět hodin a jednu minutu'],
-    ['2026-11-21T11:04:00Z', 'v sobotu dvacátého prvního listopadu ve dvanáct hodin a čtyři minuty'],
-    ['2026-05-30T22:00:00Z', 'v neděli třicátého prvního května o půlnoci'],
+    'den je v pásmu firmy, ne v UTC' => ['2026-11-15T23:01:00Z', 'v pondělí šestnáctého listopadu jednu minutu po půlnoci'],
+    'půl hodiny' => ['2026-11-17T01:30:00Z', 'v úterý sedmnáctého listopadu ve dvě hodiny a třicet minut'],
+    'celá hodina' => ['2026-11-19T13:00:00Z', 've čtvrtek devatenáctého listopadu ve čtrnáct hodin'],
+    'letní čas' => ['2026-05-30T20:32:00Z', 'v sobotu třicátého května ve dvacet dvě hodiny a třicet dvě minuty'],
+    'půl hodiny po půlnoci' => ['2026-05-30T22:30:00Z', 'v neděli třicátého prvního května třicet minut po půlnoci'],
+    'půlnoc je začátek dne' => ['2026-05-30T22:00:00Z', 'v neděli třicátého prvního května hned po půlnoci'],
 ]);
 
-it('okno v hovoru skloňuje hodiny i minuty po od a do', function () {
-    $window = new TimeRange(CarbonImmutable::parse('2026-11-19T08:30:00+01:00'), CarbonImmutable::parse('2026-11-19T14:00:00+01:00'));
+it('v hovoru má každá hodina správný tvar po v/ve i po od a do', function (int $hour, string $at, string $from) {
+    $prague = Timezone::fromName('Europe/Prague');
+    $start = CarbonImmutable::parse(sprintf('2026-11-19T%02d:00:00+01:00', $hour));
 
-    expect(SpokenTime::aloudBetween($window, Timezone::fromName('Europe/Prague')))
-        ->toBe('ve čtvrtek devatenáctého listopadu od osmi hodin a třiceti minut do čtrnácti hodin');
+    expect(SpokenTime::aloud($start, $prague))->toBe("ve čtvrtek devatenáctého listopadu {$at}")
+        ->and(SpokenTime::aloudBetween(new TimeRange($start, $start->addDay()->startOfDay()), $prague))->toBe("ve čtvrtek devatenáctého listopadu od {$from} do půlnoci")
+        ->and(SpokenTime::aloudBetween(new TimeRange($start->startOfDay(), $start), $prague))->toBe("ve čtvrtek devatenáctého listopadu od půlnoci do {$from}");
+})->with([
+    [1, 'v jednu hodinu', 'jedné hodiny'],
+    [2, 've dvě hodiny', 'dvou hodin'],
+    [3, 've tři hodiny', 'tří hodin'],
+    [4, 've čtyři hodiny', 'čtyř hodin'],
+    [5, 'v pět hodin', 'pěti hodin'],
+    [6, 'v šest hodin', 'šesti hodin'],
+    [7, 'v sedm hodin', 'sedmi hodin'],
+    [8, 'v osm hodin', 'osmi hodin'],
+    [9, 'v devět hodin', 'devíti hodin'],
+    [10, 'v deset hodin', 'deseti hodin'],
+    [11, 'v jedenáct hodin', 'jedenácti hodin'],
+    [12, 've dvanáct hodin', 'dvanácti hodin'],
+    [13, 've třináct hodin', 'třinácti hodin'],
+    [14, 've čtrnáct hodin', 'čtrnácti hodin'],
+    [15, 'v patnáct hodin', 'patnácti hodin'],
+    [16, 'v šestnáct hodin', 'šestnácti hodin'],
+    [17, 'v sedmnáct hodin', 'sedmnácti hodin'],
+    [18, 'v osmnáct hodin', 'osmnácti hodin'],
+    [19, 'v devatenáct hodin', 'devatenácti hodin'],
+    [20, 've dvacet hodin', 'dvaceti hodin'],
+    [21, 've dvacet jedna hodin', 'dvaceti jedné hodiny'],
+    [22, 've dvacet dvě hodiny', 'dvaceti dvou hodin'],
+    [23, 've dvacet tři hodiny', 'dvaceti tří hodin'],
+]);
+
+it('v hovoru má minuta správný tvar po v/ve i po od a do', function (int $minute, string $at, string $from) {
+    $prague = Timezone::fromName('Europe/Prague');
+    $start = CarbonImmutable::parse(sprintf('2026-11-19T08:%02d:00+01:00', $minute));
+
+    expect(SpokenTime::aloud($start, $prague))->toBe("ve čtvrtek devatenáctého listopadu v osm hodin a {$at}")
+        ->and(SpokenTime::aloudBetween(new TimeRange($start, $start->addHour()), $prague))
+        ->toBe("ve čtvrtek devatenáctého listopadu od osmi hodin a {$from} do devíti hodin a {$from}");
+})->with([
+    [1, 'jednu minutu', 'jedné minuty'],
+    [2, 'dvě minuty', 'dvou minut'],
+    [4, 'čtyři minuty', 'čtyř minut'],
+    [5, 'pět minut', 'pěti minut'],
+    [11, 'jedenáct minut', 'jedenácti minut'],
+    [12, 'dvanáct minut', 'dvanácti minut'],
+    [14, 'čtrnáct minut', 'čtrnácti minut'],
+    [20, 'dvacet minut', 'dvaceti minut'],
+    [21, 'dvacet jedna minut', 'dvaceti jedné minuty'],
+    [23, 'dvacet tři minuty', 'dvaceti tří minut'],
+    [30, 'třicet minut', 'třiceti minut'],
+    [32, 'třicet dvě minuty', 'třiceti dvou minut'],
+    [37, 'třicet sedm minut', 'třiceti sedmi minut'],
+    [41, 'čtyřicet jedna minut', 'čtyřiceti jedné minuty'],
+    [45, 'čtyřicet pět minut', 'čtyřiceti pěti minut'],
+    [54, 'padesát čtyři minuty', 'padesáti čtyř minut'],
+]);
+
+it('okno v hovoru řekne den konce, jen když sahá do dalšího dne', function (string $start, string $end, string $expected) {
+    $window = new TimeRange(CarbonImmutable::parse($start), CarbonImmutable::parse($end));
+
+    expect(SpokenTime::aloudBetween($window, Timezone::fromName('Europe/Prague')))->toBe($expected);
+})->with([
+    'týž den' => ['2026-11-10T08:30:00+01:00', '2026-11-10T14:00:00+01:00', 'v úterý desátého listopadu od osmi hodin a třiceti minut do čtrnácti hodin'],
+    'do půlnoci' => ['2026-11-10T22:00:00+01:00', '2026-11-11T00:00:00+01:00', 'v úterý desátého listopadu od dvaceti dvou hodin do půlnoci'],
+    'celý den' => ['2026-11-10T00:00:00+01:00', '2026-11-11T00:00:00+01:00', 'v úterý desátého listopadu od půlnoci do půlnoci'],
+    'kousek přes půlnoc' => ['2026-11-10T22:00:00+01:00', '2026-11-11T00:30:00+01:00', 'v úterý desátého listopadu od dvaceti dvou hodin do třiceti minut po půlnoci ve středu jedenáctého listopadu'],
+    'přes půlnoc' => ['2026-11-10T22:00:00+01:00', '2026-11-11T01:21:00+01:00', 'v úterý desátého listopadu od dvaceti dvou hodin do jedné hodiny a dvaceti jedné minuty ve středu jedenáctého listopadu'],
+    'do půlnoci dalšího dne' => ['2026-11-10T22:00:00+01:00', '2026-11-12T00:00:00+01:00', 'v úterý desátého listopadu od dvaceti dvou hodin do půlnoci ve středu jedenáctého listopadu'],
+]);
+
+it('den v hovoru je slovy, v každém měsíci ve 2. pádě', function (string $date, string $expected) {
+    expect(SpokenTime::aloudDay(LocalDate::fromString($date)))->toBe($expected);
+})->with([
+    ['2026-01-01', 've čtvrtek prvního ledna'],
+    ['2026-02-02', 'v pondělí druhého února'],
+    ['2026-03-03', 'v úterý třetího března'],
+    ['2026-04-11', 'v sobotu jedenáctého dubna'],
+    ['2026-05-10', 'v neděli desátého května'],
+    ['2026-06-19', 'v pátek devatenáctého června'],
+    ['2026-07-20', 'v pondělí dvacátého července'],
+    ['2026-08-21', 'v pátek dvacátého prvního srpna'],
+    ['2026-09-22', 'v úterý dvacátého druhého září'],
+    ['2026-10-29', 've čtvrtek dvacátého devátého října'],
+    ['2026-11-11', 've středu jedenáctého listopadu'],
+    ['2026-12-31', 've čtvrtek třicátého prvního prosince'],
+]);
+
+it('žádná minuta dne ani den roku nemá v hovoru číslici ani dvojtečku', function () {
+    $prague = Timezone::fromName('Europe/Prague');
+    $midnight = CarbonImmutable::parse('2028-01-01T00:00:00+01:00');
+    $phrases = [];
+    foreach (range(0, 1439) as $minute) {
+        $at = $midnight->addMinutes($minute);
+        array_push($phrases, SpokenTime::aloud($at, $prague), SpokenTime::aloudBetween(new TimeRange($at, $at->addMinutes(61)), $prague));
+    }
+    foreach (range(0, 365) as $day) {
+        $phrases[] = SpokenTime::aloudDay(LocalDate::fromString('2028-01-01')->plusDays($day));
+    }
+
+    expect(preg_grep('/[0-9:]|\s{2}|^\s|\s$/u', $phrases))->toBe([]);
 });

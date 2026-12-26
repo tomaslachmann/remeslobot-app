@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
-use App\Domain\Assistant\Modes\ToolTimes;
+use App\Domain\Assistant\ToolTimes\ToolTimes;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Time\SpokenTime;
@@ -75,9 +75,10 @@ final readonly class HoldTexts
      * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
+     * @param  list<TimeRange>  $parts  části podrženého termínu
      * @param  ?array{id: string, title: string}  $pickedJob
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, CarbonImmutable $start, ToolTimes $times, ?array $pickedJob = null): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null): string
     {
         $state = self::state($hold);
         $text = (self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."))
@@ -87,9 +88,9 @@ final readonly class HoldTexts
 
         return self::withPickedJob($text, self::PICKED_JOB_HELD, $freeSlots, $timezone, $times, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
-            ...$times->appointment($start, $timezone),
+            ...$times->sentParts($parts, $timezone),
             'state' => $state,
-            ...(is_string($expires) ? $times->deadline('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
+            ...(is_string($expires) ? $times->moment('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
             'new_enquiry_job_id' => $enquiryJobId,
         ], $pickedJob);
     }
@@ -101,7 +102,7 @@ final readonly class HoldTexts
      * @param  list<TimeRange>  $freeSlots
      * @param  ?array{id: string, title: string}  $pickedJob  zakázka, kterou k podržení vybral kód
      */
-    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId = null, ?array $pickedJob = null, ToolTimes $times = ToolTimes::Written): string
+    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId, ToolTimes $times, ?array $pickedJob = null): string
     {
         $text = "Termín se nepodržel: {$reason}".($enquiryJobId === null ? '' : self::ENQUIRY_KEPT);
 

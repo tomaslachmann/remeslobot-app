@@ -70,8 +70,11 @@ beforeEach(function () {
     };
 });
 
-it('v hovoru má termín zakázky vedle strojového času i mluvenou podobu', function () {
+it('v hovoru má termín zakázky i splatnost faktury vedle strojového údaje i mluvenou podobu', function () {
     $scene = Appointments::scene();
+    $invoice = DocumentDrafts::create($scene->company, job: $scene->jobId);
+    GoldenDocuments::billedBuyer($scene->company, $invoice);
+    GoldenDocuments::issue($scene->company, $invoice, CreditNotes::INVOICE);
     $scene->agreed(Appointments::slot('2026-11-19 14:00'));
     PhoneTestMode::register();
 
@@ -81,7 +84,7 @@ it('v hovoru má termín zakázky vedle strojového času i mluvenou podobu', fu
     expect($body['appointments'][0]['parts'][0])->toMatchArray([
         'starts_at' => '2026-11-19T14:00:00+01:00',
         'spoken' => 've čtvrtek devatenáctého listopadu ve čtrnáct hodin',
-    ]);
+    ])->and($body['documents'][0])->toMatchArray(['due_date' => '2026-11-19', 'spoken_due_date' => 've čtvrtek devatenáctého listopadu']);
 });
 
 it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a obsahem, bez účtu (#635)', function () {

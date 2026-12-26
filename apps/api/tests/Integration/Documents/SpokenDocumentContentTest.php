@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
+use App\Domain\Assistant\ToolTimes\WrittenToolTimes;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -39,7 +40,7 @@ beforeEach(function () {
 });
 
 it('nástroje Báry dostanou součty, k úhradě, zbytek, splatnost a položky s cenou celé položky', function () {
-    $documents = CompanyContext::run($this->company->id, fn () => JobDocuments::ofJob($this->job, LocalDate::fromString('2026-11-09')));
+    $documents = CompanyContext::run($this->company->id, fn () => JobDocuments::ofJob($this->job, LocalDate::fromString('2026-11-09'), new WrittenToolTimes));
 
     expect(array_map(array_keys(...), $documents))->toBe([
         ['id', 'doc_type', 'number', 'state', 'totals', 'payable', 'outstanding', 'due_date', 'lines'],

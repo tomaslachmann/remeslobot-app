@@ -20,6 +20,7 @@ use App\Domain\Ai\Spending\SpeechSpend;
 use App\Domain\Ai\Spending\SpendConversion;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 
@@ -75,6 +76,11 @@ final class AiServiceProvider extends ServiceProvider
                 $schedule->command(FetchUsdRateCommand::class)->dailyAt($time)->timezone(FetchUsdRateCommand::TIMEZONE)->onOneServer()->withoutOverlapping(10);
             }
         });
+
+        // `artisan serve` pouští do požadavků jen vyjmenované proměnné; bez tajemství by výkaz řeči (#2446) dostal 401.
+        if (! in_array('VOICE_SPEND_SECRET', ServeCommand::$passthroughVariables, true)) {
+            ServeCommand::$passthroughVariables[] = 'VOICE_SPEND_SECRET';
+        }
 
         if ($this->app->runningInConsole()) {
             $this->commands([ModelCallsCommand::class, FetchUsdRateCommand::class]);

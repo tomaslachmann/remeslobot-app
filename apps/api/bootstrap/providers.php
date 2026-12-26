@@ -21,7 +21,6 @@ use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Costs\CostsServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
-use App\Domain\Dictation\DictationServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Email\EmailServiceProvider;
@@ -81,7 +80,6 @@ return [
     StepsServiceProvider::class,
     ConversationServiceProvider::class,
     CostsServiceProvider::class,
-    DictationServiceProvider::class,
     FilesErasureServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,

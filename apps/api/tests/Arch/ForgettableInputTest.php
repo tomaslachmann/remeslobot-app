@@ -15,10 +15,6 @@ use App\Domain\Conversation\Actions\KeepChangeSentence;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
-use App\Domain\Dictation\Actions\AnswerQuestion;
-use App\Domain\Dictation\Actions\AppendSegments;
-use App\Domain\Dictation\Actions\FinishDictation;
-use App\Domain\Dictation\Actions\RecordWindow;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
@@ -98,7 +94,6 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, IssueCreditNote::class, RecordCost::class, RecordInboundEmail::class,
         AppendEntry::class, AttachEntryThinking::class,
         IssueDocument::class, ReviseInvoiceDraft::class, DraftHandoverProtocol::class, EditHandoverProtocol::class, SignHandoverProtocol::class,
-        AnswerQuestion::class, AppendSegments::class, FinishDictation::class, RecordWindow::class,
         // Karty: slova řemeslníka v odpovědi, obsah nástupce a důvod stažení; `RaiseProposal` jen odmítnuté pokusy.
         AnswerCardBySentence::class, AnswerInConversation::class, AnswerProposal::class, AnswerSignedProposal::class, RaiseProposal::class,
         ReplaceEditedCard::class, RequestSignature::class, SupersedeProposal::class, WithdrawProposal::class,
@@ -114,7 +109,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Assistant\PersonErasure', 'App\Domain\Conversation\Kinds\Erased', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Dictation\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\HandoverProtocols\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Assistant\PersonErasure', 'App\Domain\Conversation\Kinds\Erased', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\HandoverProtocols\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -206,6 +201,10 @@ const TEXT_WITHOUT_PERSON = [
  * akce sem nepatří, dostane rovnou {@see PersonalInput} a krok výmazu své domény.
  */
 const TEXT_TO_REDACT = [
+    // TODO(#1570): čeká na rozhodnutí zakladatele, jestli má výmaz kohokoli smazat text všech diktátů firmy (jako shrnutí a
+    // hledání v šuplíku). Podle ID člověka v diktátu se dřívější stavy ve vstupech nenajdou.
+    'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
+    'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
     // Zpráva, kterou řemeslník podepsal při schválení karty: důkaz podpisu (ADR 0040), o redakci se teprve rozhodne.
     'Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],

@@ -4,7 +4,6 @@ namespace App\Domain\Dictation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -20,15 +19,10 @@ use App\Domain\Dictation\Windows\IncomingSegment;
  *
  * Třída rizika jako {@see StartDictation}.
  */
-final readonly class AppendSegments implements Action, CustomerNever, Free, PersonalInput
+final readonly class AppendSegments implements Action, CustomerNever, Free
 {
     /** @param  list<array{segment_id: string, text: string, start_ms: int, end_ms: int}>  $segments  segmenty okna v pořadí */
     public function __construct(public string $dictationId, public int $seq, public array $segments) {}
-
-    public static function personalInput(): array
-    {
-        return ['segments'];
-    }
 
     /**
      * Segmenty okna jako vstup akce.

@@ -4,7 +4,6 @@ namespace App\Domain\Dictation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -23,7 +22,7 @@ use Carbon\CarbonImmutable;
  *
  * Třída rizika jako {@see StartDictation}.
  */
-final readonly class AnswerQuestion implements Action, CustomerNever, Free, PersonalInput
+final readonly class AnswerQuestion implements Action, CustomerNever, Free
 {
     /**
      * @param  list<string>  $slots  sloty otázky, jak je vrátil stav diktátu
@@ -38,11 +37,6 @@ final readonly class AnswerQuestion implements Action, CustomerNever, Free, Pers
         public ?string $slot,
         public ?array $value,
     ) {}
-
-    public static function personalInput(): array
-    {
-        return ['slots', 'correction', 'value'];
-    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

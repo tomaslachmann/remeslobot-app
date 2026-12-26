@@ -217,6 +217,14 @@ it('sleva v korunách (#2444): táž částka znovu otázku nezaloží, jiná č
     'procento' => [['requested_discount_bp' => 1000], 2],
 ]);
 
+it('sleva v korunách přes ask_tradesman: otázka ji nese v haléřích', function () {
+    $ask = Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu 500 Kč. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_amount' => 500, 'quote_id' => $this->quote], id: 'call_ask');
+
+    $question = Proposals::load($this->company, aroAsked($this, [$ask, Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]));
+
+    expect($question->payload)->toMatchArray(['requested_discount_amount' => 50000, 'quote_id' => $this->quote])->not->toHaveKey('requested_discount_bp');
+});
+
 it('sleva na jinou zakázku bez nabídky je nová otázka, i když nabídku nenesla ani první', function (bool $firstHasQuote) {
     aroAnswered($this, 'větou', $firstHasQuote ? null : aroNoQuote($this));
     Jobs::create($this->company, $this->customer);

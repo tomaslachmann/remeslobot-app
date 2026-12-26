@@ -64,7 +64,7 @@ export const Cards: Story = {
       <StorySection title="Poslat i tak, nebo neposílat · kanál, adresa a text v bublině" layout="column">
         <Shown />
       </StorySection>
-      <StorySection title="E-mail · kanál bez ikony, adresa pod ním" layout="column">
+      <StorySection title="E-mail · obálka, adresa pod ním" layout="column">
         <Shown proposal={email} />
       </StorySection>
       <StorySection title="Příjemce je kontaktní osoba · adresa pod jeho jménem" layout="column">

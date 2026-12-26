@@ -62,6 +62,19 @@ export const Room: Story = {
   ),
 };
 
+export const Channels: Story = {
+  name: 'Kanály zpráv',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Zprávy od zákazníka" layout="column">
+        {(['storefront', 'sms', 'email', 'phone', 'share', 'portal'] as const).map((channel) => (
+          <Bubble key={channel} kind="customer" name={horakova.name} personId={horakova.personId} channel={channel} time="11:40" text="Platí zítřejší termín?" />
+        ))}
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
 export const Playground: Story = { name: 'Jedna bublina' };
 
 const styles = StyleSheet.create({ room: { gap: spacing.ml } });

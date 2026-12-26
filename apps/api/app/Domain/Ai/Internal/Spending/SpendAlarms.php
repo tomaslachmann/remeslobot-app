@@ -43,10 +43,10 @@ final class SpendAlarms
         ]);
     }
 
-    /** Hlídání stropů po zápisu útraty se nezařadilo; stropy se zkontrolují po dalším placeném volání (#1120). */
+    /** Hlídání stropů po zápisu útraty se nezařadilo; stropy se zkontrolují po dalším zápisu útraty (#1120). */
     public static function watchNotQueued(string $companyId, Throwable $e): void
     {
-        SafeLog::critical('Hlídání stropů útraty se nezařadilo do fronty, zkontrolují se po dalším volání modelu.', [
+        SafeLog::critical('Hlídání stropů útraty se nezařadilo do fronty, zkontrolují se po dalším zápisu útraty firmy.', [
             'company_id' => $companyId,
             'failure' => $e::class,
         ]);
@@ -55,7 +55,7 @@ final class SpendAlarms
     /** Hlídání stropů selhalo i po opakování: firma možná nedostala oznámení nebo nepřešla do úsporného režimu (#1120). */
     public static function watchFailed(string $companyId, ?Throwable $e): void
     {
-        SafeLog::critical('Hlídání stropů útraty selhalo i po opakování: oznámení firmě nebo úsporný režim možná chybí, zkontrolují se po dalším volání modelu.', [
+        SafeLog::critical('Hlídání stropů útraty selhalo i po opakování: oznámení firmě nebo úsporný režim možná chybí, zkontrolují se po dalším zápisu útraty firmy.', [
             'company_id' => $companyId,
             'failure' => $e === null ? null : $e::class,
         ]);
@@ -107,9 +107,10 @@ final class SpendAlarms
         SafeLog::critical('Útrata se nezapsala, dopíše ji fronta.', [...self::context($job), 'reason' => $reason]);
     }
 
+    /** Výkaz řeči po tomhle alarmu služba voice ještě opakuje se stejným `call_id` (#2446). */
     public static function notQueued(RecoverCompanySpend $job, Throwable $e): void
     {
-        SafeLog::critical('Útrata se nezapsala a nejde ani do fronty, doplň ji ručně podle tohoto alarmu.', [...self::context($job), 'failure' => $e::class]);
+        SafeLog::critical('Útrata se nezapsala a nejde ani do fronty. Doplň ji ručně podle tohoto alarmu, pokud její call_id mezitím není v company_spend_days.recovered_call_ids.', [...self::context($job), 'failure' => $e::class]);
     }
 
     public static function recoveryFailed(RecoverCompanySpend $job, ?Throwable $e): void

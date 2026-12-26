@@ -41,7 +41,7 @@ final class SpeechSpendController
         }
 
         try {
-            $spend->record(
+            $kept = $spend->record(
                 $report['company_id'],
                 $report['call_id'],
                 new DateTimeImmutable('@'.$report['occurred_at']),
@@ -54,6 +54,7 @@ final class SpeechSpendController
             return response()->noContent(422);
         }
 
-        return response()->noContent();
+        // 5xx voice opakuje se stejným ID, útrata se tak nepřičte dvakrát.
+        return response()->noContent($kept ? 204 : 503);
     }
 }

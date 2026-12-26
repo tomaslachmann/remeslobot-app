@@ -7,6 +7,7 @@ use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
 use ArrayObject;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
@@ -65,6 +66,18 @@ final class CompanySpends
     public static function rate(string $day, int $millicrowns): void
     {
         DB::connection(Connections::OWNER)->table('usd_exchange_rates')->insertOrIgnore(['valid_on' => $day, 'amount' => 1, 'rate_millicrowns' => $millicrowns]);
+    }
+
+    /** Provede `$work`, když do agregátu nejde zapsat: tabulka po tu dobu chybí. */
+    public static function whileUnwritable(Closure $work): void
+    {
+        $owner = DB::connection(Connections::OWNER);
+        $owner->statement('alter table company_spend_days rename to company_spend_days_off');
+        try {
+            $work();
+        } finally {
+            $owner->statement('alter table company_spend_days_off rename to company_spend_days');
+        }
     }
 
     public static function queue(): Builder

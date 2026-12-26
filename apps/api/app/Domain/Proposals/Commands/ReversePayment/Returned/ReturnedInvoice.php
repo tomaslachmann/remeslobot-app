@@ -11,9 +11,11 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\RoomMessage;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -40,7 +42,7 @@ final readonly class ReturnedInvoice implements ReturnedMatter
     /** Druh tvrzení odpovědi, které říká částky faktury. */
     private const string CLAIM = 'invoice';
 
-    public function __construct(private ReturnedMessageQuestion $question) {}
+    public function __construct(private ReturnedMessageQuestion $question, private CustomerPaymentQuestions $paymentQuestions) {}
 
     public function name(): string
     {
@@ -61,13 +63,16 @@ final readonly class ReturnedInvoice implements ReturnedMatter
     /**
      * Připomínky faktury a odpovědi, které říkají její částky; přednost nemá žádná, platí nejnovější. Jen zprávy, které
      * řemeslník schválil kartou, nebo je pustil svou odpovědí na kartě (`confirmed_at`: „Nezaplatil, připomeň“).
-     * Připomínka, kterou Bára zahájila sama, sem nepatří.
+     * Připomínka, kterou Bára zahájila sama, sem nepatří, ani ta, po které řemeslník řekl „Zatím nepřipomínat“.
      */
     public function messages(Builder $stopped, string $matterId): Builder
     {
+        $heldAt = $this->paymentQuestions->heldRemindersAt($matterId);
+
         return $stopped->where(fn (Builder $approved) => $approved->whereNotNull('proposal_id')->orWhereNotNull('confirmed_at'))
             ->where(fn (Builder $about) => $about
-                ->whereRaw(ReminderMessageKey::DOCUMENT_SQL.' = ?', [ReminderMessageKey::keyed($matterId)])
+                ->where(fn (Builder $reminder) => $reminder->whereRaw(ReminderMessageKey::DOCUMENT_SQL.' = ?', [ReminderMessageKey::keyed($matterId)])
+                    ->when($heldAt, fn (Builder $approvedLater, CarbonImmutable $at) => $approvedLater->whereRaw('coalesce(confirmed_at, created_at) > ?', [$at->format('Y-m-d H:i:s.uP')])))
                 ->orWhereJsonContains('claims', [['kind' => self::CLAIM, 'invoice_id' => $matterId]]));
     }
 

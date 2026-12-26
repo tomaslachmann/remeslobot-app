@@ -20,6 +20,9 @@ final readonly class OutdatedBalanceNotices implements Consumer
     /** Doplní číslo faktury a „znovu “ u opakovaného pokusu zprávy, o které se neví, jestli došla, jinak nic. */
     public const string CHANGED = 'Na faktuře %s se mezitím změnilo, kolik zbývá zaplatit, tak zákazníkovi zpráva s původní částkou %sneodešla. Napiš mi, co mu mám říct.';
 
+    /** Totéž, když zpráva říká částky víc faktur. */
+    public const string CHANGED_MORE = 'Na fakturách %s se mezitím změnilo, kolik zbývá zaplatit, tak zákazníkovi zpráva s původní částkou %sneodešla. Napiš mi, co mu mám říct.';
+
     public function __construct(private LostSupportNotice $notice) {}
 
     public function name(): string
@@ -37,7 +40,7 @@ final readonly class OutdatedBalanceNotices implements Consumer
         $this->notice->tell($event, InvoiceClaim::NAME, "outdated_balance:{$event->id}", function (array $claims, string $again): string {
             $numbers = Document::query()->whereKey(array_column($claims, 'invoice_id'))->orderBy('number')->get()->map(IssuedPayment::numberOf(...));
 
-            return sprintf(self::CHANGED, $numbers->implode(' a '), $again);
+            return sprintf($numbers->count() > 1 ? self::CHANGED_MORE : self::CHANGED, $numbers->join(', ', ' a '), $again);
         });
     }
 }

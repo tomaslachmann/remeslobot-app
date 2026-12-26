@@ -25,7 +25,6 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
-use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -64,6 +63,8 @@ use Tests\Support\Rooms;
  * | připomínka: částečná platba nebo dobropis | neodejde | jednou se dozví, že neodešla a kolik zbývá |
  * | připomínka: celá zaplacená | neodejde | nic |
  * | připomínka: platba a ráno její storno | sama neodejde; po „ano“ odejde táž, po „ne“ ne | jednou se zeptá, ani po dalším stornu znovu |
+ * | připomínka: po ní už jiná k téže faktuře odešla nebo čeká, pak storno | neodejde, ani po „ano“ na starší otázku | neptá se; na kartě uslyší proč |
+ * | připomínka: zastavila ji platba, pak na otázku k platbě řekl „Zatím nepřipomínat“ a platbu stornoval | neodejde | neptá se |
  * | připomínka: platbu zapsala odpověď „Zaplatil“ na otázku k platbě a pak ji stornoval | sama neodejde; po „ano“ odejde táž | zeptá se stejně: jak platba vznikla, pravidlo nemění |
  * | připomínka: na otázku k platbě řekl „Zatím nepřipomínat“, pozdější platba a storno | neodejde | neptá se: nezastavila ji platba |
  * | připomínka, kterou Bára zahájila sama: platba a storno | neodejde | neptá se: neschválil ji; po „Nezaplatil, připomeň“ už ano |
@@ -133,7 +134,7 @@ beforeEach(function () {
 });
 
 /** Řemeslník ve 22:30 schválí na „Ráno v 8:00“ odpověď s fakturou, na které zbývá `$outstanding`; vrátí ji ve frontě, je 23:00. */
-function queuedBalance(object $test, string $sentence = QUEUED_BALANCE_SENTENCE, ?string $outstanding = '12 400 Kč', bool $withQuote = false): RoomMessage
+function queuedBalance(object $test, string $sentence = QUEUED_BALANCE_SENTENCE, ?string $outstanding = '12 400 Kč', bool $withQuote = false, ?string $withInvoice = null): RoomMessage
 {
     FixedTurnOrigins::allow(InitiatedBy::Reply);
     Outbound::at('2026-11-23 22:30');
@@ -142,6 +143,9 @@ function queuedBalance(object $test, string $sentence = QUEUED_BALANCE_SENTENCE,
     $reply = $withQuote
         ? ['text' => "{$sentence} Nabídka vychází na 7 000 Kč s platností do 5. prosince.", 'draft' => '{claim:1} Nabídka vychází na {claim:2}.', 'claims' => [$invoice, $quote]]
         : ['text' => $sentence, 'draft' => '{claim:1}', 'claims' => [$invoice]];
+    if ($withInvoice !== null) {
+        $reply = ['text' => "{$sentence} Faktura 2026000002 je na 12 400 Kč, splatná 19. listopadu.", 'draft' => '{claim:1} {claim:2}', 'claims' => [$invoice, [...$invoice, 'invoice_id' => $withInvoice]]];
+    }
     $card = Proposals::approval($test->company, $test->room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply_to_input_id' => $test->asked, 'reply' => $reply]]);
     ($test->answer)($card, ['decision' => 'approve', 'morning' => true]);
 
@@ -208,6 +212,34 @@ it('zůstatek se změnil: ráno neodejde a Bára to řemeslníkovi řekne u zák
     'celá zaplacená' => [fn (object $test) => ($test->pay)()],
     'dobropis na část' => [fn (object $test) => expect(CreditNotes::issue($test->company, $test->invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue()],
 ]);
+
+it('odpověď se dvěma fakturami: řemeslník slyší čísla těch, na kterých se zůstatek změnil', function (bool $both, string $text) {
+    $other = InvoiceReminders::issued($this->company, Quotes::load($this->company, $this->quote)->job_id);
+    $queued = queuedBalance($this, withInvoice: $other);
+    ($this->pay)(500000);
+    if ($both) {
+        expect(CompanyActions::run($this->company, new RecordManualPayment($other, 500000), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+    }
+
+    expect(($this->morning)($queued))->toBe([OutboundStatus::Withdrawn, LostSupportRecheck::NAME])
+        ->and(($this->notices)())->toBe([['room', $this->room, $text]]);
+})->with([
+    'na jedné' => [false, 'Na faktuře 2026000001 se mezitím změnilo, kolik zbývá zaplatit, tak zákazníkovi zpráva s původní částkou neodešla. Napiš mi, co mu mám říct.'],
+    'na obou' => [true, 'Na fakturách 2026000001 a 2026000002 se mezitím změnilo, kolik zbývá zaplatit, tak zákazníkovi zpráva s původní částkou neodešla. Napiš mi, co mu mám říct.'],
+]);
+
+// Review kolo 1, L1: který údaj zprávu zastavil, se už neví, ale zpráva neodešla a řemeslník to má slyšet.
+it('odpověď zastavená platbou, kterou stornoval dřív, než se zastavení zpracovalo: Bára řekne, že neodešla, a zeptá se', function () {
+    $queued = queuedBalance($this);
+    $payment = ($this->pay)(500000);
+    Outbound::dispatch('2026-11-24 08:00');
+    expect(CompanyActions::run($this->company, new ReversePayment($payment), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+    InvoiceReminders::consume();
+
+    expect(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(($this->notices)())->toBe([['room', $this->room, sprintf(OutdatedBalanceNotices::CHANGED, '2026000001', '')]])
+        ->and(($this->offers)())->toHaveCount(1);
+});
 
 it('uhrazená faktura s dalším dobropisem: „doplatit už nic nezbývá“ platí dál a odejde', function () {
     ($this->pay)();
@@ -477,6 +509,93 @@ it('částečná platba a připomínka: řekne to jen o schválené, kterou zast
     ['platbu mezitím stornoval', 0],
 ]);
 
+/** Zákazník se znovu ozve k platbě a řemeslník na „Nezaplatil, připomeň“ schválí další připomínku; vrátí její kartu. */
+function queuedBalanceAnotherReminder(object $test): string
+{
+    Outbound::at('2026-11-24 08:30');
+    $question = InvoiceReminders::question($test->company, $test->room, $test->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 08:35');
+    ($test->answer)($question, ['option' => PaymentChoices::REMIND]);
+    $card = CompanyContext::run($test->company->id, fn (): string => Proposal::query()->where('follows_id', $question)->sole()->id);
+    ($test->answer)($card, ['decision' => 'approve']);
+
+    return $card;
+}
+
+it('zastavenou připomínku po stornu nenabídne, když po ní jiná k téže faktuře odešla nebo čeká', function (?OutboundStatus $other, int $offers) {
+    $queued = queuedBalanceReminder($this);
+    $payment = ($this->pay)(500000);
+    ($this->morning)($queued);
+    $card = queuedBalanceAnotherReminder($this);
+    if ($other === OutboundStatus::Sent) {
+        Outbound::dispatch('2026-11-24 09:00');
+    }
+    if ($other === OutboundStatus::Withdrawn) {
+        ($this->pay)(100000);
+        Outbound::dispatch('2026-11-24 09:00');
+        InvoiceReminders::consume();
+        $later = CompanyContext::run($this->company->id, fn (): string => (string) DB::table('payments')->where('id', '!=', $payment)->sole()->id);
+        expect(CompanyActions::run($this->company, new ReversePayment($later), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+    }
+    $second = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->sole());
+
+    ($this->reverse)($payment);
+
+    expect($second->status)->toBe($other)
+        ->and($second->body)->toContain('7 400 Kč')
+        ->and(array_filter(($this->offers)(), fn (Proposal $offer): bool => $offer->payload['command']['input']['message_id'] === $queued->id))->toHaveCount($offers);
+})->with([
+    'odešla' => [OutboundStatus::Sent, 0],
+    'čeká na odeslání' => [OutboundStatus::Queued, 0],
+    'sama se zastavila, zákazník ji nemá' => [OutboundStatus::Withdrawn, 1],
+]);
+
+it('otázka čeká a mezitím odejde jiná připomínka: po „ano“ stará neodejde a karta řekne proč', function () {
+    $queued = queuedBalanceReminder($this);
+    $payment = ($this->pay)(500000);
+    ($this->morning)($queued);
+    ($this->reverse)($payment);
+    [$offer] = ($this->offers)();
+    queuedBalanceAnotherReminder($this);
+    Outbound::dispatch('2026-11-24 09:00');
+
+    ($this->answer)($offer->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:10');
+
+    expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Neodešla, protože k téže faktuře mezitím odešla nebo čeká na odeslání jiná připomínka.')
+        ->and(array_map(fn (RoomMessage $message): ?OutboundStatus => $message->status, Outbound::outgoing($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
+});
+
+it('připomínku zastavila platba: po stornu rozhoduje, co řemeslník naposled řekl na otázku k platbě téhle faktury', function (array $options, int $offers) {
+    $other = InvoiceReminders::issued($this->company, Quotes::load($this->company, $this->quote)->job_id);
+    if ($options === ['dřív']) {
+        Outbound::at('2026-11-23 22:10');
+        $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+        InvoiceReminders::consume();
+        ($this->answer)($question, ['option' => PaymentChoices::HOLD]);
+    }
+    $queued = queuedBalanceReminder($this);
+    $payment = ($this->pay)(500000);
+    $stopped = ($this->morning)($queued);
+    foreach ($options === ['dřív'] ? [] : $options as $order => $option) {
+        Outbound::at("2026-11-24 08:3{$order}");
+        $question = InvoiceReminders::question($this->company, $this->room, $option === 'jiná faktura' ? $other : $this->invoice);
+        InvoiceReminders::consume();
+        ($this->answer)($question, ['option' => $option === 'jiná faktura' ? PaymentChoices::HOLD : $option]);
+    }
+
+    ($this->reverse)($payment);
+
+    expect($stopped)->toBe([OutboundStatus::Withdrawn, 'invoice_not_open'])
+        ->and(($this->offers)())->toHaveCount($offers);
+})->with([
+    'Zatím nepřipomínat' => [[PaymentChoices::HOLD], 0],
+    'Zatím nepřipomínat a pak Nezaplatil, připomeň' => [[PaymentChoices::HOLD, PaymentChoices::REMIND], 1],
+    'Zatím nepřipomínat u jiné faktury' => [['jiná faktura'], 1],
+    'Zatím nepřipomínat dřív, než připomínku schválil' => [['dřív'], 1],
+]);
+
 // ADR 0050: pravidlo platí pro schválenou zprávu. Souhlas je i „Nezaplatil, připomeň“, kterým řemeslník čekající připomínku pustil.
 it('připomínka, kterou Bára zahájila sama: po stornu se na ni ptá, jen když ji řemeslník mezitím pustil odpovědí na kartě', function (bool $released) {
     $id = InvoiceReminders::queued($this->company, Quotes::load($this->company, $this->quote)->job_id, $this->invoice, $this->room);
@@ -561,7 +680,10 @@ it('připomínka po odpovědi „Zaplatil“, jejím stornu a „ano“: zastav�
     expect($requeued->status)->toBe(str_ends_with($when, 'před „ano“') ? OutboundStatus::Withdrawn : OutboundStatus::Queued)
         ->and([$message->status, $message->status_reason])->toBe($when === 'žádná' ? [OutboundStatus::Sent, null] : [OutboundStatus::Withdrawn, PaymentQuestionRecheck::NAME]);
     if (str_ends_with($when, 'před „ano“')) {
-        expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: '.StopFacts::why(PaymentQuestionRecheck::NAME));
+        // Karta říká, co připomínku drží teď, ne co ji zastavilo tehdy (review kolo 1, L3).
+        expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: '.($when === 'před „ano“'
+            ? 'Neodešla, protože se zákazník mezitím ozval k platbě a rozhodoval o tom řemeslník.'
+            : 'Neodešla, protože to, co říká, mezitím přestalo platit.'));
     }
 })->with(['žádná', 'před „ano“', 'platba před „ano“', 'po „ano“']);
 

@@ -327,9 +327,9 @@ it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až 
             return false;
         }
 
-        public function holdsAgain(RoomMessage $message): bool
+        public function whyNotAgain(RoomMessage $message): ?string
         {
-            return true;
+            return null;
         }
     };
     $module->answers = $answers;

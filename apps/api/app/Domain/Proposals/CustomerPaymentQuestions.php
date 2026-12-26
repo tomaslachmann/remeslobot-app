@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -44,6 +45,12 @@ interface CustomerPaymentQuestions
      * zaplatil fakturu `$documentId`? Otázka, na kterou neodpověděl (čeká, nebo ji stáhl systém), se nepočítá.
      */
     public function lastConfirmedPaid(string $roomId, string $documentId): bool;
+
+    /**
+     * Kdy řemeslník na otázku na platbu faktury `$documentId` řekl „Zatím nepřipomínat“; `null`, když to není jeho poslední
+     * odpověď o ní.
+     */
+    public function heldRemindersAt(string $documentId): ?CarbonImmutable;
 
     /**
      * Čekající otázky na platbu, které se ptají na fakturu `$documentId` (nesou ji jako jedinou nezaplacenou).

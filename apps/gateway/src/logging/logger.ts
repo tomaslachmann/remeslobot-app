@@ -1,8 +1,10 @@
 // Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
-// uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, volající jen jako značka, druh chyby,
+// uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, ID hovoru z kontraktu telefonu, volající jen jako značka, druh chyby,
 // délka a spotřeba řeči), aby se do logu nedostal token,
 // cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
 // v textu chyby může být cokoli z toho.
+import type { PhoneError } from '@remeslobot/contracts';
+
 type Level = 'info' | 'warn' | 'error';
 
 export type LogEvent =
@@ -25,6 +27,7 @@ export type LogEvent =
   | 'call_ended'
   | 'call_media_failed'
   | 'call_media_stalled'
+  | 'phone_request_failed'
   | 'voice_listening'
   | 'tts_anomaly'
   | 'speech_synthesized'
@@ -38,6 +41,10 @@ export type WebhookRejection =
   | 'not_configured' | 'missing_token' | 'malformed_token' | 'bad_signature' | 'wrong_account' | 'wrong_application'
   | 'missing_iat' | 'stale_iat' | 'future_iat' | 'outside_validity' | 'payload_hash_mismatch';
 
+/** Požadavek `voice` na `/internal/phone/*` (#253) a proč neuspěl. */
+export type PhoneRequest = 'open_call' | 'call_tool' | 'utterance' | 'reply' | 'end_call';
+export type PhoneFailure = 'unavailable' | 'rejected' | 'invalid_response';
+
 export interface LogFields {
   /** Stav HTTP, nebo kód zavření WebSocketu, když se spojení odmítá až po handshaku. */
   status?: number | undefined;
@@ -49,6 +56,11 @@ export interface LogFields {
   phase?: 'started' | 'ringing' | 'answered' | 'media_closed' | 'completed' | 'failed';
   reason?: WebhookRejection;
   caller?: '***' | 'withheld';
+  /** ID hovoru z kontraktu telefonu (`phone/common.json`): do logu smí, číslo volajícího nenese. */
+  callId?: string | undefined;
+  request?: PhoneRequest;
+  failure?: PhoneFailure;
+  code?: PhoneError['code'] | undefined;
   /** Zachycená chyba; do logu jde jen její druh. */
   error?: unknown;
   /** Kolik vteřin řeči vzniklo (#2446) a jestli doběhla celá. */
@@ -73,8 +85,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, journalId, phase, reason, caller, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
 }
 
 export const log = {

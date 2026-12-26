@@ -3,9 +3,9 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
 /**
  * Úzká oblast: připomenutí odeslané nabídky, na kterou zákazník nereagoval (šablona `quote_follow_up`, #56). Zakladatel
@@ -16,7 +16,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
  * Je uvnitř peněz ({@see NarrowsArea}): co řemeslník řekne o penězích, platí i pro připomenutí nabídky, dokud pro nabídky
  * neřekne něco užšího (zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“).
  */
-final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, NarrowsArea, TemplateArea
+final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, DescribesTopic, NarrowsArea
 {
     public const string NAME = 'quote_follow_ups';
 
@@ -34,6 +34,12 @@ final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, NarrowsA
     public function within(): string
     {
         return MoneyArea::NAME;
+    }
+
+    /** TODO(#746): text bez evalu. */
+    public function topicAbout(): string
+    {
+        return 'připomenutí odeslané nabídky';
     }
 
     /**

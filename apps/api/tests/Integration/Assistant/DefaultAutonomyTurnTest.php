@@ -251,7 +251,7 @@ function templateAreaTable(): array
         'apology_two_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
         'apology_no_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
         'unconfirmed_two_slots' => ['appointments', 'appointments', 'execute_and_notify', ['execute', 'execute_and_notify']],
-        'receipt_confirmation' => [null, 'messages', null, ['execute']],
+        'receipt_confirmation' => ['message_receipts', 'message_receipts', 'execute_and_notify', ['execute', 'execute_and_notify']],
         'invoice_issued' => [null, 'money', null, ['execute']],
         'credit_note_issued' => [null, 'money', null, ['execute']],
         'invoice_reminder' => ['messages', 'money', 'propose', ['execute', 'propose']],

@@ -53,6 +53,7 @@ use Tests\Support\Rules;
  * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
  * | končí „zeptej se“, zprávy vlastními slovy pouští dohoda o zprávách | „Pak platí: „Ve věcech o zprávách…““ (#1617) |
  * | totéž, ale „zeptej se“ v oblasti platí dál obecněji, nebo se i na zprávy ptá | dohoda o zprávách na kartě není |
+ * | končí dohoda o zprávách, potvrzení přijetí má vlastní | karta řekne tu o potvrzení, „Jinak se zeptám.“ |
  * | osobní dohoda bez oblasti | převezmou ji firemní dohody oblastí, ve zbytku „Jinak se zeptám.“ |
  * | okno zpráv (výchozí drží kód) | „Pak platí:“ výchozí okno větou dohody |
  * | výpis | řádky říkají původ (výchozí `default`) a jestli dohodu vynucuje kód |
@@ -64,6 +65,8 @@ use Tests\Support\Rules;
  */
 
 uses(CleanDatabase::class);
+
+const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“';
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -304,6 +307,25 @@ it('firemní výchozí dohoda, nad kterou nic obecnějšího není: pak se Bára
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech jednej sama a dej vědět.“ Platí pro: celá firma. Pak se zeptám.');
 });
 
+it('končí dohoda o zprávách a potvrzení přijetí má vlastní: karta řekne, že ta platí dál', function () {
+    $messages = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'message_receipts', 'default');
+
+    endCall($this->scene, [[], ['rule_version_id' => $messages]], 'Zákazníkům už sama nepiš.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama a dej vědět.“ Jinak se zeptám.');
+});
+
+it('končí „u peněz se ptej“ a na nabídky se ptá vlastní dohoda: karta řekne obě, zprávy o penězích pustí dohoda o zprávách', function () {
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    $money = endAutonomy($this->scene, 'company', null, 'ask', 'money');
+    endAutonomy($this->scene, 'company', null, 'ask', 'quote_follow_ups');
+
+    endCall($this->scene, [[], ['rule_version_id' => $money]], 'Na peníze už se mě neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Pak platí: „Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.“ '.END_OWN_TEXTS.' Jinak se zeptám.');
+});
+
 it('osobní dohoda bez oblasti: převezmou ji firemní dohody oblastí, ve zbytku se Bára zeptá', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
     endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
@@ -313,7 +335,7 @@ it('osobní dohoda bez oblasti: převezmou ji firemní dohody oblastí, ve zbytk
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na všechno neptej.');
 
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve všem se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. '
-        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
+        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
 });
 
 it('okno zpráv: po ukončení platí výchozí okno z kódu, karta ho řekne větou dohody', function () {
@@ -367,8 +389,6 @@ it('zákazník „mluvím jen já“: karta nic nepřevezme, brána mu jednat sa
 
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999.');
 });
-
-const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.“';
 
 // „Zeptej se“ v oblasti drží i zprávy vlastními slovy; po jejím konci je pustí dohoda o zprávách (review #2185 kolo 3 S1).
 it('končí „zeptej se“ v oblasti: karta řekne dohodu o zprávách, která zprávy vlastními slovy pustí', function (string $area, ?string $messages, string $ends) {

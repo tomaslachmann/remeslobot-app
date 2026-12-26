@@ -3,13 +3,13 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Appointments;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 
 /**
  * Oblast termínů: každá šablona o termínu, ať něco slibuje, nebo ne (potvrzený termín, „ozvu se do …“, připomenutí
  * zítřka, omluva), a úkony s termínem. Na potvrzení, dokud ji nepovolí dohoda; nová firma má výchozí „jednej sama a dej vědět“.
  */
-final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateArea
+final readonly class AppointmentsArea implements ConfirmUntilGranted, DescribesTopic
 {
     public const string NAME = 'appointments';
 
@@ -21,6 +21,12 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateAr
     public function about(): string
     {
         return 'o termínech';
+    }
+
+    /** TODO(#746): text bez evalu. */
+    public function topicAbout(): string
+    {
+        return 'termínů';
     }
 
     /**

@@ -8,7 +8,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\People\Person;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
@@ -47,17 +46,15 @@ final readonly class TemplateNotice
 
     /**
      * Oznámení o šabloně, kterou Bára zahájila sama (#56), když ho dohoda chce: totéž pravidlo jako u vlastního textu
-     * ({@see OwnTextAgreement::tells()}; zakladatel 17. 12. 2026 „Ano, jedno pravidlo (Doporučeno)“). U šablony s oblastí
-     * rozhoduje dohoda té oblasti, u neutrální dohoda o zprávách s jejím tématem. Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
+     * ({@see OwnTextAgreement::tells()}; zakladatel 17. 12. 2026 „Ano, jedno pravidlo (Doporučeno)“). Rozhoduje dohoda
+     * oblasti šablony; o šabloně bez oblasti, kterou myšlení neposílá, by se řemeslník dozvěděl vždy. Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
      * zařazenou pod klíčem `$key` řekne až jádro tahu po předání ({@see TEMPLATE_SENT}, {@see TEMPLATE_HELD}); `null`, když
      * oznámení nemá být.
      */
     public function pending(ToolRun $run, ?string $room, ?string $personId, string $template, string $key): ?PendingNotice
     {
         $area = $this->templates->get($template)->area();
-        $tells = $room !== null && ($area === null
-            ? app(OwnTextAgreement::class)->tells($run, $room, $personId, CustomerStop::topicOf($template))
-            : app(OwnTextAgreement::class)->tells($run, $room, $personId, null, $area));
+        $tells = $room !== null && ($area === null || app(OwnTextAgreement::class)->tells($run, $room, $personId, null, $area));
 
         return $tells
             ? new PendingNotice(fn (): string => $this->initiated($run->turn, $key, $personId, $template), null)

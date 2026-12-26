@@ -51,8 +51,7 @@ use Carbon\CarbonImmutable;
  *
  * Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) s původem `assistant` a výslovným stropem
  * verdiktu, jako šablonu v režimu zákazník. Odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché hodiny,
- * zeď, zákaz kontaktu i oznámení AI (#36). Statická třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez
- * dopadu ven“, na které stojí už jen zpráva o přijetí (TODO(#56): vlastní oblast). Každá jiná nabízená šablona
+ * zeď, zákaz kontaktu i oznámení AI (#36). Statická třída rizika je `Free`, i když zpráva jde ven: každá nabízená šablona
  * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (dohoda o samostatnosti, #1446).
  * O každé šabloně, kterou Bára poslala sama, dostane řemeslník oznámení, ledaže dohoda říká „sama“ (jedno pravidlo,
@@ -125,7 +124,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return self::class;
     }
 
-    /** Oblast šablony, kterou volání vybírá; šablona bez oblasti a neznámá šablona nic nepřidá. */
+    /** Oblast šablony, kterou volání vybírá; neznámá šablona nic nepřidá, nástroj ji odmítne. */
     public function callRiskTypes(ToolCall $call): array
     {
         $offer = $this->drafts->offer($call);
@@ -218,7 +217,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
     }
 
     /**
-     * Oznámení po předání podle dohody ({@see TemplateNotice::pending()}), stejně pro neutrální šablonu i pro šablonu
+     * Oznámení po předání podle dohody ({@see TemplateNotice::pending()}), stejně pro každou šablonu
      * v povolené oblasti; brána ho při „proveď a oznam“ nechá být ({@see ExecuteAndNotifyDecision}).
      */
     private function pending(ToolRun $run, TemplateOffer $offer, string $key): ?PendingNotice

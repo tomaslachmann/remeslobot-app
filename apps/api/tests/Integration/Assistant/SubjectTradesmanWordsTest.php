@@ -226,7 +226,7 @@ it('instrukce kontroly: domluvený termín dokládá příjezd, starší zpráva
         // Potvrzení termínu ověřuje kód (appointment agreed): příklad pokynu ho nepředbíhá. Odmítnutí slevy má vlastní větu (#1990).
         ->not->toContain('potvrď jí středu');
     // Sdílené odstavce o assistant_said a o pořadí slov platí pro obě kontroly textu zákazníkovi.
-    foreach ([$reply, (new InitiatedMessageCheck)->instructions()] as $instructions) {
+    foreach ([$reply, app(InitiatedMessageCheck::class)->instructions()] as $instructions) {
         expect($instructions)->toContain('Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval). Když text mění údaj ze starší zprávy, posuď ho dál jako opravu.')
             ->toContain('Podklady tradesman_words jdou od nejstarší odpovědi (content.answered). Když řemeslník k téže věci později řekl něco jiného, platí pozdější slova a dřívější oporu nemají. Tvrzení v claims říkají, jak věc stojí teď, a dřívější slova řemeslníka jim neodporují.');
     }

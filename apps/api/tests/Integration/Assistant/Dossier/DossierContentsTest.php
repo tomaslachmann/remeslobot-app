@@ -14,6 +14,7 @@ use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
@@ -193,7 +194,7 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
         ]))
         // Bez povolení nic nesmí sama; zákaz bez oblasti drží všechny a mezi dohodami se větou neopakuje (#56).
         ->and($dossier['autonomy'])->toBe([])
-        ->and($dossier['never_initiate'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers']);
+        ->and($dossier['never_initiate'])->toBe(app(MessageAreas::class)->names());
 });
 
 // Řádek 1 tabulky #261: volná dohoda je ve složce; volných platí víc najednou, tón jen nejkonkrétnější.

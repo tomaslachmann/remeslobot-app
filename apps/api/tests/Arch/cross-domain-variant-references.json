@@ -61,7 +61,7 @@
         "app/Domain/Assistant/Rejections/DisableRejectedAgreement.php": {"Proposals/Subjects/Conversation": ["name"], "Proposals/Types/Notice": ["used"]},
         "app/Domain/Assistant/Rejections/OfferRefusals.php": {"Proposals/Types/Question": ["name", "used"]},
         "app/Domain/Assistant/Replies/HandoffTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"]},
-        "app/Domain/Assistant/Replies/ReceiptConfirmationTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"]},
+        "app/Domain/Assistant/Replies/ReceiptConfirmationTemplate.php": {"Rooms/Outbound/TemplateAreas/MessageReceipts": ["used"]},
         "app/Domain/Assistant/Replies/ReplyPendingTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"]},
         "app/Domain/Assistant/Replies/Waiting/WaitingForTradesman.php": {"Proposals/Subjects/Job": ["name"], "Proposals/Subjects/Room": ["used"]},
         "app/Domain/Assistant/StepLog/TurnSteps.php": {"Conversation/Kinds/StepRef": ["used"]},

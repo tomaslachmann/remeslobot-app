@@ -1,6 +1,7 @@
-import { createSign } from 'node:crypto';
+import { createPrivateKey, createSign } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../speech.ts';
 
 const issuer = 'https://oauth2.googleapis.com/token';
@@ -10,12 +11,22 @@ const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('b
 export type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 export type GeminiSettings = { model: string; region: string; style: string };
 
+function signingKey(pem: string) {
+  try {
+    const key = createPrivateKey(pem);
+    if (key.asymmetricKeyType === 'rsa') return key;
+  } catch {
+    // Nepropagovat chybu obsahující údaje o klíči.
+  }
+  throw new Error('Neplatný klíč servisního účtu v GOOGLE_APPLICATION_CREDENTIALS.');
+}
+
 /** Gemini TTS přes Agent Platform. Styl jde mimo text, pokyn v textu by hlas přečetl nahlas (spike #18). */
 export function geminiSpeech(account: ServiceAccount, { model, region, style }: GeminiSettings): SpeechSynthesizer {
   const { project_id, client_email, private_key } = account;
-  if (!project_id || !client_email || !private_key) throw new Error('Neúplný servisní účet pro hlas.');
-  const host = hosts[region];
-  if (host === undefined) throw new Error(`Neznámý region hlasu ${region} (${Object.keys(hosts).join(', ')}).`);
+  const host = Object.hasOwn(hosts, region) ? hosts[region] : undefined;
+  if (host === undefined) throw new Error(`Neznámý region hlasu VOICE_REGION (${Object.keys(hosts).join(', ')}).`);
+  const key = signingKey(private_key);
   const url = `https://${host}/v1/projects/${encodeURIComponent(project_id)}/locations/${region}/publishers/google/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   let cached: { token: string; until: number } | undefined;
 
@@ -25,7 +36,7 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
     const unsigned = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({
       iss: client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: issuer, iat, exp: iat + 3600,
     });
-    const assertion = unsigned + '.' + createSign('RSA-SHA256').update(unsigned).sign(private_key).toString('base64url');
+    const assertion = unsigned + '.' + createSign('RSA-SHA256').update(unsigned).sign(key).toString('base64url');
     const result = await fetch(issuer, {
       method: 'POST', signal, redirect: 'error',
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
@@ -37,7 +48,7 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
     return data.access_token;
   }
 
-  return async function* ({ text, voice, language, sampleRate, signal, observe }) {
+  const synthesize: SpeechSynthesizer = async function* ({ text, voice, language, sampleRate, signal, observe }) {
     const response = await fetch(url, {
       signal, method: 'POST', redirect: 'error',
       headers: { authorization: 'Bearer ' + await accessToken(signal), 'content-type': 'application/json' },
@@ -51,8 +62,19 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
       }),
     });
     if (!response.ok || !response.body) throw new SpeechFailed('speech_failed', response.status);
-    yield* speechFrames(Readable.from(response.body), observe);
+    // Rozečtené tělo ruší signál přímo: fetch v Node 22 na něj po úklidu paměti přestane reagovat (24 už ne).
+    yield* speechFrames(Readable.fromWeb(response.body as ReadableStream, { signal }), observe);
   };
+
+  // Zahřátí při začátku hovoru (#1011) bez placené syntézy.
+  synthesize.warmup = async (signal) => {
+    await accessToken(signal);
+    // Po HEAD nebo bez dočteného těla fetch spojení zahodí a první věta by otevírala nové.
+    const response = await fetch(`https://${host}/`, { signal, redirect: 'manual' });
+    await response.arrayBuffer();
+  };
+
+  return synthesize;
 }
 
 type TokenDetail = { modality?: string; tokenCount?: number };

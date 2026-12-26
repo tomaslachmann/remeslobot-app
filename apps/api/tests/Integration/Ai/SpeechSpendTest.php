@@ -5,9 +5,7 @@ use App\Domain\Ai\Spending\SpeechSpend;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -86,13 +84,7 @@ it('selhaný zápis řeči dopíše fronta s ID a dnem výkazu a pohlídá strop
     $at = new DateTimeImmutable('2027-01-02T09:00:00Z');
     $record = fn () => app(SpeechSpend::class)->record($company->id, $id, $at, SPEECH_MODEL, 100, 100);
 
-    $owner = DB::connection(Connections::OWNER);
-    $owner->statement('alter table company_spend_days rename to company_spend_days_off');
-    try {
-        $record();
-    } finally {
-        $owner->statement('alter table company_spend_days_off rename to company_spend_days');
-    }
+    CompanySpends::whileUnwritable(fn () => expect($record())->toBeTrue());
 
     expect($alarms)->toHaveCount(1)
         ->and($alarms[0][0])->toContain('dopíše ji fronta')

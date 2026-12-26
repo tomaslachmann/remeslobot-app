@@ -84,7 +84,7 @@ it('aplikace u odpovědi dostane, že jde přečíst; u textu řemeslníka a bez
     expect(array_map(fn (array $entry) => $entry['read_aloud'] ?? 'chybí', $read()->json('entries')))->toBe(['chybí', 'chybí', 'chybí']);
 });
 
-it('hlas parťáka zjistí stránka jednou, ne u každé odpovědi', function () {
+it('hlas parťáka i strop útraty zjistí stránka jednou, ne u každé odpovědi', function () {
     $queries = 0;
     DB::listen(function () use (&$queries) {
         $queries++;

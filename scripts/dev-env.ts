@@ -6,8 +6,8 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Tajemství, která si `pnpm dev` vygeneruje sám (sdílí je compose mezi API a gateway). */
-export const GENERATED_SECRETS = ['GATEWAY_RELAY_SECRET'];
+/** Tajemství, která si `pnpm dev` vygeneruje sám (sdílí je compose mezi API a gateway nebo voice). */
+export const GENERATED_SECRETS = ['GATEWAY_RELAY_SECRET', 'VOICE_SPEND_SECRET'];
 
 const ENV_FILES = ['.env', 'apps/api/.env'];
 

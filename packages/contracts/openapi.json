@@ -2013,7 +2013,7 @@
         "/companies/{company}/conversation/entries/{entry}/speech": {
             "get": {
                 "operationId": "companies.conversation.entries.speech",
-                "description": "Vol\u00e1 slu\u017eba `voice` pod tokenem \u0159emesln\u00edka, ne\u017e text p\u0159evede na zvuk; `text` je\u0161t\u011b nese zna\u010dky tu\u010dn\u00e9ho\na seznam\u016f. Z\u00e1znam z ciz\u00edho rozhovoru, z\u00e1znam, kter\u00fd se ne\u010dte (karta, blok, text \u0159emesln\u00edka, vymazan\u00fd),\ni par\u0165\u00e1k bez vybran\u00e9ho hlasu jsou 404.",
+                "description": "Vol\u00e1 slu\u017eba `voice` pod tokenem \u0159emesln\u00edka, ne\u017e text p\u0159evede na zvuk; `text` je\u0161t\u011b nese zna\u010dky tu\u010dn\u00e9ho\na seznam\u016f. Z\u00e1znam z ciz\u00edho rozhovoru, z\u00e1znam, kter\u00fd se ne\u010dte (karta, blok, text \u0159emesln\u00edka, vymazan\u00fd),\ni par\u0165\u00e1k bez vybran\u00e9ho hlasu jsou 404. Na tvrd\u00e9m stropu \u00fatraty firmy (#2471) je to odm\u00edtnut\u00ed\n`read_aloud_hard_cap`: text se nevyd\u00e1, tak\u017ee placen\u00e1 synt\u00e9za neza\u010dne.",
                 "summary": "Co se z ulo\u017een\u00e9 odpov\u011bdi par\u0165\u00e1ka p\u0159e\u010dte nahlas (#2446) a jak\u00fdm hlasem",
                 "tags": [
                     "Conversation"
@@ -4499,7 +4499,7 @@
         "/companies/{company}/exports/{export}": {
             "get": {
                 "operationId": "companies.exports.show",
-                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo ho u\u017e nem\u00e1 kdo dokon\u010dit: skl\u00e1d\u00e1 se d\u00e9le ne\u017e 2 hodiny, nebo na skl\u00e1d\u00e1n\u00ed \u010dek\u00e1 p\u0159es\n24 hodin. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa archivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se\ns p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed, kter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je\nsoubor `missing.txt` v n\u011bm.",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch nebo kdy\u017e ho\nnahradil nov\u011bj\u0161\u00ed, a `failed`, kdy\u017e se slo\u017eit nepoda\u0159il nebo ho u\u017e nem\u00e1 kdo dokon\u010dit: skl\u00e1d\u00e1 se d\u00e9le ne\u017e 2 hodiny,\nnebo na skl\u00e1d\u00e1n\u00ed \u010dek\u00e1 p\u0159es 24 hodin. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa archivu, kter\u00e1 plat\u00ed do\n`expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed, kter\u00e9 se do archivu\nnedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
                 "summary": "Jak je export na tom",
                 "tags": [
                     "Export"
@@ -4555,7 +4555,7 @@
         "/companies/{company}/exports/{export}/archive": {
             "get": {
                 "operationId": "companies.exports.archive",
-                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch je odpov\u011b\u010f 410 s k\u00f3dem\n`export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
+                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch, nebo kdy\u017e export\nnahradil nov\u011bj\u0161\u00ed, je odpov\u011b\u010f 410 s k\u00f3dem `export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
                 "summary": "Archiv exportu (ZIP) podle odkazu z `download_url`",
                 "tags": [
                     "Export"
@@ -4612,7 +4612,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Odkaz ke sta\u017een\u00ed platil 24 hodin a u\u017e vypr\u0161el. P\u0159iprav si data znovu."
+                                            "const": "Tenhle odkaz u\u017e neplat\u00ed. V aplikaci najde\u0161 nov\u011bj\u0161\u00ed data, nebo si je p\u0159iprav znovu."
                                         }
                                     },
                                     "required": [
@@ -9106,6 +9106,10 @@
                     "read_aloud": {
                         "type": "boolean",
                         "description": "Odpov\u011b\u010f par\u0165\u00e1ka jde p\u0159e\u010d\u00edst nahlas (#2446): aplikace u n\u00ed nab\u00eddne tla\u010d\u00edtko. Pole je jen tam, kde to jde; jinak chyb\u00ed."
+                    },
+                    "read_aloud_blocked": {
+                        "type": "string",
+                        "description": "Pro\u010d \u010dten\u00ed nahlas te\u010f nejde (#2471), v\u011bta pro \u0159emesln\u00edka: aplikace tla\u010d\u00edtko zablokuje a v\u011btu u n\u011bj uk\u00e1\u017ee. Plat\u00ed pro celou firmu v okam\u017eiku odpov\u011bdi, tak\u017ee rozhoduje nejnov\u011bj\u0161\u00ed z\u00e1znam, kter\u00fd aplikace m\u00e1. Pole je jen vedle `read_aloud`, a jen kdy\u017e \u010d\u00edst nejde (tvrd\u00fd strop \u00fatraty); jinak chyb\u00ed."
                     }
                 },
                 "required": [

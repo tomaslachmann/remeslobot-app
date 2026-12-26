@@ -59,7 +59,7 @@ function declaredActionAreas(string $type): array
 test('jeden seznam oblastí: každá oblast akcí je oblast šablon', function () {
     $modules = actionAreaModules();
 
-    expect(array_map(fn (ActionArea $area) => $area->name(), $modules))->toEqualCanonicalizing(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers'])
+    expect(array_map(fn (ActionArea $area) => $area->name(), $modules))->toEqualCanonicalizing(['appointments', 'money', 'invoice_facts', 'messages', 'message_receipts', 'accountant_pack', 'quote_follow_ups', 'papers'])
         ->and(array_values(array_filter($modules, fn (ActionArea $area) => ! $area instanceof TemplateArea)))->toBe([]);
 });
 

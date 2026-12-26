@@ -477,7 +477,8 @@ export interface paths {
          * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem
          * @description Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
          *     a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
-         *     i parťák bez vybraného hlasu jsou 404.
+         *     i parťák bez vybraného hlasu jsou 404. Na tvrdém stropu útraty firmy (#2471) je to odmítnutí
+         *     `read_aloud_hard_cap`: text se nevydá, takže placená syntéza nezačne.
          */
         get: operations["companies.conversation.entries.speech"];
         put?: never;
@@ -1343,11 +1344,11 @@ export interface paths {
         };
         /**
          * Jak je export na tom
-         * @description `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
-         *     když se složit nepodařil nebo ho už nemá kdo dokončit: skládá se déle než 2 hodiny, nebo na skládání čeká přes
-         *     24 hodin. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do `expires_at` a stahuje se
-         *     s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu nedostaly; vyjmenovává je
-         *     soubor `missing.txt` v něm.
+         * @description `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách nebo když ho
+         *     nahradil novější, a `failed`, když se složit nepodařil nebo ho už nemá kdo dokončit: skládá se déle než 2 hodiny,
+         *     nebo na skládání čeká přes 24 hodin. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do
+         *     `expires_at` a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu
+         *     nedostaly; vyjmenovává je soubor `missing.txt` v něm.
          */
         get: operations["companies.exports.show"];
         put?: never;
@@ -1367,8 +1368,8 @@ export interface paths {
         };
         /**
          * Archiv exportu (ZIP) podle odkazu z `download_url`
-         * @description Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách je odpověď 410 s kódem
-         *     `export_expired` a archiv se maže; nová data připraví nový export.
+         * @description Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách, nebo když export
+         *     nahradil novější, je odpověď 410 s kódem `export_expired` a archiv se maže; nová data připraví nový export.
          */
         get: operations["companies.exports.archive"];
         put?: never;
@@ -2631,6 +2632,8 @@ export interface components {
             quick_replies?: string[];
             /** @description Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
             read_aloud?: boolean;
+            /** @description Proč čtení nahlas teď nejde (#2471), věta pro řemeslníka: aplikace tlačítko zablokuje a větu u něj ukáže. Platí pro celou firmu v okamžiku odpovědi, takže rozhoduje nejnovější záznam, který aplikace má. Pole je jen vedle `read_aloud`, a jen když číst nejde (tvrdý strop útraty); jinak chybí. */
+            read_aloud_blocked?: string;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -6974,7 +6977,7 @@ export interface operations {
                         /** @constant */
                         code: "export_expired";
                         /** @constant */
-                        message: "Odkaz ke stažení platil 24 hodin a už vypršel. Připrav si data znovu.";
+                        message: "Tenhle odkaz už neplatí. V aplikaci najdeš novější data, nebo si je připrav znovu.";
                     };
                 };
             };

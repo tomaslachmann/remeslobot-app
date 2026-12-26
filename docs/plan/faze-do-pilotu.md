@@ -37,7 +37,7 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 **Vejde se `pilot-must` do 1. 4. 2027?** Na papíře ano, s rezervou asi 40 % kapacity agentů. Pilot ale nestojí na tempu agentů, nýbrž na čtyřech řetězcích, které začínají u zakladatele:
 
 1. **Přepis řeči:** nahrávky ze stavby a měření providerů (#109) → gateway (#108) → mikrofon a blok v telefonu (#282, #283). Výsledek #109 je potřeba do 11. 12.
-2. **Telnyx:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 16) → telefon (#18, #250–#258, fáze 18). Registrace čísla má dlouhou dobu vyřízení; začít hned.
+2. **Vonage:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 16) → telefon (#120 a #45, fáze 18). Registrace čísla má dlouhou dobu vyřízení; začít hned.
 3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 15.
 4. **Nativní plochy:** Apple Developer účet (do 5. 3. 2027), APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce na skutečném telefonu a TestFlight pro generálku (fáze 19). Do té doby aplikace běží na zakladatelově iPhonu z Xcode bez licence: po 7 dnech se musí nainstalovat znovu, oznámení z APNs a přihlášení přes Apple tam nejdou, Face ID ano.
 
@@ -49,14 +49,14 @@ Fáze jsou jen v GitHub Projectu č. 2: pole `Fáze` (výběr, 19 hodnot s datem
 
 ## Rozpočet na model
 
-Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. platí rozhodnutí zakladatele z 5. 11. 2026: „40–60 € měsíčně (Recommended)“. Plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 16 navíc s minutami SMS a od fáze 18 s minutami Telnyxu a přepisu (odhad 10–20 € za fázi); útrata se dál píše do deníku.
+Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. platí rozhodnutí zakladatele z 5. 11. 2026: „40–60 € měsíčně (Recommended)“. Plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 16 navíc s minutami SMS a od fáze 18 s minutami Vonage a hovorem (mozek a hlas; odhad 10–20 € za fázi); útrata se dál píše do deníku.
 
 ## Ruční kroky zakladatele v příštích dvou týdnech
 
 | Do kdy | Co | Ticket |
 |---|---|---|
 | 7. 11. | Pull `main`, `ANTHROPIC_API_KEY` do `apps/api/.env`, `pnpm install && pnpm dev`, ověřit přihlášení v simulátoru kódem z `storage/logs/laravel.log` | README |
-| 10. 11. | Založit účet Telnyx a požádat o české číslo s hlasem i SMS (doklady, čekání) | #17 |
+| 10. 11. | Založit účet poskytovatele čísla (Vonage) a požádat o české číslo s hlasem i SMS (doklady, čekání) | #17 |
 | 12. 11. | Zavolat O2, T-Mobile, Vodafone: kódy přesměrování nepřijatých hovorů, cena, omezení tarifů | #19 |
 | 13. 11. | Projít scénář fáze 1 v simulátoru a zapsat, co nesedí | fáze 1 |
 | 14. 11. | Začít nahrávat 30–60 min řeči ze stavby (čísla, jména, hluk); dokončit do 27. 11. | #109 |
@@ -289,7 +289,7 @@ Zbytek staré fáze 12 (zápisník, foťák) je sloučený se Šuplíkem a účt
 
 **Odladění:** první provoz mimo Mac: latence z EU, worker pod supervisorem, cron okno ClamAV. Model stejný, evaly jen kouřové po nasazení (do 1 USD). Chyby v logice čekáme u „příště pište sem“ a u retence logu.
 
-**Ručně zakladatel:** VPS podle komentářů v #119 (Hetzner nebo OVH, Frankfurt či Paříž), tajemství na server, DNS pro `remeslobot.cz`, SES ve Frankfurtu (#490), Telnyx číslo z #17 aktivní; právník k #163.
+**Ručně zakladatel:** VPS podle komentářů v #119 (Hetzner nebo OVH, Frankfurt či Paříž), tajemství na server, DNS pro `remeslobot.cz`, SES ve Frankfurtu (#490), Vonage číslo z #17 aktivní; právník k #163.
 
 **Hotovo když:** e-mail projde doopravdy z cizího telefonu a aplikace běží proti VPS.
 
@@ -317,20 +317,24 @@ Zakladatel 14. 11. 2026, doslova: „Až budeme mít báru celou hotovou, poc m�
 
 ## Fáze 18 · Telefon: Bára zvedne hovor, vzkaz a přesměrování · do 26. 3. 2027
 
-**Co si vyzkoušíš (lokálně přes tunel, skutečné číslo):** Z jiného telefonu zavoláš na Bářino číslo a nikdo to nevezme. Bára hovor převezme: „Dobrý den, tady Bára, AI asistentka podlaháře Franty, hovor se nahrává. Franta je na montáži, co potřebujete?“ Řekneš adresu a číslo s pauzami; Bára tě neutne a na konci zopakuje, co si zapsala. Když zavoláš ze skrytého čísla, Bára se zeptá, pak navrhne přiřazení.
+**Co si vyzkoušíš (lokálně přes tunel, skutečné číslo):** Z jiného telefonu zavoláš na Bářino číslo a nikdo to nevezme. Bára hovor převezme: „Dobrý den, tady Bára, AI asistentka podlaháře Franty. Franta je na montáži, co potřebujete?“ Zvuk hovoru se neukládá, jen přepis. Řekneš adresu a číslo s pauzami, můžeš jí skočit do řeči; Bára tě neutne a na konci zopakuje, co si zapsala. Když zavoláš ze skrytého čísla, Bára se zeptá, pak navrhne přiřazení.
 
-**Tickety (pořadí):** #18 spike (zakladatel s agentem, měření b–i) → #250 Telnyx Call Control → #252 automat hovoru a syntéza → #253 kontrakt s Laravelem → #255 režim phone → #256 úvodní věta a čísla.
+**Tickety** (spike #18 a PoC #1006 proběhly, ADR 0034 a 0036; pořadí určuje oddíl „Blokováno“ v ticketech):
+- **Služba `voice`** (#120): #1005 dokumenty, #1008 kontrakt, #1009 kostra, #250 Vonage řízení hovoru, #1010 média, #1011 ústa (Gemini), #251 mozek Realtime, #252 automat hovoru, #253 klient Laravelu, #1012 hlídač relace, #1013 předsyntetizované věty, #1014 nástroje, #1040 srovnání soudců, #1041 a #1042 kontrola vět a soudce, #1043 zápis hovoru, #1044 řízení hovoru, #1045 opravná odpověď, #1015 a #1016 skákání do řeči, #254 zálohy, #1017 `/end`, #1018 metriky, #1029 latence, #1046 evaly soudce.
+- **Hovor v Laravelu** (#45): #255 `/calls` a podpis, #256 úvodní věta a věty z kódu, #1019 režim `phone`, #1020 a #1021 fráze času a ceny, #1022 nástroje, #1047 hovor jako jeden tah, #258 zápis do místnosti, #1026 přerušená a opravená odpověď, #1024 neznámé a soukromé číslo, #1028 evaly.
 
-**Odladění:** týden měření: endpointing v češtině, ozvěna, PCMA vs. L16, čtení čísel. Útrata: Telnyx minuty a přepis (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv a u invariantu odchozí zprávy v hovoru (`control`).
+**Odladění:** týden měření: konec řeči a skákání do řeči v češtině, ozvěna, čtení čísel. Útrata: Vonage minuty, mozek a hlas (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv, u kontroly vět a u zápisu jen toho, co zaznělo.
 
-**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami; rozhodnutí z výsledku #18 (varianta K3 d, nebo záloha LiveKit; tím se otevřou #250–#254 z `needs-info`).
+**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami.
 
-**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky z #18 jsou zapsané.
+**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky hovoru (#1018) jsou zapsané.
 
 ### Druhá polovina týdne: vzkaz, přepojení a přesměrování
-**Co si vyzkoušíš:** Po hovoru přijde na telefon vzkaz: kdo, co, kdy, s nahrávkou a extrakcí; ty ťukneš a Bára zákazníkovi potvrdí termín. Bára tě přepojí na hovor, když řekneš, a smyčka přesměrování se nezacyklí. V aplikaci projdeš průvodce přesměrováním: vybereš operátora, Bára ti nadiktuje kód a ověřovacím hovorem zkontroluje, že to funguje. Minuty hovoru se počítají.
+**Co si vyzkoušíš:** Po hovoru přijde na telefon vzkaz: kdo, co, kdy, s přepisem a shrnutím; ty ťukneš a Bára zákazníkovi potvrdí termín. Bára tě přepojí na hovor, když řekneš, a smyčka přesměrování se nezacyklí. V aplikaci projdeš průvodce přesměrováním: vybereš operátora, Bára ti nadiktuje kód a ověřovacím hovorem zkontroluje, že to funguje. Minuty hovoru se počítají.
 
-**Tickety (pořadí):** #257 vzkaz a extrakce → #258 spojená promluva a minuty → #254 zálohy a ověření na VPS → #331 Telnyx a voice na serveru → #511 latence z EU; #491 přesměrování operátoři → #492 mobil průvodce. Souhrnné: #45, #78, #119, #120.
+**Tickety:**
+- **Po hovoru** (#45): #257 vzkaz, #1023 `/end` a minuty, #1025 přepis a shrnutí, #1030 karta hovoru v mobilu, #1031 oznámení, #1032 odpověď SMS, #1640 rozhodnutí dojde volajícímu, #1641 hovory v hledání, #1642 integrační test hovoru, #1643 odchozí hovor na pokyn.
+- **Server a přesměrování:** #331 `voice` na serveru, #511 latence z EU (přesune se pod #120); #491 přesměrování operátoři → #492 mobil průvodce. Souhrnné: #45, #78, #119, #120.
 
 **Odladění:** latence z EU (#511) proti cíli 1,5 s; eval vzkazu (do 3 USD); minuty 10–20 €. Chyby v logice čekáme u extrakce vzkazu (karanténa) a u minut z `/end`.
 

@@ -1,5 +1,7 @@
 # Telefon: self-host místo LiveKit Cloud? Rešerše ke K3
 
+> **Varianta 2 se po spiku #18 a 13. 11. 2026 změnila:** telefonii dělá Vonage, mozkem hovoru je OpenAI Realtime ve službě `voice`, věty kontroluje soudce ve `voice`, hlasem je Gemini a skákání do řeči je v pilotu. Platí ADR 0034 (`docs/adr/0034-hlas-ve-trech-castech.md`) a ADR 0036 (`docs/adr/0036-telefon-vola-nas-tah-partaka.md`). Text níž je rešerše z 2. 11. 2026 a popisuje stav před tímto rozhodnutím. Zvuk hovoru se neukládá (ADR 0036).
+
 > Rešerše Fable, 2. 11. 2026, k rozhodnutí K3 a K11/N17b v `docs/fable/system-nad-agentem.md` (§2.2 „Telefon (V-B)“, oddíl 11) a k rešerši `docs/fable/system-nad-agentem-reserse.md`, část 3 B. Podnět: zakladatel souhlasí s LiveKit, **pokud to nejde udělat přes VoIP a vlastní službu v Dockeru, klidně v Node.js**. Fakta jsou ověřená z primárních zdrojů 2. 11. 2026 (číslované odkazy v oddílu 7). Co nejde rozhodnout od stolu, je označené **(ověřit ve spiku #18)**. Schváleno zakladatelem 2. 11. 2026; rozhodnutí přijatá v ADR 0041–0043 (a navržená změna ADR 0034, kterou přijme spike #18). Návrh §1.3 (invariant odchozí zprávy) a §2.2 (kontrakt `voice` ↔ Laravel) jsou normativní podklad, dokud je #120 nepřevede do schémat v `packages/contracts`.
 >
 > **Číslování variant:** varianty 1–4 tohoto dokumentu odpovídají K3 v návrhu (11.2) takto: 1 = (c) self-host LiveKit, 2 = (d) Telnyx Media Streaming → služba `voice`, 3 = Pipecat (v návrhu není), 4 = (a) LiveKit Cloud Ship; (b) Cloud Scale s pinningem tu samostatně není.
@@ -115,7 +117,7 @@ Kontrakt je stejný pro varianty 1, 2 i 4: v LiveKitu by ho volal vlastní `llmN
 
 ### Launch
 
-Ponechat variantu 2, pokud pilot splní cíle (oddíl 5). Investovat do kvality konce promluvy, ne do platformy: (a) vyhodnotit Smart Turn v3.2 přes `onnxruntime-node` na českých nahrávkách z pilotu a případně ho doladit na nich (otevřený model i data [17]; nahrávky jen se souhlasem a podle retence); (b) sledovat, zda LiveKit, Deepgram Flux nebo Soniox přidají češtinu do modelu konce promluvy. Pokud by Telnyx nesplnil EU požadavky právníka, záměna za Twilio Media Streams je adaptér ≈ 100 řádků (μ-law 8 kHz, `mark`, `clear`, region IE1 [16]), ale Twilio neumí hlas i SMS na jednom českém čísle (ADR 0034).
+Ponechat variantu 2, pokud pilot splní cíle (oddíl 5). Investovat do kvality konce promluvy, ne do platformy: (a) vyhodnotit Smart Turn v3.2 přes `onnxruntime-node` na českých nahrávkách z pilotu a případně ho doladit na nich (otevřený model i data [17]; zvuk hovorů se neukládá, takže jen nahrávky od testerů se souhlasem a podle retence); (b) sledovat, zda LiveKit, Deepgram Flux nebo Soniox přidají češtinu do modelu konce promluvy. Pokud by Telnyx nesplnil EU požadavky právníka, záměna za Twilio Media Streams je adaptér ≈ 100 řádků (μ-law 8 kHz, `mark`, `clear`, region IE1 [16]), ale Twilio neumí hlas i SMS na jednom českém čísle (ADR 0034).
 
 ---
 

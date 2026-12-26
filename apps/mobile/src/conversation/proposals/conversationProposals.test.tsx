@@ -134,6 +134,12 @@ it('příkaz bez věty složí větu aplikace; bez věty i známého příkazu s
   expect(faceOf(approval({ command: { type: 'neznamy', input: [] } }))).toBeNull();
 });
 
+it('poslat znovu s větou návrhu ukáže ji, ne větu aplikace: u původní nabídky by „neodešla včas“ nebyla pravda (#47)', () => {
+  const text = 'Původní nabídku na 7 000 Kč (Jan Novák) zákazník nedostal. Mám mu ji poslat?';
+
+  expect(faceOf(approval({ text, command: { type: 'resend_message', input: { message_id: 'm', reason: 'quote_not_awaiting' } } }))?.sentence).toBe(text);
+});
+
 it('neznámý příkaz s větou návrhu se ukáže jen s větou, bez obsahu', () => {
   const face = faceOf(approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }));
 

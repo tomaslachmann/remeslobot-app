@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Drafts\Sources;
 
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\Pairing\UniquePairs;
 
 /**
  * Zdroj položky, která v konceptu už je, drží server, ne volající (#1464, review #2154 S1): úprava větou posílá úplný
@@ -17,7 +18,7 @@ use App\Domain\Documents\Drafts\DraftLine;
  * 2. položka s názvem, který má jen jedna ze zbylých poslaných položek bez zdroje a zároveň jen jedna ze zbylých
  *    uložených položek: se zdrojem i bez něj, pokud ji vstup nenese beze změny (review #2154 k3 L2); mezi několika
  *    stejnými názvy rozhodne jen jedinečná cena za jednotku. Průchod se opakuje, dokud něco přiřazuje (pevný bod):
- *    přiřazení jednoho zdroje může udělat název jiného jedinečným, a výsledek tak nezávisí na pořadí ani na tom,
+ *    přiřazení jednoho zdroje může udělat název jiného jedinečným ({@see UniquePairs}), a výsledek tak nezávisí na pořadí ani na tom,
  *    kolikrát se párování pustí (nástroj a úprava konceptu ho pouštějí oba, review #2154 k3 L1).
  * Zdroj, který nejde přiřadit jednoznačně, se na cizí položku nepřilepí: zmizí a Bára se to dozví ({@see self::lost()}).
  * Zdroje, které vstup už nese, se odečtou podle celého klíče (náklad + položka účtenky), takže druhý běh nic nezmění.
@@ -52,19 +53,11 @@ final class KeptSources
                 $assign($index, $index);
             }
         }
-        do {
-            $left = count($kept);
-            foreach ($kept as $index => $source) {
-                $rivals = [...array_values($kept), ...$orphans];
-                $named = [self::alike($rivals, $source, false), self::alike($free, $source, false)];
-                $priced = [self::alike($rivals, $source, true), self::alike($free, $source, true)];
-                if (count($named[0]) === 1 && count($named[1]) === 1) {
-                    $assign($index, (int) array_key_first($named[1]));
-                } elseif (count($priced[0]) === 1 && count($priced[1]) === 1) {
-                    $assign($index, (int) array_key_first($priced[1]));
-                }
-            }
-        } while ($kept !== [] && count($kept) < $left);
+        $named = fn (DraftLine $line) => $line->name;
+        $priced = fn (DraftLine $line) => serialize([$line->name, $line->unitPrice]);
+        foreach (UniquePairs::of($kept, $orphans, $free, [$named, $priced]) as $from => $to) {
+            $assign($from, $to);
+        }
 
         return array_values($lines);
     }
@@ -130,17 +123,6 @@ final class KeptSources
         }
 
         return $orphans;
-    }
-
-    /**
-     * Položky `$among` se stejným názvem jako `$source` (s `$priced` i se stejnou cenou za jednotku).
-     *
-     * @param  array<int, DraftLine>  $among
-     * @return array<int, DraftLine>
-     */
-    private static function alike(array $among, DraftLine $source, bool $priced): array
-    {
-        return array_filter($among, fn (DraftLine $line) => $line->name === $source->name && (! $priced || $line->unitPrice === $source->unitPrice));
     }
 
     private static function key(DraftLine $line): string

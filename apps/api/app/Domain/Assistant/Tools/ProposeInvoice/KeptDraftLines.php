@@ -2,43 +2,67 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
-use App\Domain\Crystallization\References\Reference;
 use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\Pairing\UniquePairs;
 
 /**
- * Řádky upravovaného konceptu s odkazem do ceníku, pro položku, která mezitím platit přestala (#524): řádek, který v
- * konceptu už je, drží své hodnoty. Každý řádek konceptu jde vzít jen jednou, takže další řádek na tutéž vyřazenou
- * položku je nový odkaz a neprojde. Mezi víc řádky téže položky rozhodne stejný název, pak stejná cena za jednotku.
+ * Řádky upravovaného konceptu pro řádky volání, jejichž položka ceníku mezitím platit přestala (#524): řádek, který v
+ * konceptu už je, drží své hodnoty. Páruje se celý seznam najednou a jedna k jedné ({@see UniquePairs}), takže další
+ * řádek na tutéž vyřazenou položku je nový odkaz. Když zbylé řádky konceptu téže položky nedávají stejné hodnoty a
+ * volání neřeklo dost, neuhádne se.
  */
 final class KeptDraftLines
 {
-    /** @var array<int, DraftLine> */
-    private array $lines;
-
-    /** @param  list<DraftLine>  $draft  položky konceptu před zápisem */
-    public function __construct(array $draft)
+    /**
+     * @param  list<DraftLine>  $draft  položky konceptu před zápisem
+     * @param  array<int, SaidRetiredLine>  $said  podle pořadí ve volání
+     * @return array<int, DraftLine|false> podle pořadí ve volání: řádek konceptu, `false`, když nejde říct který;
+     *                                     chybějící klíč je nový odkaz
+     */
+    public static function pair(array $draft, array $said): array
     {
-        $this->lines = array_filter($draft, fn (DraftLine $line) => $line->priceListItemId !== null);
-    }
-
-    /** Ještě nevzatý řádek konceptu s položkou ceníku `$reference`, nebo `null`. */
-    public function take(Reference $reference, string $name, ?int $unitPrice): ?DraftLine
-    {
-        $found = null;
-        $best = -1;
-        foreach ($this->lines as $index => $line) {
-            // Databáze má typ `uuid`, takže totéž ID ve velkých i malých písmenech je jedna položka.
-            $score = ($line->name === $name ? 2 : 0) + ($line->unitPrice === $unitPrice ? 1 : 0);
-            if (strcasecmp((string) $line->priceListItemId, $reference->id) === 0 && $score > $best) {
-                [$found, $best] = [$index, $score];
+        $ids = array_column($said, 'priceListItemId');
+        $stored = array_filter($draft, fn (DraftLine $line) => in_array($line->priceListItemId, $ids, true));
+        $item = fn (DraftLine|SaidRetiredLine $line) => (string) $line->priceListItemId;
+        $quantity = fn (DraftLine|SaidRetiredLine $line) => (float) $line->quantity;
+        $keys = [
+            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $quantity($line), $line->unitPrice]),
+            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $quantity($line)]),
+            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $line->unitPrice]),
+            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name]),
+            $item,
+        ];
+        $kept = [];
+        foreach (UniquePairs::of($stored, [], $said, $keys) as $from => $to) {
+            $kept[$to] = $stored[$from];
+            unset($stored[$from]);
+        }
+        $rest = array_diff_key($said, $kept);
+        // Řádky bez ceny napřed, ať je nerozhodne to, který řádek konceptu si vzal řádek s cenou.
+        uasort($rest, fn (SaidRetiredLine $a, SaidRetiredLine $b) => ($a->unitPrice !== null) <=> ($b->unitPrice !== null));
+        foreach ($rest as $position => $line) {
+            $candidates = array_filter($stored, fn (DraftLine $old) => $old->priceListItemId === $line->priceListItemId);
+            $candidates = array_filter($candidates, fn (DraftLine $old) => $old->unit === $line->unit) ?: $candidates;
+            $candidates = array_filter($candidates, fn (DraftLine $old) => $old->unitPrice === $line->unitPrice) ?: $candidates;
+            if ($candidates === []) {
+                continue;
             }
-        }
-        if ($found === null) {
-            return null;
-        }
-        $line = $this->lines[$found];
-        unset($this->lines[$found]);
+            // Porovná se jen to, co by z řádku konceptu převzal: co volání řeklo, rozhodne samo.
+            $taken = array_unique(array_map(fn (DraftLine $old) => serialize([
+                $old->unit,
+                $line->unitPrice === null ? [$old->unitPrice, $old->origin] : null,
+                $line->vatCode === null ? [$old->vatCode, $old->vatEstimated] : null,
+            ]), $candidates));
+            if (count($taken) > 1) {
+                $kept[$position] = false;
 
-        return $line;
+                continue;
+            }
+            $from = (int) array_key_first($candidates);
+            $kept[$position] = $stored[$from];
+            unset($stored[$from]);
+        }
+
+        return $kept;
     }
 }

@@ -132,10 +132,10 @@ final class SaidInvoiceLines
         // Jen ID ve tvaru UUID jdou do dotazu na ceník; jiná hodnota položku neurčí a je neznámá položka.
         $references = array_values(array_filter(array_map(self::reference(...), $lines), fn (?Reference $reference) => $reference !== null && Str::isUuid($reference->id)));
         $prices = CompanyPrices::current($references);
-        $kept = new KeptDraftLines($draft);
+        $kept = KeptDraftLines::pair($draft, self::retired($lines, $draft, $prices));
         $drafted = [];
         foreach ($lines as $index => $line) {
-            $drafted[] = self::line($line, $index + 1, $prices, $kept);
+            $drafted[] = self::line($line, $index + 1, $prices, $kept[$index] ?? null);
         }
         try {
             // Tvar a meze položek ověří tatáž kontrola jako úprava konceptu, ať neplatná položka koncept nezaloží.
@@ -149,32 +149,65 @@ final class SaidInvoiceLines
     }
 
     /**
-     * @param  array<array-key, mixed>  $line
+     * Řádky volání s odkazem na položku, která v ceníku neplatí, k nalezení jejich řádků konceptu. Cena řečená s DPH se
+     * přepočte sazbou řečenou, jinak společnou řádkům konceptu té položky; bez ní se k párování nepoužije.
+     *
+     * @param  list<array<array-key, mixed>>  $lines
+     * @param  list<DraftLine>  $draft
+     * @return array<int, SaidRetiredLine>
      *
      * @throws Rejection
      */
-    private static function line(array $line, int $position, CompanyPrices $prices, KeptDraftLines $kept): DraftLine
+    private static function retired(array $lines, array $draft, CompanyPrices $prices): array
+    {
+        $retired = [];
+        foreach ($lines as $index => $line) {
+            $reference = self::reference($line);
+            if ($reference === null || $prices->item($reference) !== null) {
+                continue;
+            }
+            $price = self::price($line['unit_price'] ?? null, $index + 1);
+            $saidVat = self::saidVatCode($line, $prices);
+            if ($price !== null && ($line['unit_price_with_vat'] ?? false) === true) {
+                $rates = $saidVat !== null ? [$saidVat] : array_values(array_unique(array_map(
+                    fn (DraftLine $old) => $old->vatCode,
+                    array_filter($draft, fn (DraftLine $old) => $old->priceListItemId === $reference->id),
+                )));
+                $price = count($rates) === 1 ? self::withoutVat($price, $rates[0], $prices, $index + 1) : null;
+            }
+            $retired[$index] = new SaidRetiredLine($reference->id, self::saidName($line), self::quantity($line['quantity'] ?? null), self::saidUnit($line), $price, $saidVat);
+        }
+
+        return $retired;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $line
+     * @param  DraftLine|false|null  $kept  řádek konceptu pro vyřazenou položku ({@see KeptDraftLines::pair()})
+     *
+     * @throws Rejection
+     */
+    private static function line(array $line, int $position, CompanyPrices $prices, DraftLine|false|null $kept): DraftLine
     {
         $reference = self::reference($line);
-        $name = is_string($line['name'] ?? null) ? $line['name'] : '';
+        $name = self::saidName($line);
         $quantity = self::quantity($line['quantity'] ?? null);
-        $unit = Unit::tryFrom(is_string($line['unit'] ?? null) ? $line['unit'] : '');
+        $unit = self::saidUnit($line);
         $price = self::price($line['unit_price'] ?? null, $position);
-        $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
-        $saidVat = $prices->vatPayer ? $saidVat : null;
+        $saidVat = self::saidVatCode($line, $prices);
         $withVat = ($line['unit_price_with_vat'] ?? false) === true && $price !== null;
         // Zdroj (#1464): náklad z volání, položku účtenky podle čísla dosadí server (#1465); že náklad a položka sedí
         // k faktuře, ověří úprava konceptu (`DraftLineSources`).
         [$costId, $receiptLineId] = self::source($line, $position);
         if ($reference !== null) {
-            [$listedUnit, $listedPrice, $listedVat, $itemId, $listedOrigin] = self::listed($reference, $name, $price, $position, $prices, $kept);
+            [$listedUnit, $listedPrice, $listedVat, $itemId, $listedOrigin, $listedEstimated] = self::listed($reference, $position, $prices, $kept);
             if ($unit !== null && $unit !== $listedUnit) {
                 throw new Rejection('invalid_unit', sprintf(self::OTHER_UNIT, $position, $listedUnit->value));
             }
             $price = $withVat ? self::withoutVat($price, $saidVat ?? $listedVat, $prices, $position) : $price;
             $origin = $price === null || $price === $listedPrice ? $listedOrigin : PriceOrigin::Said->value;
 
-            return new DraftLine($name, $quantity, $listedUnit, $price ?? $listedPrice, $saidVat ?? $listedVat, $origin, $itemId, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
+            return new DraftLine($name, $quantity, $listedUnit, $price ?? $listedPrice, $saidVat ?? $listedVat, $origin, $itemId, $saidVat === null && $listedEstimated, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
         }
         if ($price === null) {
             throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
@@ -192,22 +225,25 @@ final class SaidInvoiceLines
     }
 
     /**
-     * Co řádku s odkazem do ceníku platí, když řemeslník neřekl jinak: jednotka, cena, sazba, ID a původ z potvrzené
-     * položky ceníku, jinak z řádku konceptu, který na ni už odkazuje ({@see KeptDraftLines}).
+     * Co řádku s odkazem do ceníku platí, když řemeslník neřekl jinak: jednotka, cena, sazba, ID, původ a příznak odhadu
+     * sazby z potvrzené položky ceníku, jinak z řádku konceptu, který na ni už odkazuje ({@see KeptDraftLines}).
      *
-     * @return array{Unit, int, ?string, string, string}
+     * @return array{Unit, int, ?string, string, string, bool}
      *
-     * @throws Rejection `unknown_price_list_item`
+     * @throws Rejection `unknown_price_list_item`; `invalid_document_line`, když nejde říct, který řádek konceptu to je
      */
-    private static function listed(Reference $reference, string $name, ?int $price, int $position, CompanyPrices $prices, KeptDraftLines $kept): array
+    private static function listed(Reference $reference, int $position, CompanyPrices $prices, DraftLine|false|null $kept): array
     {
         $item = $prices->item($reference);
         if ($item !== null) {
-            return [$item->unit, $item->unit_price, $item->vat_code, $item->id, PriceOrigin::PriceList->value];
+            return [$item->unit, $item->unit_price, $item->vat_code, $item->id, PriceOrigin::PriceList->value, false];
         }
-        $old = $kept->take($reference, $name, $price) ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
+        if ($kept === false) {
+            throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
+        }
+        $old = $kept ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
 
-        return [$old->unit, $old->unitPrice, $old->vatCode, (string) $old->priceListItemId, $old->origin];
+        return [$old->unit, $old->unitPrice, $old->vatCode, (string) $old->priceListItemId, $old->origin, $old->vatEstimated];
     }
 
     /**
@@ -287,6 +323,28 @@ final class SaidInvoiceLines
         $id = $item >= 1 && $item <= ReceiptLinesReading::MAX_LINES ? ReceiptLines::idAt($costId, $item) : null;
 
         return [$costId, $id ?? throw new Rejection('invalid_line_source', sprintf(self::UNKNOWN_RECEIPT_ITEM, $position, $item))];
+    }
+
+    /** @param  array<array-key, mixed>  $line */
+    private static function saidName(array $line): string
+    {
+        return is_string($line['name'] ?? null) ? $line['name'] : '';
+    }
+
+    /** @param  array<array-key, mixed>  $line */
+    private static function saidUnit(array $line): ?Unit
+    {
+        return Unit::tryFrom(is_string($line['unit'] ?? null) ? $line['unit'] : '');
+    }
+
+    /**
+     * Řečená sazba; neplátce sazbu nemá.
+     *
+     * @param  array<array-key, mixed>  $line
+     */
+    private static function saidVatCode(array $line, CompanyPrices $prices): ?string
+    {
+        return $prices->vatPayer && is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
     }
 
     /** Neprázdný text bez bílých znaků na okrajích, jinak `null`. */

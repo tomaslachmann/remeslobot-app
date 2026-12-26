@@ -32,6 +32,9 @@ use ValueError;
  * i zaokrouhlení hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi jeho
  * kontrolami a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže nulová sleva
  * dá přesně součty, které zákazník dostal.
+ *
+ * Položka po slevě si drží cenu před ní (`price_before_discount`). S `$beforeDiscount` se počítá z ní, takže nová sleva
+ * dřívější nahradí a neodečte se znovu (#47); bez něj z cen verze, jak jsou.
  */
 final class DiscountedTotals
 {
@@ -40,12 +43,12 @@ final class DiscountedTotals
      *
      * @throws Rejection když verzi nejde spočítat (položka, sazba, částka mimo rozsah)
      */
-    public static function of(QuoteRevision $revision, int $discountBp): ComputedTotals
+    public static function of(QuoteRevision $revision, int $discountBp, bool $beforeDiscount = false): ComputedTotals
     {
         if ($discountBp < 0 || $discountBp > PriceBasis::WHOLE_BP) {
             throw new Rejection('invalid_discount', 'Sleva je od 0 do 10000 setin procenta.');
         }
-        $rows = $revision->lines();
+        $rows = self::rows($revision, $beforeDiscount);
         try {
             $date = LocalDate::fromString($revision->taxable_date);
             $payment = PaymentMethod::from($revision->payment_method);
@@ -66,19 +69,35 @@ final class DiscountedTotals
      *
      * @throws Rejection když verzi nejde spočítat nebo je sleva mimo rozsah
      */
-    public static function content(QuoteRevision $revision, int $discountBp): QuoteContent
+    public static function content(QuoteRevision $revision, int $discountBp, bool $beforeDiscount = false): QuoteContent
     {
         if ($discountBp < 1 || $discountBp > PriceBasis::WHOLE_BP) {
             throw new Rejection('invalid_discount', 'Sleva do nabídky je od 1 do 10000 setin procenta.');
         }
         try {
-            $lines = self::discounted($revision->lines(), $discountBp);
+            $lines = self::discounted(self::rows($revision, $beforeDiscount), $discountBp);
             $payment = PaymentMethod::from($revision->payment_method);
         } catch (InvalidArgumentException|ValueError) {
             throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');
         }
 
         return new QuoteContent($lines, $revision->price_basis, $revision->taxable_date, $revision->valid_until, $payment);
+    }
+
+    /** Je ve verzi položka snížená slevou? */
+    public static function isDiscounted(QuoteRevision $revision): bool
+    {
+        return array_any($revision->lines(), fn (array $row): bool => ($row['price_before_discount'] ?? null) !== null);
+    }
+
+    /**
+     * Položky verze; s `$beforeDiscount` za ceny před slevou, kterou nesou.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function rows(QuoteRevision $revision, bool $beforeDiscount): array
+    {
+        return array_map(fn (array $row): array => $beforeDiscount && isset($row['price_before_discount']) ? [...$row, 'unit_price' => $row['price_before_discount']] : $row, $revision->lines());
     }
 
     /**
@@ -98,7 +117,7 @@ final class DiscountedTotals
             $line = self::line($row);
             $original[$index] = $line->unitPrice;
             $item = $line->forTotals();
-            $lines[$index] = self::priced($line, self::lowered($line->unitPrice, $discountBp));
+            $lines[$index] = self::priced($line, self::lowered($line->unitPrice, $discountBp), $line->unitPrice);
             $key = "{$item->vatMode}|{$item->vatCode}";
             $groups[$key]['lines'][] = $index;
             $groups[$key]['residue'] = ExactAmount::sum([$groups[$key]['residue'] ?? 0, self::lowered($item->amount(), $discountBp), -$lines[$index]->forTotals()->amount()]);
@@ -133,7 +152,7 @@ final class DiscountedTotals
         }
         $price = ExactAmount::mulDiv($target, 1000, $thousandths);
         foreach ([$price, $price - 1, $price + 1] as $candidate) {
-            $carried = self::priced($line, $candidate);
+            $carried = self::priced($line, $candidate, $originalPrice);
             if ($candidate >= 0 && $candidate <= $originalPrice && $carried->forTotals()->amount() === $target) {
                 return $carried;
             }
@@ -148,10 +167,10 @@ final class DiscountedTotals
         return ExactAmount::mulDiv($amount, PriceBasis::WHOLE_BP - $discountBp, PriceBasis::WHOLE_BP);
     }
 
-    /** Položka `$line` s cenou za jednotku `$unitPrice`, jinak beze změny. */
-    private static function priced(QuoteLine $line, int $unitPrice): QuoteLine
+    /** Položka `$line` s cenou za jednotku `$unitPrice` po slevě z `$originalPrice`, jinak beze změny. */
+    private static function priced(QuoteLine $line, int $unitPrice, int $originalPrice): QuoteLine
     {
-        return new QuoteLine($line->name, $line->quantity, $line->unit, $unitPrice, $line->vatMode, $line->vatCode, $line->origin, $line->priceListItemId, $line->vatEstimated);
+        return new QuoteLine($line->name, $line->quantity, $line->unit, $unitPrice, $line->vatMode, $line->vatCode, $line->origin, $line->priceListItemId, $line->vatEstimated, $originalPrice);
     }
 
     /**

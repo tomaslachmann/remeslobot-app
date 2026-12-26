@@ -71,15 +71,15 @@ final readonly class CustomerFollowUp
 
     /**
      * Předává karta odpověď zákazníkovi a je na to teď ta správná chvíle: karta bez příkazu hned po odpovědi (`$settled`
-     * false), karta s příkazem až po vyřízení, a jen když příkaz prošel (#1073) a zprávu zákazníkovi nenese karta z jeho
-     * provedení ({@see RelayedAnswers::sentByCard()}, #1819). Jedna definice pro spouštěč navazujícího tahu, pro odpovědi,
+     * false), karta s příkazem až po vyřízení, a jen když příkaz prošel (#1073). Nikdy, když zprávu zákazníkovi nese karta,
+     * která z odpovědi vznikla ({@see RelayedAnswers::sentByCard()}, #1819; po slevě ťuknutím i větou). Jedna definice pro spouštěč navazujícího tahu, pro odpovědi,
      * které tah zákazníka vidí v `in_flight` (#1993), i pro to, co zastaví jinou zprávu zákazníkovi ({@see AnswerRelay}).
      */
     public function relaysNow(Proposal $proposal, bool $settled): bool
     {
         // Odpověď na kartu vymazaného člověka (#296) se nepředává: nevznikne tah ani hlášení o nepředané odpovědi.
         return ! $proposal->erased() && $this->relayed->toCustomer($proposal) && $this->waitsForCommand($proposal) === $settled
-            && (! $settled || ($proposal->outcome === SettlementOutcome::Answered && ! $this->relayed->sentByCard($proposal)));
+            && (! $settled || $proposal->outcome === SettlementOutcome::Answered) && ! $this->relayed->sentByCard($proposal);
     }
 
     /**

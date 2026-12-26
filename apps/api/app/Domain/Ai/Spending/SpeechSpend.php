@@ -36,10 +36,11 @@ final readonly class SpeechSpend
      *
      * @param  int  $audioTokens  0 = poskytovatel je neohlásil (přerušené čtení)
      * @param  int  $audioMs  délka přijatého zvuku; bez zvukových tokenů se z ní odhadnou. 0 = neznáme
+     * @return bool `false` = útrata se nezapsala ani nezařadila do fronty; výkaz je potřeba doručit znovu
      *
      * @throws InvalidArgumentException neplatný výkaz nebo neznámá firma; opakovat ho nemá smysl
      */
-    public function record(string $companyId, string $callId, DateTimeImmutable $occurredAt, string $model, int $textTokens, int $audioTokens, int $audioMs = 0): void
+    public function record(string $companyId, string $callId, DateTimeImmutable $occurredAt, string $model, int $textTokens, int $audioTokens, int $audioMs = 0): bool
     {
         if (! Str::isUuid($callId) || $textTokens < 0 || $audioTokens < 0 || $audioMs < 0) {
             throw new InvalidArgumentException('Neplatné ID nebo spotřeba syntézy.');
@@ -62,14 +63,14 @@ final readonly class SpeechSpend
             }, Connections::LOG);
         } catch (Throwable $e) {
             // Jen kód a třída: zpráva výjimky nese SQL s hodnotami.
-            RecoverCompanySpend::schedule($companyId, $callId, $at, $spend, sprintf('Zápis útraty za řeč selhal: %s %s.', $e::class, $e->getCode()));
-
-            return;
+            return RecoverCompanySpend::schedule($companyId, $callId, $at, $spend, sprintf('Zápis útraty za řeč selhal: %s %s.', $e::class, $e->getCode()));
         }
 
         if (! $known) {
             throw new InvalidArgumentException('Neznámá firma.');
         }
+
+        return true;
     }
 
     /** Model mimo ceník se jako u tahů započte odhadem ({@see CallSpend}). */

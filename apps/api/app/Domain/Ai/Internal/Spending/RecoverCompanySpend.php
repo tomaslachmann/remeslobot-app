@@ -51,8 +51,9 @@ final class RecoverCompanySpend implements ShouldQueue
      * určí volající, databáze teď možná neodpovídá. Když nejde ani zařadit, zůstanou čísla v alarmu.
      *
      * @param  string  $reason  důvod selhání bez obsahu volání
+     * @return bool `false` = job se nezařadil a útrata zatím není nikde než v alarmu
      */
-    public static function schedule(string $companyId, string $callId, string $occurredAt, CallSpend $spend, string $reason): void
+    public static function schedule(string $companyId, string $callId, string $occurredAt, CallSpend $spend, string $reason): bool
     {
         $job = new self($companyId, $callId, $occurredAt, $spend);
         $job->delay(self::FIRST_ATTEMPT_DELAY);
@@ -62,10 +63,12 @@ final class RecoverCompanySpend implements ShouldQueue
         } catch (Throwable $e) {
             SpendAlarms::notQueued($job, $e);
 
-            return;
+            return false;
         }
 
         SpendAlarms::recordFailed($job, $reason);
+
+        return true;
     }
 
     public function handle(): void

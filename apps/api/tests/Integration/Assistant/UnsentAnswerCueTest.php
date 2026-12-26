@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -48,6 +49,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | „ne“ na odpověď zákazníkovi, ťuknutím i větou v rozhovoru | podnět nad místností počká hodinu od vyřízení, pak ho vezme myšlení |
  * | „ne“ větou na zprávu, kterou začal řemeslník | podnět nevznikne: reaguje jen tah řemeslníka |
+ * | odmítnutá žádost o termín, na kterou se zeptalo myšlení | stráž ji neodkládá: karta zprávu zákazníkovi nenese |
  * | měkký strop útraty | podnět odčeká dávku a pak zbytek hodiny |
  * | zákazník mezitím odpověď dostal | podnět se nezahodí, Hlídač ve složce vidí, že zákazník nečeká |
  * | schválená odpověď (ťuknutím i větou), jejíž příkaz neprošel | totéž jako po „ne“: podnět po hodině; věta je ve složce v `said` |
@@ -164,6 +166,19 @@ it('„ne“ větou na zprávu, kterou začal řemeslník: podnět nevznikne, re
 
     expect(Proposals::load($this->scene->company, $reply['card'])->settled_at)->not->toBeNull()
         ->and(Proposals::settledCue($this->scene->company, $reply['card']))->toBeNull();
+});
+
+it('odmítnutá žádost o termín zprávu zákazníkovi nenese: podnět z ní se neodkládá', function () {
+    $scene = $this->scene;
+    $room = (string) CompanyContext::run($scene->company->id, fn () => JobCustomerRoom::of($scene->jobId));
+    $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-12 09:00'));
+    $payload = ['kind' => 'appointment_request', 'appointment_id' => $appointment, 'version' => CompanyContext::run($scene->company->id, fn () => $scene->load($appointment)->version)];
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('question', $payload, $room, turnId: Turns::finished($scene->company, AssistantMode::Watcher, $room))));
+    CustomerReplyCards::drain();
+    CardAnswers::answer($scene, $card, ['option' => 'decline']);
+    $cue = Proposals::settledCue($scene->company, $card);
+
+    expect($cue?->only(['subject_id', 'batched_at']))->toBe(['subject_id' => $room, 'batched_at' => null]);
 });
 
 it('měkký strop: podnět odčeká dávku a pak ještě zbytek hodiny od vyřízení', function () {

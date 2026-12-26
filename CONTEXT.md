@@ -602,7 +602,7 @@ _Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 
 **Přeověření zprávy**:
-Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu).
+Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu, verze dokumentu).
 _Kód_: Recheck, `status_reason`
 _Avoid_: validace, kontrola obsahu
 

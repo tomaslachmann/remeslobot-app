@@ -190,6 +190,7 @@ services:
       API_URL: http://api:8000/api
       VOICE_SPEND_SECRET: ${VOICE_SPEND_SECRET:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
+      VOICE_SYNTHESIZER: ${VOICE_SYNTHESIZER:-gemini}
       VOICE_MODEL: ${VOICE_MODEL:-gemini-3.8-flash-lite-tts}
       VOICE_REGION: ${VOICE_REGION:-eu}
       VOICE_SAMPLE_RATE: ${VOICE_SAMPLE_RATE:-24000}

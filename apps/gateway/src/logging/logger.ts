@@ -1,5 +1,6 @@
 // Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
-// uzavřený (úroveň, událost, kód, prefix cesty, port, druh chyby, délka a spotřeba řeči), aby se do logu nedostal token,
+// uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, volající jen jako značka, druh chyby,
+// délka a spotřeba řeči), aby se do logu nedostal token,
 // cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
 // v textu chyby může být cokoli z toho.
 type Level = 'info' | 'warn' | 'error';
@@ -14,6 +15,9 @@ export type LogEvent =
   | 'identify_recheck_failed'
   | 'storefront_api_failed'
   | 'storefront_poll_refused'
+  | 'call_started'
+  | 'call_transcript_redacted'
+  | 'call_ended'
   | 'voice_listening'
   | 'speech_synthesized'
   | 'speech_spend_failed'
@@ -27,6 +31,9 @@ export interface LogFields {
   /** Konstanta kanálu, nikdy adresa požadavku: v té je ID firmy, slug a kurzor. */
   prefix?: string | undefined;
   port?: number;
+  /** Lokální ID deníku, ne identifikátor od operátora. Číslo volajícího se nikdy nezapisuje. */
+  journalId?: string;
+  caller?: '***' | 'withheld';
   /** Zachycená chyba; do logu jde jen její druh. */
   error?: unknown;
   /** Kolik vteřin řeči vzniklo (#2446) a jestli doběhla celá. */
@@ -47,8 +54,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, error, seconds, complete, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, caller, error, seconds, complete, inputTokens, outputTokens } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, inputTokens, outputTokens }));
 }
 
 export const log = {

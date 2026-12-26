@@ -103,7 +103,11 @@ function bind(ws: WebSocket, connect: Connect) {
   });
   void guard(() => connect({
     outbound, signal: controller.signal,
-    close: () => ws.close(),
+    // Zvuk i syntéza končí hned; mrtvá linka by zavření potvrdila až po sekundách.
+    close() {
+      close();
+      ws.close();
+    },
     onSent(listener) {
       sent.add(listener);
       return () => { sent.delete(listener); };

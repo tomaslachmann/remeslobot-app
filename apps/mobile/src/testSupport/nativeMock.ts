@@ -162,6 +162,7 @@ const idle = () => ({ start: () => undefined, stop: () => undefined });
  */
 export const reactNativeMock = {
   ActivityIndicator: 'ActivityIndicator',
+  Image: 'Image',
   AccessibilityInfo: {
     isReduceMotionEnabled: () => Promise.resolve(nativeSystem.reduceMotion),
     addEventListener: (_event: string, listener: (enabled: boolean) => void) => {

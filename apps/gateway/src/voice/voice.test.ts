@@ -131,11 +131,52 @@ it('selhání syntézy je v logu se stavem, bez textu odpovědi a bez tokenu', a
   expect(output.mock.calls.flat().join()).not.toMatch(/Cena|tajny-token/);
 });
 
+it('syntéza bez zvuku je selhání, ne prázdná nahrávka', async () => {
+  const { url } = await listen(async function* () {});
+
+  expect((await fetch(url(entry), { headers })).status).toBe(502);
+  expect(logged()).toEqual([{ level: 'error', event: 'speech_failed', error: 'Error' }]);
+});
+
 it('výpadek API je v logu a telefon dostane 502', async () => {
   const { url } = await listen(vi.fn<SpeechSynthesizer>(), () => Response.json({ message: 'Cena' }, { status: 500 }));
 
   expect((await fetch(url(entry), { headers })).status).toBe(502);
   expect(logged()).toEqual([{ level: 'error', event: 'speech_api_failed', status: 500 }]);
+});
+
+it('nedostupné API se v logu odliší od selhání hlasu', async () => {
+  const { url } = await listen(vi.fn<SpeechSynthesizer>(), () => { throw new TypeError('Cena'); });
+
+  expect((await fetch(url(entry), { headers })).status).toBe(502);
+  expect(logged()).toEqual([{ level: 'error', event: 'speech_api_failed', error: 'TypeError' }]);
+});
+
+it('text nad mez jednoho čtení se nesyntetizuje', async () => {
+  const speech = vi.fn<SpeechSynthesizer>();
+  const { url } = await listen(speech, () => Response.json({ ...spoken, text: 'a'.repeat(2001) }));
+
+  expect((await fetch(url(entry), { headers })).status).toBe(422);
+  expect(speech).not.toHaveBeenCalled();
+});
+
+it('zaseknutá syntéza se po dvou minutách zvuku utne a je v logu', async () => {
+  const { url } = await listen(async function* () { for (;;) yield Buffer.alloc(48_000 * 50); });
+
+  await expect(fetch(url(entry), { headers }).then((response) => response.arrayBuffer())).rejects.toThrow();
+  await vi.waitFor(() => expect(logged().map(({ event }) => event)).toEqual(['speech_synthesized', 'speech_failed']));
+});
+
+it('druhý dotaz na totéž čtení nespustí druhou placenou syntézu', async () => {
+  const { speech, cancelled } = endless();
+  const synthesize = vi.fn(speech);
+  const { url } = await listen(synthesize);
+  const first = await fetch(url(entry), { headers });
+
+  expect((await fetch(url(entry), { headers })).status).toBe(429);
+  expect(synthesize).toHaveBeenCalledOnce();
+  expect(cancelled).toEqual([]);
+  await first.body!.cancel();
 });
 
 const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -219,4 +260,11 @@ it('odmítnutý výkaz neopakuje a v logu nechá jen stav', async () => {
   await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123);
   expect(send).toHaveBeenCalledTimes(1);
   expect(logged()).toEqual([{ level: 'error', event: 'speech_spend_failed', status: 401 }]);
+});
+
+it('chyba Gemini uprostřed proudu a useknutá událost jsou selhání, ne konec řeči', async () => {
+  const read = async (input: string) => { for await (const _frame of speechFrames(Readable.from([input]), () => {})); };
+
+  await expect(read('data: {"error":{"code":503}}\n\n')).rejects.toMatchObject({ event: 'speech_failed', status: 503 });
+  await expect(read('data: {"candidates":[]}')).rejects.toMatchObject({ event: 'speech_failed' });
 });

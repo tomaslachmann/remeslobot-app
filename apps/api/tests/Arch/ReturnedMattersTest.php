@@ -26,6 +26,7 @@ test('každé přeověření, které zprávu stahuje bez otázky, má věc v reg
         'payment_question' => 'Faktura: modul přidá díl B (#2448).',
         'appointment_not_agreed' => 'Termín: modul přidá díl C (#2449); po padlém přesunu se původní čas potvrdí rovnou podle dohody (výjimka v ADR 0050).',
         'appointment_not_awaiting' => 'Termín: posoudí díl C (#2449). Zprávu nese verze čekání termínu.',
+        'paper_not_current' => 'Dokument: starší verzi dokumentu nejde vrátit (zahození ruší celý dokument), takže se nemá co vrátit (ADR 0050). Modul s otázkou přibude, až to půjde.',
         'offered_slots_taken' => 'Termín: posoudí díl C (#2449). Nabídnutý čas, který někdo obsadil, se uvolní jen rozhodnutím o cizím termínu.',
     ];
     $silent = array_values(array_map(fn (Recheck $recheck): string => $recheck->name(), array_filter(app(Rechecks::class)->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())));

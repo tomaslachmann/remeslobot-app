@@ -3,12 +3,16 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CancelCost;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\UnsentMonths;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
@@ -25,6 +29,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Exports\AccountantPacks;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 
@@ -47,7 +52,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/pack-supplement-'.Str::uuid7()]);
-    Queue::fake([BuildExport::class, RenderDocumentPdf::class]);
+    Queue::fake([BuildExport::class, RenderDocumentPdf::class, ScanFileObject::class]);
     Outbound::at('2026-11-20 10:00');
     $this->company = GoldenDocuments::company(false);
     $this->accountant = AccountantPacks::accountant($this->company);
@@ -216,6 +221,22 @@ it('starší měsíc jen s fakturou se připomene, se zrušeným nákladem ne', 
 
     expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($november))))
         ->toBe('Podklady za říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.');
+});
+
+it('starší měsíce se připomenou od nejstaršího a každý jednou, i měsíc jen s nákladem bez data nákupu', function () {
+    Outbound::at('2026-08-15 10:00');
+    FileFixtures::bindRetention();
+    $photo = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('bez-data')), 'company', $this->company->id, 'communication');
+    $undated = CompanyActions::run($this->company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, null, 'Hornbach Brno', null, 20005, 'CZK', null, ['purchased_on']), actor: Actor::tradesman($this->company->id, Proposals::tradesman($this->company)));
+    expect($undated->ok())->toBeTrue((string) $undated->reason);
+    Outbound::at('2026-11-20 10:00');
+    GoldenDocuments::issue($this->company, DocumentDrafts::create($this->company), [...CreditNotes::INVOICE, 'taxable_date' => '2026-10-30'], now()->toIso8601String());
+    AccountantPacks::cost($this->company, '2026-10-15');
+    AccountantPacks::cost($this->company, '2026-09-15');
+    $november = AccountantPacks::ready($this->company, '2026-11-01');
+
+    expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($november))))
+        ->toBe('Podklady za srpen 2026, září 2026 a říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.');
 });
 
 it('výmaz účetní: listopad nová nemá, takže se místo doplňku připomene celý', function () {

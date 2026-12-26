@@ -1,4 +1,4 @@
-import { createSign } from 'node:crypto';
+import { createPrivateKey, createSign } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../speech.ts';
@@ -10,12 +10,23 @@ const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('b
 export type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 export type GeminiSettings = { model: string; region: string; style: string };
 
+function signingKey(pem: string) {
+  try {
+    const key = createPrivateKey(pem);
+    if (key.asymmetricKeyType === 'rsa') return key;
+  } catch {
+    // Nepropagovat chybu obsahující údaje o klíči.
+  }
+  throw new Error('Neplatný klíč servisního účtu v GOOGLE_APPLICATION_CREDENTIALS.');
+}
+
 /** Gemini TTS přes Agent Platform. Styl jde mimo text, pokyn v textu by hlas přečetl nahlas (spike #18). */
 export function geminiSpeech(account: ServiceAccount, { model, region, style }: GeminiSettings): SpeechSynthesizer {
   const { project_id, client_email, private_key } = account;
   if (!project_id || !client_email || !private_key) throw new Error('Neúplný servisní účet pro hlas.');
-  const host = hosts[region];
-  if (host === undefined) throw new Error(`Neznámý region hlasu ${region} (${Object.keys(hosts).join(', ')}).`);
+  const host = Object.hasOwn(hosts, region) ? hosts[region] : undefined;
+  if (host === undefined) throw new Error(`Neznámý region hlasu VOICE_REGION (${Object.keys(hosts).join(', ')}).`);
+  const key = signingKey(private_key);
   const url = `https://${host}/v1/projects/${encodeURIComponent(project_id)}/locations/${region}/publishers/google/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   let cached: { token: string; until: number } | undefined;
 
@@ -25,7 +36,7 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
     const unsigned = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({
       iss: client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: issuer, iat, exp: iat + 3600,
     });
-    const assertion = unsigned + '.' + createSign('RSA-SHA256').update(unsigned).sign(private_key).toString('base64url');
+    const assertion = unsigned + '.' + createSign('RSA-SHA256').update(unsigned).sign(key).toString('base64url');
     const result = await fetch(issuer, {
       method: 'POST', signal, redirect: 'error',
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),

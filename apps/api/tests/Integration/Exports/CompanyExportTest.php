@@ -183,6 +183,8 @@ it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřej
     $this->withToken($this->token)->getJson($this->base)->assertOk()->assertJsonPath('latest.state', 'failed');
 
     expect(($this->start)()->json('id'))->not->toBe($lost);
+    // Neúspěšný se už neskládá: vadná část by úlohu shodila.
+    exportOnly(brokenPart());
     ($this->build)($lost);
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
     expect(app(ArchiveStore::class)->find($this->companyId, $lost))->toBeNull();
@@ -195,9 +197,13 @@ it('export, který ve frontě čekal déle než lhůtu skládání, se složí; 
     $id = ($this->start)()->json('id');
     $this->travel(CompanyExport::STUCK_AFTER_HOURS + 1)->hours();
     $started = fn (): ?string => CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($id)->started_at?->toIso8601String());
+    $version = fn (): int => CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($id)->version);
+    $queued = $version();
     exportOnly(brokenPart());
 
     expect(fn () => ($this->build)($id))->toThrow(RuntimeException::class);
+    // Na verzi stojí spuštění, které export mezitím přečetlo jako zaseknutý.
+    expect($version())->toBeGreaterThan($queued);
     $first = $started();
     $this->travel(5)->minutes();
     ($this->build)($id, 3);
@@ -255,6 +261,8 @@ it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaž
 
     $this->travelTo('2027-03-02 09:59:59');
     $this->artisan('exports:clean')->assertSuccessful();
+    // Lhůta zaseknutí se hotového exportu netýká (#1622).
+    ($this->show)($id)->assertJsonPath('state', 'ready');
     $this->withToken($this->token)->get($url)->assertOk();
 
     $this->travelTo('2027-03-02 10:00:00');

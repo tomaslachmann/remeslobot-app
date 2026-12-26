@@ -23,8 +23,9 @@ use App\Domain\Rooms\RoomCustomer;
  * zpráva, jak prošla kontrolou tvrzení a jak ji řemeslník na kartě viděl, nepovinné `topic` téma, které u ní Bára
  * označila. Zpráva je vždy Bářina, i na jeho pokyn (zakladatel 17. 12. 2026: „Vždy Bářina (Doporučeno)“): jde s původem
  * `tradesman` (po souhlasu hned, v noci „Ráno v …“; ze zamyšlení stejně, zakladatel 23. 12. 2026), ale autor je parťák, takže převzetí jí dá oznámení AI
- * a při prvním kontaktu i firmu. Tvrzení se po schválení znovu nekontrolují: kontrola proběhla před kartou a řemeslník
- * text schválil.
+ * a při prvním kontaktu i firmu. Model text po schválení znovu nekontroluje: kontrola proběhla před kartou a řemeslník
+ * text schválil. Tvrzení, o která se opírá (`claims`, cena nabídky v nedoručené zprávě), ale jdou s ní a ověří je kód před odesláním
+ * stejně jako u každé zprávy z fronty.
  *
  * Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ ale platí i při schválení, ať přišly kdykoli (zakladatel
  * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla jako pro Bářin vlastní text při

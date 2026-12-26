@@ -21,6 +21,8 @@ export type PhoneResult<T> = { ok: true; value: T } | Failed;
  */
 export function phoneBackend(apiUrl: string, secret: string, limits: PhoneLimits = PHONE_LIMITS, send = fetch) {
   if (secret.trim().length < 32) throw new Error('Tajemství podpisu telefonu musí mít alespoň 32 znaků.');
+  // Vadná adresa selže tady, ne až v hovoru.
+  const calls = new URL('/internal/phone/calls', apiUrl);
 
   function failed(request: PhoneRequest, failure: PhoneFailure, fields: Pick<LogFields, 'callId' | 'status' | 'code'>): Failed {
     log.error('phone_request_failed', { request, failure, ...fields });
@@ -31,9 +33,9 @@ export function phoneBackend(apiUrl: string, secret: string, limits: PhoneLimits
   /** ID hovoru jde do cesty; mimo tvar kontraktu by vedlo na jiný endpoint. */
   async function post<T>(request: PhoneRequest, id: string, path: string, payload: object, shape: Shape<T>, success = 200): Promise<PhoneResult<T>> {
     if (!callId(id)) return failed(request, 'rejected', { code: 'invalid_request' });
-    const url = new URL(`/internal/phone/calls${path}`, apiUrl);
+    const url = new URL(calls.pathname + path, calls);
     const body = JSON.stringify(payload);
-    const response = await postWithRetries(url, body, () => signedHeaders(secret, url.pathname, body), limits[request], send);
+    const response = await postWithRetries(url, body, () => signedHeaders(secret, url.pathname, body), limits[request], readText, send);
     const status = response?.status;
     if (!response || response.status >= 500) return failed(request, 'unavailable', { callId: id, status });
     const answer = parse(response.text);
@@ -63,6 +65,16 @@ export function phoneBackend(apiUrl: string, secret: string, limits: PhoneLimits
     endCall: (id: string, end: EndCallRequest): Promise<PhoneResult<undefined>> =>
       post('end_call', id, `/${id}/end`, end, noContent, 204),
   };
+}
+
+/** Odmítnutí platí i bez těla, opakovat se nesmí; u úspěchu je nepřečtené tělo chyba sítě. */
+async function readText(response: Response): Promise<string> {
+  try {
+    return await response.text();
+  } catch (error) {
+    if (response.status >= 400) return '';
+    throw error;
+  }
 }
 
 function parse(body: string): unknown {

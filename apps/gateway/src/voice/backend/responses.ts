@@ -5,12 +5,18 @@ import {
 } from '@remeslobot/contracts';
 import { count, either, flag, list, matching, object, oneOf, optional, record, text, type Shape } from './shape.ts';
 
-/* Tvary odpovědí podle `packages/contracts/phone/*.json`; shodu s příklady a mezemi schémat hlídá test. */
+/* Tvary odpovědí podle `packages/contracts/phone/*.json`; shodu s příklady, výčty, vzory a mezemi schémat hlídá test. */
 
-export const toolName = matching(/^[a-z][a-z0-9_]{0,63}$/);
-export const callId = matching(/^[A-Za-z0-9_-]{1,255}$/);
+export const PATTERNS = {
+  toolName: /^[a-z][a-z0-9_]{0,63}$/,
+  callId: /^[A-Za-z0-9_-]{1,255}$/,
+  phone: /^\+[1-9][0-9]{6,14}$/,
+};
+
+export const toolName = matching(PATTERNS.toolName);
+export const callId = matching(PATTERNS.callId);
 const filled = matching(/[^]/);
-const phone = matching(/^\+[1-9][0-9]{6,14}$/);
+const phone = matching(PATTERNS.phone);
 const uuid = matching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
 const repairInstruction = matching(/\{sentence\}/, /\{reason\}/);
 const backend_ms = optional(count);

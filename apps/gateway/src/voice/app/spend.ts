@@ -25,8 +25,15 @@ export function speechReporter(apiUrl: string, secret: string, model: string, se
       input_tokens: usage?.inputTokens ?? 0, output_tokens: usage?.outputTokens ?? 0, audio_ms: audioMs,
     });
     const headers = { authorization: 'Bearer ' + secret };
-    const response = await postWithRetries(url, body, () => headers, { attemptMs: 3000, waitsMs: [0, 250, 1000] }, send);
+    const response = await postWithRetries(url, body, () => headers, { attemptMs: 3000, waitsMs: [0, 250, 1000] }, discard, send);
     if (response?.status === 204) return;
     log.error('speech_spend_failed', { status: response?.status });
   };
+}
+
+/** Rozhoduje jen stav, na tělo se nečeká. */
+async function discard(response: Response): Promise<string> {
+  await response.body?.cancel();
+
+  return '';
 }

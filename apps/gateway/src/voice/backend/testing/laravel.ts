@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { example, readContract } from './contract.ts';
 
-export type Reply = { status: number; body?: unknown } | 'drop' | 'hang' | 'hang_body';
+export type Reply = { status: number; body?: unknown } | 'drop' | 'hang' | { stuck: number };
 type Received = { path: string; timestamp: string; signature: string; body: string };
 
 export const { secret } = readContract('signatures/voice-request.json') as { secret: string };
@@ -30,7 +30,8 @@ export async function fakeLaravel(...replies: Reply[]) {
       : { status: 401, body: example('error', 'unauthorized') };
     if (answer === 'drop') return void req.socket.destroy();
     if (answer === 'hang') return;
-    if (answer === 'hang_body') return void res.writeHead(200).write('{');
+    // Hlavičky odejdou, tělo se zasekne.
+    if ('stuck' in answer) return void res.writeHead(answer.stuck).write('{');
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(answer.body === undefined ? undefined : typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
   });

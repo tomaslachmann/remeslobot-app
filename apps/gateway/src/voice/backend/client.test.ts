@@ -1,7 +1,7 @@
 import type { CallerUtterance, CallToolRequest, EndCallRequest, OpenCallRequest, SpokenReply } from '@remeslobot/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { phoneBackend } from './client.ts';
-import type { PhoneLimits } from './limits.ts';
+import { PHONE_LIMITS, type PhoneLimits } from './limits.ts';
 import { signedHeaders } from './signature.ts';
 import { example, readContract } from './testing/contract.ts';
 import { fakeLaravel, secret, type Reply } from './testing/laravel.ts';
@@ -93,10 +93,25 @@ it.each(requests)('$request: každý druh má vlastní časový limit a vypršen
 });
 
 it('časový limit platí i pro zaseknuté tělo odpovědi a opakování hovor zachrání', async () => {
-  const { client, received } = await backend(['hang_body', { status: 200, body: toolResult }], { call_tool: { attemptMs: 200, waitsMs: [0, 1] } });
+  const { client, received } = await backend([{ stuck: 200 }, { status: 200, body: toolResult }], { call_tool: { attemptMs: 200, waitsMs: [0, 1] } });
 
   expect(await client.callTool('hovor-1', 'create_enquiry', toolCall)).toEqual({ ok: true, value: toolResult });
   expect(received).toHaveLength(2);
+});
+
+it('odmítnutí se zaseknutým tělem se neopakuje a stav zůstane', async () => {
+  const { client, received } = await backend([{ stuck: 422 }], { call_tool: { attemptMs: 200, waitsMs: [0, 1] } });
+
+  expect(await client.callTool('hovor-1', 'create_enquiry', toolCall)).toEqual({ ok: false, failure: 'rejected' });
+  expect(received).toHaveLength(1);
+  expect(logged()).toMatchObject([{ failure: 'rejected', status: 422 }]);
+});
+
+it('výchozí limity: volající čeká i s opakováním nejdéle 5,25 s, zápis a konec hovoru smí déle', () => {
+  const longest = Object.fromEntries(Object.entries(PHONE_LIMITS).map(([request, { attemptMs, waitsMs }]) =>
+    [request, waitsMs.reduce((sum, wait) => sum + wait + attemptMs, 0)]));
+
+  expect(longest).toEqual({ open_call: 5_250, call_tool: 5_250, utterance: 16_250, reply: 16_250, end_call: 31_250 });
 });
 
 it('spadlé spojení posledního pokusu nenese stav z předchozího', async () => {
@@ -189,6 +204,7 @@ it('v logu není nic z obsahu hovoru, ani když Laravel obsah vrátí v chybě',
   expect(output.mock.calls.flat().join()).not.toMatch(/420|podlah|Pardon|Termín|Přepojuji|volani-1/i);
 });
 
-it('krátké tajemství klienta nevytvoří a chyba ho neukáže', () => {
+it('vadná adresa ani krátké tajemství klienta nevytvoří a chyba tajemství neukáže', () => {
+  expect(() => phoneBackend('vadná-adresa', secret)).toThrow('Invalid URL');
   expect(() => phoneBackend('http://api.test/api', 'a'.repeat(31))).toThrow(/^Tajemství podpisu telefonu musí mít alespoň 32 znaků\.$/);
 });

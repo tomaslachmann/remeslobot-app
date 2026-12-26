@@ -5,14 +5,13 @@ namespace App\Domain\Ai\Internal\Spending;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Bus;
 use Throwable;
 
 /**
- * Dopíše útratu volání, jehož transakce se záznamem selhala (návrh §1.6, ADR 0035): útrata se
+ * Dopíše útratu volání nebo řeči (#2446), jejíž zápis selhal (návrh §1.6, ADR 0035): útrata se
  * tiše neztratí. Job jde do fronty spojením logu ({@see self::QUEUE_CONNECTION}), aby ho
  * nesmazal rollback volajícího. Nese jen čísla a id, žádný obsah volání.
  *
@@ -49,13 +48,13 @@ final class RecoverCompanySpend implements ShouldQueue
 
     /**
      * Zařadí dopsání útraty a pak spustí alarm: selhání alarmu tak o útratu nepřipraví. Čas volání
-     * určí aplikace, databáze teď možná neodpovídá. Když nejde ani zařadit, zůstanou čísla v alarmu.
+     * určí volající, databáze teď možná neodpovídá. Když nejde ani zařadit, zůstanou čísla v alarmu.
      *
      * @param  string  $reason  důvod selhání bez obsahu volání
      */
-    public static function schedule(string $companyId, string $callId, CallSpend $spend, string $reason): void
+    public static function schedule(string $companyId, string $callId, string $occurredAt, CallSpend $spend, string $reason): void
     {
-        $job = new self($companyId, $callId, CarbonImmutable::now()->toIso8601String(), $spend);
+        $job = new self($companyId, $callId, $occurredAt, $spend);
         $job->delay(self::FIRST_ATTEMPT_DELAY);
 
         try {

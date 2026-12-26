@@ -191,6 +191,18 @@ return [
     // Cenou tohoto modelu se do útraty firmy započte volání modelu mimo ceník (návrh §1.6).
     'unpriced_estimate_model' => 'claude-sonnet-5-5',
 
+    // Syntéza řeči (#2446) má vlastní ceník: účtuje zvukové tokeny, cena textového modelu by ji podhodnotila.
+    'speech' => [
+        // USD za milion vstupních textových a výstupních zvukových tokenů, sazby platné od 1. 1. 2027.
+        // https://cloud.google.com/text-to-speech/pricing (Gemini 3.8 TTS, ověřeno 26. 12. 2026).
+        'prices' => [
+            'gemini-3.8-flash-lite-tts' => ['input' => 1.0, 'output' => 12.0, 'cache_read' => 0, 'cache_write_short' => 0, 'cache_write_long' => 0],
+            'gemini-3.8-flash-tts' => ['input' => 1.0, 'output' => 18.0, 'cache_read' => 0, 'cache_write_short' => 0, 'cache_write_long' => 0],
+        ],
+        // Cenou tohoto hlasu, nejdražšího v ceníku, se započte řeč modelu mimo ceník.
+        'unpriced_estimate_model' => 'gemini-3.8-flash-tts',
+    ],
+
     'evals' => [
         'cases' => base_path('evals/cases'),
         'reports' => storage_path('app/evals'),

@@ -74,7 +74,8 @@ it('selhaná transakce: útrata se samostatně zapíše z fronty a spustí alarm
 
     expect(CompanySpends::costOf($a))->toBe(2000)
         ->and(ModelCallRecords::all())->toHaveCount(0)
-        ->and(CompanySpends::queue()->count())->toBe(0);
+        // I dopsaná útrata si zařadí hlídání stropů.
+        ->and(CompanySpends::queue()->sole()->payload)->toContain('WatchCompanySpend');
 });
 
 it('job přežije rollback volajícího: zařazuje se mimo jeho transakci', function () {
@@ -121,7 +122,7 @@ it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte je
     CompanySpends::work();
 
     expect(CompanySpends::costOf($a))->toBe(2000)
-        ->and(CompanySpends::queue()->count())->toBe(0);
+        ->and(CompanySpends::queue()->sole()->payload)->toContain('WatchCompanySpend');
 });
 
 it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly a job zůstane ve failed_jobs', function () {
@@ -288,9 +289,11 @@ it('commit, který klient vidí jako selhání: job po záznamu útratu nepřič
     expect($failed)->toBeTrue()
         ->and(ModelCallRecords::all())->toHaveCount(1)
         ->and(CompanySpends::costOf($a))->toBe(2000)
-        ->and(CompanySpends::queue()->count())->toBe(1);
+        // Hlídání stropů po commitu a dopsání útraty.
+        ->and(CompanySpends::queue()->count())->toBe(2);
     Exceptions::assertReported(ModelCallNotRecorded::class);
 
+    CompanySpends::work();
     CompanySpends::work();
 
     expect(CompanySpends::costOf($a))->toBe(2000)

@@ -140,6 +140,9 @@ it('s daty ke stažení karta počká na export', function () {
 
     expect(($this->cards)('delete_account'))->toBe([]);
     Queue::assertPushed(RaiseCardAfterExport::class, 1);
+    // Čeká déle, než může export trvat: ve frontě a pak při skládání (#1622).
+    $longest = CarbonImmutable::now()->addHours(CompanyExport::QUEUED_AT_MOST_HOURS + CompanyExport::STUCK_AFTER_HOURS);
+    Queue::assertPushed(RaiseCardAfterExport::class, fn (RaiseCardAfterExport $job): bool => $job->retryUntil()->greaterThan($longest));
 });
 
 it('dva lidé z firmy čekají na tentýž export: kartu dostane každý', function () {

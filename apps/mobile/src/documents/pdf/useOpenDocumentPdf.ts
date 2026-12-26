@@ -76,7 +76,7 @@ export function useOpenDocumentPdf(companyId: string, documentId: string, load?:
       }
       if (signal.aborted) return;
       if (pdf.status === 'preparing') setNotice({ kind: 'preparing', text: file.texts.preparing });
-      else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes, file);
+      else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes, pdf.file);
     } catch (error) {
       if (signal.aborted) return;
       setNotice({ kind: 'failed', text: error instanceof ViewerFailure ? file.texts.viewerFailed : downloadFailureText(error, file) });

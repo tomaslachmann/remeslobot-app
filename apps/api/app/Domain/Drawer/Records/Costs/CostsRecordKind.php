@@ -272,6 +272,8 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
                 'work_balance' => new AppOnly($cost->workBalanceAmount(Company::current()->vat_payer)),
                 'currency' => $cost->currency,
                 'receipt' => $cost->file_id !== null,
+                // Soubor účtenky potřebuje jen aplikace k náhledu (#1548), model ho v řádku nedostává.
+                'receipt_file_id' => new AppOnly($cost->file_id),
                 ...($cost->receiptUnavailable() ? ['no_receipt' => true] : []),
                 'unclear' => $cost->unclear_fields,
                 'job' => self::jobAddress($cost),

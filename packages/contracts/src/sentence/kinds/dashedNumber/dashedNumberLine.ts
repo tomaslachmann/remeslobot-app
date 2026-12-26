@@ -1,4 +1,4 @@
-import type { LineKind } from '@/ui/conversation/assistantSentence/markup/lineKind';
+import type { LineKind } from '../../lineKind.ts';
 
 /**
  * Pomlčka před číslem: „- 500 Kč“ může být sleva, puntík by z ní udělal částku. Znak proto zůstane

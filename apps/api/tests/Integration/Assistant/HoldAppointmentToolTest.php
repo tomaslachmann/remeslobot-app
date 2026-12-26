@@ -81,7 +81,7 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
         // Lhůta je pro model v pásmu firmy (#621): 12:00 v Praze, ne 11:00+00:00.
-        ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null])
         // Model odpověď neposlal, proto šablona předání; termín přes tvrzení je v `SlotAppointmentClaimTest`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
@@ -158,6 +158,23 @@ it('s povolením oblasti je i práce o víc částech rovnou domluvená a zpráv
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']]);
+});
+
+it('po odmítnutí v hovoru má každý náhradní čas i frázi pro zákazníka', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    PhoneTestMode::register();
+    $input = HoldTurns::input(Appointments::slot('2026-11-09 14:00'), $scene->jobId);
+    FakeModel::swap([HoldTurns::call($input), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
+
+    $slots = HoldTurns::facts(RecordingDecision::output('call_hold'))['free_slots'];
+    expect($slots[0])->toBe([
+        'starts_at' => '2026-11-10T08:00:00+01:00',
+        'ends_at' => '2026-11-10T09:00:00+01:00',
+        'spoken' => 'v úterý desátého listopadu v osm hodin',
+    ])->and($slots[1]['spoken'])->toBe('ve středu jedenáctého listopadu v osm hodin');
 });
 
 it('dnešní čas se nepodrží a model dostane volné časy od zítřka', function () {
@@ -432,12 +449,19 @@ it('v hovoru (režim phone) práce bez povolení také čeká na potvrzení řem
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     PhoneTestMode::register();
-    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), $scene->jobId, null, 'work')), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input([Appointments::slot('2026-11-12 09:00', 120), Appointments::slot('2026-11-13 09:00', 120)], $scene->jobId, null, 'work')), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
     [$appointment] = HoldTurns::appointments($scene);
 
-    expect(array_column(Turns::all($scene->company), 'mode'))->toBe(['phone'])
+    $facts = HoldTurns::facts(RecordingDecision::output('call_hold'));
+    expect($facts['parts'])->toBe([
+        ['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T11:00:00+01:00', 'spoken' => 've čtvrtek dvanáctého listopadu v devět hodin'],
+        ['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T11:00:00+01:00', 'spoken' => 'v pátek třináctého listopadu v devět hodin'],
+    ])
+        ->and($facts['hold_expires_at'])->toBe('2026-11-10T12:00:00+01:00')
+        ->and($facts['spoken_hold_expires_at'])->toBe('v úterý desátého listopadu ve dvanáct hodin')
+        ->and(array_column(Turns::all($scene->company), 'mode'))->toBe(['phone'])
         ->and(Turns::steps($scene->company))->toContain('gate_decision:execute')
         ->and($appointment->kind)->toBe(AppointmentKind::Work)
         ->and($appointment->job_id)->toBe($scene->jobId)

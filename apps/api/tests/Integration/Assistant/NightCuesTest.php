@@ -146,7 +146,11 @@ it('podnět z karty se neztratí po dalším nočním podnětu u téhož zákazn
 it('vlastní krok z tahu zákazníka v 5:30: noc hodinu odkladu nezkrátí, ani když tah zákazníka ráno už dávno skončil', function () {
     $room = (string) CompanyContext::run($this->company->id, fn () => JobCustomerRoom::of($this->scene->jobId));
     Outbound::at('2026-11-10 05:30');
-    Turns::finished($this->company, AssistantMode::Customer, $room);
+    // Tah vložený rovnou: jeho čas jinak dávají skutečné hodiny databáze.
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'mode' => AssistantMode::Customer->value, 'subject_type' => 'room', 'subject_id' => $room,
+        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done', 'updated_at' => now()->toIso8601String(),
+    ]);
     // Vnořený krok parťáka bez klíče tahu: že patří k tahu zákazníka, se pozná jen podle času.
     $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-12 09:00'));
     CustomerReplyCards::drain();

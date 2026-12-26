@@ -9,6 +9,12 @@ export { unitCatalog } from './unit-catalog.ts';
 export type { FailureCategory, ModelEvent, ModelEventType, StopReason } from './events.ts';
 export type { ConversationStreamMessage, ConversationStreamMessageType, ConversationTextRetracted, ConversationTurnEvent } from './conversation.ts';
 export type { StorefrontAuthor, StorefrontEvent } from './storefront.ts';
+// Kontrakt služby `voice` a Laravelu (#1008): schémata jsou v `phone/`, typy hlídá `src/phone/phone.test.ts`.
+export type { AnsweredCall, CallPhrases, CallVariant, DeclinedCall, OpenCallRequest, OpenCallResponse, SessionConfig, SessionTool } from './phone/openCall.ts';
+export type { CallToolRequest, CallToolResponse } from './phone/callTool.ts';
+export type { CallerUtterance, RecordedMessage, ReplySentence, SpokenReply } from './phone/transcript.ts';
+export type { EndCallRequest, RoleSpend } from './phone/endCall.ts';
+export type { PhoneError } from './phone/phoneError.ts';
 export type { Middleware } from 'openapi-fetch';
 
 /**

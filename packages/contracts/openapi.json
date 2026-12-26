@@ -13712,6 +13712,13 @@
                                                 "minimum": 1,
                                                 "maximum": 10000
                                             },
+                                            "requested_discount_amount": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ],
+                                                "minimum": 1
+                                            },
                                             "quote_id": {
                                                 "type": [
                                                     "string",
@@ -13888,6 +13895,13 @@
                                                 "minimum": 1,
                                                 "maximum": 10000
                                             },
+                                            "requested_discount_amount": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ],
+                                                "minimum": 1
+                                            },
                                             "quote_id": {
                                                 "type": [
                                                     "string",
@@ -13907,11 +13921,6 @@
                                                 "items": {
                                                     "type": "object",
                                                     "properties": {
-                                                        "discount_bp": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 10000
-                                                        },
                                                         "payable": {
                                                             "type": "integer"
                                                         },
@@ -13920,10 +13929,18 @@
                                                         },
                                                         "tax_note": {
                                                             "type": "string"
+                                                        },
+                                                        "discount_bp": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 10000
+                                                        },
+                                                        "discount_amount": {
+                                                            "type": "integer",
+                                                            "minimum": 1
                                                         }
                                                     },
                                                     "required": [
-                                                        "discount_bp",
                                                         "payable",
                                                         "currency",
                                                         "tax_note"

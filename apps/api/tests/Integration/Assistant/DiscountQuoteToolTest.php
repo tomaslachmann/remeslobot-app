@@ -9,6 +9,7 @@ use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\DiscountQuote\DiscountQuoteTool;
+use App\Domain\Assistant\Tools\DiscountQuote\SaidDiscount;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -46,7 +47,7 @@ use Tests\Support\Rooms;
 
 /*
  * Sleva z nabídky řečená větou (`discount_quote`, story #47, #1819; zakladatel 25. 12. 2026: „Připravit novou verzi
- * a nabídnout k odeslání (Doporučeno)“) přes šev tahu s fake modelem. Že model nástroj zavolá, měří eval. Nabídka
+ * a nabídnout k odeslání (Doporučeno)“) přes šev tahu s fake modelem. Že model nástroj zavolá, měří eval. Slevu v korunách drží `DiscountQuoteAmountTest`. Nabídka
  * z `Quotes::content()`: 20 m² po 350 Kč, 7 000 Kč, odeslaná.
  *
  * | Situace | Výsledek |
@@ -112,7 +113,7 @@ afterEach(fn () => Turns::repairInserts());
 /** @return array<string, mixed> */
 function discountToolInput(string $quote, int|float $percent, string $said, ?string $from = null): array
 {
-    return ['quote_id' => $quote, 'discount_percent' => $percent, 'said' => $said, 'from' => $from];
+    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => null, 'amount_vat' => null, 'said' => $said, 'from' => $from];
 }
 
 /** Otázka na slevu, kterou v tahu zákazníka položí `ask_tradesman`: odpověď slovy by jinak předal navazující tah. */
@@ -504,10 +505,10 @@ it('když sleva zapsat nejde, nezapíše se nic, otázka čeká dál a Bára dos
 })->with([
     'přijatá' => [fn (object $test) => Quotes::setState($test->company, $test->quote, Quote::ACCEPTED), ['percent' => 10], DraftQuoteTool::CLOSED],
     'neznámá nabídka' => [fn () => BlindFake::knows('0193a000-0000-7000-8000-000000000001', 'nabídka, která ve firmě není'), ['percent' => 10, 'quote' => '0193a000-0000-7000-8000-000000000001'], DiscountQuoteTool::NO_QUOTE],
-    'nula procent' => [fn () => null, ['percent' => 0], DiscountQuoteTool::NO_PERCENT],
-    'záporné procento' => [fn () => null, ['percent' => -10], DiscountQuoteTool::NO_PERCENT],
-    'přes sto procent' => [fn () => null, ['percent' => 100.01], DiscountQuoteTool::NO_PERCENT],
-    'víc desetinných míst' => [fn () => null, ['percent' => 7.125], DiscountQuoteTool::NO_PERCENT],
+    'nula procent' => [fn () => null, ['percent' => 0], SaidDiscount::NO_PERCENT],
+    'záporné procento' => [fn () => null, ['percent' => -10], SaidDiscount::NO_PERCENT],
+    'přes sto procent' => [fn () => null, ['percent' => 100.01], SaidDiscount::NO_PERCENT],
+    'víc desetinných míst' => [fn () => null, ['percent' => 7.125], SaidDiscount::NO_PERCENT],
     'slova neřekl' => [fn () => null, ['percent' => 10, 'said' => 'Dej mu deset procent.'], HisWordsInTurn::NOT_HIS_WORDS],
     'prošlá platnost' => [fn (object $test) => $test->travel(31)->days(), ['percent' => 10], 'Sleva se do nabídky nezapsala, nabídku by nešlo poslat. Platnost nabídky už uplynula.'.DiscountQuoteTool::HINTS['quote_validity_lapsed']],
 ]);

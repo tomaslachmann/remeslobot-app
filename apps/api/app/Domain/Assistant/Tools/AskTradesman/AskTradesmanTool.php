@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Units\Money\MoneyInput;
 
 /**
  * Otázka řemeslníkovi z rozhovoru se zákazníkem `ask_tradesman(question, options)` (návrh §1.4, #345,
@@ -78,6 +79,8 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
     /** Tytéž údaje jako u tvrzení `handoff`: podle nich kód pozná žádost, na kterou řemeslník už odpověděl (#1819). */
     private const string DISCOUNT_PROPERTIES = '"requested_discount_bp":{"type":["integer","null"],"description":"Jen u topic_kind discount. '
         .HandoffClaim::DISCOUNT_DESCRIPTION.' Procento napiš i do question."},'
+        .'"requested_discount_amount":{"type":["number","null"],"description":"Jen u topic_kind discount. '
+        .HandoffClaim::AMOUNT_DESCRIPTION.' Částku napiš i do question. '.MoneyInput::UNIT.'"},'
         .'"quote_id":{"type":["string","null"],"description":"Jen u topic_kind discount. '.HandoffClaim::QUOTE_DESCRIPTION.'"}';
 
     /** Odkazy na čekající otázku (#397), jen v rozhovoru se zákazníkem. */

@@ -155,7 +155,7 @@
         "app/Domain/Assistant/Tools/RecordPayment/Watcher/RecordPaymentOnAnswerTool.php": {"Proposals/Commands/RecordPayment": ["name", "used"]},
         "app/Domain/Assistant/Tools/RelayBillingDetails/RelayBillingDetailsTool.php": {"Proposals/Commands/SetPersonBillingDetails": ["name", "used", "used"]},
         "app/Domain/Assistant/Tools/Remember/RememberTool.php": {"Drawer/Records/Memories": ["name"]},
-        "app/Domain/Assistant/Tools/ReplyCustomer/Claims/Handoff/HandoffClaim.php": {"Proposals/Types/Question": ["used", "used"]},
+        "app/Domain/Assistant/Tools/ReplyCustomer/Claims/Handoff/HandoffClaim.php": {"Proposals/Types/Question": ["used"]},
         "app/Domain/Assistant/Tools/ReplyCustomer/Claims/Handoff/Topics/Complaint/ComplaintTopic.php": {"Proposals/Types/Question": ["used"]},
         "app/Domain/Assistant/Tools/ReplyCustomer/Claims/Handoff/Topics/Discount/DiscountTopic.php": {"Proposals/Types/Question": ["used", "used"]},
         "app/Domain/Assistant/Tools/ReplyCustomer/Claims/Handoff/Topics/Discount/WithdrawStaleDiscountCards.php": {"Proposals/Types/Question": ["name", "name", "used"]},

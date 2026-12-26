@@ -204,6 +204,19 @@ it('táž sleva znovu, zatímco zpráva s odpovědí čeká: nová otázka nevzn
         ->and($system)->toContain('"answers_waiting_to_send":[{"id":"'.$this->asked.'","topic_kind":"discount"')->toContain(AnswersWaiting::STATUS);
 })->with(['ťuknutím' => 'ťuknutím', 'větou' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
 
+it('sleva v korunách (#2444): táž částka znovu otázku nezaloží, jiná částka nebo procento ano', function (array $again, int $questions) {
+    $claim = fn (array $said): array => [...aroHandoff($this, null), ...$said];
+    aroAnswered($this, 'větou', $claim(['requested_discount_amount' => 500]));
+
+    aroAsksAgain($this, [$claim($again)]);
+
+    expect(aroQuestions($this))->toHaveCount($questions);
+})->with([
+    'táž částka' => [['requested_discount_amount' => 500], 1],
+    'jiná částka' => [['requested_discount_amount' => 700], 2],
+    'procento' => [['requested_discount_bp' => 1000], 2],
+]);
+
 it('sleva na jinou zakázku bez nabídky je nová otázka, i když nabídku nenesla ani první', function (bool $firstHasQuote) {
     aroAnswered($this, 'větou', $firstHasQuote ? null : aroNoQuote($this));
     Jobs::create($this->company, $this->customer);

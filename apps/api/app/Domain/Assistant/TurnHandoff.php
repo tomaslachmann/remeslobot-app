@@ -32,7 +32,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class TurnHandoff
 {
     /** Pole tématu, která dělají z předání jinou věc, když se liší od čekající karty ({@see waiting()}). */
-    private const array SAID = ['requested_discount_bp', 'quote_id', 'quote_revision_id'];
+    private const array SAID = ['requested_discount_bp', 'requested_discount_amount', 'quote_id', 'quote_revision_id'];
 
     public function __construct(
         private Proposals $proposals,

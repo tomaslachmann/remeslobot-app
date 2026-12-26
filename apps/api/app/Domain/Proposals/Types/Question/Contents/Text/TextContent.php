@@ -13,7 +13,7 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […], "topic_kind"?: …, "requested_discount_bp"?: …,
- * "quote_id"?: …, "quote_revision_id"?: …}`. Řemeslník vybere jednu z nabídnutých možností, nebo odpoví vlastními slovy.
+ * "requested_discount_amount"?: …, "quote_id"?: …, "quote_revision_id"?: …}`. Řemeslník vybere jednu z nabídnutých možností, nebo odpoví vlastními slovy.
  * Téma rozhodnutí (`topic_kind`, {@see DecisionTopic}) určil model voláním nástroje (#1181); otázka bez tématu žádné nemá.
  * Sleva, kterou zákazník chce, a nabídka s verzí jsou tytéž údaje jako u předání ({@see HandoffContent::REQUEST}, #1819);
  * neřečené chybí. Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).

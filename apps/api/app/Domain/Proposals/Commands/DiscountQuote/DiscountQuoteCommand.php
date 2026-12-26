@@ -16,6 +16,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Discount\DiscountedTotals;
+use App\Domain\Quotes\Discount\Discounts;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Database\Transaction;
@@ -45,7 +46,7 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
 {
     public const string NAME = 'discount_quote';
 
-    public const array FIELDS = ['quote_id', 'quote_revision_id', 'discount_bp', 'payable'];
+    public const array FIELDS = ['quote_id', 'quote_revision_id', 'payable'];
 
     private const string CODE = 'invalid_payload';
 
@@ -72,11 +73,11 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, self::FIELDS, [], self::CODE);
+        PayloadFields::only($input, self::FIELDS, Discounts::fields(), self::CODE);
         PayloadFields::id($input, 'quote_id', self::CODE);
         PayloadFields::id($input, 'quote_revision_id', self::CODE);
-        if (! is_int($input['discount_bp']) || ! is_int($input['payable'])) {
-            throw new Rejection(self::CODE, 'Sleva a částka po ní jsou celá čísla.');
+        if (Discounts::of($input) === null || ! is_int($input['payable'])) {
+            throw new Rejection(self::CODE, 'Sleva a částka po ní jsou celá čísla a sleva je právě jedna.');
         }
     }
 
@@ -116,7 +117,7 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
     private function edit(Actor $actor, ApprovedCommand $command): Result
     {
         $this->validate($command->input, $command->subject);
-        /** @var array{quote_id: string, quote_revision_id: string, discount_bp: int, payable: int} $input */
+        /** @var array{quote_id: string, quote_revision_id: string, discount_bp?: int, discount_amount?: int, payable: int} $input */
         $input = $command->input;
         [$quote, $content] = CompanyContext::run($command->companyId, fn (): array => self::prepared($input));
 
@@ -139,7 +140,7 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
     /**
      * Nabídka a obsah nové verze se slevou, když platí, co řemeslník viděl. Čte ve firmě z kontextu.
      *
-     * @param  array{quote_id: string, quote_revision_id: string, discount_bp: int, payable: int}  $input
+     * @param  array{quote_id: string, quote_revision_id: string, discount_bp?: int, discount_amount?: int, payable: int}  $input
      * @return array{0: Quote, 1: QuoteContent}
      *
      * @throws Rejection
@@ -154,7 +155,8 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
         if ($quote->latestRevision()->id !== $sent->id) {
             throw new Rejection(self::DRAFT, 'Nabídka má rozpracovanou úpravu, sleva se do ní nezapsala.');
         }
-        $content = DiscountedTotals::content($sent, $input['discount_bp']);
+        $discount = Discounts::of($input) ?? throw new LogicException('Slevu ověřil validate().');
+        $content = DiscountedTotals::content($sent, $discount);
         if ($content->totals()->payable !== $input['payable']) {
             throw new Rejection(self::MISMATCH, 'Nabídka se slevou by nevyšla na zvolenou částku, sleva se do ní nezapsala.');
         }

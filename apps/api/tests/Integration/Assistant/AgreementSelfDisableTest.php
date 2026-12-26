@@ -66,6 +66,8 @@ use Tests\Support\Rules;
  * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
  * | třetí „ne“ v noci (22–6) | dohoda vypnutá hned, zpráva jednou v 6:00 (#2480) |
+ * | táž dohoda do rána potvrzená znovu | zpráva nepřijde (review #2485 S1) |
+ * | odložená zpráva selže po všech pokusech | nová řada za hodinu, jen ve dne |
  * | kdo třetí krok zahodil, už není člen | zpráva v rozhovoru nejstaršího vlastníka |
  * | dva zahozené, schválený, zahozený | dohoda platí dál |
  * | zahozený, stažený Bárou, zahozený, zahozený | vypnutá (stažení řadu nepřeruší ani neprodlouží) |
@@ -290,7 +292,9 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
         ->and(CompanyActions::run($company, new EndRule($version), actor: Actor::tradesman($company->id, $decider))->data['code'] ?? null)->toBe('rule_already_ended');
 });
 
-it('třetí „ne“ v noci dohodu vypne hned, ale zpráva o tom počká do 6:00 a přijde jednou', function (string $at, bool $held) {
+/** Dohoda, kterou `$decider` třetím „ne“ vypnul ve chvíli `$at`; odložená zpráva zůstane ve falešné frontě. @return array{Company, string, string} firma, verze a řemeslník */
+function selfDisabledAt(string $at): array
+{
     Queue::fake([RunAssistantTurn::class, AnnounceDisabledAgreement::class]);
     $company = Companies::create('Truhlářství Novák');
     $room = Proposals::room($company);
@@ -298,26 +302,65 @@ it('třetí „ne“ v noci dohodu vypne hned, ale zpráva o tom počká do 6:00
     $decider = Proposals::tradesman($company);
     selfDisableDecide($company, $room, $version, userId: $decider);
     selfDisableDecide($company, $room, $version, userId: $decider);
-
     test()->travelTo(Appointments::at($at));
     selfDisableDecide($company, $room, $version, userId: $decider);
+    expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto);
 
-    expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto)
-        ->and(selfDisableNotices($company))->toBe([]);
-    // Ve dne jde zpráva rovnou bez odkladu (že opravdu vznikne, hlídají testy výš); v noci je ve frontě na 6:00.
+    return [$company, $version, $decider];
+}
+
+it('třetí „ne“ v noci dohodu vypne hned, ale zpráva o tom počká do 6:00 a přijde jednou', function (string $at) {
+    [$company, , $decider] = selfDisabledAt($at);
+
+    expect(selfDisableNotices($company))->toBe([]);
     $notice = Queue::pushed(AnnounceDisabledAgreement::class)->sole();
-    expect($notice->delay?->equalTo(Appointments::at('2026-11-10 06:00')))->toBe($held ? true : null);
+    expect($notice->delay->equalTo(Appointments::at('2026-11-10 06:00')))->toBeTrue();
 
     test()->travelTo(Appointments::at('2026-11-10 06:00'));
     app()->call([$notice, 'handle']);
     app()->call([$notice, 'handle']);
     expect(selfDisableNotices($company))->toBe([sprintf(AnnounceDisabledAgreement::TEXT[0][0], 'Nabídky urguj po pěti dnech')])
         ->and(selfDisableNoticeSubjects($company))->toBe(["conversation:{$decider}"]);
+})->with(['22:00' => '2026-11-09 22:00', '5:59' => '2026-11-10 05:59']);
+
+it('třetí „ne“ na hranici dne: zpráva přijde hned, bez fronty', function (string $at) {
+    [$company] = selfDisabledAt($at);
+
+    expect(selfDisableNotices($company))->toHaveCount(1);
+    Queue::assertNotPushed(AnnounceDisabledAgreement::class);
+})->with(['21:59' => '2026-11-09 21:59', '6:00' => '2026-11-10 06:00']);
+
+// Znovu potvrzená dohoda je nová dohoda, vypnutá verze zůstává `disabled_auto`; rozhoduje druh, rozsah a věta.
+it('dohoda potvrzená do rána znovu: zpráva o vypnutí by nebyla pravda a nepřijde', function (string $scope, string $sentence, int $notices) {
+    [$company, $version] = selfDisabledAt('2026-11-09 23:00');
+    test()->travelTo(Appointments::at('2026-11-09 23:30'));
+    Rules::agree($company, 'free', $scope, $scope === 'company' ? null : selfDisableOtherPerson($company), $sentence);
+
+    test()->travelTo(Appointments::at('2026-11-10 06:00'));
+    app()->call([Queue::pushed(AnnounceDisabledAgreement::class)->sole(), 'handle']);
+
+    expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto)
+        ->and(selfDisableNotices($company))->toHaveCount($notices);
 })->with([
-    '21:59' => ['2026-11-09 21:59', false],
-    '22:00' => ['2026-11-09 22:00', true],
-    '5:59' => ['2026-11-10 05:59', true],
-    '6:00' => ['2026-11-10 06:00', false],
+    'táž věta' => ['company', 'Nabídky urguj po pěti dnech.', 0],
+    'jiná věta' => ['company', 'Po dokončení pošli poděkování.', 1],
+    'táž věta jen pro jednoho člověka' => ['person', 'Nabídky urguj po pěti dnech.', 1],
+]);
+
+it('zpráva, která ráno po všech pokusech selže, se zkusí znovu za hodinu, a v noci zase až ráno', function (string $failedAt, string $retryAt) {
+    [$company, $version] = selfDisabledAt('2026-11-09 23:00');
+    $notice = Queue::pushed(AnnounceDisabledAgreement::class)->sole();
+    test()->travelTo(Appointments::at($failedAt));
+
+    $notice->failed(new RuntimeException('výpadek'));
+
+    $again = Queue::pushed(AnnounceDisabledAgreement::class)->last();
+    expect(Queue::pushed(AnnounceDisabledAgreement::class))->toHaveCount(2)
+        ->and([$again->companyId, $again->declinedId, $again->ruleVersionId])->toBe([$company->id, $notice->declinedId, $version])
+        ->and($again->delay->equalTo(Appointments::at($retryAt)))->toBeTrue();
+})->with([
+    've dne' => ['2026-11-10 06:21', '2026-11-10 07:21'],
+    'večer' => ['2026-11-10 21:30', '2026-11-11 06:00'],
 ]);
 
 it('kdo třetí krok zahodil a už není člen, místo něj zprávu dostane nejstarší vlastník', function () {

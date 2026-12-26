@@ -14,6 +14,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rules\Actions\DisableRule;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use RuntimeException;
 
 /**
@@ -70,11 +71,14 @@ final readonly class DisableRejectedAgreement implements PreparesCue
         $this->announce(new AnnounceDisabledAgreement($event->companyId, $proposal->id, (string) $rule->versionId));
     }
 
-    /** Dohoda se vypne hned, ale zpráva o tom v noci počká na ráno ({@see QuietHours::nightOver()}, #2480). */
+    /**
+     * Dohoda se vypne hned, ale zpráva o tom v noci počká na ráno ({@see QuietHours::nightOver()}, #2480). Ve dne
+     * běží přímo tady, bez fronty: selhání zopakuje konzument událostí.
+     */
     private function announce(AnnounceDisabledAgreement $notice): void
     {
         $now = CarbonImmutable::now();
         $morning = QuietHours::nightOver(Company::current(), $now);
-        $now->lessThan($morning) ? dispatch($notice->delay($morning)) : dispatch_sync($notice);
+        $now->lessThan($morning) ? dispatch($notice->delay($morning)) : Bus::dispatchNow($notice);
     }
 }

@@ -3,7 +3,9 @@ import { log } from '../logging/logger.ts';
 import { voiceModule } from './app/modules.ts';
 import { voiceServer } from './app/server.ts';
 import { speechReporter } from './app/spend.ts';
-import { attachCallMedia } from './media/socket.ts';
+import { developmentRecording } from './telephony/recording/development.ts';
+import { expireRecordings } from './telephony/recording/retention.ts';
+import { vonage } from './telephony/vonage/adapter.ts';
 import { geminiFromEnv } from './synthesis/gemini/env.ts';
 
 /** Bez povinné hodnoty služba nenastartuje; výchozí hodnoty jsou v docker-compose.yml. */
@@ -29,9 +31,22 @@ const speech = voiceModule('VOICE_SYNTHESIZER', required('VOICE_SYNTHESIZER'), {
   gemini: () => geminiFromEnv(required, model),
 });
 
-const server = voiceServer(createApiClient(apiUrl, { redirect: 'error' }), speech, sampleRate, report);
-// TODO(#250): předat vydávání jednorázových cest obsluze answer_url.
-attachCallMedia(server);
+const record = developmentRecording(process.env);
+const phone = process.env.VOICE_TELEPHONY ? voiceModule('VOICE_TELEPHONY', process.env.VOICE_TELEPHONY, {
+  vonage: () => vonage({
+    origin: required('VOICE_PUBLIC_ORIGIN'),
+    apiKey: required('VONAGE_API_KEY'),
+    signatureSecret: required('VONAGE_SIGNATURE_SECRET'),
+    applicationId: required('VONAGE_APPLICATION_ID'),
+    privateKey: required('VONAGE_PRIVATE_KEY_BASE64'),
+    record,
+  }, () => {
+    // TODO(#252): připojit automat hovoru, zatím jen transport.
+  }),
+}) : undefined;
+
+const server = voiceServer(createApiClient(apiUrl, { redirect: 'error' }), speech, sampleRate, report, phone);
+expireRecordings();
 server.listen(port, () => {
   log.info('voice_listening', { port });
 });

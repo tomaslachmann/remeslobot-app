@@ -161,6 +161,10 @@ it('dva souběžné hovory si nevymění zvuk ani přerušení', async () => {
 it.each([
   ['odběratel', async ({ onAudio }: CallMedia) => { onAudio(() => { throw new Error('tajné'); }); }],
   ['asynchronní odběratel', async ({ onAudio }: CallMedia) => { onAudio(async () => { throw new Error('tajné'); }); }],
+  ['odběratel odeslaného zvuku', ({ onSent, outbound }: CallMedia) => {
+    onSent(() => { throw new Error('tajné'); });
+    outbound.writer('a').write({ kind: 'audio', responseId: 'a', segmentId: 1, pcm: frame(1) });
+  }],
   ['připojení', () => { throw new Error('tajné'); }],
   ['asynchronní připojení', async () => { throw new Error('tajné'); }],
 ])('selže-li %s, skončí jen jeho hovor', async (_, setup) => {

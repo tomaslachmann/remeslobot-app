@@ -15,6 +15,11 @@ export type LogEvent =
   | 'identify_recheck_failed'
   | 'storefront_api_failed'
   | 'storefront_poll_refused'
+  | 'call_status'
+  | 'call_recording_failed'
+  | 'call_recording_cleanup_failed'
+  | 'call_region_refused'
+  | 'phone_webhook_rejected'
   | 'call_started'
   | 'call_transcript_redacted'
   | 'call_ended'
@@ -28,6 +33,11 @@ export type LogEvent =
   | 'speech_token_failed'
   | 'speech_failed';
 
+/** Proč neprošel podpis webhooku telefonie (#250); kódy sdílené s API mají stejné názvy. */
+export type WebhookRejection =
+  | 'not_configured' | 'missing_token' | 'malformed_token' | 'bad_signature' | 'wrong_account' | 'wrong_application'
+  | 'missing_iat' | 'stale_iat' | 'future_iat' | 'outside_validity' | 'payload_hash_mismatch';
+
 export interface LogFields {
   /** Stav HTTP, nebo kód zavření WebSocketu, když se spojení odmítá až po handshaku. */
   status?: number | undefined;
@@ -36,6 +46,8 @@ export interface LogFields {
   port?: number;
   /** Lokální ID deníku, ne identifikátor od operátora. Číslo volajícího se nikdy nezapisuje. */
   journalId?: string;
+  phase?: 'started' | 'ringing' | 'answered' | 'media_closed' | 'completed' | 'failed';
+  reason?: WebhookRejection;
   caller?: '***' | 'withheld';
   /** Zachycená chyba; do logu jde jen její druh. */
   error?: unknown;
@@ -61,8 +73,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, journalId, caller, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, phase, reason, caller, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
 }
 
 export const log = {

@@ -19,6 +19,9 @@ type AudioListener = (pcm: Buffer) => void | Promise<void>;
 
 export type CallMedia = {
   outbound: Outbound;
+  close: () => void;
+  /** Rámec v okamžiku odeslání; zazní až o 100 ms později, na začátku jich odejde pět najednou. */
+  onSent: (listener: AudioListener) => () => void;
   signal: AbortSignal;
   onAudio: (listener: AudioListener) => () => void;
 };
@@ -59,9 +62,11 @@ export function attachCallMedia(server: Server, heartbeatMs = callHeartbeatMs) {
 function bind(ws: WebSocket, connect: Connect) {
   const controller = new AbortController();
   const listeners = new Set<AudioListener>();
+  const sent = new Set<AudioListener>();
   const outbound = new Outbound((data) => {
     if (ws.readyState !== WebSocket.OPEN) return;
     ws.send(data);
+    if (Buffer.isBuffer(data)) for (const listener of sent) void guard(() => listener(data));
     if (ws.bufferedAmount <= maxBufferedBytes) return;
     log.warn('call_media_stalled', { prefix });
     close();
@@ -71,6 +76,7 @@ function bind(ws: WebSocket, connect: Connect) {
   const close = () => {
     outbound.close();
     listeners.clear();
+    sent.clear();
     controller.abort();
   };
   /** Chyba odběratele ukončí jen jeho hovor, ne celou službu. */
@@ -97,6 +103,11 @@ function bind(ws: WebSocket, connect: Connect) {
   });
   void guard(() => connect({
     outbound, signal: controller.signal,
+    close: () => ws.close(),
+    onSent(listener) {
+      sent.add(listener);
+      return () => { sent.delete(listener); };
+    },
     onAudio(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

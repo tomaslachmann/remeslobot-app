@@ -107,10 +107,11 @@ final class DrawerRecordRowResource extends JsonResource
              * jednotce měny `currency` (obojí `null`, když je částka nebo měna nejasná, a pak je to v `unclear`),
              * `work_balance_hellers` je částka, kterou náklad vstupuje do „zbývá na práci“ zakázky ve stejném základu jako
              * `work_balance` (u plátce DPH bez DPH, jinak celková, vždy v CZK); `null`, když do výpočtu nevstoupí (režie,
-             * nejasná částka nebo měna, jiná měna než CZK). `receipt` je, jestli má náklad doklad (fotku účtenky), `unclear` jména nejasných údajů a `job` adresa
+             * nejasná částka nebo měna, jiná měna než CZK). `receipt` je, jestli má náklad doklad (fotku účtenky), `receipt_file_id` id toho souboru
+             * pro `GET /companies/{company}/files/{file}` (`null` bez dokladu), `unclear` jména nejasných údajů a `job` adresa
              * zakázky (`null` u režie).
              *
-             * @var array{cost_id: string, total_hellers: int|null, work_balance_hellers: int|null, currency: string|null, receipt: bool, unclear: list<string>, job: string|null}
+             * @var array{cost_id: string, total_hellers: int|null, work_balance_hellers: int|null, currency: string|null, receipt: bool, receipt_file_id: string|null, unclear: list<string>, job: string|null}
              *
              * @optional
              */
@@ -120,6 +121,8 @@ final class DrawerRecordRowResource extends JsonResource
                 'work_balance_hellers' => $row['cost']['work_balance'] ?? null,
                 'currency' => $row['cost']['currency'],
                 'receipt' => $row['cost']['receipt'],
+                // Odpověď hledání uložená před náhledem účtenky soubor nemá.
+                'receipt_file_id' => $row['cost']['receipt_file_id'] ?? null,
                 'unclear' => $row['cost']['unclear'],
                 'job' => $row['cost']['job'],
             ] : new MissingValue,

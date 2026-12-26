@@ -6,6 +6,8 @@ use App\Domain\Company\Persona\CompanyAssistant;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -16,6 +18,12 @@ use Illuminate\Support\Facades\Config;
  */
 final readonly class SpokenReply
 {
+    /** Kód odmítnutí čtení na tvrdém stropu útraty. */
+    public const string HARD_CAP = 'read_aloud_hard_cap';
+
+    /** Proč se na tvrdém stropu nečte (#2471); totéž ukáže tlačítko v aplikaci i odmítnutí. */
+    public const string HARD_CAP_REASON = 'Útrata za AI dosáhla tvrdého stropu. Začátkem dalšího měsíce se to samo vrátí.';
+
     private function __construct(public string $text, public string $voice, public string $language) {}
 
     /** `null`, když se záznam nečte nebo dvojice firmy hlas nemá. Volá se v kontextu firmy záznamu. */
@@ -40,5 +48,14 @@ final readonly class SpokenReply
     public static function voiceOf(string $companyId): ?string
     {
         return CompanyAssistant::of($companyId)->providerVoice;
+    }
+
+    /**
+     * Proč firma teď nečte nahlas; `null`, když číst smí. Čtení je placené jako tah modelu, platí pro něj tentýž
+     * tvrdý strop ({@see SpendingCap}). Volá se v kontextu firmy.
+     */
+    public static function blockedFor(string $companyId): ?string
+    {
+        return app(SpendingCap::class)->state($companyId) === SpendingCapState::Hard ? self::HARD_CAP_REASON : null;
     }
 }

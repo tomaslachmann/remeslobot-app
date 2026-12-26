@@ -47,6 +47,7 @@ import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { useQuickReplies } from './quickReplies/useQuickReplies';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
+import { readAloudBlocked } from './speech/readAloudBlocked';
 import { useSpeech } from './speech/useSpeech';
 import { VoicePanel } from './speech/VoicePanel';
 import { placeThinking, showsThinking } from './thinking/placeThinking';
@@ -79,9 +80,10 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
-  const speech = useSpeech(companyId, focused);
   const signals = useSignatureSignals(focused);
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, forgotten, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
+  const speech = useSpeech(companyId, focused, refreshToday);
+  const speechBlocked = readAloudBlocked(pages ?? []);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   // Po každém odeslání (lišta, rychlá odpověď, „Shrň mi den“ z karty uprostřed historie) seznam sjede k odpovědi.
@@ -218,7 +220,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { readAloud: speech.read, onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { readAloud: speech.read, readAloudBlocked: speechBlocked, onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (
@@ -242,7 +244,7 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : null}
           <View style={styles.bar}>
-            <VoicePanel state={speech.state} stop={speech.stop} />
+            <VoicePanel state={speech.state} blocked={speechBlocked} stop={speech.stop} />
             {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
             <AskBar
               kind="conversation"

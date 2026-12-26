@@ -47,7 +47,8 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     if (!answer) return end(502);
     const { data, response } = answer;
     if (!data) {
-      if ([401, 403, 404].includes(response.status)) return end(response.status);
+      // 422 je tvrdý strop útraty (#2471), ne porucha.
+      if ([401, 403, 404, 422].includes(response.status)) return end(response.status);
       log.error('speech_api_failed', { status: response.status });
       return end(502);
     }

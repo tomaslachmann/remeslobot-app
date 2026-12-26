@@ -41,7 +41,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Účetní je člověk s rolí účetní; je-li jich víc, vybere řemeslník. Balík, který už odešel, se znovu nepošle; na výslovné
  * přání (`rebuild`) se sestaví nový. Místo balíku, který už neplatí, se sestaví nový bez ptaní
- * ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see MonthPack::facts()}). Jen v režimu řemeslník.
+ * ({@see SharePack::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see MonthPack::facts()}). Jen v režimu řemeslník.
  */
 final readonly class SendAccountantPackTool implements TurnTool
 {
@@ -187,7 +187,7 @@ final readonly class SendAccountantPackTool implements TurnTool
         $email = $command->addressOf($accountant);
         $pack = CompanyExport::newest(ExportKinds::ACCOUNTANT, (string) $month->firstOfMonth());
         $rebuild = ($call->input['rebuild'] ?? false) === true;
-        $outdated = $pack !== null && PackClaim::outdated($pack);
+        $outdated = $pack !== null && SharePack::outdated($pack);
         if ($pack !== null && ! $rebuild && ! $outdated) {
             SharePack::assertNotSent($pack->id);
         }

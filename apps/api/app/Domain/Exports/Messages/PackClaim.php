@@ -3,10 +3,7 @@
 namespace App\Domain\Exports\Messages;
 
 use App\Domain\Company\Company;
-use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\ExportKind;
-use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -36,28 +33,6 @@ final readonly class PackClaim implements TemplateClaim
     private static function early(CompanyExport $export): bool
     {
         return Company::current()->timezone->localDate($export->created_at)->firstOfMonth()->compare(self::monthOf($export)) <= 0;
-    }
-
-    /**
-     * Balík, který už neplatí a místo něj se sestaví nový; jediná definice pro přípravu, poslání, souhlas s kartou i měsíční
-     * příkaz. Volá se ve firmě exportu.
-     *
-     * - Neposlaný: jeho měsíc mezitím skončil, nebo se podklady od přípravy změnily ({@see ExportKind::changed()}; UC-3 story
-     *   #72: „balík se složí znovu, stará karta propadne“).
-     * - Odeslaný z doby před koncem měsíce: jen když se podklady změnily (zakladatel 25. 12. 2026: „Připravit nový, když něco
-     *   přibylo (Doporučeno)“). Změněný balík neodejde, takže změna od přípravy je tu i změna od odeslání.
-     * - Odeslaný po konci měsíce platí dál: co přibylo, nese další balík jako doplněk.
-     */
-    public static function outdated(CompanyExport $export): bool
-    {
-        $early = self::early($export);
-        $sent = SharePack::messageWith($export->id) !== null;
-        if ($sent && ! $early) {
-            return false;
-        }
-        $monthEnded = Company::current()->today()->firstOfMonth()->compare(self::monthOf($export)) > 0;
-
-        return (! $sent && $early && $monthEnded) || app(ExportKinds::class)->get($export->kind)->changed($export);
     }
 
     private static function monthOf(CompanyExport $export): LocalDate

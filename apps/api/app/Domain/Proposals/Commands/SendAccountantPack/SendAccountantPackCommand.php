@@ -54,7 +54,7 @@ use Throwable;
  * ({@see CustomerOutbox}, původ `tradesman`) a odejde hned.
  *
  * Tentýž balík odejde jednou, i po druhé kartě: hlídá to {@see SharePack} pod zámkem exportu. Znovu jde poslat, jen když
- * předchozí zpráva nedošla. Balík, který mezitím zastaral ({@see PackClaim::outdated()}), neodejde ({@see self::replaced()}).
+ * předchozí zpráva nedošla. Balík, který mezitím zastaral ({@see SharePack::outdated()}), neodejde ({@see self::replaced()}).
  *
  * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
  * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
@@ -220,7 +220,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     {
         $export = CompanyExport::query()->findOrFail(PayloadFields::text($command->input, 'export_id', self::CODE));
         $newest = CompanyExport::newest($export->kind, $export->month);
-        if ($newest !== null && $newest->id !== $export->id && ! PackClaim::outdated($newest)) {
+        if ($newest !== null && $newest->id !== $export->id && ! SharePack::outdated($newest)) {
             SharePack::assertNotSent($newest->id);
             if ($newest->downloadable()) {
                 return Result::rejected(new Rejection(SharePack::OUTDATED, self::NEWER_READY));

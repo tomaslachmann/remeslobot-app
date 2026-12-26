@@ -6,10 +6,10 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
-use App\Domain\Exports\Messages\PackClaim;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -81,12 +81,12 @@ final class MonthlyPackCommand extends Command
     }
 
     /**
-     * Má firma z kontextu za `$month` hotový balík, místo kterého se nemá sestavit nový ({@see PackClaim::outdated()})?
+     * Má firma z kontextu za `$month` hotový balík, místo kterého se nemá sestavit nový ({@see SharePack::outdated()})?
      * Právě skládaný pozná {@see StartExport}.
      */
     private static function packed(LocalDate $month): bool
     {
         return CompanyExport::query()->where('kind', AccountantPack::NAME)->where('month', (string) $month)->where('state', CompanyExport::READY)->get()
-            ->contains(fn (CompanyExport $pack): bool => ! PackClaim::outdated($pack));
+            ->contains(fn (CompanyExport $pack): bool => ! SharePack::outdated($pack));
     }
 }

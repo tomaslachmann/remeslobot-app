@@ -1,6 +1,7 @@
 import { createPrivateKey, createSign } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../speech.ts';
 
 const issuer = 'https://oauth2.googleapis.com/token';
@@ -62,13 +63,16 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
       }),
     });
     if (!response.ok || !response.body) throw new SpeechFailed('speech_failed', response.status);
-    yield* speechFrames(Readable.from(response.body), observe);
+    // Rozečtené tělo ruší signál přímo: fetch v Node 22 na něj po úklidu paměti přestane reagovat (24 už ne).
+    yield* speechFrames(Readable.fromWeb(response.body as ReadableStream, { signal }), observe);
   };
 
   // Zahřátí při začátku hovoru (#1011) bez placené syntézy.
   synthesize.warmup = async (signal) => {
     await accessToken(signal);
-    await fetch(`https://${host}/`, { method: 'HEAD', signal, redirect: 'manual' });
+    // Po HEAD nebo bez dočteného těla fetch spojení zahodí a první věta by otevírala nové.
+    const response = await fetch(`https://${host}/`, { signal, redirect: 'manual' });
+    await response.arrayBuffer();
   };
 
   return synthesize;

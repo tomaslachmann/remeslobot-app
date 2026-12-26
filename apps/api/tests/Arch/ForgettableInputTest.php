@@ -164,9 +164,10 @@ const TEXT_WITHOUT_PERSON = [
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
-    // Podepsaná zpráva karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Totéž drží návrh i po výmazu
-    // (ADR 0040). Slova řemeslníka v ní být nemohou: karta dokladu chce podpis vždy a větou schválit nejde.
-    'ID, otisk a rozhodnutí podepsané karty' => ['Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage']],
+    // Zpráva schválené karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Slova řemeslníka v ní být
+    // nemohou: karta dokladu chce podpis nebo podepsanou dohodu a větou schválit nejde. U karty s podpisem drží totéž i návrh
+    // po výmazu; u faktury vystavené dohodou tu zůstává původní otisk karty, ze kterého se jméno přečíst nedá (ADR 0040).
+    'ID, otisk a rozhodnutí schválené karty' => ['Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage']],
     'datum nebo čas' => [
         'Appointments\HoldAppointment' => ['during'], 'Appointments\ProposeAppointmentTime' => ['during'], 'Appointments\RecordAgreedAppointment' => ['during'],
         'Appointments\RecordAgreedReschedule' => ['during'], 'Appointments\RescheduleForCustomer' => ['during'],

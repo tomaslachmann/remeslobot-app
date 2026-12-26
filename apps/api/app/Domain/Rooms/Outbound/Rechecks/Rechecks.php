@@ -34,6 +34,17 @@ final class Rechecks extends NamedRegistry
         return $messages->where(fn (Builder $query) => $query->where('status', '!=', OutboundStatus::Withdrawn)->orWhereNull('status_reason')->orWhereNotIn('status_reason', $stale)->orWhere('retries_unknown', true));
     }
 
+    /**
+     * Stáhlo zprávu `$message` přeověření, protože její obsah přestal platit (totéž pravidlo jako {@see self::withoutStale()}),
+     * a dnes zase platí, takže by s novým souhlasem řemeslníka odešla? Čte ve firmě z kontextu volajícího.
+     */
+    public function holdsAgain(RoomMessage $message): bool
+    {
+        $recheck = $message->status === OutboundStatus::Withdrawn ? $this->find((string) $message->status_reason) : null;
+
+        return $recheck !== null && ! $recheck->askOnRetry() && $recheck->stillValid($message);
+    }
+
     protected function kind(): string
     {
         return 'Přeověření zprávy';

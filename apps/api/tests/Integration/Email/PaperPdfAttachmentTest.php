@@ -6,25 +6,33 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
+use App\Domain\Events\EventLog;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
+use App\Domain\Papers\Rechecks\StillCurrent\PaperStillCurrentRecheck;
 use App\Domain\Papers\Sending\AttachedPaper;
+use App\Domain\Papers\Sending\Outdated\OutdatedPaperNotices;
 use App\Domain\Papers\Sending\PaperEmailAttachment;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
@@ -51,11 +59,13 @@ use Tests\Support\Rules;
  * | „Pošli jí ten záruční list“, zákaznice píše SMS, ale má i e-mail | e-mail s přílohou, i na kartě je e-mailová adresa |
  * | totéž, zákaznice má jen telefon / řemeslník chce SMS | SMS s odkazem |
  * | zpráva s dokumentem jde e-mailem | příloha „Záruční list.pdf“ s bajty uloženého PDF odeslané verze; odkaz v textu zůstává |
- * | dokument se upraví, než zpráva z fronty odejde | příloha je verze, kterou řemeslník schválil |
+ * | večer schválený na ráno, v noci upravený / zahozený, e-mailem i SMS (#2450) | zpráva neodejde; Bára to řemeslníkovi jednou řekne u zakázky (bez zakázky v místnosti zákazníka) a nabídne novou verzi |
+ * | totéž a řemeslník řekne „pošli mu ji“ | odejde nová verze, po schválení jako každý dokument |
+ * | totéž, ale novou verzi už řemeslník poslal | odejde jen nová, Bára nic neříká |
+ * | totéž u opakovaného pokusu, u kterého se neví, jestli došel první | neodejde, Bára řekne „znovu neodešla“ a na opakování se neptá |
  * | zpráva s dokumentem jde SMS | e-mail žádný, zpráva s odkazem |
  * | zpráva bez dokumentu e-mailem | bez přílohy |
- * | dokument se zahodí, než zpráva z fronty odejde | e-mail odejde bez přílohy |
- * | dokument jiného zákazníka, jiné firmy, verze jiného dokumentu | modul přílohu nedá |
+ * | dokument zahozený, jiného zákazníka, jiné firmy, verze jiného dokumentu | modul přílohu nedá |
  */
 
 uses(CleanDatabase::class);
@@ -79,24 +89,50 @@ beforeEach(function () {
 
 afterEach(fn () => Outbound::resetClock());
 
-/** Dokument zakázky s hotovým PDF první verze. */
-function paperPdfCreate(Company $company, string $job): AttachedPaper
+/** Dokument zakázky, bez ní přímo člověka `$person`, s hotovým PDF první verze. */
+function paperPdfCreate(Company $company, ?string $job, ?string $person = null): AttachedPaper
 {
-    $id = CompanyActions::string(CompanyActions::run($company, new CreatePaper($job, null, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], []), actor: Outbound::tradesman($company))->data['paper_id'] ?? null, 'Dokument nevznikl.');
+    $id = CompanyActions::string(CompanyActions::run($company, new CreatePaper($job, $person, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], []), actor: Outbound::tradesman($company))->data['paper_id'] ?? null, 'Dokument nevznikl.');
     app()->call([new RenderPaperPdf($company->id, $id, 1), 'handle']);
 
     return new AttachedPaper($id, CompanyContext::run($company->id, fn () => Paper::query()->findOrFail($id)->latestVersion()->id));
 }
 
-/** Řemeslník schválí kartu se zprávou kanálem `$channel`; zpráva se zařadí do fronty. */
-function paperPdfQueue(object $test, ?AttachedPaper $paper, string $channel): void
+/** Řemeslník dokument přejmenuje na „Záruční list na tři roky“: vznikne druhá verze s hotovým PDF. */
+function paperPdfEdit(object $test, AttachedPaper $paper): AttachedPaper
+{
+    expect(CompanyActions::run($test->company, new EditPaper($paper->paperId, 1, title: 'Záruční list na tři roky'), actor: $test->scene->tradesman())->ok())->toBeTrue();
+    app()->call([new RenderPaperPdf($test->company->id, $paper->paperId, 2), 'handle']);
+
+    return new AttachedPaper($paper->paperId, CompanyContext::run($test->company->id, fn () => Paper::query()->findOrFail($paper->paperId)->latestVersion()->id));
+}
+
+function paperPdfDiscard(object $test, AttachedPaper $paper): void
+{
+    expect(CompanyActions::run($test->company, new DiscardPaper($paper->paperId, 1), actor: $test->scene->tradesman())->ok())->toBeTrue();
+}
+
+/** Co Bára řekla řemeslníkovi po stažení zprávy. @return list<array{string, string, mixed}> [nad čím, ID, text] */
+function paperPdfNotices(object $test): array
+{
+    WriteCustomerScene::drain();
+    $notices = array_filter(Outbound::proposals($test->company), fn (Proposal $proposal): bool => $proposal->type === NoticeType::NAME);
+
+    return array_values(array_map(fn (Proposal $notice): array => [$notice->subject_type, $notice->subject_id, $notice->payload['text'] ?? null], $notices));
+}
+
+/** Řemeslník schválí kartu se zprávou kanálem `$channel`, s `$morning` na „Ráno v …“; vrátí zprávu ve frontě. */
+function paperPdfQueue(object $test, ?AttachedPaper $paper, string $channel, bool $morning = false): RoomMessage
 {
     $reply = $paper === null ? ['text' => 'Dobrý den, zítra se ozvu.'] : ['text' => "Dobrý den, posílám záruční list.\n\n".PortalMessageLink::PLACEHOLDER, ...$paper->reply()];
     $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, $reply, null, OwnTextReply::NAME, $channel);
     $card = Proposals::approval($test->company, $test->room, ['type' => $command->name, 'input' => $command->input]);
-    Proposals::answer($test->company, $test->scene->workerId, $card, ['decision' => 'approve']);
+    Proposals::answer($test->company, $test->scene->workerId, $card, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
     WriteCustomerScene::drain();
-    expect(CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->sole()->channel))->toBe($channel);
+    $queued = CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->sole());
+    expect($queued)->channel->toBe($channel)->status->toBe(OutboundStatus::Queued);
+
+    return $queued;
 }
 
 /** @return list<EmailMessage> odeslané e-maily po rozeslání fronty */
@@ -127,7 +163,7 @@ function paperPdfAsked(object $test, string $name, AttachedPaper $paper, array $
     $write = fn (string $id) => WriteCustomerScene::write($test->scene, ['name' => $name, 'text' => 'Dobrý den, posílám záruční list.', PaperAttachment::FIELD => $paper->paperId, ...$more], $id);
     TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [...($opening ? [$write('call_opening')] : []), $write('call_paper'), TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.')]);
     WriteCustomerScene::drain();
-    [$card] = array_values(array_filter(Outbound::proposals($test->company), fn (Proposal $card) => $card->type === 'approval'));
+    [$card] = array_values(array_filter(Outbound::proposals($test->company), fn (Proposal $card) => $card->type === 'approval' && $card->status === ProposalStatus::Pending));
     Proposals::answer($test->company, $test->scene->workerId, $card->id, ['decision' => 'approve']);
     WriteCustomerScene::drain();
 
@@ -158,13 +194,9 @@ it('bez e-mailu, nebo když řemeslník chce SMS, jde dokument SMS s odkazem', f
         ->and(json_encode(Outbound::sms()[$before], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES))->toContain('/p/');
 })->with(['jen telefon' => [false, []], 'na pokyn SMS' => [true, ['channel' => 'sms']]]);
 
-it('e-mail nese dokument v příloze ve schválené verzi, i když se mezitím upravil; odkaz v textu zůstává', function (bool $edited) {
+it('e-mail nese dokument v příloze ve schválené verzi; odkaz v textu zůstává', function () {
     $paper = paperPdfCreate($this->company, $this->job);
     paperPdfQueue($this, $paper, 'email');
-    if ($edited) {
-        expect(CompanyActions::run($this->company, new EditPaper($paper->paperId, 1, title: 'Záruční list na tři roky'), actor: $this->scene->tradesman())->ok())->toBeTrue();
-        app()->call([new RenderPaperPdf($this->company->id, $paper->paperId, 2), 'handle']);
-    }
 
     $emails = paperPdfEmails();
 
@@ -172,8 +204,84 @@ it('e-mail nese dokument v příloze ve schválené verzi, i když se mezitím u
     expect($emails)->toHaveCount(1)
         ->and($emails[0]->to)->toBe('jana.novakova@example.cz')
         ->and(paperPdfAttached($emails[0]))->toBe([['Záruční list.pdf', 'application/pdf', $stored]])
-        ->and($emails[0]->text)->toContain('/p/');
-})->with(['beze změny' => [false], 'upravený před odesláním' => [true]]);
+        ->and($emails[0]->text)->toContain('/p/')
+        ->and(paperPdfNotices($this))->toBe([]);
+});
+
+// Zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“.
+it('dokument schválený večer a v noci změněný ráno neodejde a Bára to řemeslníkovi jednou řekne', function (string $channel, Closure $overnight, string $text) {
+    Outbound::at('2026-11-09 22:30');
+    $paper = paperPdfCreate($this->company, $this->job);
+    $queued = paperPdfQueue($this, $paper, $channel, morning: true);
+    $overnight($this, $paper);
+    $before = count(Outbound::sms());
+
+    Outbound::dispatch('2026-11-10 08:00');
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(PaperStillCurrentRecheck::NAME)
+        ->and(app(FakeEmailSender::class)->sent())->toBe([])
+        ->and(Outbound::sms())->toHaveCount($before)
+        ->and(paperPdfNotices($this))->toBe($told = [['job', $this->job, sprintf($text, 'Záruční list', '')]]);
+
+    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem, a upravený dokument mezitím někdo zahodil: text by byl jiný.
+    CompanyActions::run($this->company, new DiscardPaper($paper->paperId, 2), actor: $this->scene->tradesman());
+    CompanyContext::run($this->company->id, function () use ($queued) {
+        $id = DB::table('domain_events')->where('type', 'room.message_status_changed')->where('aggregate_id', $queued->id)->orderByDesc('seq')->value('id');
+        app(OutdatedPaperNotices::class)->handle(app(EventLog::class)->findById((string) $id) ?? throw new LogicException('Stažení v logu není.'));
+    });
+    expect(paperPdfNotices($this))->toBe($told);
+})->with(['e-mail' => ['email'], 'SMS' => ['sms']])->with([
+    'upravený' => [fn (object $test, AttachedPaper $paper) => paperPdfEdit($test, $paper), OutdatedPaperNotices::CHANGED],
+    'zahozený' => [fn (object $test, AttachedPaper $paper) => paperPdfDiscard($test, $paper), OutdatedPaperNotices::DISCARDED],
+]);
+
+it('u dokumentu bez zakázky to Bára řekne v místnosti zákazníka', function () {
+    $paper = paperPdfCreate($this->company, null, $this->customer);
+    paperPdfQueue($this, $paper, 'email');
+    paperPdfEdit($this, $paper);
+
+    expect(paperPdfEmails())->toBe([])
+        ->and(paperPdfNotices($this))->toBe([['room', $this->room, sprintf(OutdatedPaperNotices::CHANGED, 'Záruční list', '')]]);
+});
+
+it('po „pošli mu ji“ odejde nová verze, sama od sebe ne', function () {
+    $paper = paperPdfCreate($this->company, $this->job);
+    paperPdfQueue($this, $paper, 'email');
+    $new = paperPdfEdit($this, $paper);
+    expect(paperPdfEmails())->toBe([])
+        ->and(paperPdfNotices($this))->toHaveCount(1);
+
+    [$text] = paperPdfAsked($this, 'Jana Nováková', $new, [], opening: true);
+
+    $emails = paperPdfEmails();
+    expect($text)->toStartWith('Poslat dokument „Záruční list na tři roky“?')
+        ->and($emails)->toHaveCount(1)
+        ->and(array_column(paperPdfAttached($emails[0]), 0))->toBe(['Záruční list na tři roky.pdf']);
+});
+
+it('když řemeslník novou verzi už poslal, odejde jen ona a Bára o staré nic neříká', function () {
+    $paper = paperPdfCreate($this->company, $this->job);
+    $old = paperPdfQueue($this, $paper, 'email');
+    paperPdfQueue($this, paperPdfEdit($this, $paper), 'email');
+
+    $emails = paperPdfEmails();
+    expect($emails)->toHaveCount(1)
+        ->and(array_column(paperPdfAttached($emails[0]), 0))->toBe(['Záruční list na tři roky.pdf'])
+        ->and(Outbound::message($this->company, $old->id)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(paperPdfNotices($this))->toBe([]);
+});
+
+it('opakovaný pokus se starou verzí neodejde, Bára netvrdí, že nedošla ani poprvé, a na opakování se neptá', function () {
+    $paper = paperPdfCreate($this->company, $this->job);
+    $queued = paperPdfQueue($this, $paper, 'email');
+    CompanyActions::run($this->company, new RunStatement('update room_messages set attempt = 2, retries_unknown = true where id = ?', [$queued->id]));
+    paperPdfEdit($this, $paper);
+    $before = count(Outbound::proposals($this->company));
+
+    expect(paperPdfEmails())->toBe([])
+        ->and(paperPdfNotices($this))->toBe([['job', $this->job, sprintf(OutdatedPaperNotices::CHANGED, 'Záruční list', OutdatedQuoteNotices::AGAIN)]])
+        ->and(Outbound::proposals($this->company))->toHaveCount($before + 1);
+});
 
 it('SMS s dokumentem přílohu nemá, nese jen odkaz', function () {
     $before = count(Outbound::sms());
@@ -192,16 +300,7 @@ it('zpráva bez dokumentu odejde e-mailem bez přílohy', function () {
     expect($emails)->toHaveCount(1)->and($emails[0]->attachments)->toBe([]);
 });
 
-it('dokument zahozený dřív, než zpráva odejde, se nepřiloží', function () {
-    $paper = paperPdfCreate($this->company, $this->job);
-    paperPdfQueue($this, $paper, 'email');
-    expect(CompanyActions::run($this->company, new DiscardPaper($paper->paperId, 1), actor: $this->scene->tradesman())->ok())->toBeTrue();
-
-    $emails = paperPdfEmails();
-    expect($emails)->toHaveCount(1)->and($emails[0]->attachments)->toBe([]);
-});
-
-it('cizí dokument se nepřiloží: jiný zákazník, jiná firma ani verze jiného dokumentu', function () {
+it('zahozený ani cizí dokument se nepřiloží: jiný zákazník, jiná firma ani verze jiného dokumentu', function () {
     $own = paperPdfCreate($this->company, $this->job);
     $second = paperPdfCreate($this->company, $this->job);
     $neighbour = paperPdfCreate($this->company, Jobs::create($this->company, People::create($this->company, 'Petr Dvořák', '+420602555999'), 'Kuchyň Dvořák'));
@@ -217,4 +316,6 @@ it('cizí dokument se nepřiloží: jiný zákazník, jiná firma ani verze jin�
     expect($of($neighbour))->toBeNull()
         ->and($of($foreign))->toBeNull()
         ->and($of(new AttachedPaper($own->paperId, $second->versionId)))->toBeNull();
+    paperPdfDiscard($this, $own);
+    expect($of($own))->toBeNull();
 });

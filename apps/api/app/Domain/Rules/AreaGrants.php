@@ -22,8 +22,8 @@ interface AreaGrants
     /**
      * Pro koho by povolení oblasti `$area` z karty zákazníka `$personId` něco změnilo: {@see self::CUSTOMER},
      * {@see self::EVERYONE}. Nic u oblasti, jejíž dohodu musí podepsat zařízení (peníze), u oblasti, která úkon nemá, když
-     * už povolená je, u zákazníka „mluvím jen já“, a když o zprávě s tématem `$topic` rozhoduje dohoda o konkrétnější
-     * oblasti. „Zeptej se“ domluvené jen pro toho zákazníka, jeho roli nebo skupinu povolení pro všechny nezmění.
+     * už povolená je, u zákazníka „mluvím jen já“, a když se Bára o tématu zprávy `$topic` ptá podle dohody, kterou
+     * povolení `$area` nepřevezme (o jiné nebo užší oblasti, u tématu mimo `$area` i „ve všem“). „Zeptej se“ domluvené jen pro toho zákazníka, jeho roli nebo skupinu povolení pro všechny nezmění.
      *
      * @return list<string>
      */

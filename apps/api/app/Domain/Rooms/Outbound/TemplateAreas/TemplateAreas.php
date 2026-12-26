@@ -63,11 +63,6 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $area instanceof AsksAboutOwnTexts ? $area->askingAbout() : $this->autonomyAbout($name);
     }
 
-    public function grantsOwnTexts(string $name): bool
-    {
-        return ! $this->find($name) instanceof AsksAboutOwnTexts;
-    }
-
     public function covering(string $name): array
     {
         $area = $this->find($name);

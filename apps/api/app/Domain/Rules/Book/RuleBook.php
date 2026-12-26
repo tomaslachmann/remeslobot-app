@@ -68,9 +68,11 @@ final readonly class RuleBook
      * jako při rozhodování, nejkonkrétnější vrstva, která o téže oblasti mluví, {@see AreaAgreements::onTopics()}),
      * a kde žádná není, výchozí stav druhu: věta (`fallback()` nebo {@see DefaultsInCode}), nebo že se Bára zeptá
      * (`asks`). Dohoda bez oblasti mluví o všech: převezmou ji dohody jednotlivých oblastí, ve zbytku výchozí stav.
-     * Dohoda o širší oblasti pustí i užší, o které dosud rozhodovala („u peněz se ptej“ u člověka a firemní „nabídky připomínej sama“, #56).
+     * Dohoda o širší oblasti mluví i o užších: patří sem, co pro ně platí potom, ať o nich dosud rozhodovala ona („u peněz
+     * se ptej“ u člověka a firemní „nabídky připomínej sama“), nebo jejich vlastní dohoda, která platí dál (zprávy
+     * a potvrzení přijetí, #56).
      * Dohoda, která držela i dohodu jiné oblasti ({@see HoldsBackAgreements}), ji koncem pustí: patří mezi věty taky, ledaže ji
-     * drží dál některá z těch, které převzaly, nebo sama nic nepouští (#1617).
+     * drží dál ta, která v téže oblasti převzala, nebo sama nic nepouští (#1617).
      * Druh, jehož dohody platí najednou (volné věty), nic nepřevezme: každá další platí sama a dál. U zákazníka „mluvím
      * jen já“ ({@see RoomCustomer::silentPerson()}) brána nic nepovolí, takže nic nepřevezme ani tady. Dohoda pro
      * členy (role, skupina) má navíc `members`, když člen může mít jinou dohodu téhož druhu pro svou roli nebo skupinu
@@ -85,26 +87,20 @@ final readonly class RuleBook
         if ($kind->stacks() || ($customer !== null && RoomCustomer::silentPerson($customer))) {
             return ['sentences' => [], 'asks' => false, 'members' => false];
         }
-        $current = $this->rules->layered($ending->kind, RuleTarget::forCustomer($customer));
-        $layers = array_values(array_filter($current, fn (RuleInEffect $rule): bool => $rule->versionId !== $ending->versionId));
+        $layers = array_values(array_filter($this->rules->layered($ending->kind, RuleTarget::forCustomer($customer)), fn (RuleInEffect $rule): bool => $rule->versionId !== $ending->versionId));
         $topic = AreaAgreements::topicOf($ending->params);
-        // Užší oblasti, o kterých dohoda o širší dosud rozhodovala (#56).
-        $narrower = array_filter($this->areas->names(), fn (string $area): bool => $area !== $topic && in_array($topic, $this->areas->covering($area), true)
-            && AreaAgreements::onTopics($current, $this->areas->covering($area))?->versionId === $ending->versionId);
+        $narrower = array_filter($this->areas->names(), fn (string $area): bool => $area !== $topic && in_array($topic, $this->areas->covering($area), true));
         // Bez oblasti mluví o všech: o zbytku (`null`) a o každé oblasti, o které mluví některá další vrstva.
         $topics = $topic !== null ? [$topic, ...$narrower] : array_unique([null, ...array_map(fn (RuleInEffect $rule) => AreaAgreements::topicOf($rule->params), $layers)]);
-        $followers = [];
-        $uncovered = false;
-        foreach ($topics as $each) {
-            $rule = $each === null
-                ? array_find($layers, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === null)
-                : AreaAgreements::onTopics($layers, $this->areas->covering($each));
-            $uncovered = $uncovered || $rule === null;
-            $followers = $rule === null ? $followers : [...$followers, $rule];
-        }
+        $next = fn (?string $each): ?RuleInEffect => $each === null
+            ? array_find($layers, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === null)
+            : AreaAgreements::onTopics($layers, $this->areas->covering($each));
+        $taking = array_map($next, array_values($topics));
+        $followers = array_values(array_filter($taking));
+        $uncovered = in_array(null, $taking, true);
         $held = $this->heldTopic($ending);
         $released = $held === null ? null : AreaAgreements::onTopic($layers, $held);
-        if ($released !== null && ! array_any([...$followers, $released], fn (RuleInEffect $rule): bool => $this->heldTopic($rule) !== null)) {
+        if ($released !== null && ! array_any(array_filter([$next($topic), $released]), fn (RuleInEffect $rule): bool => $this->heldTopic($rule) !== null)) {
             $followers[] = $released;
         }
         $sentences = array_map(fn (RuleInEffect $rule): string => $rule->sentence, $followers);

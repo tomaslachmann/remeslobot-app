@@ -262,14 +262,17 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     '„zeptej se“ v širší oblasti a potom povolení v tématu' => [function ($test): void {
         allowAgreed($test, 'ask', 'money');
         allowAgreed($test, 'do_and_tell', 'quote_follow_ups');
-    }, 'quote_follow_ups', []],
+    }, 'quote_follow_ups', ['customer', 'everyone']],
     // Potvrzení přijetí patří do zpráv (#56): dohodu o zprávách povolení nahradí. Vlastní „zeptej se“ potvrzení by ukončilo,
     // jeho karta ho proto nenabídne: vzala by řemeslníkovi dohodu, podle které se právě ptá.
     'firma „zeptej se“ o zprávách, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'message_receipts', ['customer', 'everyone']],
     '„zeptej se“ v tématu uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'message_receipts'), 'message_receipts', []],
-    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', []],
+    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
     've všem „zeptej se“, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', null), 'message_receipts', ['customer', 'everyone']],
-    've všem „zeptej se“, jiné téma' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', ['customer', 'everyone']],
+    // Povolení zpráv „ve všem se zeptej“ u peněz ani termínů nezruší, Bára by se ptala dál (review #2429 kolo 4 S2).
+    've všem „zeptej se“, zpráva o penězích' => [fn ($test) => allowAgreed($test, 'ask', null), 'money', []],
+    've všem „zeptej se“, zpráva o termínu' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', []],
+    've všem „zeptej se“, zpráva o ostatním' => [fn ($test) => allowAgreed($test, 'ask', null), 'messages', ['customer', 'everyone']],
     'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
         allowAgreed($test, 'do_and_tell', 'appointments');
         allowAgreed($test, 'ask', 'messages');

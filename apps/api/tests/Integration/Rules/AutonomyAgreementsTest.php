@@ -26,8 +26,12 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
+use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -260,7 +264,7 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
 // O zprávě vlastními slovy zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“. Dohody o zprávách a o tématu mimo ně
 // (termíny, nabídky, peníze) se kříží, konkrétnější z nich není žádná: platí přísnější (orchestrátor 14. 12. 2026).
-it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější', function (array $levels, string $expected, string $topic = 'quote_follow_ups') {
+it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější', function (array $levels, ?string $expected, string $topic = 'quote_follow_ups') {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
@@ -283,12 +287,108 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     'text o penězích, peníze „zeptej se“' => [['messages' => 'alone', 'money' => 'ask'], 'ask', 'money'],
     'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'alone', 'messages' => 'ask'], 'ask', 'message_receipts'],
     'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'alone'], 'alone', 'message_receipts'],
-    've všem „zeptej se“, potom zprávy „sama“' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'appointments'],
-    've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'alone'], 'alone', 'appointments'],
-    've všem „zeptej se“, potom peníze „sama“: jejich věta připomínání nabídek jmenuje' => [['' => 'ask', 'money' => 'alone'], 'alone'],
-    've všem „zeptej se“, potom peníze „sama“, text o penězích' => [['' => 'ask', 'money' => 'alone'], 'ask', 'money'],
+    // Kříží se i s „ve všem“ a s chybějící dohodou o zprávách (zakladatel 26. 12. 2026: rozpor řekne řemeslníkovi, bez karty nic).
+    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'alone'], 'ask', 'appointments'],
+    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'alone'], 'ask', 'money'],
+    've všem „zeptej se“, potom zprávy „sama“, text o ostatním' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'messages'],
+    've všem „zeptej se“, potom zprávy „sama“, potvrzení přijetí' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'message_receipts'],
+    've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'alone'], 'ask', 'appointments'],
+    've všem „zeptej se“, potom peníze „sama“' => [['' => 'ask', 'money' => 'alone'], 'ask', 'money'],
+    've všem „sama“, potom peníze „dej vědět“' => [['' => 'alone', 'money' => 'do_and_tell'], 'do_and_tell', 'money'],
+    'o zprávách nic, termíny „sama“' => [['appointments' => 'alone'], null, 'appointments'],
+    'o zprávách nic, nabídky „sama“' => [['quote_follow_ups' => 'alone'], null],
+    'o zprávách nic, peníze „sama“, text o nabídce' => [['money' => 'alone'], null],
+    'o zprávách nic, potvrzení přijetí „sama“' => [['message_receipts' => 'alone'], 'alone', 'message_receipts'],
     'jen ve všem „zeptej se“' => [['' => 'ask'], 'ask', 'appointments'],
 ]);
+
+/** Dohoda v paměti: úroveň `$level` o oblasti `$topic` na rozsahu `$scope`. */
+function autonomyLayer(string $level, ?string $topic, string $scope = 'company'): RuleInEffect
+{
+    return RuleInEffect::agreement(AutonomyKind::NAME, '', ['level' => $level, ...($topic === null ? [] : ['topic' => $topic])], (string) Str::uuid7(), $scope, 'scope', CarbonImmutable::now(), 'rule', RuleOrigin::Sentence, null);
+}
+
+/** Vrstvy po dohodě `$new`: navrch, na jejím rozsahu bez dohod, které nahradí nebo ukončí. @param list<RuleInEffect> $layers @return list<RuleInEffect> */
+function autonomyLayered(AutonomyKind $kind, array $layers, RuleInEffect $new): array
+{
+    return [$new, ...array_values(array_filter($layers, fn (RuleInEffect $old): bool => $kind->relation($new->params, $old->params) === null))];
+}
+
+/**
+ * Úroveň, kterou by o zprávě vlastními slovy s tématem `$topic` dalo pravidlo před #56: přísnější z první dohody o zprávách
+ * a z první dohody o tématu, bez dohody o zprávách nic. Zapsané tady znovu, ať ho změna kódu nezmění s sebou.
+ *
+ * @param  list<RuleInEffect>  $layers
+ */
+function autonomyStrictest(array $layers, string $topic): ?string
+{
+    $wider = ['quote_follow_ups' => 'money', 'message_receipts' => 'messages'];
+    $level = function (array $areas) use ($layers): ?int {
+        $rule = array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
+
+        return $rule === null ? null : array_search($rule->params['level'], ['ask', 'do_and_tell', 'alone'], true);
+    };
+    $own = $level(['messages']);
+    $spoken = $level([$topic, $wider[$topic] ?? $topic]);
+
+    return $own === null ? null : ['ask', 'do_and_tell', 'alone'][min($own, $spoken ?? $own)];
+}
+
+/** Kde `governing()` dá pro vrstvy `$layers` něco jiného než {@see autonomyStrictest()}, ač nerozhoduje užší oblast zpráv. @param list<RuleInEffect> $layers @return list<string> */
+function autonomyLooser(array $layers): array
+{
+    $wrong = [];
+    foreach (['appointments', 'money', 'messages', 'message_receipts', 'quote_follow_ups'] as $topic) {
+        $level = app(AutonomyRules::class)->governing($layers, 'messages', $topic)?->params['level'];
+        $first = array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, 'messages', 'message_receipts'], true));
+        // Jediná dvojice uvnitř zpráv: rozhoduje dohoda o potvrzení přijetí, ať o zprávách platí cokoli.
+        $expected = $topic === 'message_receipts' && ($first->params['topic'] ?? null) === $topic ? $first->params['level'] : autonomyStrictest($layers, $topic);
+        if ($level !== $expected) {
+            $wrong[] = $topic.': '.json_encode([$level, $expected, array_map(fn (RuleInEffect $rule) => [$rule->scopeType, ...$rule->params], $layers)]);
+        }
+    }
+
+    return $wrong;
+}
+
+// Review #2429 kolo 4: žádná posloupnost dohod nesmí zprávu pustit volněji než přísnější z dohod, které se jí týkají.
+it('vlastní text: v žádné posloupnosti jedné až tří dohod firmy nevyjde nic volnějšího, kromě užší oblasti zpráv', function () {
+    $kind = app(AutonomyKind::class);
+    $every = [];
+    foreach ([null, ...app(MessageAreas::class)->names()] as $topic) {
+        foreach (AutonomyKind::LEVELS as $level) {
+            $every[] = autonomyLayer($level, $topic);
+        }
+    }
+    $wrong = [];
+    $compared = 0;
+    foreach ($every as $first) {
+        foreach ($every as $second) {
+            $two = autonomyLayered($kind, [$first], $second);
+            foreach ([[$first], $two, ...array_map(fn (RuleInEffect $third): array => autonomyLayered($kind, $two, $third), $every)] as $layers) {
+                $compared++;
+                $wrong = count($wrong) < 5 ? [...$wrong, ...autonomyLooser($layers)] : $wrong;
+            }
+        }
+    }
+
+    expect($wrong)->toBe([])->and($compared)->toBe(27 * 27 * 29);
+});
+
+it('vlastní text: totéž, když má zákazník jednu dohodu vlastní a firma jinou', function () {
+    $wrong = [];
+    foreach ([null, ...app(MessageAreas::class)->names()] as $own) {
+        foreach ([null, ...app(MessageAreas::class)->names()] as $company) {
+            foreach (AutonomyKind::LEVELS as $level) {
+                foreach (AutonomyKind::LEVELS as $other) {
+                    $wrong = [...$wrong, ...autonomyLooser([autonomyLayer($level, $own, 'person'), autonomyLayer($other, $company)])];
+                }
+            }
+        }
+    }
+
+    expect($wrong)->toBe([]);
+});
 
 it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {
     $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'do_and_tell', 'topic' => $alone], 'specificity' => 10]]);

@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -55,7 +56,8 @@ use Tests\Support\Rules;
  * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“ |
  * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
- * | firma bez dohody o zprávách (založená před ní) | karta stejně |
+ * | firma bez dohody o zprávách (založená před ní, nebo ji zrušila), i zpráva o termínu, u kterých jedná sama | karta stejně |
+ * | zpráva o penězích, „ve všem se zeptej“ a potom „zprávy piš sama“ | karta |
  * | zpráva o termínu, termíny „zeptej se“ | karta |
  * | potvrzení přijetí vlastními slovy, u potvrzení „zeptej se“; připomenutí nabídky, u nabídek „zeptej se“ | karta (#56) |
  * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | odejde: platí nejkonkrétnější dohoda (#56; zakladatel 25. 12. 2026); oznámení chce dohoda o zprávách |
@@ -207,6 +209,18 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
     'firma bez dohody o zprávách' => [fn (Company $company) => null, 'messages'],
     'zpráva o termínu, termíny „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'appointments', 'ask'), 'appointments'],
     'zpráva o termínu, termíny výchozí, zprávy „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask'), 'appointments'],
+    'zpráva o termínu, dohoda o zprávách zrušená' => [function (Company $company): void {
+        $defaults = agreedOwnTextDefaults($company);
+        Outbound::at('2026-11-09 10:01');
+        expect(CompanyActions::run($company, new EndRule($defaults['messages']), actor: Rules::tradesman($company))->ok())->toBeTrue();
+    }, 'appointments'],
+    'zpráva o penězích, ve všem „zeptej se“, potom zprávy „sama“' => [function (Company $company): void {
+        agreedOwnTextDefaults($company);
+        Outbound::at('2026-11-09 10:01');
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
+        Outbound::at('2026-11-09 10:02');
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    }, 'money'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
     'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {

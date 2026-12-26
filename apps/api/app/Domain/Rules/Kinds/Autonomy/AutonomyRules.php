@@ -152,11 +152,14 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         if ($target === null || $this->areas->autonomySigned($area) || ! in_array($area, $this->types->declared(), true)) {
             return [];
         }
-        $rule = $this->governing($this->rules->layered(AutonomyKind::NAME, $target), $area, $topic);
-        // O zprávě rozhoduje dohoda o konkrétnější oblasti než `$area`: povolení `$area` by na ní nic nezměnilo, nebo by
-        // vzalo řemeslníkovi výslovnou dohodu o užší oblasti.
-        $narrower = $rule !== null && ! in_array(AreaAgreements::topicOf($rule->params), [null, $area], true);
-        if ($narrower || AutonomyKind::grants(self::levelFrom($rule))) {
+        $layers = $this->rules->layered(AutonomyKind::NAME, $target);
+        $rule = $this->governing($layers, $area, $topic);
+        // Povolení `$area` převezme jen dohodu o ní a „ve všem“. „Zeptej se“ v tématu mimo ni drží dál, ať mluví o čemkoli;
+        // v užší oblasti by ho ukončilo, a to je výslovná dohoda řemeslníka, podle které se Bára právě ptá.
+        $spoken = $topic === null ? null : $this->deciding($layers, $topic);
+        $stays = $spoken !== null && ! AutonomyKind::grants(self::levelFrom($spoken))
+            && ($this->crosses($area, $topic) || ! in_array(AreaAgreements::topicOf($spoken->params), [null, $area], true));
+        if ($stays || AutonomyKind::grants(self::levelFrom($rule))) {
             return [];
         }
 
@@ -232,35 +235,35 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     }
 
     /**
-     * Jediná definice, která dohoda rozhoduje o úkonu oblasti `$area` s tématem `$topic` (vlastní zpráva), v tahu
-     * i u Hlídače: nejkonkrétnější, která se tématu týká (zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“).
-     * Úkon bez tématu (šablona) rozhoduje dohoda o jeho oblasti ({@see deciding()}).
+     * Jediná definice, která dohoda z vrstev `$layers` rozhoduje o úkonu oblasti `$area` s tématem `$topic` (vlastní
+     * zpráva), v tahu i u Hlídače. Bez tématu (šablona) rozhoduje dohoda o oblasti úkonu.
      *
-     * - Dohoda o tématu nebo o širší oblasti, do které patří, má přednost před dohodou „ve všem“, a téma uvnitř `$area`
-     *   (potvrzení přijetí ve zprávách) i před dohodou o `$area`.
-     * - Dohoda o `$area` a dohoda o tématu mimo ni (zprávy a termíny) se kříží, konkrétnější z nich není žádná: platí
-     *   přísnější (rozhodl orchestrátor 14. 12. 2026).
-     * - Povolení, jehož věta zprávy vlastními slovy nejmenuje (peníze, {@see MessageAreas::grantsOwnTexts()}), zprávu samo
-     *   nepustí.
+     * - Téma je `$area` nebo je uvnitř ní (potvrzení přijetí ve zprávách): nejkonkrétnější dohoda o tématu (zakladatel
+     *   25. 12. 2026: „Platí nejkonkrétnější dohoda“). Totéž platí uvnitř tématu: nabídky v penězích.
+     * - Téma je jinde (zprávy a termíny): dohody se kříží, konkrétnější není žádná a platí přísnější z dohody o `$area`
+     *   a z dohody o tématu. Hlas má i dohoda „ve všem“. Bez dohody o `$area` se parťák zeptá, ať o tématu platí cokoli
+     *   (`null`); bez dohody o tématu rozhoduje dohoda o `$area`.
+     *
+     * TODO(#56): rozpor dohod parťák řemeslníkovi řekne a navrhne řešení (zakladatel 26. 12. 2026: „Musí to říct
+     * řemeslníkovi a navrhnout řešení“); vlastní ticket.
      *
      * @param  list<RuleInEffect>  $layers
      */
-    private function governing(array $layers, string $area, ?string $topic): ?RuleInEffect
+    public function governing(array $layers, string $area, ?string $topic): ?RuleInEffect
     {
+        if (! $this->crosses($area, $topic)) {
+            return $this->deciding($layers, $topic ?? $area);
+        }
         $own = $this->deciding($layers, $area);
-        $spoken = $topic === null ? null : $this->deciding($layers, $topic);
-        $about = $spoken === null ? null : AreaAgreements::topicOf($spoken->params);
-        if ($about === null) {
-            return $own;
-        }
-        if (in_array($area, $this->areas->covering($topic), true)) {
-            return $spoken;
-        }
-        if ($own !== null && AreaAgreements::topicOf($own->params) !== null) {
-            return self::stricter($spoken, $own);
-        }
+        $spoken = $this->deciding($layers, (string) $topic);
 
-        return $about === $topic && AutonomyKind::grants(self::levelFrom($spoken)) && ! $this->areas->grantsOwnTexts($about) ? $own : $spoken;
+        return $own === null || $spoken === null ? $own : self::stricter($spoken, $own);
+    }
+
+    /** Je téma `$topic` mimo oblast úkonu `$area`: není to ona ani její část ({@see MessageAreas::covering()})? */
+    private function crosses(string $area, ?string $topic): bool
+    {
+        return $topic !== null && ! in_array($area, $this->areas->covering($topic), true);
     }
 
     /** Dohoda s přísnější úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); při shodě `$rule`. */

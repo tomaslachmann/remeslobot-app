@@ -37,7 +37,7 @@ final class CompanySpendDay extends Model
      * `model_calls.created_at`. Firmu, kterou nevidí, odmítne (prázdný den), útrata se tiše neztratí.
      * Shodu s {@see Timezone::localDate()} na přechodech času a u půlnoci firmy hlídá test (#758).
      *
-     * @param  string|null  $recoveredCallId  volání dopisované z fronty: podruhé se nepřičte
+     * @param  string|null  $recoveredCallId  opakovatelně doručované volání (fronta nebo hlas). Pro stejnou firmu, den a režim se podruhé nepřičte.
      */
     public static function add(CallSpend $spend, ?string $occurredAt = null, ?string $recoveredCallId = null): void
     {

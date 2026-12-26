@@ -171,6 +171,15 @@ return [
     // `cache_write_short` a `cache_write_long`: zápis do krátké a dlouhé cache (`CacheLifetime`);
     // na životnosti a kolonky providera je převádí jeho překladač (#754).
     'prices' => [
+        // Google Agent Platform (#2446), USD za milion vstupních textových a výstupních zvukových tokenů.
+        // https://cloud.google.com/model-garden/pricing (Gemini 3.8 TTS, ověřeno 26. 12. 2026).
+        'gemini-3.8-flash-lite-tts' => [
+            'input' => 1.0, 'output' => 12.0, 'cache_read' => 0, 'cache_write_short' => 0, 'cache_write_long' => 0,
+            'speech' => true,
+            'previous' => ['until' => '2027-01-01T00:00:00Z', 'prices' => [
+                'input' => 0.50, 'output' => 6.0, 'cache_read' => 0, 'cache_write_short' => 0, 'cache_write_long' => 0,
+            ]],
+        ],
         'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_short' => 0.125, 'cache_write_long' => 0.20,
             'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_short' => 0.625, 'cache_write_long' => 1.00]]],
         'claude-opus-5-5' => ['input' => 4.0, 'output' => 20.0, 'cache_read' => 0.20, 'cache_write_short' => 5.0, 'cache_write_long' => 8.0],

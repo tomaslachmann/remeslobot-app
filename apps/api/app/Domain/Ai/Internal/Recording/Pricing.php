@@ -3,13 +3,14 @@
 namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Usage;
+use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
  * Cena volání z ceníku v konfiguraci (USD za milion tokenů). Počítá se při zápisu, ne zpětně.
  *
  * @phpstan-type Rates array{input: float|int, output: float|int, cache_read: float|int, cache_write_short: float|int, cache_write_long: float|int}
- * @phpstan-type Price array{input: float|int, output: float|int, cache_read: float|int, cache_write_short: float|int, cache_write_long: float|int, long_prompt?: array{above_tokens: int, prices: Rates}}
+ * @phpstan-type Price array{input: float|int, output: float|int, cache_read: float|int, cache_write_short: float|int, cache_write_long: float|int, long_prompt?: array{above_tokens: int, prices: Rates}, speech?: bool, previous?: array{until: string, prices: Rates}}
  * @phpstan-type PriceList array<string, Price>
  */
 final readonly class Pricing
@@ -43,11 +44,20 @@ final readonly class Pricing
     /**
      * Cena v miliontinách dolaru, nebo `null`, když model v ceníku není.
      */
-    public function microUsd(string $model, Usage $usage): ?int
+    public function microUsd(string $model, Usage $usage, ?DateTimeImmutable $occurredAt = null): ?int
     {
         $price = $this->prices[$model] ?? null;
 
+        if (isset($price['previous']) && ($occurredAt ?? new DateTimeImmutable) < new DateTimeImmutable($price['previous']['until'])) {
+            $price = $price['previous']['prices'];
+        }
+
         return $price === null ? null : self::cost($price, $usage);
+    }
+
+    public function pricesSpeech(string $model): bool
+    {
+        return $this->prices[$model]['speech'] ?? false;
     }
 
     /**

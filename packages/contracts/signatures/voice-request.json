@@ -1,0 +1,21 @@
+{
+  "description": "Podpis požadavků služby voice na /internal/phone/* (#1008). Hlavička X-Voice-Timestamp nese čas odeslání v unixových sekundách, X-Voice-Signature HMAC-SHA256 malými hexadecimálními číslicemi nad bajty UTF-8 „{timestamp}.{tělo}“, klíč je sdílené tajemství. Podepisuje se tělo přesně tak, jak odejde, ne znovu složený JSON. Laravel porovnává v konstantním čase a pustí jen čas nejvýš window_seconds od svého (oběma směry); jinak 401. Každé opakování se podepíše znovu s novým časem, klíč idempotence zůstává. Tajemství ve vektoru je vymyšlené.",
+  "timestamp_header": "X-Voice-Timestamp",
+  "signature_header": "X-Voice-Signature",
+  "window_seconds": 300,
+  "secret": "testovaci-tajemstvi-jen-pro-vektor-0001",
+  "vectors": [
+    {
+      "name": "volání nástroje s diakritikou",
+      "timestamp": "1795093200",
+      "body": "{\"tool_call_id\":\"volani-1\",\"utterance_seq\":2,\"input\":{\"title\":\"Pokládka podlahy\"}}",
+      "signature": "29d11545881cbefb65e8a37d704524ec5021fa50649925ad753171f15d51d8cb"
+    },
+    {
+      "name": "tělo s mezerami se nepřeskládá",
+      "timestamp": "1795093200",
+      "body": "{ \"seq\": 1 }",
+      "signature": "c5e42b10fae56db93230ee456d3e2e7b1edf802953e7498da2115f16e00c259c"
+    }
+  ]
+}

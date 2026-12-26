@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/common.json",
+  "title": "PhoneCommon",
+  "description": "Společná pole kontraktu služby voice a Laravelu pro telefon (#1008). Volá vždy voice, POST s tělem JSON na /internal/phone/…; podpis požadavku je v signatures/voice-request.json, chybové odpovědi v phone/error.json. Všechny časy jsou RFC 3339 v UTC, délky v milisekundách.",
+  "$defs": {
+    "call_id": {
+      "description": "ID hovoru od voice, stejné ve všech požadavcích hovoru. V cestě je kódované pro URL.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "phone": { "description": "Telefonní číslo v E.164.", "type": "string", "pattern": "^\\+[1-9][0-9]{6,14}$" },
+    "caller_number": {
+      "description": "Číslo volajícího v E.164; null = skryté číslo nebo údaj operátora, který číslem v E.164 není.",
+      "oneOf": [{ "$ref": "#/$defs/phone" }, { "type": "null" }]
+    },
+    "seq": {
+      "description": "Pořadí záznamu v hovoru od 1. Promluvy volajícího a odpovědi Báry mají jednu společnou řadu. voice ho přidělí na začátku promluvy, takže ho zná i volání nástroje, které předběhne hotový přepis.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "backend_ms": { "description": "Doba zpracování v Laravelu, jen pro metriky (#1018).", "type": "integer", "minimum": 0 }
+  }
+}

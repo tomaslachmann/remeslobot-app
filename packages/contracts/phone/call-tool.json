@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/call-tool.json",
+  "title": "CallTool",
+  "description": "POST /internal/phone/calls/{call_id}/tools/{name}: provede nástroj pod naší branou. Idempotence podle (call_id, tool_call_id): opakování vrátí uložený výsledek a úkon neprovede znovu. Stav 200 i pro neznámý nebo odmítnutý nástroj (is_error); 404 je jen neznámý hovor.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "tool_call_id": { "description": "ID volání z relace mozku.", "type": "string", "minLength": 1, "maxLength": 255 },
+        "utterance_seq": { "description": "seq promluvy, ze které volání vzniklo.", "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" },
+        "input": { "description": "Argumenty tak, jak je poslal model; ověří je až Laravel. Argumenty, které nejsou JSON objekt, voice nepošle a mozku vrátí session.tool_failure.", "type": "object" }
+      },
+      "required": ["tool_call_id", "utterance_seq", "input"],
+      "additionalProperties": false,
+      "examples": [
+        { "tool_call_id": "volani-1", "utterance_seq": 2, "input": { "title": "Pokládka podlahy" } },
+        { "tool_call_id": "volani-2", "utterance_seq": 2, "input": {} }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "text": { "description": "Výsledek pro model; stejný text dostane soudce vět jako důkaz.", "type": "string" },
+        "is_error": { "type": "boolean" },
+        "decision": { "description": "Rozhodnutí brány: executed = provedeno (i s oznámením řemeslníkovi), proposed = návrh pro řemeslníka, rejected = odmítnuto, null = nástroj se nespustil.", "enum": ["executed", "proposed", "rejected", null] },
+        "backend_ms": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/backend_ms" }
+      },
+      "required": ["text", "is_error", "decision"],
+      "additionalProperties": false,
+      "examples": [
+        { "text": "Poptávka je zapsaná.", "is_error": false, "decision": "executed", "backend_ms": 44 },
+        { "text": "Takový nástroj v hovoru nemáš. Pokračuj bez něj.", "is_error": true, "decision": null }
+      ]
+    }
+  }
+}

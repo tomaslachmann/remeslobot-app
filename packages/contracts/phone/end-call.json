@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/end-call.json",
+  "title": "EndCall",
+  "description": "POST /internal/phone/calls/{call_id}/end: konec hovoru. Odpověď 204 bez těla. Idempotence podle call_id: minuty i útrata se započtou jednou. Neznámý hovor je 404, jen když fallback je null; se záznamem ze zálohy ho Laravel přijme, protože mohlo selhat už /calls.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Jak hovor skončil: zavěsil volající, zavěsila Bára (i po vzkazu a v hovoru bez mozku), přepojení na řemeslníka, spadlé spojení.",
+          "enum": ["caller_hung_up", "assistant_hung_up", "transferred", "connection_lost"]
+        },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "last_seq": { "description": "Poslední seq zápisu, i nedoručeného; 0 = hovor nemá žádný záznam. Laravel podle něj pozná úplnost.", "type": "integer", "minimum": 0 },
+        "undelivered": {
+          "description": "Záznamy, které se během hovoru nedoručily, ve tvaru svých endpointů. Pořadí mezi seznamy určuje seq.",
+          "type": "object",
+          "properties": {
+            "utterances": { "type": "array", "items": { "$ref": "https://contract.remeslobot/phone/transcript.json#/$defs/utterance" } },
+            "replies": { "type": "array", "items": { "$ref": "https://contract.remeslobot/phone/transcript.json#/$defs/reply" } }
+          },
+          "required": ["utterances", "replies"],
+          "additionalProperties": false
+        },
+        "spend": {
+          "description": "Útrata hovoru po rolích; role, která neběžela, má nuly.",
+          "type": "object",
+          "properties": { "brain": { "$ref": "#/$defs/role_spend" }, "judge": { "$ref": "#/$defs/role_spend" }, "speech": { "$ref": "#/$defs/role_spend" } },
+          "required": ["brain", "judge", "speech"],
+          "additionalProperties": false
+        },
+        "fallback": { "description": "Záznam ze zálohy, když hovor skončil výpadkem (#254); jinak null.", "oneOf": [{ "$ref": "#/$defs/fallback" }, { "type": "null" }] }
+      },
+      "required": ["reason", "duration_ms", "last_seq", "undelivered", "spend", "fallback"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "reason": "transferred",
+          "duration_ms": 61500,
+          "last_seq": 2,
+          "undelivered": {
+            "utterances": [{ "seq": 2, "text": "Haló?", "speech_started_at": "2026-11-19T13:00:06.120Z", "speech_ended_at": "2026-11-19T13:00:06.480Z" }],
+            "replies": [{ "seq": 1, "origin": "code", "repairs_seq": null, "sentences": [{ "state": "spoken", "text": "Přepojuji vás." }] }]
+          },
+          "spend": {
+            "brain": { "input_tokens": 5200, "output_tokens": 310, "cost_microusd": 41000 },
+            "judge": { "input_tokens": 900, "output_tokens": 40, "cost_microusd": 1200 },
+            "speech": { "input_tokens": 80, "output_tokens": 600, "cost_microusd": 3400 }
+          },
+          "fallback": { "called_number": "+420910123456", "caller_number": "+420777123456", "started_at": "2026-11-19T13:00:00.000Z", "cause": "backend" }
+        },
+        {
+          "reason": "caller_hung_up",
+          "duration_ms": 0,
+          "last_seq": 0,
+          "undelivered": { "utterances": [], "replies": [] },
+          "spend": {
+            "brain": { "input_tokens": 0, "output_tokens": 0, "cost_microusd": 0 },
+            "judge": { "input_tokens": 0, "output_tokens": 0, "cost_microusd": 0 },
+            "speech": { "input_tokens": 0, "output_tokens": 0, "cost_microusd": 0 }
+          },
+          "fallback": null
+        }
+      ]
+    },
+    "role_spend": {
+      "type": "object",
+      "properties": {
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "cost_microusd": { "description": "Cena v miliontinách dolaru.", "type": "integer", "minimum": 0 }
+      },
+      "required": ["input_tokens", "output_tokens", "cost_microusd"],
+      "additionalProperties": false
+    },
+    "fallback": {
+      "description": "Nese čísla a čas hovoru, aby z něj šel zapsat vzkaz i bez úspěšného /calls (#257).",
+      "type": "object",
+      "properties": {
+        "called_number": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/phone" },
+        "caller_number": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/caller_number" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "cause": { "description": "Co vypadlo: mozek, soudce vět, Laravel, hlas.", "enum": ["brain", "judge", "backend", "speech"] }
+      },
+      "required": ["called_number", "caller_number", "started_at", "cause"],
+      "additionalProperties": false
+    }
+  }
+}

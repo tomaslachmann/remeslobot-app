@@ -1112,7 +1112,7 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, PDF nabídek, nahrané soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy a údaje firmy, zprávy, rozhovor s Bárou, předávací protokoly, dokumenty, PDF nabídek, nahrané soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže, nový hotový nahradí starší. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 

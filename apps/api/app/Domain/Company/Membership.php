@@ -82,6 +82,17 @@ final class Membership extends Model
     }
 
     /**
+     * Jediný aktivní člen firmy v kontextu, jinak `null`. Co smí slyšet jen jeden člen, smí do výstupu pro všechny právě
+     * tehdy, když je ve firmě sám.
+     */
+    public static function onlyActiveUserId(): ?string
+    {
+        $userIds = self::activeUserIds();
+
+        return count($userIds) === 1 ? $userIds[0] : null;
+    }
+
+    /**
      * Uživatel aktivního vlastníka firmy `$companyId`; víc vlastníků: nejstarší členství, žádný: `null`. Za
      * něj parťák jedná, když práce žádného člena nemá (tah pro zákazníka, zpráva, kterou pošle sám). Čte ve
      * firmě z `CompanyContext::run()`.

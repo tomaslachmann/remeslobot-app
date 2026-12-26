@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
 /**
  * Jak dopadlo složení exportu (#71): hotový archiv s koncem platnosti, nebo neúspěch (`$expiresAt` = null). Zapisuje
  * jen systém (úloha). S hotovým archivem se v téže transakci zapíše i jeho obsah (`company_export_items`), takže obsah má
- * právě hotový export. Export, který se už nepřipravuje, nechá být; výsledek nese stav, který platí.
+ * právě hotový export. Hotový export všech dat ukončí platnost dřívějším (zakladatel 23. 12. 2026: „nový export nahradí
+ * starší“), jejich archivy pak smaže úloha. Export, který se už nepřipravuje, nechá být; výsledek nese stav, který platí.
  */
 final readonly class FinishExport implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
@@ -51,8 +52,30 @@ final readonly class FinishExport implements Action, ConcernsNoCustomer, Confirm
         if ($state === CompanyExport::READY) {
             $this->recordItems($export);
         }
+        $replaced = $state === CompanyExport::READY ? $this->replaceEarlier($export) : [];
 
-        return ['export_id' => $export->id, 'finished' => true, 'state' => $state];
+        return ['export_id' => $export->id, 'finished' => true, 'state' => $state, 'replaced' => $replaced];
+    }
+
+    /**
+     * Ukončí platnost dřívějších exportů, které nový celé obsahuje: stejný druh bez období. Balík za měsíc se nenahrazuje,
+     * odkaz na něj může mít účetní a doplněk počítá s tím, co už dostala.
+     *
+     * @return list<string> ID nahrazených exportů, jejichž archiv se má smazat
+     */
+    private function replaceEarlier(CompanyExport $export): array
+    {
+        if ($export->month !== null) {
+            return [];
+        }
+        /** @var list<string> $earlier */
+        $earlier = CompanyExport::query()->whereKeyNot($export->id)->where('kind', $export->kind)->whereNull('month')
+            ->where('state', CompanyExport::READY)->where('expires_at', '>', now())->orderBy('id')->lockForUpdate()->pluck('id')->all();
+        // Celá sekunda dolů: sloupec zlomky zaokrouhluje a nahrazený export by mohl chvíli dál platit.
+        DB::table('company_exports')->whereIn('id', $earlier)
+            ->update(['expires_at' => now()->startOfSecond(), 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+
+        return $earlier;
     }
 
     private function recordItems(CompanyExport $export): void

@@ -25,7 +25,7 @@ use Throwable;
  * zprávy zákazníkům a push z fronty `default`.
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
- * neúspěšný a archiv se smaže.
+ * neúspěšný a archiv se smaže. Hotový archiv všech dat nahradí dřívější ({@see FinishExport}).
  */
 final class BuildExport implements ShouldQueue
 {
@@ -40,6 +40,12 @@ final class BuildExport implements ShouldQueue
     private const int ANNOUNCE_PAUSE_MS = 1000;
 
     public int $tries = 3;
+
+    /**
+     * Vypršený čas je rovnou neúspěch: další pokus nad týmiž daty by skončil stejně a frontu všech firem by držel znovu
+     * celý limit. Opakuje se jen chyba, která přijde dřív.
+     */
+    public bool $failOnTimeout = true;
 
     /** @var list<int> */
     public array $backoff = [30, 120];
@@ -110,7 +116,7 @@ final class BuildExport implements ShouldQueue
         }
     }
 
-    /** Zapíše výsledek; archiv exportu, který není hotový (neúspěch, mezitím ukončený), na disku nezůstane. */
+    /** Zapíše výsledek; archiv exportu, který není hotový (neúspěch, mezitím ukončený) nebo ho hotový nahradil, na disku nezůstane. */
     private function finish(Actions $actions, ArchiveStore $store, FinishExport $finish): void
     {
         $result = $actions->run(Actor::system($this->companyId), $finish);
@@ -119,6 +125,9 @@ final class BuildExport implements ShouldQueue
         }
         if ($result->data['state'] !== CompanyExport::READY) {
             $store->discard($this->companyId, $this->exportId);
+        }
+        foreach (array_filter((array) ($result->data['replaced'] ?? []), is_string(...)) as $replaced) {
+            $store->discard($this->companyId, $replaced);
         }
     }
 

@@ -62,11 +62,11 @@ final class ExportController extends Controller
     /**
      * Jak je export na tom.
      *
-     * `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
-     * když se složit nepodařil nebo ho už nemá kdo dokončit: skládá se déle než 2 hodiny, nebo na skládání čeká přes
-     * 24 hodin. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do `expires_at` a stahuje se
-     * s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu nedostaly; vyjmenovává je
-     * soubor `missing.txt` v něm.
+     * `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách nebo když ho
+     * nahradil novější, a `failed`, když se složit nepodařil nebo ho už nemá kdo dokončit: skládá se déle než 2 hodiny,
+     * nebo na skládání čeká přes 24 hodin. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do
+     * `expires_at` a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu
+     * nedostaly; vyjmenovává je soubor `missing.txt` v něm.
      */
     public function show(string $company, string $export): CompanyExportResource
     {
@@ -76,8 +76,8 @@ final class ExportController extends Controller
     /**
      * Archiv exportu (ZIP) podle odkazu z `download_url`.
      *
-     * Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách je odpověď 410 s kódem
-     * `export_expired` a archiv se maže; nová data připraví nový export.
+     * Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách, nebo když export
+     * nahradil novější, je odpověď 410 s kódem `export_expired` a archiv se maže; nová data připraví nový export.
      *
      * @throws NotFoundHttpException
      */
@@ -89,7 +89,7 @@ final class ExportController extends Controller
         }
         $path = $found->expired() || ! URL::signatureHasNotExpired($request) ? null : $store->find($found->company_id, $found->id);
         if ($path === null) {
-            return response()->json(['code' => self::EXPIRED, 'message' => 'Odkaz ke stažení platil 24 hodin a už vypršel. Připrav si data znovu.'], 410);
+            return response()->json(['code' => self::EXPIRED, 'message' => 'Tenhle odkaz už neplatí. V aplikaci najdeš novější data, nebo si je připrav znovu.'], 410);
         }
 
         $response = response()->download($path, "export-{$found->ready_at->setTimezone(Company::current()->timezone->name)->toDateString()}.zip", [

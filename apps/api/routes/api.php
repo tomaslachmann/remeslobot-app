@@ -33,6 +33,7 @@ use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
 use App\Http\Controllers\Exports\ExportController;
+use App\Http\Controllers\Files\FileContentController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolPdfController;
 use App\Http\Controllers\HealthController;
@@ -212,6 +213,9 @@ Route::middleware('user')->group(function () {
             ->name('companies.handover-protocols.pdf');
         Route::get('/companies/{company}/papers/{paper}/pdf', PaperPdfController::class)->whereUuid(['company', 'paper'])
             ->name('companies.papers.pdf');
+        // Obsah uloženého souboru firmy (#1548): fotka účtenky i jiný soubor, jedna adresa pro všechny.
+        Route::get('/companies/{company}/files/{file}', FileContentController::class)->whereUuid(['company', 'file'])
+            ->name('companies.files.show');
         // Dokument v jiném formátu (#2287): hotový soubor a jeho vyžádání.
         Route::get('/companies/{company}/papers/{paper}/files/{format}', [PaperFileController::class, 'show'])->whereUuid(['company', 'paper'])
             ->name('companies.papers.files.show');

@@ -5,6 +5,8 @@ namespace App\Domain\Conversation\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\ForgetsRefusedInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -21,20 +23,24 @@ use App\Domain\Conversation\Kinds\EntryThinking;
  * modul; jádro se podle druhu nevětví.
  *
  * Text přemýšlení může jmenovat lidi a jako celý vstup příkazu je i v `action_invocations.input`,
- * stejně jako obsah záznamu u {@see AppendEntry} (ADR 0040).
- *
- * TODO(#296): výmaz člověka musí počítat i se vstupem `AttachEntryThinking` a s textem přemýšlení
- * u bloků (`conversation_entries.body.thinking.text`).
+ * stejně jako obsah záznamu u {@see AppendEntry} (ADR 0040). Výmaz člověka ho vyprázdní spolu se záznamem
+ * (krok `assistant_conversation`, #1570). Přemýšlení, které se nezapsalo (záznam mezitím smazal výmaz), ve vstupu nezůstane
+ * ({@see ForgetsRefusedInput}).
  *
  * Třída rizika stejná jako {@see AppendEntry}: zápis bez dopadu ven (`Free`), strana zákazníka do
  * rozhovoru řemeslníka nepíše nikdy (`CustomerNever`).
  */
-final readonly class AttachEntryThinking implements Action, CustomerNever, Free
+final readonly class AttachEntryThinking implements Action, CustomerNever, ForgetsRefusedInput, Free, PersonalInput
 {
     public function __construct(
         public string $entryId,
         public EntryThinking $thinking,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['thinking'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

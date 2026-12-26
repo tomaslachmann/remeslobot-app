@@ -37,7 +37,7 @@ final readonly class AttachedPaper
     }
 
     /**
-     * Ověří tvrzení odpovědi `$reply` při vzniku karty: žádné, nebo právě jeden dokument.
+     * Ověří tvrzení odpovědi `$reply` při vzniku karty: nejvýš jeden dokument; jiná tvrzení textu ho neposuzují.
      *
      * @param  array<string, mixed>  $reply
      *
@@ -45,15 +45,14 @@ final readonly class AttachedPaper
      */
     public static function validate(array $reply): void
     {
-        if (! array_key_exists('claims', $reply)) {
+        $claims = array_values(array_filter(JsonObjects::listed($reply['claims'] ?? null), fn (array $claim): bool => ($claim['kind'] ?? null) === self::CLAIM));
+        if ($claims === []) {
             return;
         }
-        $claims = JsonObjects::listed($reply['claims']);
         if (count($claims) !== 1) {
             throw new Rejection(self::CODE, 'Vlastní text nese nejvýš jeden dokument.');
         }
         PayloadFields::only($claims[0], ['kind', 'paper_id', 'version_id'], [], self::CODE);
-        PayloadFields::oneOf($claims[0], 'kind', [self::CLAIM], self::CODE);
         PayloadFields::id($claims[0], 'paper_id', self::CODE);
         PayloadFields::id($claims[0], 'version_id', self::CODE);
     }

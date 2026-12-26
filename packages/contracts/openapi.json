@@ -4566,6 +4566,79 @@
                 }
             }
         },
+        "/companies/{company}/files/{file}": {
+            "get": {
+                "operationId": "companies.files.show",
+                "description": "\u010cte ho u\u017eivatel firmy souboru; `Content-Type` je typ ulo\u017een\u00e9ho obsahu a obsah se pos\u00edl\u00e1 proudem. Obr\u00e1zek nese\n`Content-Disposition: inline; filename=fotka.<p\u0159\u00edpona>`, aby n\u00e1hled v telefonu neukazoval id souboru. Soubor\nsmazan\u00fd (i v\u00fdmazem), je\u0161t\u011b nezkontrolovan\u00fd, z\u00e1vadn\u00fd nebo ciz\u00ed firmy vrac\u00ed stejn\u00e9 404, a\u0165 odpov\u011b\u010f neprozrad\u00ed,\njestli existuje.",
+                "summary": "Obsah ulo\u017een\u00e9ho souboru firmy (#1548), t\u0159eba fotka \u00fa\u010dtenky",
+                "tags": [
+                    "FileContent"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "file",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/handover-protocols/{protocol}": {
             "get": {
                 "operationId": "companies.handover-protocols.show",
@@ -11254,7 +11327,7 @@
                     },
                     "cost": {
                         "type": "object",
-                        "description": "Jen u n\u00e1kladu, ostatn\u00ed druhy pole nemaj\u00ed. `cost_id` je id n\u00e1kladu, `total_hellers` jeho \u010d\u00e1stka v nejmen\u0161\u00ed\njednotce m\u011bny `currency` (oboj\u00ed `null`, kdy\u017e je \u010d\u00e1stka nebo m\u011bna nejasn\u00e1, a pak je to v `unclear`),\n`work_balance_hellers` je \u010d\u00e1stka, kterou n\u00e1klad vstupuje do \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c zak\u00e1zky ve stejn\u00e9m z\u00e1kladu jako\n`work_balance` (u pl\u00e1tce DPH bez DPH, jinak celkov\u00e1, v\u017edy v CZK); `null`, kdy\u017e do v\u00fdpo\u010dtu nevstoup\u00ed (re\u017eie,\nnejasn\u00e1 \u010d\u00e1stka nebo m\u011bna, jin\u00e1 m\u011bna ne\u017e CZK). `receipt` je, jestli m\u00e1 n\u00e1klad doklad (fotku \u00fa\u010dtenky), `unclear` jm\u00e9na nejasn\u00fdch \u00fadaj\u016f a `job` adresa\nzak\u00e1zky (`null` u re\u017eie).",
+                        "description": "Jen u n\u00e1kladu, ostatn\u00ed druhy pole nemaj\u00ed. `cost_id` je id n\u00e1kladu, `total_hellers` jeho \u010d\u00e1stka v nejmen\u0161\u00ed\njednotce m\u011bny `currency` (oboj\u00ed `null`, kdy\u017e je \u010d\u00e1stka nebo m\u011bna nejasn\u00e1, a pak je to v `unclear`),\n`work_balance_hellers` je \u010d\u00e1stka, kterou n\u00e1klad vstupuje do \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c zak\u00e1zky ve stejn\u00e9m z\u00e1kladu jako\n`work_balance` (u pl\u00e1tce DPH bez DPH, jinak celkov\u00e1, v\u017edy v CZK); `null`, kdy\u017e do v\u00fdpo\u010dtu nevstoup\u00ed (re\u017eie,\nnejasn\u00e1 \u010d\u00e1stka nebo m\u011bna, jin\u00e1 m\u011bna ne\u017e CZK). `receipt` je, jestli m\u00e1 n\u00e1klad doklad (fotku \u00fa\u010dtenky), `receipt_file_id` id toho souboru\npro `GET /companies/{company}/files/{file}` (`null` bez dokladu), `unclear` jm\u00e9na nejasn\u00fdch \u00fadaj\u016f a `job` adresa\nzak\u00e1zky (`null` u re\u017eie).",
                         "properties": {
                             "cost_id": {
                                 "type": "string"
@@ -11280,6 +11353,12 @@
                             "receipt": {
                                 "type": "boolean"
                             },
+                            "receipt_file_id": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
                             "unclear": {
                                 "type": "array",
                                 "items": {
@@ -11299,6 +11378,7 @@
                             "work_balance_hellers",
                             "currency",
                             "receipt",
+                            "receipt_file_id",
                             "unclear",
                             "job"
                         ]

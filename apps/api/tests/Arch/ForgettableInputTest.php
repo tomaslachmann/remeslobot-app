@@ -9,9 +9,15 @@ use App\Domain\Contacts\Actions\HoldContactMessage;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
+use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\AttachEntryThinking;
+use App\Domain\Conversation\Actions\KeepChangeSentence;
+use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Documents\Actions\IssueCreditNote;
+use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
+use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
@@ -56,7 +62,11 @@ use Tests\Support\Arch\ActionTypes;
  * a v review, stejně jako modul, který vyprázdnění volá.
  */
 test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    $approved = [RememberMemory::class, SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class, HoldContactMessage::class, ForgetHeldMessages::class];
+    $approved = [
+        RememberMemory::class, SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class, HoldContactMessage::class, ForgetHeldMessages::class,
+        // Texty bez vazby na člověka, při výmazu mizí za celou firmu, a přemýšlení, které se k záznamu nezapsalo (#1570).
+        KeepConversationSummary::class, KeepChangeSentence::class, StartDrawerSearch::class, AdvanceDrawerSearch::class, AttachEntryThinking::class,
+    ];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
@@ -77,6 +87,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
         AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, IssueCreditNote::class, RecordCost::class, RecordInboundEmail::class,
+        AppendEntry::class, AttachEntryThinking::class,
         // Karty: slova řemeslníka v odpovědi, obsah nástupce a důvod stažení; `RaiseProposal` jen odmítnuté pokusy.
         AnswerCardBySentence::class, AnswerInConversation::class, AnswerProposal::class, AnswerSignedProposal::class, RaiseProposal::class,
         ReplaceEditedCard::class, RequestSignature::class, SupersedeProposal::class, WithdrawProposal::class,
@@ -92,7 +103,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Assistant\PersonErasure', 'App\Domain\Conversation\Kinds\Erased', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -106,7 +117,7 @@ const TEXT_WITHOUT_PERSON = [
         'Assistant\Modes\Watcher\Decisions\RecordDecision' => ['subjectType'],
         'Conversation\AppendEntry' => ['kind'], 'CustomerPortal\Messages\RecordUnsentMessage' => ['code'],
         'Costs\AttachCostReceipt' => ['receiptCurrency', 'expectedCurrency'], 'Costs\ClarifyCost' => ['currency'], 'Costs\RecordCost' => ['currency', 'unclear'],
-        'Dictation\AnswerQuestion' => ['slot'], 'Documents\CreateDocumentDraft' => ['docType'], 'Drawer\Searches\StartDrawerSearch' => ['section'],
+        'Dictation\AnswerQuestion' => ['slot'], 'Documents\CreateDocumentDraft' => ['docType'],
         'Exports\StartExport' => ['kind'],
         'Files\Internal\ReserveFile' => ['mime', 'subjectType', 'retentionClass'],
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
@@ -126,7 +137,7 @@ const TEXT_WITHOUT_PERSON = [
         'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
     'otisk, klíč, odkaz na záznam nebo verze programu' => [
-        'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'], 'Conversation\KeepChangeSentence' => ['fingerprint'],
+        'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'],
         'CustomerPortal\Internal\IssuePortalLink' => ['tokenHash'], 'Documents\IssueDocument' => ['previewDigest'],
         'Documents\RecordDocumentRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Documents\RecordDocumentRenderFailure' => ['exception'],
         // ID záznamů v archivu a kódy, co z nich chybí.
@@ -181,13 +192,10 @@ const TEXT_WITHOUT_PERSON = [
  * akce sem nepatří, dostane rovnou {@see PersonalInput} a krok výmazu své domény.
  */
 const TEXT_TO_REDACT = [
-    'Conversation\AppendEntry' => ['body'], 'Conversation\AttachEntryThinking' => ['thinking'], 'Conversation\KeepChangeSentence' => ['sentence'],
-    'Conversation\KeepConversationSummary' => ['text'],
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
     'Documents\IssueCreditNote' => ['corrections', 'approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage', 'expectedBuyer'],
     'Documents\ReviseInvoiceDraft' => ['lines'],
-    'Drawer\Searches\AdvanceDrawerSearch' => ['text', 'records'], 'Drawer\Searches\StartDrawerSearch' => ['question'],
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
     'PriceList\RecordPricePhoto' => ['reading'],

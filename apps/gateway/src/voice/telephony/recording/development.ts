@@ -3,7 +3,11 @@ import { createWriteStream } from 'node:fs';
 import { log } from '../../../logging/logger.ts';
 import type { CallMedia } from '../../media/socket.ts';
 
-export function developmentRecording(env: NodeJS.ProcessEnv, directory = '/recordings') {
+export const recordingsDirectory = '/recordings';
+/** Názvy stop, které zakládá `record`; úklid (`retention.ts`) nic jiného nesmaže. */
+export const trackName = /^[a-f0-9-]{36}-(in|out)\.pcm$/;
+
+export function developmentRecording(env: NodeJS.ProcessEnv, directory = recordingsDirectory) {
   const flag = env.VOICE_RECORD_CALLS;
   if (!flag || flag === 'false' || flag === '0') return undefined;
   if ((flag !== 'true' && flag !== '1') || env.NODE_ENV !== 'development') {
@@ -12,7 +16,7 @@ export function developmentRecording(env: NodeJS.ProcessEnv, directory = '/recor
   return (media: CallMedia) => record(media, directory);
 }
 
-/** Dvě lokální stopy L16 16 kHz, bez čísla v názvu. Při pomalém disku hovor nezdržujeme. */
+/** Dvě lokální stopy L16 16 kHz, bez čísla v názvu; po týdnu je smaže `retention.ts`. Při pomalém disku hovor nezdržujeme. */
 function record(media: CallMedia, directory: string) {
   const id = randomUUID();
   function track(name: string, subscribe: CallMedia['onAudio']) {

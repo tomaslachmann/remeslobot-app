@@ -7,6 +7,7 @@ export interface Call {
   from: string | null;
   to: string;
   journal: ReturnType<typeof callJournal>;
+  /** Konec hovoru u operátora. Zavřená média hlásí `CallMedia.signal`, hovor při tom může běžet dál. */
   ended: AbortSignal;
   hangup(): Promise<void>;
   transfer(number: string): Promise<void>;

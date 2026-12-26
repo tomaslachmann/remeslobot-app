@@ -179,6 +179,7 @@ services:
     volumes:
       - ./apps/gateway/src:/repo/apps/gateway/src:ro
       - ./packages/contracts/src:/repo/packages/contracts/src:ro
+      # Jen pro VOICE_RECORD_CALLS ve vývoji (#250), jinak zůstane prázdná; Compose neumí svazek podmínit.
       - ./voice-recordings:/recordings
       - type: bind
         source: ${VOICE_CREDENTIALS_FILE:-./VOICE_CREDENTIALS_FILE-neni-nastaveny}

@@ -5,6 +5,7 @@ import { voiceModule } from './app/modules.ts';
 import { voiceServer } from './app/server.ts';
 import { speechReporter } from './app/spend.ts';
 import { developmentRecording } from './telephony/recording/development.ts';
+import { expireRecordings } from './telephony/recording/retention.ts';
 import { vonage } from './telephony/vonage/adapter.ts';
 import { geminiSpeech, type ServiceAccount } from './synthesis/gemini/gemini.ts';
 
@@ -62,6 +63,7 @@ const phone = process.env.VOICE_TELEPHONY ? voiceModule('telephony', process.env
 }) : undefined;
 
 const server = voiceServer(createApiClient(apiUrl, { redirect: 'error' }), speech, sampleRate, report, phone);
+expireRecordings();
 server.listen(port, () => {
   log.info('voice_listening', { port });
 });

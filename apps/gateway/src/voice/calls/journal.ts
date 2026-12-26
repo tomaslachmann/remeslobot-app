@@ -8,7 +8,7 @@ export function callJournal(caller: string | null) {
   log.info('call_started', { journalId, caller: caller ? '***' : 'withheld' });
 
   return {
-    status: (phase: 'started' | 'ringing' | 'answered' | 'completed' | 'failed') => log.info('call_status', { journalId, phase }),
+    status: (phase: 'started' | 'ringing' | 'answered' | 'media_closed' | 'completed' | 'failed') => log.info('call_status', { journalId, phase }),
     transcript: () => log.info('call_transcript_redacted', { journalId }),
     speech(seconds: number, complete: boolean, usage: SpeechUsage | undefined, anomaly: boolean) {
       log.info('speech_synthesized', { journalId, seconds, complete, ...usage });

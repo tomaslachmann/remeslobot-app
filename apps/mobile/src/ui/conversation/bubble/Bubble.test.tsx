@@ -54,6 +54,14 @@ it.each([
   expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, út 9:38: Šlo by to i v chodbě?`]);
 });
 
+it('ikona kanálu drží se svým slovem, při velkém písmu se nezalomí zvlášť', async () => {
+  const bubble = await renderNative(<Bubble kind="customer" {...horakova} channel="phone" time="11:40" text="Šlo by to i v chodbě?" />);
+  const [icon] = byType(bubble, 'Icon');
+
+  expect(textsOf(icon!.parent!)).toEqual(['telefon']);
+  expect(icon!.parent).toMatchObject({ props: { style: { flexDirection: 'row' } } });
+});
+
 it('tvoje zpráva Báře v rozhovoru popisek nemá', async () => {
   expect(await shownBy(<Bubble kind="toAssistant" text="Vystav." />)).toEqual({ label: '', icons: [], text: 'Vystav.' });
 });

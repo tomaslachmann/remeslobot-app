@@ -48,7 +48,7 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
     return data.access_token;
   }
 
-  return async function* ({ text, voice, language, sampleRate, signal, observe }) {
+  const synthesize: SpeechSynthesizer = async function* ({ text, voice, language, sampleRate, signal, observe }) {
     const response = await fetch(url, {
       signal, method: 'POST', redirect: 'error',
       headers: { authorization: 'Bearer ' + await accessToken(signal), 'content-type': 'application/json' },
@@ -64,6 +64,14 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
     if (!response.ok || !response.body) throw new SpeechFailed('speech_failed', response.status);
     yield* speechFrames(Readable.from(response.body), observe);
   };
+
+  // Zahřátí při začátku hovoru (#1011) bez placené syntézy.
+  synthesize.warmup = async (signal) => {
+    await accessToken(signal);
+    await fetch(`https://${host}/`, { method: 'HEAD', signal, redirect: 'manual' });
+  };
+
+  return synthesize;
 }
 
 type TokenDetail = { modality?: string; tokenCount?: number };

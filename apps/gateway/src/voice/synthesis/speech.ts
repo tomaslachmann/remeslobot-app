@@ -13,7 +13,10 @@ export type SpeechRequest = {
 };
 
 /** Výstup je mono PCM16 little endian bez hlavičky. Konec úseku je konec proudu, zrušení je signál. */
-export type SpeechSynthesizer = (request: SpeechRequest) => AsyncIterable<Buffer>;
+export type SpeechSynthesizer = {
+  (request: SpeechRequest): AsyncIterable<Buffer>;
+  warmup?: (signal: AbortSignal) => Promise<void>;
+};
 
 /** Selhání poskytovatele: co selhalo a s jakým stavem HTTP. Text odpovědi ani tělo chyby nenese. */
 export class SpeechFailed extends Error {

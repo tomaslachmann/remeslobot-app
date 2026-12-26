@@ -18,6 +18,7 @@ export type LogEvent =
   | 'call_transcript_redacted'
   | 'call_ended'
   | 'voice_listening'
+  | 'tts_anomaly'
   | 'speech_synthesized'
   | 'speech_spend_failed'
   | 'speech_api_failed'

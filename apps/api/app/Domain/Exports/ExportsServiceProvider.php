@@ -4,6 +4,7 @@ namespace App\Domain\Exports;
 
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackCommand;
+use App\Domain\Exports\Kinds\AccountantPack\PersonErasure\PacksErasureStep;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackLink;
@@ -25,6 +26,7 @@ use App\Domain\Exports\Parts\People\PeoplePart;
 use App\Domain\Exports\Parts\PriceList\PriceListPart;
 use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\Quotes\QuotesPart;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
@@ -51,6 +53,8 @@ final class ExportsServiceProvider extends ServiceProvider
         ExportParts::bind($this->app, self::PARTS);
         $this->app->tag([CompanyDataExport::class, AccountantPack::class], self::KINDS);
         ExportKinds::bind($this->app, self::KINDS);
+        // Neodeslaný balík se výmazem člověka zahodí (ADR 0040).
+        $this->app->tag([PacksErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         // E-mail účetní s odkazem na balík (#1626).
         $this->app->tag([PackLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PackSentTemplate::class], RoomsServiceProvider::TEMPLATES);

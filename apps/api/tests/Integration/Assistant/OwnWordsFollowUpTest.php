@@ -82,7 +82,7 @@ it('1: odpověď vlastními slovy: jeden navazující tah, vstupem jsou jeho slo
             'body' => OWN_WORDS, 'from' => 'tradesman_answer', 'in_reply_to' => ['question' => CardAnswers::QUESTION, 'asked_at' => null],
         ])
         ->and($prompt->system)->not->toContain(OWN_WORDS)
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => OWN_WORDS, 'question' => CardAnswers::QUESTION, 'answered' => CompanyContext::run($this->company->id, fn () => TradesmanWords::answered(Proposals::load($this->company, $card), $this->company->timezone))]]])
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => OWN_WORDS, 'question' => CardAnswers::QUESTION, 'answered' => CompanyContext::run($this->company->id, fn () => TradesmanWords::answered(Proposals::load($this->company, $card), $this->company->timezone))]], FollowUpTurns::RECIPIENT])
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, CardAnswers::REPLY])
         ->and(FollowUpTurns::cards($this->company))->toBe([]);
 });

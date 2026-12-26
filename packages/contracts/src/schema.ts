@@ -466,6 +466,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/conversation/entries/{entry}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem
+         * @description Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
+         *     a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
+         *     i parťák bez vybraného hlasu jsou 404.
+         */
+        get: operations["companies.conversation.entries.speech"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/conversation/seen": {
         parameters: {
             query?: never;
@@ -2606,6 +2628,8 @@ export interface components {
             } | null;
             /** @description Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
             quick_replies?: string[];
+            /** @description Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
+            read_aloud?: boolean;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -5562,6 +5586,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.conversation.entries.speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user_id: string;
+                        text: string;
+                        voice: string;
+                        language: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

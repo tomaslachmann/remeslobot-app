@@ -1,14 +1,25 @@
 <?php
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Costs\Actions\CancelCost;
+use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
+use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\BuildExport;
+use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Kinds\AccountantPack\PackCostsPart;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Actions\RemovePersonRole;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -24,6 +35,8 @@ use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipt;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
 use App\Domain\Rooms\Outbound\Receipts\ReceiptOutcome;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -32,9 +45,13 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Exports\AccountantPacks;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -53,7 +70,12 @@ use Tests\Support\Proposals;
  * | první e-mail řemeslník vrátil, nebo ho poštovní server odmítl | nová karta pošle znovu |
  * | účetní bez e-mailu, bez role, s „nepište mi“ | karta nevznikne, důvod má kód |
  * | export všech dat, prošlý balík, balík cizí firmy | karta nevznikne |
+ * | souhlas těsně před koncem 14 dní od přípravy, po úklidu exportů | e-mail odejde a balík jde stáhnout |
  * | balík vyprší mezi kartou a souhlasem | nic neodejde, odkaz nevznikne |
+ * | mezi kartou a souhlasem doklad nebo náklad přibyde, opraví se, nebo zruší | nic neodejde, sestaví se nový balík a ten odejít jde |
+ * | karta nad balíkem z doby před koncem měsíce schválená po něm | nic neodejde: nový se sestaví; už připravený se řekne, další nevznikne; už odeslaný také |
+ * | mezi kartou a souhlasem přibyde náklad jiného měsíce; část balíku se nesložila | není změna, e-mail odejde |
+ * | výmaz zákazníka: neodeslaný, odeslaný, právě připravovaný balík | zahodí se i s archivem; zůstane; skončí jako nepřipravený a řekne to |
  * | účetní přijde mezi kartou a souhlasem o kontakt (nepište mi) | nic neodejde, platnost balíku se nezmění |
  * | role účetní zmizí před odesláním | e-mail neodejde |
  * | odkaz po 14 dnech, neznámý token | 410, 404; odkaz jedné firmy nedá balík druhé |
@@ -63,9 +85,9 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/pack-email-'.Str::uuid7()]);
-    Queue::fake([BuildExport::class]);
+    Queue::fake([BuildExport::class, RenderDocumentPdf::class]);
     Outbound::at('2026-11-03 10:00');
-    $this->company = Companies::create('Hájek podlahy');
+    $this->company = GoldenDocuments::company(false);
     $this->accountant = AccountantPacks::accountant($this->company);
     $this->export = AccountantPacks::ready($this->company);
 });
@@ -101,6 +123,24 @@ function packEmailSpoken(Company $company, string $proposal): ?string
 function packEmailRow(Company $company, string $export): object
 {
     return CompanyContext::run($company->id, fn () => DB::table('company_exports')->where('id', $export)->first()) ?? throw new LogicException('Export neexistuje.');
+}
+
+/** Akce řemeslníka firmy, která musí projít. */
+function packEmailDone(Company $company, Action $action): Result
+{
+    $result = CompanyActions::run($company, $action, actor: Actor::tradesman($company->id, Proposals::tradesman($company)));
+    expect($result->ok())->toBeTrue((string) $result->reason);
+
+    return $result;
+}
+
+/** Tabulka nákladů z archivu balíku. */
+function packEmailCosts(Company $company, string $export): string
+{
+    $zip = new ZipArchive;
+    expect($zip->open((string) app(ArchiveStore::class)->find($company->id, $export)))->toBeTrue();
+
+    return (string) $zip->getFromName(PackCostsPart::TABLE);
 }
 
 /** Cesta odkazu z posledního odeslaného e-mailu. */
@@ -238,20 +278,147 @@ it('komu balík poslat nejde, tomu karta nevznikne a důvod má kód', function 
 
 it('jen hotový platný balík pro účetní: export všech dat ani prošlý balík kartu nemá', function () {
     $everything = packEmailRaise($this->company, AccountantPacks::ready($this->company, null, CompanyDataExport::NAME), $this->accountant);
-    Outbound::at('2026-11-04 10:01');
+    Outbound::at('2026-11-17 10:00');
     $expired = packEmailRaise($this->company, $this->export, $this->accountant);
 
     expect([$everything->data['code'] ?? null, $expired->data['code'] ?? null])->toBe(['pack_unavailable', 'pack_unavailable']);
 });
 
+it('připravený neposlaný balík přežije úklid a jde poslat ještě těsně před koncem 14 dní', function () {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    Outbound::at('2026-11-17 09:59');
+    $this->artisan('exports:clean')->assertSuccessful();
+    CreditNotes::approveCard($this->company, $card, null);
+    Outbound::dispatch('2026-11-17 10:04');
+
+    expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
+    $this->get(packEmailLink())->assertOk();
+});
+
 it('balík vyprší mezi kartou a souhlasem: nic neodejde a odkaz nevznikne', function () {
     $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
-    Outbound::at('2026-11-04 10:01');
+    Outbound::at('2026-11-17 10:00');
     CreditNotes::approveCard($this->company, $card, null);
 
     expect(InvoiceMessages::sent($this->company))->toBe([])
         ->and(packEmailRow($this->company, $this->export)->link_token_hash)->toBeNull()
         ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Balík pro účetní už není ke stažení, je potřeba ho připravit znovu.');
+});
+
+it('podklady se mezi kartou a souhlasem změnily: starý balík neodejde, sestaví se nový a ten odejít jde', function (Closure $change) {
+    $export = AccountantPacks::ready($this->company);
+    $card = Proposals::id(packEmailRaise($this->company, $export, $this->accountant));
+    Outbound::at('2026-11-05 10:00');
+    $cost = CompanyContext::run($this->company->id, fn () => DB::table('costs')->orderBy('id')->first());
+    $change($this->company, $cost);
+    CreditNotes::approveCard($this->company, $card, null);
+
+    expect(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(packEmailRow($this->company, $export)->link_token_hash)->toBeNull()
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.');
+
+    $new = CompanyContext::run($this->company->id, fn () => CompanyExport::newest(ExportKinds::ACCOUNTANT, '2026-10-01'));
+    expect($new->id)->not->toBe($export)->and($new->state)->toBe(CompanyExport::PREPARING);
+    AccountantPacks::build($this->company, $new->id);
+    packEmailApprove($this->company, $new->id, $this->accountant);
+    Outbound::dispatch('2026-11-05 10:05');
+
+    expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
+})->with([
+    'náklad přibyl' => [fn (Company $company) => AccountantPacks::cost($company)],
+    'náklad se opravil' => [fn (Company $company, object $cost) => packEmailDone($company, new CorrectCost($cost->id, $cost->version, total: 30000))],
+    'náklad se zrušil' => [fn (Company $company, object $cost) => packEmailDone($company, new CancelCost($cost->id))],
+    'faktura přibyla' => [fn (Company $company) => GoldenDocuments::issue($company, DocumentDrafts::create($company), [...CreditNotes::INVOICE, 'taxable_date' => '2026-10-30'], now()->toIso8601String())],
+]);
+
+it('karta nad balíkem z doby před koncem měsíce po něm schválit nejde, i když se nic nezměnilo', function (Closure $newer, string $spoken, int $exports, int $emails) {
+    Outbound::at('2026-11-30 20:00');
+    $early = AccountantPacks::ready($this->company, '2026-11-01');
+    $card = Proposals::id(packEmailRaise($this->company, $early, $this->accountant));
+    Outbound::at('2026-12-01 08:00');
+    $newer($this->company, $this->accountant);
+    CreditNotes::approveCard($this->company, $card, null);
+    Outbound::dispatch('2026-12-01 08:05');
+
+    expect(packEmailRow($this->company, $early)->link_token_hash)->toBeNull()
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: '.$spoken)
+        ->and(CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('month', '2026-11-01')->count()))->toBe($exports)
+        ->and(app(FakeEmailSender::class)->sent())->toHaveCount($emails);
+})->with([
+    'nový ještě není' => [fn () => null, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 2, 0],
+    'nový je připravený' => [fn (Company $company) => AccountantPacks::ready($company, '2026-11-01'), 'Balík mezitím zastaral a nový už je připravený. Když mi řekneš, pošlu ho účetní.', 2, 0],
+    'nový už odešel' => [fn (Company $company, string $accountant) => packEmailApprove($company, AccountantPacks::ready($company, '2026-11-01'), $accountant), 'Tyhle podklady už účetní odešly.', 2, 1],
+    'nový také zastaral' => [function (Company $company) {
+        AccountantPacks::ready($company, '2026-11-01');
+        Outbound::at('2026-12-01 08:01');
+        AccountantPacks::cost($company, '2026-11-29');
+    }, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 3, 0],
+    'nový vypršel' => [function (Company $company) {
+        $newer = AccountantPacks::ready($company, '2026-11-01');
+        DB::connection(Connections::OWNER)->table('company_exports')->where('id', $newer)->update(['expires_at' => '2026-12-01 07:00Z']);
+    }, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 3, 0],
+]);
+
+it('jediný náklad měsíce se mezi kartou a souhlasem zrušil: nic neodejde a řekne, že není co poslat', function () {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    Outbound::at('2026-11-05 10:00');
+    packEmailDone($this->company, new CancelCost((string) CompanyContext::run($this->company->id, fn () => DB::table('costs')->value('id'))));
+    CreditNotes::approveCard($this->company, $card, null);
+
+    expect(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Za říjen 2026 nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný.');
+});
+
+it('co balík nemění, poslání nebrání: náklad jiného měsíce, část balíku, která se nesložila', function (Closure $given) {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    Outbound::at('2026-11-05 10:00');
+    $given($this->company, $this->export);
+    CreditNotes::approveCard($this->company, $card, null);
+    Outbound::dispatch('2026-11-05 10:05');
+
+    expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
+})->with([
+    'náklad jiného měsíce' => [fn (Company $company) => AccountantPacks::cost($company, '2026-11-04')],
+    'část, která se nesložila' => [fn (Company $company, string $export) => DB::connection(Connections::OWNER)->table('company_export_items')->where('export_id', $export)->delete()],
+]);
+
+it('výmaz zákazníka zahodí neodeslaný balík i s archivem a nový jeho zakázku ani popis nákladu nenese', function () {
+    $customer = People::create($this->company, 'Karel Zákazník', '+420602555333');
+    $job = Jobs::create($this->company, $customer, 'Koupelna u Karla');
+    packEmailDone($this->company, new RecordCost(CostOrigin::Spoken, null, $job, null, '2026-10-05', 9900, 'CZK', null, [], 'Dlažba pro Karla'));
+    $export = AccountantPacks::ready($this->company);
+    $card = Proposals::id(packEmailRaise($this->company, $export, $this->accountant));
+    expect(packEmailCosts($this->company, $export))->toContain('Koupelna u Karla')->toContain('Dlažba pro Karla');
+
+    Outbound::at('2026-11-05 10:00');
+    packEmailDone($this->company, new ErasePerson($customer));
+    CreditNotes::approveCard($this->company, $card, null);
+
+    expect(app(ArchiveStore::class)->find($this->company->id, $export))->toBeNull()
+        ->and(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Balík pro účetní už není ke stažení, je potřeba ho připravit znovu.')
+        ->and(packEmailCosts($this->company, AccountantPacks::ready($this->company)))->toContain('99,00')->not->toContain('Karla');
+});
+
+it('výmaz zákazníka nechá balík, který účetní odešel', function () {
+    $customer = People::create($this->company, 'Karel Zákazník', '+420602555333');
+    packEmailApprove($this->company, $this->export, $this->accountant);
+    Outbound::dispatch('2026-11-03 10:05');
+    packEmailDone($this->company, new ErasePerson($customer));
+
+    $this->get(packEmailLink())->assertOk();
+});
+
+it('výmaz zákazníka ukončí balík, který se právě připravuje, a řemeslník se to dozví', function () {
+    $customer = People::create($this->company, 'Karel Zákazník', '+420602555333');
+    $export = (string) packEmailDone($this->company, new StartExport(ExportKinds::ACCOUNTANT, LocalDate::fromString('2026-10-01')))->data['export_id'];
+    packEmailDone($this->company, new ErasePerson($customer));
+    AccountantPacks::build($this->company, $export);
+
+    expect(packEmailRow($this->company, $export)->state)->toBe(CompanyExport::FAILED)
+        ->and(app(ArchiveStore::class)->find($this->company->id, $export))->toBeNull()
+        ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('subject_id', $export)->get()->map(fn (Proposal $notice) => $notice->payload['text'])->all()))
+        ->toBe(['Balík pro účetní za říjen 2026 se nepodařilo připravit. Zkus to prosím znovu.']);
 });
 
 it('účetní řekne „nepište mi“ mezi kartou a souhlasem: nic neodejde a platnost balíku se nezmění', function () {

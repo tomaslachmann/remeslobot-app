@@ -2010,6 +2010,82 @@
                 }
             }
         },
+        "/companies/{company}/conversation/entries/{entry}/speech": {
+            "get": {
+                "operationId": "companies.conversation.entries.speech",
+                "description": "Vol\u00e1 slu\u017eba `voice` pod tokenem \u0159emesln\u00edka, ne\u017e text p\u0159evede na zvuk; `text` je\u0161t\u011b nese zna\u010dky tu\u010dn\u00e9ho\na seznam\u016f. Z\u00e1znam z ciz\u00edho rozhovoru, z\u00e1znam, kter\u00fd se ne\u010dte (karta, blok, text \u0159emesln\u00edka, vymazan\u00fd),\ni par\u0165\u00e1k bez vybran\u00e9ho hlasu jsou 404.",
+                "summary": "Co se z ulo\u017een\u00e9 odpov\u011bdi par\u0165\u00e1ka p\u0159e\u010dte nahlas (#2446) a jak\u00fdm hlasem",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entry",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "user_id": {
+                                            "type": "string"
+                                        },
+                                        "text": {
+                                            "type": "string"
+                                        },
+                                        "voice": {
+                                            "type": "string"
+                                        },
+                                        "language": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "user_id",
+                                        "text",
+                                        "voice",
+                                        "language"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/conversation/seen": {
             "put": {
                 "operationId": "companies.conversation.seen",
@@ -9026,6 +9102,10 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "read_aloud": {
+                        "type": "boolean",
+                        "description": "Odpov\u011b\u010f par\u0165\u00e1ka jde p\u0159e\u010d\u00edst nahlas (#2446): aplikace u n\u00ed nab\u00eddne tla\u010d\u00edtko. Pole je jen tam, kde to jde; jinak chyb\u00ed."
                     }
                 },
                 "required": [

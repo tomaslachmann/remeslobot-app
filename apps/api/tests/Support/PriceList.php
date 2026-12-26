@@ -62,7 +62,7 @@ final class PriceList
     /** @return list<PriceListItem> všechny položky ceníku firmy v pořadí vzniku */
     public static function all(string $companyId): array
     {
-        return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->get()->all());
+        return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->orderBy('id')->get()->all());
     }
 
     /** Přidaná nepotvrzená položka; vrátí její ID. Bez `$actor` ji přidá člen z {@see self::member()}. */

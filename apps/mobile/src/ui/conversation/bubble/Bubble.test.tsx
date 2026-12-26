@@ -43,6 +43,10 @@ it.each([
 it.each([
   ['storefront', 'výloha', 'storefront'],
   ['sms', 'SMS', 'chatText'],
+  ['email', 'e-mail', 'email'],
+  ['phone', 'telefon', 'phone'],
+  ['share', 'sdílení', 'shareNetwork'],
+  ['portal', 'portál', 'browser'],
 ] as const)('kanál %s ukáže popisek se slovem „%s“ a ikonou, čtečka ho přečte', async (channel, word, icon) => {
   const bubble = <Bubble kind="customer" {...horakova} channel={channel} time="út 9:38" text="Šlo by to i v chodbě?" />;
 
@@ -50,15 +54,12 @@ it.each([
   expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, út 9:38: Šlo by to i v chodbě?`]);
 });
 
-it.each([
-  ['email', 'e-mail'],
-  ['phone', 'telefon'],
-  ['share', 'sdílení'],
-] as const)('kanál %s, jehož ikonu návrh nekreslí, ukáže a přečte jen slovo', async (channel, word) => {
-  const bubble = <Bubble kind="customer" {...horakova} channel={channel} time="dnes 15:20" text="A dlažba?" />;
+it('ikona kanálu drží se svým slovem, při velkém písmu se nezalomí zvlášť', async () => {
+  const bubble = await renderNative(<Bubble kind="customer" {...horakova} channel="phone" time="11:40" text="Šlo by to i v chodbě?" />);
+  const [icon] = byType(bubble, 'Icon');
 
-  expect(await shownBy(bubble)).toEqual({ label: `Jana Horáková · ${word} · dnes 15:20`, icons: [], text: 'A dlažba?' });
-  expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, dnes 15:20: A dlažba?`]);
+  expect(textsOf(icon!.parent!)).toEqual(['telefon']);
+  expect(icon!.parent).toMatchObject({ props: { style: { flexDirection: 'row' } } });
 });
 
 it('tvoje zpráva Báře v rozhovoru popisek nemá', async () => {

@@ -10,6 +10,7 @@ use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
@@ -466,6 +467,8 @@ it('nedoručená zpráva jde jinudy jen tomu, komu šla', function (string $for,
         People::run($this->company, new AddPersonIdentifier($person, 'email', $name === 'ona' ? 'jana@example.cz' : 'novak@example.cz'));
     }
     $failed = ($this->undelivered)($for === 'ona' ? ($this->input)($this->contact) : null);
+    // U zprávy, která jde znovu, kontrola odpovídá jen na otázku po pokynu (#2064).
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, Reply::withText(json_encode([InstructedMessageChannel::INSTRUCTED.ClaimCheck::REASON_SUFFIX => 'Řekl to.', InstructedMessageChannel::INSTRUCTED => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
 
     [$result] = ($this->ask)([($this->write)(['person_id' => $people[$to], 'resend' => $failed, 'channel' => 'email'])]);
     $emails = array_values(array_filter(Outbound::outgoing($this->company, $this->room), fn (RoomMessage $message) => $message->channel === 'email'));

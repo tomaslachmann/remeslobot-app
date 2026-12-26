@@ -9,12 +9,14 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\Principal;
+use App\Domain\Events\CueSubject;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -86,6 +88,15 @@ it('zastupovaná žena: speaks_for je „paní“ ve všech pádech a s tvary je
 
     expect($speaksFor)->toBe(['name' => 'paní Hájková', 'genitive' => 'paní Hájkové', 'dative' => 'paní Hájkové', 'accusative' => 'paní Hájkovou', 'instrumental' => 'paní Hájkovou'])
         ->and($opening)->toContain('asistentka paní Hájkové');
+});
+
+it('při zamyšlení má Bára týž speaks_for ve složce, ať o řemeslníkovi zákazníkovi píše jménem; bez tvarů jména tam není', function () {
+    $room = Dossiers::room($this->scene->company, $this->scene->customerId);
+    $unnamed = Dossiers::of($this->scene->company, CueSubject::ROOM, $room);
+    voiceNamed($this->scene);
+
+    expect($unnamed)->toHaveKey('who')->not->toHaveKey('speaks_for')
+        ->and(Dossiers::of($this->scene->company, CueSubject::ROOM, $room)['speaks_for'])->toBe(TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation']['speaks_for']);
 });
 
 it('bez tvarů jména speaks_for v rozhovoru chybí, jméno se nevymýšlí', function () {

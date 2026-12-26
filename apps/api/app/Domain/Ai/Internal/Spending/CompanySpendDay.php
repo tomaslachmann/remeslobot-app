@@ -37,7 +37,10 @@ final class CompanySpendDay extends Model
      * `model_calls.created_at`. Firmu, kterou nevidí, odmítne (prázdný den), útrata se tiše neztratí.
      * Shodu s {@see Timezone::localDate()} na přechodech času a u půlnoci firmy hlídá test (#758).
      *
-     * @param  string|null  $recoveredCallId  volání dopisované z fronty: podruhé se nepřičte
+     * Zapsaná placená útrata si po commitu sama zařadí hlídání stropů ({@see WatchCompanySpend}), mimo
+     * transakci volajícího: žádná cesta zápisu (tah, řeč, dopsání z fronty) ho nemůže vynechat.
+     *
+     * @param  string|null  $recoveredCallId  opakovatelně doručované volání (fronta nebo hlas). Pro stejnou firmu, den a režim se podruhé nepřičte.
      */
     public static function add(CallSpend $spend, ?string $occurredAt = null, ?string $recoveredCallId = null): void
     {
@@ -45,7 +48,8 @@ final class CompanySpendDay extends Model
 
         // `at time zone` bere uložený `companies.timezone`; že s ním databáze umí počítat,
         // hlídá při zápisu kontrola `companies_timezone_known` (#791).
-        DB::connection(Connections::LOG)->insert(<<<'SQL'
+        $log = DB::connection(Connections::LOG);
+        $log->insert(<<<'SQL'
             insert into company_spend_days as spend
                 (company_id, local_date, mode, cost_microusd, estimated_calls, unknown_usage_calls, recovered_call_ids)
             values (
@@ -69,5 +73,9 @@ final class CompanySpendDay extends Model
             (int) $spend->unknownUsage,
             $recoveredCallId === null ? '{}' : '{'.$recoveredCallId.'}',
         ]);
+
+        if ($spend->costMicroUsd > 0) {
+            $log->afterCommit(fn () => WatchCompanySpend::schedule($companyId));
+        }
     }
 }

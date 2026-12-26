@@ -2,13 +2,10 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\ConsumerActions;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -23,7 +20,7 @@ use Closure;
  */
 final readonly class LostSupportNotice
 {
-    public function __construct(private TradesmanNotices $notices, private Actions $actions, private ConsumerActions $consumerActions) {}
+    public function __construct(private TradesmanNotices $notices) {}
 
     /**
      * Řekne řemeslníkovi větu `$text` pod klíčem `$key`, když událost `$event` je zastavení zprávy kvůli tvrzení druhu
@@ -40,19 +37,14 @@ final readonly class LostSupportNotice
         if ($message === null || self::ofKind($message->claims ?? [], $kind) === []) {
             return;
         }
-        $actor = Actor::system($event->companyId);
-        // Text je z dnešního stavu: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
-        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
-            return;
-        }
-        // Zpráva může nést tvrzení víc druhů a mluví jen ten, jehož údaj neplatí. Když mezitím zase platí všechny, neví se
-        // už který to byl, a řekne se to raději za každý.
-        $lost = app(ReplyClaims::class)->lost($message->company_id, $message->room_id, $message->channel, $message->claims ?? []);
-        $concerned = self::ofKind($lost === [] ? $message->claims ?? [] : $lost, $kind);
-        $notice = $concerned === [] ? null : $this->notices->forJobOrRoom(null, $message->room_id, $text($concerned, $message->retries_unknown ? OutdatedQuoteNotices::AGAIN : ''), $key);
-        if ($notice !== null) {
-            $this->consumerActions->run($actor, $notice, $key);
-        }
+        $this->notices->raise($event->companyId, CueSubject::ROOM, $message->room_id, $key, function () use ($message, $kind, $text): ?string {
+            // Zpráva může nést tvrzení víc druhů a mluví jen ten, jehož údaj neplatí. Když mezitím zase platí všechny, neví se
+            // už který to byl, a řekne se to raději za každý.
+            $lost = app(ReplyClaims::class)->lost($message->company_id, $message->room_id, $message->channel, $message->claims ?? []);
+            $concerned = self::ofKind($lost === [] ? $message->claims ?? [] : $lost, $kind);
+
+            return $concerned === [] ? null : $text($concerned, $message->retries_unknown ? OutdatedQuoteNotices::AGAIN : '');
+        });
     }
 
     /**

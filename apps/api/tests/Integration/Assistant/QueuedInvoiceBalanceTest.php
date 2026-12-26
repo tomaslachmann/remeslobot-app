@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRec
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Events\PaymentReversed;
+use App\Domain\Documents\Messages\Reminder\Outdated\OutdatedReminderNotices;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
@@ -57,6 +58,8 @@ use Tests\Support\Rooms;
  * | odpověď nese i cenu nabídky a změní se jen jedno | neodejde | slyší jen o tom, co se změnilo |
  * | platba a ráno její storno | sama neodejde; po „ano“ odejde táž | Bára se jednou zeptá; když mu mezitím odpověděl sám, ne |
  * | dvě platby a storno jen jedné | neodejde | neptá se: částka pořád nesedí |
+ * | připomínka: částečná platba nebo dobropis | neodejde | jednou se dozví, že neodešla a kolik zbývá |
+ * | připomínka: celá zaplacená | neodejde | nic |
  * | připomínka: platba a ráno její storno | sama neodejde; po „ano“ odejde táž, po „ne“ ne | jednou se zeptá, ani po dalším stornu znovu |
  * | připomínka: platbu zapsala odpověď „Zaplatil“ na otázku k platbě a pak ji stornoval | sama neodejde; po „ano“ odejde táž | zeptá se stejně: jak platba vznikla, pravidlo nemění |
  * | připomínka: na otázku k platbě řekl „Zatím nepřipomínat“, pozdější platba a storno | neodejde | neptá se: nezastavila ji platba |
@@ -398,6 +401,62 @@ it('připomínku zastavenou otázkou k platbě storno nenabídne, když posledn�
     'Zaplatil a další otázka čeká' => [[PaymentChoices::PAID, null]],
     'Zaplatil u jiné faktury' => [[PaymentChoices::PAID], true],
 ]);
+
+// Zakladatel 26. 12. 2026: „Říct u částečné platby (Doporučeno)“; když je zaplaceno celé, mlčí.
+it('připomínka zastavená změnou zůstatku: řemeslník se jednou dozví, že neodešla a kolik zbývá; o zaplacené faktuře nic', function (Closure $overnight, ?string $rest) {
+    $queued = queuedBalanceReminder($this);
+    $overnight($this);
+    $stopped = ($this->morning)($queued);
+    $told = ($this->notices)();
+    if ($rest !== null) {
+        // Další platba po zastavení: táž zpráva už se nezastaví, a proto se nic neopakuje, ani když se událost zpracuje znovu.
+        ($this->pay)(100000);
+        InvoiceReminders::consume();
+        CompanyContext::run($this->company->id, function () use ($queued) {
+            $id = DB::table('domain_events')->where('type', 'room.message_status_changed')->where('aggregate_id', $queued->id)->orderByDesc('seq')->value('id');
+            app(OutdatedReminderNotices::class)->handle(app(EventLog::class)->findById((string) $id) ?? throw new LogicException('Stažení v logu není.'));
+        });
+    }
+
+    expect($stopped)->toBe([OutboundStatus::Withdrawn, 'invoice_not_open'])
+        ->and($told)->toBe($rest === null ? [] : [['room', $this->room, "Na faktuře 2026000001 se mezitím změnilo, kolik zbývá zaplatit, tak zákazníkovi připomínka s původní částkou neodešla. Teď zbývá {$rest}. Mám mu připomenout zbytek?"]])
+        ->and(($this->notices)())->toBe($told);
+})->with([
+    'částečná platba' => [fn (object $test) => ($test->pay)(500000), '7 400 Kč'],
+    'dvě částečné platby' => [function (object $test): void {
+        ($test->pay)(500000);
+        ($test->pay)(200000);
+    }, '5 400 Kč'],
+    'dobropis na část' => [fn (object $test) => expect(CreditNotes::issue($test->company, $test->invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue(), '10 400 Kč'],
+    'celá zaplacená' => [fn (object $test) => ($test->pay)(), null],
+    'celá zaplacená nadvakrát' => [function (object $test): void {
+        ($test->pay)(500000);
+        ($test->pay)();
+    }, null],
+]);
+
+it('částečná platba a připomínka: neřekne nic o neschválené, o té, kterou nahradila karta, ani když částka zase platí', function (string $case) {
+    if ($case === 'neschválená') {
+        $queued = Outbound::message($this->company, InvoiceReminders::queued($this->company, Quotes::load($this->company, $this->quote)->job_id, $this->invoice, $this->room));
+    } else {
+        $queued = queuedBalanceReminder($this);
+    }
+    $question = $case === 'nahrazená kartou' ? InvoiceReminders::question($this->company, $this->room, $this->invoice) : null;
+    InvoiceReminders::consume();
+    $payment = ($this->pay)(500000);
+    if ($question !== null) {
+        ($this->answer)($question, ['option' => PaymentChoices::REMIND]);
+    }
+    Outbound::dispatch('2026-11-24 08:00');
+    if ($case === 'částka zase platí') {
+        expect(CompanyActions::run($this->company, new ReversePayment($payment), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+    }
+    InvoiceReminders::consume();
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('invoice_not_open')
+        ->and(($this->notices)())->toBe([])
+        ->and(($this->offers)())->toHaveCount($case === 'částka zase platí' ? 1 : 0);
+})->with(['neschválená', 'nahrazená kartou', 'částka zase platí']);
 
 // ADR 0050: pravidlo platí pro schválenou zprávu. Souhlas je i „Nezaplatil, připomeň“, kterým řemeslník čekající připomínku pustil.
 it('připomínka, kterou Bára zahájila sama: po stornu se na ni ptá, jen když ji řemeslník mezitím pustil odpovědí na kartě', function (bool $released) {

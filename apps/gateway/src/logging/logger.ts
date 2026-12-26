@@ -16,6 +16,7 @@ export type LogEvent =
   | 'storefront_poll_refused'
   | 'voice_listening'
   | 'speech_synthesized'
+  | 'speech_spend_failed'
   | 'speech_api_failed'
   | 'speech_token_failed'
   | 'speech_failed';

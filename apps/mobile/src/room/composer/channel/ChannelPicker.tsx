@@ -29,7 +29,7 @@ export function ChannelPicker({ offered, selected, onChoose, disabled }: Props) 
   const kind = selected === null ? null : channelKinds[selected];
   const content = (
     <>
-      {kind?.icon ? <Icon name={kind.icon} size={iconSize} tint={colors.text.ink} /> : null}
+      {kind ? <Icon name={kind.icon} size={iconSize} tint={colors.text.ink} /> : null}
       <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.label}>{kind?.label ?? texts.chooseChannel}</Text>
     </>
   );

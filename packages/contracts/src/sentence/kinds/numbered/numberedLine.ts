@@ -1,4 +1,4 @@
-import type { LineKind } from '@/ui/conversation/assistantSentence/markup/lineKind';
+import type { LineKind } from '../../lineKind.ts';
 
 /**
  * Číslovaný bod „1. text“: číslo zůstává napsané, jak je, a čtečka ho přečte. Řádek začínající

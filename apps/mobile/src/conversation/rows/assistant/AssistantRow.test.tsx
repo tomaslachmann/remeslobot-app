@@ -23,7 +23,7 @@ const row = (speaking: boolean) => (
 
 it('„Přečíst nahlas“ se ukáže, až parťák větu dopíše, a stojí před rychlými odpověďmi', async () => {
   const screen = await renderNative(row(true));
-  const buttons = () => touchableOf(screen).map((node) => node.props.accessibilityLabel);
+  const buttons = () => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel);
   expect(buttons()).toEqual([]);
 
   await rerenderNative(row(false));

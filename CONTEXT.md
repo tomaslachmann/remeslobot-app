@@ -601,6 +601,16 @@ Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknut�
 _Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 
+**Přeověření zprávy**:
+Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu).
+_Kód_: Recheck, `status_reason`
+_Avoid_: validace, kontrola obsahu
+
+**Vrácená změna**:
+Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`), ReturnedMessageQuestion
+_Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
+
 **Mluvím jen já**:
 Režim u zákazníka, ve kterém parťák za řemeslníka nic neříká: zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh.
 _Kód_: ReplyMode::Silent

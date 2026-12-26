@@ -5,6 +5,8 @@ import { frameBytes, Outbound } from './outbound.ts';
 
 export type CallMedia = {
   outbound: Outbound;
+  close: () => void;
+  onSent: (listener: (pcm: Buffer) => void) => () => void;
   signal: AbortSignal;
   onAudio: (listener: (pcm: Buffer) => void) => () => void;
 };
@@ -41,12 +43,16 @@ export function attachCallMedia(server: Server) {
 function bind(ws: WebSocket, connect: Connect) {
   const controller = new AbortController();
   const listeners = new Set<(pcm: Buffer) => void>();
+  const sent = new Set<(pcm: Buffer) => void>();
   const outbound = new Outbound((data) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(data);
+    if (Buffer.isBuffer(data)) for (const listener of sent) listener(data);
   });
   const close = () => {
     outbound.close();
     listeners.clear();
+    sent.clear();
     controller.abort();
   };
   ws.once('close', close);
@@ -63,6 +69,11 @@ function bind(ws: WebSocket, connect: Connect) {
   });
   connect({
     outbound, signal: controller.signal,
+    close: () => ws.close(),
+    onSent(listener) {
+      sent.add(listener);
+      return () => { sent.delete(listener); };
+    },
     onAudio(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

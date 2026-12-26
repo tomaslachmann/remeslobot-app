@@ -14,6 +14,8 @@ export type LogEvent =
   | 'identify_recheck_failed'
   | 'storefront_api_failed'
   | 'storefront_poll_refused'
+  | 'call_status'
+  | 'call_recording_failed'
   | 'call_started'
   | 'call_transcript_redacted'
   | 'call_ended'
@@ -33,6 +35,7 @@ export interface LogFields {
   port?: number;
   /** Lokální ID deníku, ne identifikátor od operátora. Číslo volajícího se nikdy nezapisuje. */
   journalId?: string;
+  phase?: 'started' | 'ringing' | 'answered' | 'completed' | 'failed';
   caller?: '***' | 'withheld';
   /** Zachycená chyba; do logu jde jen její druh. */
   error?: unknown;
@@ -54,8 +57,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, journalId, caller, error, seconds, complete, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, phase, caller, error, seconds, complete, inputTokens, outputTokens } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, inputTokens, outputTokens }));
 }
 
 export const log = {

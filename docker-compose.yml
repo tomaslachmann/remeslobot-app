@@ -179,6 +179,7 @@ services:
     volumes:
       - ./apps/gateway/src:/repo/apps/gateway/src:ro
       - ./packages/contracts/src:/repo/packages/contracts/src:ro
+      - ./voice-recordings:/recordings
       - type: bind
         source: ${VOICE_CREDENTIALS_FILE:-./VOICE_CREDENTIALS_FILE-neni-nastaveny}
         target: /run/secrets/google.json
@@ -190,6 +191,14 @@ services:
       API_URL: http://api:8000/api
       VOICE_SPEND_SECRET: ${VOICE_SPEND_SECRET:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
+      NODE_ENV: ${NODE_ENV:-production}
+      VOICE_RECORD_CALLS: ${VOICE_RECORD_CALLS:-false}
+      VOICE_TELEPHONY: ${VOICE_TELEPHONY:-}
+      VOICE_PUBLIC_ORIGIN: ${VOICE_PUBLIC_ORIGIN:-}
+      VONAGE_API_KEY: ${VONAGE_API_KEY:-}
+      VONAGE_SIGNATURE_SECRET: ${VONAGE_SIGNATURE_SECRET:-}
+      VONAGE_APPLICATION_ID: ${VONAGE_APPLICATION_ID:-}
+      VONAGE_PRIVATE_KEY_BASE64: ${VONAGE_PRIVATE_KEY_BASE64:-}
       VOICE_SYNTHESIZER: ${VOICE_SYNTHESIZER:-gemini}
       VOICE_MODEL: ${VOICE_MODEL:-gemini-3.8-flash-lite-tts}
       VOICE_REGION: ${VOICE_REGION:-eu}

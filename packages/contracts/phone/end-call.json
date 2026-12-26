@@ -12,7 +12,7 @@
           "enum": ["caller_hung_up", "assistant_hung_up", "transferred", "connection_lost"]
         },
         "duration_ms": { "description": "Od zvednutí hovoru do zavěšení nebo přepojení, bez zvonění a bez hovoru po přepojení; 0 = hovor se nezvedl.", "type": "integer", "minimum": 0 },
-        "last_seq": { "description": "Poslední seq zápisu, i nedoručeného; 0 = hovor nemá žádný záznam. Úplný zápis je řada 1 až last_seq bez skipped_seqs.", "type": "integer", "minimum": 0 },
+        "last_seq": { "description": "Poslední přidělené seq, i vynechané nebo nedoručené; 0 = žádné se nepřidělilo. Úplný zápis je řada 1 až last_seq bez skipped_seqs.", "type": "integer", "minimum": 0 },
         "skipped_seqs": { "description": "Přidělená seq, ke kterým záznam nevznikl (prázdný nebo neúspěšný přepis).", "type": "array", "items": { "$ref": "https://contract.remeslobot/phone/common.json#/$defs/seq" }, "uniqueItems": true },
         "undelivered": {
           "description": "Záznamy, které se během hovoru nedoručily, ve tvaru svých endpointů. Pořadí mezi seznamy určuje seq.",

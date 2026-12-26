@@ -11,6 +11,7 @@ export type EndCallRequest = {
   reason: (typeof END_REASONS)[number];
   /** Od zvednutí do zavěšení nebo přepojení. */
   duration_ms: number;
+  /** Poslední přidělené `seq`, i vynechané nebo nedoručené; 0 = žádné se nepřidělilo. */
   last_seq: number;
   /** Přidělená `seq` bez záznamu (promluva bez přepisu). */
   skipped_seqs: number[];

@@ -61,6 +61,7 @@ it('schéma odmítne, co kontrakt nedovoluje', function (string $definition, Clo
     'čas není v UTC' => ['open-call#request', fn (stdClass $call) => $call->started_at = '2026-11-19T14:00:00+01:00'],
     'ID hovoru se znakem, který mění cestu' => ['open-call#request', fn (stdClass $call) => $call->call_id = 'hovor/1'],
     'prázdné ID hovoru' => ['open-call#request', fn (stdClass $call) => $call->call_id = ''],
+    'ID hovoru delší než 255 znaků' => ['open-call#request', fn (stdClass $call) => $call->call_id = str_repeat('a', 256)],
     'číslo řemeslníka chybí místo null' => ['open-call#answered', function (stdClass $call) {
         unset($call->tradesman_phone);
     }],
@@ -92,6 +93,7 @@ it('schéma odmítne, co kontrakt nedovoluje', function (string $definition, Clo
         unset($end->skipped_seqs);
     }],
     'vynechané seq dvakrát' => ['end-call#request', fn (stdClass $end) => $end->skipped_seqs = [3, 3]],
+    'vynechané seq mimo řadu hovoru' => ['end-call#request', fn (stdClass $end) => $end->skipped_seqs = [0]],
     'záznam ze zálohy bez volaného čísla' => ['end-call#request', function (stdClass $end) {
         unset($end->fallback->called_number);
     }],

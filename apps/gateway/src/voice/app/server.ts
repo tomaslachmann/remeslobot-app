@@ -33,10 +33,16 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     if (!authorization?.startsWith('Bearer ')) return end(401);
     const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(readingTimeoutMs)]);
 
-    const { data, response } = await api.GET('/companies/{company}/conversation/entries/{entry}/speech', {
+    const answer = await api.GET('/companies/{company}/conversation/entries/{entry}/speech', {
       params: { path: { company, entry } }, headers: { Authorization: authorization },
       signal: AbortSignal.any([signal, AbortSignal.timeout(apiTimeoutMs)]),
+    }).catch((error: unknown) => {
+      if (cancel.signal.aborted) throw error;
+      // Nedostupné API se v logu nesmí tvářit jako selhání hlasu.
+      log.error('speech_api_failed', { error });
     });
+    if (!answer) return end(502);
+    const { data, response } = answer;
     if (!data) {
       if ([401, 403, 404].includes(response.status)) return end(response.status);
       log.error('speech_api_failed', { status: response.status });

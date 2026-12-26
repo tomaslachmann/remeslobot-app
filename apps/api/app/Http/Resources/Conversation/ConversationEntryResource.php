@@ -7,6 +7,7 @@ use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
+use App\Domain\Conversation\Speech\SpokenReply;
 use App\Http\OpenApi\Blocks\ConversationBlock;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -39,7 +40,10 @@ final class ConversationEntryResource extends JsonResource
     /** Poslední záznam, po kterém rychlé odpovědi mizí ({@see QuickReplies::lastSeqs()}), když ho zjistila stránka. */
     private ?int $lastSeq = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue} */
+    /** Jestli má parťák firmy hlas ({@see SpokenReply::voiceOf()}), když to zjistila stránka. */
+    private ?bool $voiced = null;
+
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue, read_aloud: bool|MissingValue} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -65,12 +69,14 @@ final class ConversationEntryResource extends JsonResource
             'thinking' => $view->thinking?->body(),
             /** Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
             'quick_replies' => $offered ?? new MissingValue,
+            /** Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
+            'read_aloud' => $this->readAloud() ?: new MissingValue,
         ];
     }
 
     /**
      * Stránka záznamů zjistí, po kterém záznamu rychlé odpovědi mizí, jedním dotazem pro všechny (review #1869 S2), ne
-     * dotazem na každý záznam; jen když některý záznam nějaké nese.
+     * dotazem na každý záznam; jen když některý záznam nějaké nese. Stejně tak hlas parťáka pro čtení nahlas (#2446).
      *
      * @param  mixed  $resource
      */
@@ -89,7 +95,20 @@ final class ConversationEntryResource extends JsonResource
             }
         }
 
+        $spoken = array_filter($items, fn (self $item) => SpokenReply::textOf($item->resource) !== null);
+        if ($spoken !== []) {
+            $voiced = SpokenReply::voiceOf(reset($spoken)->resource->company_id) !== null;
+            foreach ($spoken as $item) {
+                $item->voiced = $voiced;
+            }
+        }
+
         return $collection;
+    }
+
+    private function readAloud(): bool
+    {
+        return SpokenReply::textOf($this->resource) !== null && ($this->voiced ?? SpokenReply::voiceOf($this->resource->company_id) !== null);
     }
 
     /** @return array{type: string, slots: array<string, mixed>}|null */

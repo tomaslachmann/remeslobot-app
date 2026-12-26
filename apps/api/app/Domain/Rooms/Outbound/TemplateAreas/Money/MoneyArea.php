@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\Money;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\AsksAboutOwnTexts;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
 
 /**
@@ -12,7 +13,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
  * oblast už ale jde jmenovat v dohodě „nikdy nezahajuj“ (#260: oblast `appointments`, `money`, `messages`). Na potvrzení,
  * dokud řemeslník oblast nepovolí, jako ostatní oblasti; povolení peněz ale platí jen podepsané ({@see SignsAutonomy}, #1617).
  */
-final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted, DescribesAutonomy, SignsAutonomy
+final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted, DescribesAutonomy, DescribesTopic, SignsAutonomy
 {
     public const string NAME = 'money';
 
@@ -36,6 +37,12 @@ final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted
     public function askingAbout(): string
     {
         return 'o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy';
+    }
+
+    /** TODO(#746): text bez evalu. */
+    public function topicAbout(): string
+    {
+        return 'peněz (faktura, záloha, platba, cena)';
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -135,10 +136,23 @@ final class Appointment extends Model
      */
     public function facts(Timezone $timezone): array
     {
+        return $this->factsWith(fn (TimeRange $part): array => IsoTimeRange::toFieldsIn($part, $timezone));
+    }
+
+    /**
+     * {@see facts()} s částmi v podobě, kterou dá volající (nástroj v hovoru i slovy, #1020).
+     *
+     * @template TPart of array{starts_at: string, ends_at: string}
+     *
+     * @param  Closure(TimeRange): TPart  $part
+     * @return array{id: string, state: string, parts: list<TPart>}
+     */
+    public function factsWith(Closure $part): array
+    {
         return [
             'id' => $this->id,
             'state' => $this->state->value,
-            'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $this->parts()),
+            'parts' => array_map($part, $this->parts()),
         ];
     }
 

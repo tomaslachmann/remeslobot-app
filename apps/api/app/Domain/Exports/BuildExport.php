@@ -4,6 +4,7 @@ namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
@@ -24,7 +25,7 @@ use Throwable;
  * zprávy zákazníkům a push z fronty `default`.
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
- * neúspěšný a archiv se smaže.
+ * neúspěšný a archiv se smaže. Hotový archiv všech dat nahradí dřívější ({@see FinishExport}).
  */
 final class BuildExport implements ShouldQueue
 {
@@ -40,6 +41,12 @@ final class BuildExport implements ShouldQueue
 
     public int $tries = 3;
 
+    /**
+     * Vypršený čas je rovnou neúspěch: další pokus nad týmiž daty by skončil stejně a frontu všech firem by držel znovu
+     * celý limit. Opakuje se jen chyba, která přijde dřív.
+     */
+    public bool $failOnTimeout = true;
+
     /** @var list<int> */
     public array $backoff = [30, 120];
 
@@ -51,20 +58,24 @@ final class BuildExport implements ShouldQueue
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
+        $system = Actor::system($this->companyId);
+        $begun = $actions->run($system, new BeginExport($this->exportId));
+        if (! $begun->ok()) {
+            throw new RuntimeException("Začátek skládání exportu nejde zapsat: {$begun->reason}");
+        }
         $export = $this->export();
-        if ($export->state !== CompanyExport::PREPARING) {
+        if ($begun->data['state'] !== CompanyExport::PREPARING) {
             // Dřívější pokus archiv dokončil a spadl až na oznámení.
             $this->announce($export, $announce);
 
             return;
         }
-        $system = Actor::system($this->companyId);
         $kind = $kinds->get($export->kind);
         $archive = $store->begin($this->companyId, $this->exportId, $kind->missingFile());
         foreach ($kind->parts($export) as $part) {
             $this->write($part, $system, $archive);
         }
-        $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
+        $expiresAt = $kind->validUntil(CarbonImmutable::now())->startOfSecond();
         $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
         $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount(), $archive->items()));
         $this->announce($this->export(), $announce);
@@ -105,7 +116,7 @@ final class BuildExport implements ShouldQueue
         }
     }
 
-    /** Zapíše výsledek; archiv exportu, který není hotový (neúspěch, mezitím ukončený), na disku nezůstane. */
+    /** Zapíše výsledek; archiv exportu, který není hotový (neúspěch, mezitím ukončený) nebo ho hotový nahradil, na disku nezůstane. */
     private function finish(Actions $actions, ArchiveStore $store, FinishExport $finish): void
     {
         $result = $actions->run(Actor::system($this->companyId), $finish);
@@ -114,6 +125,9 @@ final class BuildExport implements ShouldQueue
         }
         if ($result->data['state'] !== CompanyExport::READY) {
             $store->discard($this->companyId, $this->exportId);
+        }
+        foreach (array_filter((array) ($result->data['replaced'] ?? []), is_string(...)) as $replaced) {
+            $store->discard($this->companyId, $replaced);
         }
     }
 

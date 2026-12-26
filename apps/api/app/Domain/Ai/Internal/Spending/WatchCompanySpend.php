@@ -13,8 +13,8 @@ use Throwable;
  * tah a mimo transakci zápisu tahu. Job jde spojením logu jako {@see RecoverCompanySpend}, aby ho
  * nesmazal rollback volajícího. Nese jen ID firmy.
  *
- * Unikátní zámek job nemá: zámek v databázové cache by se bral v transakci tahu. Každé placené
- * volání zařadí vlastní job; hlídání je idempotentní.
+ * Unikátní zámek job nemá: zámek v databázové cache by se bral v transakci tahu. Každý zápis
+ * útraty zařadí vlastní job; hlídání je idempotentní.
  */
 final class WatchCompanySpend implements ShouldQueue
 {

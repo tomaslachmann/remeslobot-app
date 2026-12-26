@@ -230,7 +230,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
                     busy: state.busy === approval.label || allowance?.choices.some(({ label }) => state.busy === label) === true,
                     ...(allowance ? {
                       menu: {
-                        explanation: proposalTexts.allowance(allowance.area),
+                        explanation: proposalTexts.allowance(allowance.area, allowance.ends),
                         choices: allowance.choices.map((choice) => ({ label: choice.label, onPress: () => onChoose(proposal, choice) })),
                       },
                     } : {}),

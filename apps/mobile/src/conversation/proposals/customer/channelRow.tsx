@@ -11,11 +11,11 @@ export type RecipientAddress = { readonly address?: string; readonly name?: stri
 /**
  * Řádek kanálu, kterým odejde zpráva z karty (7j): ikona a název kanálu z registru, pod ním adresa (číslo, e-mail),
  * když ji server pošle; s jménem příjemce, když je to jiný člověk než zákazník (kontaktní osoba). Sdílí karta staženého
- * textu i karta schválení zprávy zákazníkovi (#788). Kanál bez ikony v registru má jen slovo.
+ * textu i karta schválení zprávy zákazníkovi (#788).
  */
 export function channelRow(channel: ChannelName, { address, name }: RecipientAddress = {}): ReactElement {
   const { label, icon } = channelKinds[channel];
   const subtitle = [name, address === undefined ? undefined : spacedAddress(address)].filter((part) => part !== undefined).join(', ');
 
-  return <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} {...(subtitle === '' ? {} : { subtitle })} />;
+  return <ListRow key="channel" leading={<Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} />} title={label} {...(subtitle === '' ? {} : { subtitle })} />;
 }

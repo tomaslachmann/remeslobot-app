@@ -52,6 +52,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     sha256Hex,
     signer,
     signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, newUuid),
+    // Aplikace bez služby hlasu; test čtení nahlas si podstrčí vlastní `speech`.
+    speech: { url: null, prepare: async () => Promise.reject(new Error('bez zvuku')) },
     pdfViewer: { show: (fileName, bytes) => pdfs.show(fileName, bytes) },
     linkSharer: { share: (url) => links.share(url) },
     archiveSharer: { share: (url, headers) => archives.share(url, headers), clear: () => void archives.cleared++ },

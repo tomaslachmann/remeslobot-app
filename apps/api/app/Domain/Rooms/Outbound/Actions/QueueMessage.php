@@ -27,6 +27,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
+use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
@@ -34,6 +35,7 @@ use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 
@@ -56,6 +58,15 @@ use Carbon\CarbonImmutable;
  */
 final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
+    /**
+     * Tatáž nedoručená zpráva mezitím znovu jinudy odešla ({@see UndeliveredMessages::resent()}): Hlídač a řemeslník ji poslali
+     * naráz. Pod zámkem místnosti projde první, druhá dostane odmítnutí.
+     */
+    public const string ALREADY_RESENT = 'already_resent';
+
+    /** TODO(#746): text pro model bez evalu. */
+    public const string ALREADY_RESENT_REASON = 'Tahle zpráva se zákazníkovi mezitím poslala znovu jinudy, podruhé nejde.';
+
     public function __construct(
         public string $roomId,
         public string $channel,
@@ -85,6 +96,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $linkRef = null,
         /** Zprávu zahajuje Bára sama, i na pokyn řemeslníka ({@see CustomerStop::rulesOrigin()}, #2064). */
         public bool $heldAsAssistant = false,
+        /** Nedoručená zpráva, kterou tahle posílá znovu jinudy ({@see self::ALREADY_RESENT}, #2064). */
+        public ?string $resendOf = null,
     ) {}
 
     public function customerId(): ?string
@@ -136,6 +149,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
+        }
+        if ($this->resendOf !== null && app(UndeliveredMessages::class)->resent(AggregateLookup::find(RoomMessage::class, $this->resendOf), RoomRedirect::merged($room->id), $this->body)) {
+            throw new Rejection(self::ALREADY_RESENT, self::ALREADY_RESENT_REASON);
         }
 
         $company = Company::current();

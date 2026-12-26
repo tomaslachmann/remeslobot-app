@@ -6,11 +6,7 @@ import { shareChannel } from './kinds/share/shareChannel';
 import { smsChannel } from './kinds/sms/smsChannel';
 import { storefrontChannel } from './kinds/storefront/storefrontChannel';
 
-/**
- * Registr kanálů v popisku zprávy: výloha a SMS z návrhu (17a–c), e-mail, telefon a sdílení
- * z historie místnosti (#183, zatím jen slovem), portál (#274, jen slovem). Nový kanál = nový modul a záznam tady, popisek
- * se podle kanálu nevětví.
- */
+/** Kanály v popisku zprávy. Nový kanál přidá vlastní modul a záznam tady. */
 export const channelKinds = {
   storefront: storefrontChannel,
   sms: smsChannel,

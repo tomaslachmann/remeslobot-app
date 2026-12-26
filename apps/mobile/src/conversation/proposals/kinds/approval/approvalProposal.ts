@@ -24,7 +24,7 @@ const replyTextOf = (input: ProposalAnswer) => {
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní, i příkaz mimo výčet kontraktu, nesou všechno ve větě návrhu. */
 const commandFaces = commandFacesOf([
   ['customer_reply', replyTextOf],
-  ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
+  ['resend_message', ({ reason }) => ({ fallback: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', (input, _person, assistant) => invoiceFace(input, assistant)],
   ['chain', appointmentFace],
   ['move_appointments', movesFace],
@@ -70,8 +70,8 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
-  const sentence = ownSentence ?? text ?? undefined;
+  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
+  const sentence = ownSentence ?? text ?? fallback;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
   const { approval, replies } = choicesFrom(

@@ -10,6 +10,8 @@ use App\Domain\Ai\Models;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\ToolTimes\ToolTimes;
+use App\Domain\Assistant\ToolTimes\WrittenToolTimes;
 use App\Domain\Rooms\Channels\Channels;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
@@ -167,6 +169,14 @@ final class TurnModes extends NamedRegistry
     public function effortOf(AssistantMode $mode, ?Effort $raised = null): ?Effort
     {
         return $this->effortOverride ?? $raised ?? $this->of($mode)->effort();
+    }
+
+    /** Podoba časů ve výsledcích nástrojů tahu v režimu: psaná, pokud si režim neřekne jinou ({@see SpeaksTimes}). */
+    public function toolTimesOf(AssistantMode $mode): ToolTimes
+    {
+        $module = $this->of($mode);
+
+        return $module instanceof SpeaksTimes ? $module->toolTimes() : new WrittenToolTimes;
     }
 
     public function of(AssistantMode $mode): TurnMode

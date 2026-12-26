@@ -3,9 +3,14 @@
 namespace App\Domain\Assistant\Tools\WriteCustomer\Resend;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Outgoing\AsksCheck;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -35,6 +40,10 @@ use Carbon\CarbonImmutable;
  * řemeslníka) a odešlo; nové v něm není nic. Výjimka je cena nabídky, kterou řemeslník mezitím upravuje nebo
  * změnil: ta už oporu nemá a zpráva s ní znovu neodejde ({@see ReplyClaims::lostSupport()}).
  *
+ * Jestli ji chtěl poslat řemeslník, řekne z jeho slov táž otázka kontrole jako u nové zprávy ({@see AsksCheck}, #2064; zakladatel
+ * 23. 12. 2026: „Odejít hned, je to můj pokyn (Doporučeno)“): jen odpověď, nálezy se neberou ({@see ClaimCheck::answersOnly()}).
+ * Kanál bez otázek (Hlídač) model nevolá.
+ *
  * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
  * kterým šla, příjemce volání je ten, komu zpráva šla (v místnosti zákazníka jsou i zprávy jeho kontaktní osobě, #137), a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
@@ -42,11 +51,15 @@ use Carbon\CarbonImmutable;
  * ({@see CustomerWriting::refusal()}), čekající zpráva ({@see WaitingOwnText}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
  * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
  *
+ * Že tatáž zpráva jinudy ještě nešla, se tu čte jen proto, aby se za odmítnutou zprávu neplatila kontrola. Kontrola trvá
+ * vteřiny a Hlídač s řemeslníkem ji mohou poslat naráz, proto totéž pravidlo rozhodne ještě jednou zařazení pod zámkem
+ * místnosti ({@see UndeliveredMessages::resent()}, v odchozích zprávách `resendOf`).
+ *
  * TODO(#746): texty pro model bez evalu.
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -88,8 +101,7 @@ final readonly class UndeliveredResend
     public function of(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?string $topic): array|ToolOutcome
     {
         $refusal = fn (string $text): ToolOutcome => ToolOutcome::error($text)->failedAs(AttemptFailure::Refusal);
-
-        return CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal): array|ToolOutcome {
+        $prepared = CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal): array|ToolOutcome {
             if (PaperAttachment::requested($call)) {
                 return $refusal(self::WITH_PAPER);
             }
@@ -113,9 +125,6 @@ final readonly class UndeliveredResend
             if ($lost !== null) {
                 return $refusal(sprintf(self::OUTDATED, $lost));
             }
-            if ($writing->origin($call, $run) === InitiatedBy::Assistant && app(WaitingOwnText::class)->declined($message, $target['room_id'], $text)) {
-                return $refusal(self::DECLINED);
-            }
             $channel = ChannelWish::of($call);
             if ($channel === null || $channel === $message->channel) {
                 return $refusal(self::OTHER_CHANNEL);
@@ -127,8 +136,35 @@ final readonly class UndeliveredResend
                 return $stop;
             }
 
-            return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
+            return [
+                'message' => ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic), 'resend_of' => $message->id],
+                'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
+                'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
+            ];
         });
+        if ($prepared instanceof ToolOutcome) {
+            return $prepared;
+        }
+        ['message' => $resent, 'declined' => $declined, 'facts' => $facts] = $prepared;
+        // Volání modelu mimo transakci firmy; na kartu jde zpráva i bez odpovědi, tu potřebuje jen dřívější „ne“.
+        $answers = $resent['approval'] && ! $declined ? [] : $this->answers($run->turn, $writing, $resent['text'], $facts);
+
+        return $declined && $writing->origin($call, $run, $answers) === InitiatedBy::Assistant ? $refusal(self::DECLINED) : [...$resent, 'answers' => $answers];
+    }
+
+    /**
+     * Odpovědi kontroly na otázky kanálu modulu psaní nad zněním `$text`; prázdné, když se kanál na nic neptá.
+     *
+     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
+     * @return array<string, bool>
+     */
+    private function answers(AssistantTurn $turn, CustomerWriting $writing, string $text, array $facts): array
+    {
+        $channel = app(OutgoingChannels::class)->get($writing->channel());
+
+        return $channel instanceof AsksCheck
+            ? app(ClaimCheck::class)->answersOnly($turn->companyId, $channel->checkKind(), ['reply' => $text, 'claims' => [], 'facts' => [...app(CheckFacts::class)->of($turn), ...$facts]], $channel->questions())
+            : [];
     }
 
     /** Komu zpráva `$message` šla ({@see self::OTHER_RECIPIENT}). */

@@ -54,12 +54,12 @@ final readonly class RenderedPaperPdf
     }
 
     /**
-     * PDF jedné verze pod jménem `$name`, i když ji už nahradila novější: co zákazník dostal (#2288). `null`, když není
-     * k přečtení. Volá se ve firmě verze.
+     * Soubor jedné verze (PDF, nebo jiný formát z registru) pod jménem `$name`, i když ji už nahradila novější: co zákazník
+     * dostal (#2288) a co nese export (#1622). `null`, když není k přečtení. Volá se ve firmě verze.
      */
-    public function ofVersion(Actor $reader, PaperVersion $version, string $name): ?RenderedPdfFile
+    public function ofVersion(Actor $reader, PaperVersion $version, string $name, string $format = PaperRenders::PDF): ?RenderedPdfFile
     {
-        $fileId = PaperRenders::pdfOf($version->id);
+        $fileId = PaperRenders::fileOf($version->id, $format);
 
         return $fileId === null ? null : StoredPdf::open($this->files, $reader, $fileId, PaperSubject::NAME, $version->paper_id, $name);
     }

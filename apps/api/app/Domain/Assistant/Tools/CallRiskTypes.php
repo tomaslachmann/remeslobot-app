@@ -14,7 +14,7 @@ interface CallRiskTypes extends TurnTool
 {
     /**
      * Typy se značkou třídy rizika, které volání `$call` přidává ke statickému typu nástroje; prázdný seznam = jen
-     * statický typ (neutrální šablona, neznámé `template_id`, které nástroj stejně odmítne).
+     * statický typ (neznámé `template_id`, které nástroj stejně odmítne).
      *
      * @return list<class-string>
      */

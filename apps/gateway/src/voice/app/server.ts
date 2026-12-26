@@ -64,9 +64,10 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     try {
       for await (const frame of synthesize({ text, voice: data.voice, language: data.language, sampleRate, signal, observe: (reported) => { usage = reported; } })) {
         if (!frame.length) continue;
-        signal.throwIfAborted();
         const first = bytes === 0;
+        // Zaplacený je i rámec, který už telefonu neodejde.
         bytes += frame.length;
+        signal.throwIfAborted();
         if (bytes > maxSeconds * bytesPerSecond) throw new SpeechFailed('speech_failed');
         if (first) {
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'X-Accel-Buffering': 'no', 'Accept-Ranges': 'none' });
@@ -82,7 +83,7 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
       if (bytes || usage) {
         log.info('speech_synthesized', { seconds: bytes / bytesPerSecond, complete, ...usage });
         // Nečekáme na účetnictví při ukončení streamu a odpojení telefonu výkaz nezruší.
-        void report(company, started, usage);
+        void report(company, started, Math.round(bytes / bytesPerSecond * 1000), usage);
       }
     }
   }

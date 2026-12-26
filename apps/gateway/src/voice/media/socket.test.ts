@@ -18,6 +18,7 @@ afterEach(() => {
 });
 
 const frame = (value: number) => Buffer.alloc(640, value);
+const voice = { voice: 'Hlas', language: 'cs-CZ', model: 'test' };
 
 /** Syntetická nahrávka: tón s danou výškou, v každém rámci jiný obsah. */
 function recording(frames: number, hz: number) {
@@ -182,7 +183,7 @@ it('skočení do řeči po celé větě vyprázdní frontu i pro pozdní rámce'
   const { media: { outbound }, received, socket } = await (await startServer()).call();
   const response = callResponse(outbound, 'a', async function* ({ text }) {
     yield Buffer.alloc(text === 'První.' ? 960 : 960 * 50, 1);
-  }, { speech: vi.fn() });
+  }, { speech: vi.fn() }, voice);
   await response.write('První.');
   await response.write('Druhá.');
   await response.end();

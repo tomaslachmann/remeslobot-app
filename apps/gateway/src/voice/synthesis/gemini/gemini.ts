@@ -1,6 +1,7 @@
 import { createPrivateKey, createSign } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../speech.ts';
 
 const issuer = 'https://oauth2.googleapis.com/token';
@@ -23,7 +24,6 @@ function signingKey(pem: string) {
 /** Gemini TTS přes Agent Platform. Styl jde mimo text, pokyn v textu by hlas přečetl nahlas (spike #18). */
 export function geminiSpeech(account: ServiceAccount, { model, region, style }: GeminiSettings): SpeechSynthesizer {
   const { project_id, client_email, private_key } = account;
-  if (!project_id || !client_email || !private_key) throw new Error('Neúplný servisní účet pro hlas.');
   const host = Object.hasOwn(hosts, region) ? hosts[region] : undefined;
   if (host === undefined) throw new Error(`Neznámý region hlasu VOICE_REGION (${Object.keys(hosts).join(', ')}).`);
   const key = signingKey(private_key);
@@ -62,13 +62,16 @@ export function geminiSpeech(account: ServiceAccount, { model, region, style }: 
       }),
     });
     if (!response.ok || !response.body) throw new SpeechFailed('speech_failed', response.status);
-    yield* speechFrames(Readable.from(response.body), observe);
+    // Rozečtené tělo ruší signál přímo: fetch v Node 22 na něj po úklidu paměti přestane reagovat (24 už ne).
+    yield* speechFrames(Readable.fromWeb(response.body as ReadableStream, { signal }), observe);
   };
 
   // Zahřátí při začátku hovoru (#1011) bez placené syntézy.
   synthesize.warmup = async (signal) => {
     await accessToken(signal);
-    await fetch(`https://${host}/`, { method: 'HEAD', signal, redirect: 'manual' });
+    // Po HEAD nebo bez dočteného těla fetch spojení zahodí a první věta by otevírala nové.
+    const response = await fetch(`https://${host}/`, { signal, redirect: 'manual' });
+    await response.arrayBuffer();
   };
 
   return synthesize;

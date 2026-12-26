@@ -1,5 +1,6 @@
 // Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
-// uzavřený (úroveň, událost, kód, prefix cesty, port, druh chyby, délka a spotřeba řeči), aby se do logu nedostal token,
+// uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, volající jen jako značka, druh chyby,
+// délka a spotřeba řeči), aby se do logu nedostal token,
 // cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
 // v textu chyby může být cokoli z toho.
 type Level = 'info' | 'warn' | 'error';
@@ -53,6 +54,10 @@ export interface LogFields {
   /** Kolik vteřin řeči vzniklo (#2446) a jestli doběhla celá. */
   seconds?: number;
   complete?: boolean;
+  /** Úsek hovoru (#1011): pořadí v odpovědi, model hlasu a jestli ho zastavilo přerušení, ne chyba. */
+  segmentId?: number;
+  model?: string;
+  cancelled?: boolean;
   /** Tokeny, které za řeč ohlásil poskytovatel; bez nich je neznáme. */
   inputTokens?: number;
   outputTokens?: number;
@@ -68,8 +73,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, journalId, phase, reason, caller, error, seconds, complete, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, phase, reason, caller, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
 }
 
 export const log = {

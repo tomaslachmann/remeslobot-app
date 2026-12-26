@@ -5,6 +5,7 @@ import { Outbound } from './outbound.ts';
 import { callResponse } from './response.ts';
 
 const second = Buffer.alloc(48_000, 1);
+const voice = { voice: 'Hlas', language: 'cs-CZ', model: 'test' };
 
 /** Poskytovatel, který větu „dlouhá“ po první vteřině zvuku drží otevřenou, dokud ho signál nezruší. */
 function setup() {
@@ -15,7 +16,7 @@ function setup() {
     yield request.text === 'krátká' ? Buffer.alloc(960) : second;
     if (request.text === 'chyba') throw new Error('poskytovatel');
     if (request.text === 'dlouhá') await delay(60_000, undefined, { signal: request.signal });
-  }, { speech: vi.fn() });
+  }, { speech: vi.fn() }, voice);
   return { requests, outbound, response };
 }
 
@@ -57,7 +58,7 @@ it('oprava uprostřed syntézy hraného úseku ho nechá dopsat', async () => {
     yield Buffer.alloc(960);
     await new Promise<void>((done) => { finish = done; });
     yield Buffer.alloc(960);
-  }, { speech: vi.fn() });
+  }, { speech: vi.fn() }, voice);
   void response.write('první');
   void response.write('druhá');
   await delay(5);
@@ -87,7 +88,7 @@ it('selhání syntézy uprostřed hraného úseku ukončí čekající zastaven�
   const response = callResponse(outbound, 'a', async function* () {
     yield Buffer.alloc(960);
     await new Promise<void>((_, reject) => { fail = () => reject(new Error('poskytovatel')); });
-  }, { speech: vi.fn() });
+  }, { speech: vi.fn() }, voice);
   void response.write('první');
   await delay(5);
   const stop = outbound.stopAtSegmentEnd('a');

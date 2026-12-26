@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Holds\TemplateHolds;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
@@ -40,7 +41,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
 {
     public const string CHANGED = 'Údaj ve schválené zprávě už neplatí.';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerPersonas $personas) {}
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerPersonas $personas, private TemplateHolds $holds) {}
 
     /** Nabídka z katalogu podle `template_id` volání, nebo `null` (šablona mimo katalog). */
     public function offer(ToolCall $call): ?TemplateOffer
@@ -162,13 +163,13 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Proč nabídka `$offer` zprávu teď drží ({@see HeldOffer}), nebo `null`. Čte ve firmě volajícího.
+     * Proč zpráva nabídky `$offer` teď nepůjde ({@see TemplateHolds}), nebo `null`. Čte ve firmě volajícího.
      *
      * @param  Focus  $focus
      */
     public function held(TemplateOffer $offer, array $focus): ?string
     {
-        return $offer instanceof HeldOffer ? $offer->held($focus) : null;
+        return $this->holds->of($offer, $focus);
     }
 
     /**

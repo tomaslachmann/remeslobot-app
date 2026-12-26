@@ -66,6 +66,8 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
+use App\Domain\Rooms\Outbound\Returned\ReturnedMatters;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
@@ -129,6 +131,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Přeověření zahajované zprávy před odesláním ({@see Recheck}), v modulu, kterému patří. */
     public const string RECHECKS = 'rooms.rechecks';
 
+    /** Věci, po jejichž vrácené změně se řeší neodeslaná zpráva ({@see ReturnedMatter}), v modulu, kterému patří. */
+    public const string RETURNED_MATTERS = 'rooms.returned_matters';
+
     /** Stropy odchozích zpráv ({@see OutboundLimit}). */
     public const string LIMITS = 'rooms.outbound_limits';
 
@@ -175,6 +180,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
+        $this->app->bind(ReturnedMatters::class, fn (Application $app) => new ReturnedMatters($app->tagged(self::RETURNED_MATTERS)));
         $this->app->tag([InitiatedLimit::class], self::LIMITS);
         $this->app->bind(OutboundLimits::class, fn (Application $app) => new OutboundLimits($app->tagged(self::LIMITS)));
         $this->app->tag([LimitQuestion::class, ResendQuestion::class, WeekendQuestion::class], self::QUESTIONS);

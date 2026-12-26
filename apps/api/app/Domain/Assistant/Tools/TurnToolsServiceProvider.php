@@ -106,6 +106,7 @@ use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\WithdrawStaleDiscountCards;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\Outdated\OutdatedBalanceNotices;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\Outdated\OutdatedPriceNotices;
 use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -281,7 +282,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
         $this->app->tag([RevokeAccessStep::class], AssistantServiceProvider::DIRECT_WRITE_STEPS);
-        $this->app->tag([WithdrawStaleDiscountCards::class, OutdatedPriceNotices::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([WithdrawStaleDiscountCards::class, OutdatedPriceNotices::class, OutdatedBalanceNotices::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([LostSupportRecheck::class], RoomsServiceProvider::RECHECKS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);

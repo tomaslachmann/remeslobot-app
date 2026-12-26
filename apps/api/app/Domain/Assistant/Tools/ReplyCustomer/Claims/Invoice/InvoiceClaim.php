@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
@@ -45,12 +46,19 @@ use Illuminate\Support\Str;
  * oblast (nová firma ji má výchozí), jinak jde na kartu. Oporu dá každá vystavená faktura zákazníka, i ta, o které mu
  * zpráva zatím neodešla: je to jeho doklad (okraj rozhodl orchestrátor, #1930). Faktura, kterou zákazník už dostal a na
  * které se zbytek k úhradě nezměnil, je známý údaj ({@see known()}, #1990): o odpovědi pak dohoda ani třída nerozhoduje.
+ *
+ * Zpráva, která na odeslání čeká nebo se posílá znovu, s částkou, která se mezitím změnila (platba, storno platby,
+ * dobropis), neodejde (#2448, zakladatel 25. 12. 2026: „Stejně jako u nabídky (Doporučeno)“). Doklad je neměnný, proto se
+ * u tvrzení pamatuje jen zbytek ({@see stated()}).
  */
-final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceClaim implements ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'invoice';
 
     public const string UNKNOWN = 'Tenhle doklad u tohoto zákazníka neznám nebo nemá vlastní úhradu, nic neodešlo. Jeho faktury zjisti přes get_job_details u zakázky nebo přes list_documents_without_job.';
+
+    /** TODO(#746): text pro model bez evalu. */
+    public const string OUTDATED = 'Částka v té zprávě už neplatí: na faktuře se mezitím změnilo, kolik zbývá zaplatit.';
 
     public function name(): string
     {
@@ -137,6 +145,22 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
         return self::UNKNOWN;
+    }
+
+    /** Zbytek k úhradě; `null`, když nic nezbývá: přeplatek i přesná úhrada znějí stejně ({@see phrase()}). */
+    public function stated(array $support): array
+    {
+        return ['outstanding' => $support['state'] === BillingState::Paid->value ? null : $support['outstanding']];
+    }
+
+    public function stillStated(array $stated, array $support): bool
+    {
+        return $stated === $this->stated($support);
+    }
+
+    public function lostSupport(array $claim, ScriptContent $script): ?string
+    {
+        return $this->billed($claim, $script) === null ? null : self::OUTDATED;
     }
 
     public function riskType(): string

@@ -16,7 +16,9 @@ use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\Outbound\Returned\ReturnedMessages;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  * k úhradě neuvádí, do schválení by zastaral; řekne ho věta souhlasu z výsledku storna ({@see outcomeNote()},
  * rozhodnutí orchestrátora k review #1438 L4). Podpis zařízení se nežádá (u plateb stačí potvrzení, zakladatel
  * 23. 11. 2026).
+ *
+ * Když kvůli platbě zákazník nedostal připomínku nebo odpověď se zůstatkem, Bára se po stornu zeptá, jestli mu ji poslat
+ * ({@see ReturnedMessages}, {@see ReturnedInvoice}). Pravidlo se bere z kontejneru až při použití: sahá na svátky, scoped
+ * službu, a příkaz drží katalog nástrojů celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
@@ -73,7 +79,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), CarbonImmutable::parse($payment->paid_on)->format('j. n. Y'), RecordPaymentCommand::customer($document, self::CUSTOMER), $issued->documentNumber);
     }
 
-    /** „Doklad 2026000015 je znovu k úhradě, zbývá zaplatit 2 375 Kč.“ z výsledku storna. */
+    /** „Doklad 2026000015 je znovu k úhradě, zbývá zaplatit 2 375 Kč.“ z výsledku storna; za ní, že se Bára na zprávu, která kvůli platbě neodešla, už ptá ({@see ReturnedInvoice::NOTE}). */
     public function outcomeNote(Result $result): ?string
     {
         $documentId = $result->data['document_id'] ?? null;
@@ -84,7 +90,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         }
         $issued = IssuedPayment::of($document);
 
-        return sprintf(self::OUTCOME, $issued->documentNumber, SpokenAmount::of($outstanding, $issued->currency));
+        return sprintf(self::OUTCOME, $issued->documentNumber, SpokenAmount::of($outstanding, $issued->currency)).app(ReturnedMessages::class)->note(ReturnedInvoice::NAME, $document->id);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -110,7 +116,13 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         /** @var array{payment_id: string} $input vstup ověřený ve {@see validate()} */
         $input = $command->input;
 
-        return $this->actions->run($actor, new ReversePayment($input['payment_id']), $command->idempotencyKey);
+        $reversed = $this->actions->run($actor, new ReversePayment($input['payment_id']), $command->idempotencyKey);
+        $documentId = $reversed->ok() ? $reversed->data['document_id'] ?? null : null;
+        if (is_string($documentId)) {
+            app(ReturnedMessages::class)->settle(ReturnedInvoice::NAME, $documentId, Actor::assistantFor($command->companyId, $command->approvedBy), $command->idempotencyKey, $command->proposalId);
+        }
+
+        return $reversed;
     }
 
     /**

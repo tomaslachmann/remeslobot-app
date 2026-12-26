@@ -50,10 +50,13 @@ use App\Domain\Proposals\Commands\RemoveBankAccount\RemoveBankAccountCommand;
 use App\Domain\Proposals\Commands\RemoveJobContact\RemoveJobContactCommand;
 use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Proposals\Commands\RestoreAccount\RestoreAccountCommand;
+use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
+use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\Recheck\RecheckRegisterCommand;
@@ -130,6 +133,8 @@ use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Proposals\Withdrawals\CardEdit\CardEditWithdrawal;
 use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
+use App\Domain\Rooms\Outbound\Returned\ReturnedQuestions;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Users\Devices\DeviceSignedOut;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Event;
@@ -172,6 +177,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
+        $this->app->tag([ReturnedQuote::class, ReturnedInvoice::class], RoomsServiceProvider::RETURNED_MATTERS);
+        $this->app->bind(ReturnedQuestions::class, ReturnedMessageQuestion::class);
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
         $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([QuoteReference::class, DocumentReference::class, PaperReference::class], CardReferences::TAG);

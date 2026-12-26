@@ -3,6 +3,7 @@ import { log } from '../logging/logger.ts';
 import { voiceModule } from './app/modules.ts';
 import { voiceServer } from './app/server.ts';
 import { speechReporter } from './app/spend.ts';
+import { attachCallMedia } from './media/socket.ts';
 import { geminiFromEnv } from './synthesis/gemini/env.ts';
 
 /** Bez povinné hodnoty služba nenastartuje; výchozí hodnoty jsou v docker-compose.yml. */
@@ -28,6 +29,9 @@ const speech = voiceModule('VOICE_SYNTHESIZER', required('VOICE_SYNTHESIZER'), {
   gemini: () => geminiFromEnv(required, model),
 });
 
-voiceServer(createApiClient(apiUrl, { redirect: 'error' }), speech, sampleRate, report).listen(port, () => {
+const server = voiceServer(createApiClient(apiUrl, { redirect: 'error' }), speech, sampleRate, report);
+// TODO(#250): předat vydávání jednorázových cest obsluze answer_url.
+attachCallMedia(server);
+server.listen(port, () => {
   log.info('voice_listening', { port });
 });

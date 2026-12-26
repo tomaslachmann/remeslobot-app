@@ -199,6 +199,21 @@ it('skočení do řeči po celé větě vyprázdní frontu i pro pozdní rámce'
   expect(socket.readyState).toBe(WebSocket.OPEN);
 });
 
+it('zavěšení volajícího zruší rozběhnutou syntézu', async () => {
+  const { media, socket } = await (await startServer()).call();
+  const synthesis = vi.fn<(signal: AbortSignal) => void>();
+  const response = callResponse(media.outbound, 'a', async function* ({ signal }) {
+    synthesis(signal);
+    yield Buffer.alloc(960);
+    await once(signal, 'abort');
+  }, { speech: vi.fn() }, voice);
+  void response.write('Věta.');
+  await vi.waitFor(() => expect(synthesis).toHaveBeenCalled());
+
+  socket.close();
+  await vi.waitFor(() => expect(synthesis.mock.lastCall![0].aborted).toBe(true));
+});
+
 it('oprava přes WebSocket dohraje otevřený úsek a další větu zahodí bez clear', async () => {
   const { media: { outbound }, received, socket } = await (await startServer()).call();
   const write = writer(outbound, 'a');

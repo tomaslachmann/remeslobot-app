@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
@@ -36,6 +37,9 @@ final readonly class MonthPack
     /** Fakt k výsledku: co v balíku chybí. TODO(#746): změna textu pro model bez evalu. */
     private const string GAPS = 'Co v podkladech není úplné: %s.';
 
+    /** Fakt k výsledku: účetní za týž měsíc už dostala dřívější balík. TODO(#746): text pro model bez evalu. */
+    public const string SENT_BEFORE = 'Část podkladů za tenhle měsíc už účetní odešla dřív.';
+
     /** Klíč spuštění balíku odvozený z klíče volání: obnovený tah druhý nespustí. */
     private const string PACK_KEY = ':pack';
 
@@ -54,7 +58,8 @@ final readonly class MonthPack
 
     /**
      * Co o hotovém balíku musí řemeslník vědět: co v něm chybí ({@see PackGaps}; zakladatel 22. 12. 2026: „Zabalit, co je,
-     * a říct to (Doporučeno)“), a s `$monthEnd` i to, že vznikl před koncem měsíce. Volá se ve firmě tahu.
+     * a říct to (Doporučeno)“), že část už dostala účetní dřív ({@see SharePack::sentBefore()}),
+     * a s `$monthEnd` i to, že vznikl před koncem měsíce. Volá se ve firmě tahu.
      *
      * @return list<string>
      */
@@ -64,6 +69,7 @@ final readonly class MonthPack
 
         return [
             ...($monthEnd && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
+            ...(SharePack::sentBefore($pack) ? [self::SENT_BEFORE] : []),
             ...($gaps === [] ? [] : [sprintf(self::GAPS, implode('; ', $gaps))]),
         ];
     }

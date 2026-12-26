@@ -17,22 +17,20 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  *
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
- * - Jinak rozhoduje povolení oblasti zpráv ({@see AreaPermissions}); má-li dohodu i oblast tématu zprávy a je přísnější
- *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}).
+ * - Jinak platí nejkonkrétnější dohoda, která se tématu zprávy týká (zakladatel 25. 12. 2026:
+ *   „Platí nejkonkrétnější dohoda“), a kde se dohody kříží, přísnější; definici má {@see AutonomyRules::governing()}.
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
- *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona o termínu nebo nabídce taky, řídí ji dohoda její
- *   oblasti (#56). Jen zpráva o přijetí, šablona bez oblasti, odejde i bez dohody nebo při „zeptej se“ a řemeslník se
- *   o ní dozví.
+ *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
- * Povolení se čte přes port brány (v testech ho zastoupí fake), úroveň z dohod: jen ta rozliší „sama“ od „dá vědět“,
- * chybějící dohodu od „zeptej se“ a přísnější téma.
+ * Rozhoduje úroveň z dohod: jen ta zná téma a rozliší „sama“ od „dá vědět“. Bez dohody platí port brány
+ * ({@see AreaPermissions}; v testech ho zastoupí fake).
  */
 final readonly class OwnTextAgreement
 {
-    /** Kód odmítnutí: dohoda (zpráv nebo tématu zprávy) říká „zeptej se“. */
+    /** Kód odmítnutí: dohoda, která o zprávě rozhoduje, říká „zeptej se“. */
     public const string ASKS = 'asks';
 
-    /** Kód odmítnutí: firma dohodu o zprávách nemá (vznikla před výchozí dohodou nebo ji zrušila). */
+    /** Kód odmítnutí: firma dohodu, která by se zprávy týkala, nemá (třeba ji zrušila). */
     public const string UNAGREED = 'unagreed';
 
     public function __construct(private AreaPermissions $permissions, private AutonomyRules $autonomy, private AnsweringMember $members) {}
@@ -47,11 +45,11 @@ final readonly class OwnTextAgreement
             return null;
         }
         $level = $this->autonomy->agreedLevel($run->actor(), InitiatedText::class, $personId, $topic);
-        if (! $this->permissions->granted($run->actor(), InitiatedText::class, $personId)) {
-            return $level === null ? self::UNAGREED : self::ASKS;
+        if ($level === null) {
+            return $this->permissions->granted($run->actor(), InitiatedText::class, $personId) ? null : self::UNAGREED;
         }
 
-        return $level === null || AutonomyKind::grants($level) ? null : self::ASKS;
+        return AutonomyKind::grants($level) ? null : self::ASKS;
     }
 
     /**

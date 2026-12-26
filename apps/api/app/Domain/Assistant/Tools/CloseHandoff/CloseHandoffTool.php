@@ -50,6 +50,7 @@ final readonly class CloseHandoffTool implements TurnTool
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpověděl na věc od zákazníka, která na něj čekala (mezi open_proposals s kind handoff, je u ní, co zákazník chtěl). '
         .'Věc se tím u něj vyřídí a zákazníkovi to pak samostatně napíšeš, pokud v tell_customer neřekneš, že ne; výsledek ti řekne, co bude dál. '
         .'Posuď, jestli je to opravdu odpověď na tuhle věc: když se jen ptá, přemýšlí nahlas nebo mluví o něčem jiném, nevolej to. '
+        .'Když odpověděl, kolik procent slevy dát z nabídky, zavolej místo tohohle discount_quote. '
         .'Jiné věci než handoff si vyřizuje sám, ty tímhle nástrojem zavřít nejde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID té věci z open_proposals.';

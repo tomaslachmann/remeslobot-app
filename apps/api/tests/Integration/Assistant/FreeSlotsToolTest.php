@@ -29,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -53,12 +54,12 @@ beforeEach(function () {
 });
 
 /** Tah zákazníka v místnosti `$room`, ve kterém model zavolá `list_free_slots`; vrátí výstup volání. */
-function freeSlots(Company $company, string $room, array $input): ToolOutcome
+function freeSlots(Company $company, string $room, array $input, AssistantMode $mode = AssistantMode::Customer): ToolOutcome
 {
     // Tah odpovídá jen na novou zprávu: výstup z dřívějšího tahu nesmí projít jako výsledek.
     RecordingDecision::forget();
     FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, $input, id: 'call_slots'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
-    Turns::run($company, $room);
+    Turns::run($company, $room, $mode);
 
     return RecordingDecision::output('call_slots');
 }
@@ -86,12 +87,51 @@ function freeWindow(string $from, string $to): array
     return ['starts_at' => "{$from}:00+01:00", 'ends_at' => "{$to}:00+01:00"];
 }
 
-it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a bez dní mimo pracovní dobu', function () {
+/** Výsledek bez mluvené podoby (`spoken`, `spoken_*` a znění slovy ve větě). */
+function freeSlotsUnspoken(array $body): array
+{
+    return array_map(fn (mixed $value) => match (true) {
+        is_array($value) => freeSlotsUnspoken($value),
+        is_string($value) => preg_replace('/ \(slovy: [^)]+\)/u', '', $value),
+        default => $value,
+    }, array_filter($body, fn (int|string $key) => ! str_starts_with((string) $key, 'spoken'), ARRAY_FILTER_USE_KEY));
+}
+
+it('v hovoru řekne slovy i dny, které se už nestihnou ověřit', function (string $from, string $days) {
     $scene = Appointments::scene();
+    PhoneTestMode::register();
 
-    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-11-15']));
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => $from, 'to' => '2026-11-10'], AssistantMode::Phone));
 
-    expect($body)->toBe([
+    expect($body['too_late'])->toStartWith($days);
+})->with([
+    'jeden den' => ['2026-11-09', 'Den 2026-11-09 (slovy: v pondělí devátého listopadu) se už nestihne ověřit'],
+    'víc dní' => ['2026-11-08', 'Dny 2026-11-08 (slovy: v neděli osmého listopadu)–2026-11-09 (slovy: v pondělí devátého listopadu) se už nestihnou ověřit'],
+]);
+
+it('v hovoru přidá k časům v kalendáři slova pro hlas i pro kontrolu věty', function () {
+    $scene = Appointments::scene();
+    PhoneTestMode::register();
+    $input = ['kind' => 'survey', 'from' => '2026-11-10', 'to' => '2026-11-11'];
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), $input, AssistantMode::Phone));
+
+    expect($body['spoken_from'])->toBe('v úterý desátého listopadu')
+        ->and($body['spoken_to'])->toBe('ve středu jedenáctého listopadu')
+        ->and($body['spoken_earliest_start'])->toBe('v úterý desátého listopadu')
+        ->and($body['windows'][0])->toBe([
+            ...freeWindow('2026-11-10T08:00', '2026-11-10T16:00'),
+            'spoken' => 'v úterý desátého listopadu od osmi hodin do šestnácti hodin',
+        ]);
+});
+
+it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a bez dní mimo pracovní dobu; hovor k nim jen přidá slova', function (AssistantMode $mode, Closure $setUp, Closure $machine) {
+    $scene = Appointments::scene();
+    $setUp();
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-11-15'], $mode));
+
+    expect($machine($body))->toBe([
         'from' => '2026-11-09',
         'to' => '2026-11-15',
         'earliest_start' => '2026-11-10T00:00:00+01:00',
@@ -106,7 +146,10 @@ it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a b
             freeWindow('2026-11-13T08:00', '2026-11-13T16:00'),
         ],
     ]);
-});
+})->with([
+    'psaný rozhovor beze změny' => [AssistantMode::Customer, fn () => null, fn (array $body) => $body],
+    'hovor bez slov' => [AssistantMode::Phone, fn () => PhoneTestMode::register(), fn (array $body) => freeSlotsUnspoken($body)],
+]);
 
 it('termíny, obsazení a nepřítomnost okna děraví, ale z výsledku není poznat nic o zákaznících a zakázkách', function () {
     $scene = Appointments::scene();

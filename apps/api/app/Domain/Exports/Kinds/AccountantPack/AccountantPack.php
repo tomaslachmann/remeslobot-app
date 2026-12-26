@@ -4,15 +4,19 @@ namespace App\Domain\Exports\Kinds\AccountantPack;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
+use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -66,12 +70,36 @@ final readonly class AccountantPack implements ExportKind
         return self::MISSING_FILE;
     }
 
+    /** Připravený balík čeká na poslání stejně dlouho, jako pak platí odkaz v e-mailu ({@see PackLink::VALID_DAYS}). */
+    public function validUntil(CarbonImmutable $ready): CarbonImmutable
+    {
+        return $ready->addDays(PackLink::VALID_DAYS);
+    }
+
+    /**
+     * Změnily se doklady nebo náklady balíku od chvíle, kdy se začal připravovat: něco přibylo nebo se opravilo, nebo to, co
+     * nese, do něj už nepatří (zrušený náklad)? Část, která se nesložila, změna není, jinak by se balík sestavoval pořád
+     * dokola. Volá se ve firmě exportu.
+     */
+    public function changed(CompanyExport $export): bool
+    {
+        $month = self::monthOf($export);
+        $documents = PackDocumentsPart::documents($month);
+        $costs = PackCostsPart::costs($month);
+
+        return $documents->clone()->where('documents.issued_at', '>', $export->created_at)->exists()
+            || $costs->clone()->where('costs.updated_at', '>', $export->created_at)->exists()
+            || DB::table('company_export_items')->where('export_id', $export->id)
+                ->whereNotIn('item_id', $documents->select('documents.id')->toBase())->whereNotIn('item_id', $costs->select('costs.id')->toBase())->exists();
+    }
+
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
-        $early = CompanyContext::run($export->company_id, fn (): bool => PackClaim::of($export)->beforeMonthEnd);
+        [$early, $sentBefore] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export)]);
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
+            .($sentBefore ? ' Část podkladů za tenhle měsíc už účetní odešla dřív.' : '')
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '');
     }

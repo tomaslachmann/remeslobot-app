@@ -26,8 +26,6 @@ use App\Support\Tenancy\CompanyContext;
  * člověka jeho dokumenty bez zakázky. Počítají se jen zprávy z místnosti dnešního zákazníka odkazu: po změně zákazníka
  * zakázky ten nový neuvidí, co dostal předchozí. Zahozený dokument z portálu zmizí.
  *
- * TODO(#2288): export odeslaných dokumentů (PDF a tabulka záznamů) jako další část exportu dat firmy.
- *
  * Identifikátorem PDF je ID verze jako u nabídky; cizí a neodeslané ID dá totéž co PDF, které ještě není.
  */
 final readonly class PortalPapers implements PortalPdf

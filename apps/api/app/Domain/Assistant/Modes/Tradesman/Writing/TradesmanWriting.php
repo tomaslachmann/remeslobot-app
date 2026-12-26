@@ -203,7 +203,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     /**
      * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva po kartě, kterou Bára
      * témuž příjemci vzala zpátky dřív, než o ní mohl rozhodnout ({@see TradesmanStops::withdrawnUnseen()}),
-     * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
+     * a každá zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool

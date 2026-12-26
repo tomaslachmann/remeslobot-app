@@ -12,18 +12,24 @@ export const speechTexts = {
   close: 'Zavřít',
 } as const;
 
-type Props = { state: Playback; stop: () => void };
+type Props = {
+  state: Playback;
+  /** Proč teď číst nejde (#2471); řekne se místo obecné věty o selhání. */
+  blocked?: string | undefined;
+  stop: () => void;
+};
 
 /** Zůstává u lišty i po odrolování věty. Pohyb koule respektuje omezení pohybu v telefonu. */
-export function VoicePanel({ state, stop }: Props) {
+export function VoicePanel({ state, blocked, stop }: Props) {
   const failed = state === 'failed';
-  useAnnouncement(failed ? speechTexts.failed : null);
+  const failure = blocked ?? speechTexts.failed;
+  useAnnouncement(failed ? failure : null);
   if (state === 'idle') return null;
 
   return (
     <View style={styles.panel}>
       <View style={styles.content}>
-        {failed ? <Text style={styles.failure}>{speechTexts.failed}</Text> : <Orb size="listening" state={state === 'loading' ? 'thinking' : 'speaking'} />}
+        {failed ? <Text style={styles.failure}>{failure}</Text> : <Orb size="listening" state={state === 'loading' ? 'thinking' : 'speaking'} />}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={failed ? speechTexts.close : speechTexts.stop} onPress={stop} style={styles.stop}>
         <Icon name={failed ? 'close' : 'stop'} size={spacing.xl} tint={colors.text.onInk} />

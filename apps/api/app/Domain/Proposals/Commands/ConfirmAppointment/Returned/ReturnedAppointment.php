@@ -59,10 +59,12 @@ final readonly class ReturnedAppointment implements ReturnedMatter
     }
 
     /**
-     * Přesun, který naposledy čekal na zákazníka, padl (zákazník ho odmítl nebo nepotvrdil, řemeslník ho uvolnil): vrátil se
-     * původní termín. Přesun, který naposledy čekal na řemeslníka, sem nepatří: požádal o něj zákazník, původní termín tedy
-     * zná, a že platí dál, mu po žádosti z rozhovoru říká šablona `original_appointment_stands` (#1605). Uvolněný termín sám
-     * už neřekne, na koho čekal, poslední žádost ano.
+     * Přesun, který navrhl řemeslník (nebo Bára za něj), padl: vrátil se původní termín. Kdo přesun založil, říká jeho
+     * první žádost: na zákazníka čeká přesun, který navrhla druhá strana. Poslední žádost to neříká, zákazník mohl
+     * odpovědět jiným časem a řemeslník ho odmítnout, ale potvrzení se stáhlo kvůli návrhu řemeslníka (review #2458 S1).
+     *
+     * Přesun, který založil zákazník, sem nepatří: původní termín zná, sám ho chtěl přesunout, a že platí dál, mu po
+     * žádosti z rozhovoru říká šablona `original_appointment_stands` (#1605).
      */
     public function returnedBy(StoredEvent $event): ?string
     {
@@ -70,9 +72,9 @@ final readonly class ReturnedAppointment implements ReturnedMatter
             return null;
         }
         $original = Appointment::query()->find($event->aggregateId)?->replaces_appointment_id;
-        $awaited = $original === null ? null : app(EventLog::class)->latest(AppointmentRequested::class, $event->aggregateId)?->payload['state'];
+        $founding = $original === null ? null : app(EventLog::class)->matching(AppointmentRequested::class, aggregateId: $event->aggregateId, limit: 1)[0] ?? null;
 
-        return $awaited === AppointmentState::AwaitingCustomer->value ? $original : null;
+        return ($founding?->payload['state'] ?? null) === AppointmentState::AwaitingCustomer->value ? $original : null;
     }
 
     /** Jen poslední potvrzení termínu: když po staženém vzniklo další, platí to, co se stalo s ním (odešlo, řemeslník ho vrátil). */
@@ -101,6 +103,10 @@ final readonly class ReturnedAppointment implements ReturnedMatter
         if ($roomId === null || $appointment->startsAt() <= now() || self::forbidden($message, $roomId)) {
             app(UndeliveredConfirmation::class)->tell($message->company_id, $matterId);
 
+            return;
+        }
+        // Dohoda mohla potvrzení povolit, až když otázka čekala: pošle ho odpověď na ni, jinak by odešlo dvakrát (review #2458 S2).
+        if ($this->question->waits($message)) {
             return;
         }
         if (! self::granted($message->company_id, $roomId)) {

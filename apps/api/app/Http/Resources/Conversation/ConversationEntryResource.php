@@ -40,10 +40,10 @@ final class ConversationEntryResource extends JsonResource
     /** Poslední záznam, po kterém rychlé odpovědi mizí ({@see QuickReplies::lastSeqs()}), když ho zjistila stránka. */
     private ?int $lastSeq = null;
 
-    /** Jestli má parťák firmy hlas ({@see SpokenReply::voiceOf()}), když to zjistila stránka. */
-    private ?bool $voiced = null;
+    /** @var array{voiced: bool, blocked: string|null}|null Čtení nahlas ve firmě ({@see speechIn()}), když ho zjistila stránka. */
+    private ?array $speech = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue, read_aloud: bool|MissingValue} */
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue, read_aloud: bool|MissingValue, read_aloud_blocked: string|MissingValue} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -51,6 +51,8 @@ final class ConversationEntryResource extends JsonResource
         $view = $kind->view($entry);
         $offered = $view->quickReplies === null ? null
             : QuickReplies::offered($entry, $view->quickReplies, $this->lastSeq ?? QuickReplies::lastSeqs([$entry->user_id])[$entry->user_id] ?? 0);
+
+        $blocked = $this->readAloudBlocked();
 
         return [
             'id' => $entry->id,
@@ -71,12 +73,14 @@ final class ConversationEntryResource extends JsonResource
             'quick_replies' => $offered ?? new MissingValue,
             /** Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
             'read_aloud' => $this->readAloud() ?: new MissingValue,
+            /** Proč čtení nahlas teď nejde (#2471), věta pro řemeslníka: aplikace tlačítko zablokuje a větu u něj ukáže. Platí pro celou firmu v okamžiku odpovědi, takže rozhoduje nejnovější záznam, který aplikace má. Pole je jen vedle `read_aloud`, a jen když číst nejde (tvrdý strop útraty); jinak chybí. */
+            'read_aloud_blocked' => $blocked ?? new MissingValue,
         ];
     }
 
     /**
      * Stránka záznamů zjistí, po kterém záznamu rychlé odpovědi mizí, jedním dotazem pro všechny (review #1869 S2), ne
-     * dotazem na každý záznam; jen když některý záznam nějaké nese. Stejně tak hlas parťáka pro čtení nahlas (#2446).
+     * dotazem na každý záznam; jen když některý záznam nějaké nese. Stejně tak hlas parťáka a strop útraty pro čtení nahlas (#2446, #2471).
      *
      * @param  mixed  $resource
      */
@@ -97,9 +101,9 @@ final class ConversationEntryResource extends JsonResource
 
         $spoken = array_filter($items, fn (self $item) => SpokenReply::textOf($item->resource) !== null);
         if ($spoken !== []) {
-            $voiced = SpokenReply::voiceOf(reset($spoken)->resource->company_id) !== null;
+            $speech = self::speechIn(reset($spoken)->resource->company_id);
             foreach ($spoken as $item) {
-                $item->voiced = $voiced;
+                $item->speech = $speech;
             }
         }
 
@@ -108,7 +112,26 @@ final class ConversationEntryResource extends JsonResource
 
     private function readAloud(): bool
     {
-        return SpokenReply::textOf($this->resource) !== null && ($this->voiced ?? SpokenReply::voiceOf($this->resource->company_id) !== null);
+        return $this->speech()['voiced'];
+    }
+
+    private function readAloudBlocked(): ?string
+    {
+        return $this->speech()['blocked'];
+    }
+
+    /** @return array{voiced: bool, blocked: string|null} čtení tohoto záznamu: {@see speechIn()}, záznam bez textu ke čtení se nečte */
+    private function speech(): array
+    {
+        return $this->speech ??= SpokenReply::textOf($this->resource) === null ? ['voiced' => false, 'blocked' => null] : self::speechIn($this->resource->company_id);
+    }
+
+    /** @return array{voiced: bool, blocked: string|null} má parťák firmy hlas a proč teď číst nesmí */
+    private static function speechIn(string $companyId): array
+    {
+        $voiced = SpokenReply::voiceOf($companyId) !== null;
+
+        return ['voiced' => $voiced, 'blocked' => $voiced ? SpokenReply::blockedFor($companyId) : null];
     }
 
     /** @return array{type: string, slots: array<string, mixed>}|null */

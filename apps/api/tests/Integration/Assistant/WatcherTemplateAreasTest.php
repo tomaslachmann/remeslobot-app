@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts\MessageReceiptsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -47,7 +48,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
  * | každá nabídka katalogu | má šablonu v registru šablon |
- * | zařazení šablon | všechny o termínu v termínech, zpráva o přijetí bez oblasti, upomínka výslovně ve zprávách (#1613) |
+ * | zařazení šablon | všechny o termínu v termínech, zpráva o přijetí ve vlastní oblasti, upomínka výslovně ve zprávách (#1613) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -158,23 +159,23 @@ it('slibující šablona, povolená jen jiná oblast: brána „navrhni“', fun
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('každá nabídka katalogu myšlení má šablonu v registru šablon (review #1278 L4)', function () {
+it('každá nabídka katalogu myšlení má šablonu v registru šablon (review #1278 L4) a ta oblast: bez dohody neodejde (#56)', function () {
     $offers = app(TemplateOffers::class)->all();
 
     expect($offers)->not->toBe([]);
     foreach ($offers as $offer) {
-        expect(app(MessageTemplates::class)->get($offer->name())->name())->toBe($offer->name());
+        $template = app(MessageTemplates::class)->get($offer->name());
+        expect($template->name())->toBe($offer->name())
+            ->and($template->area())->not->toBeNull("Šablona {$template->name()} nemá oblast.");
     }
 });
 
-it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzení', function (string $template, ?string $area) {
-    expect(app($template)->area())->toBe($area);
-    if ($area !== null) {
-        expect(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($area)))->toBe(['confirm_until_granted']);
-    }
+it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzení', function (string $template, string $area) {
+    expect(app($template)->area())->toBe($area)
+        ->and(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($area)))->toBe(['confirm_until_granted']);
 })->with([
     'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, AppointmentsArea::class],
-    'zpráva o přijetí' => [ReceiptConfirmationTemplate::class, null],
+    'zpráva o přijetí' => [ReceiptConfirmationTemplate::class, MessageReceiptsArea::class],
     'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, AppointmentsArea::class],
     'potvrzený termín' => [AppointmentConfirmedTemplate::class, AppointmentsArea::class],
     '„ozvu se do …“' => [StillConfirmingTemplate::class, AppointmentsArea::class],

@@ -26,6 +26,8 @@ use Illuminate\Support\Str;
  * firmy, co řečeno nebylo, a cenu řečenou s DPH (`unit_price_with_vat`) převede na cenu firmy ({@see CompanyPrices::fromVatInclusive()}). Pravidla převodu platí jako u diktátu faktury (`InvoiceSentence`):
  * - položka ceníku (jen potvrzená, {@see CompanyPrices}) nese svou položku; bez řečené ceny, nebo s řečenou cenou ve
  *   výši ceníku, má cenu ceníku (`price_list`), jinak řečenou cenu (`said`); jiná řečená jednotka je jiná položka;
+ * - řádek, který už v konceptu je a jeho položka ceníku mezitím platit přestala (vyřazená, #525), drží svou cenu,
+ *   jednotku, sazbu i původ ({@see KeptDraftLines}); řečená jiná cena je `said`. Nový odkaz na takovou položku se odmítne;
  * - volná položka potřebuje cenu za jednotku i jednotku: cena za jednotku bez jednotky se odmítne;
  * - sazba je řečená, jinak z ceníku; volná položka plátce bez řečené sazby dostane výchozí sazbu firmy jako odhad
  *   (`vat_estimated`), Bára se doptá (#1485) a vystavení takový koncept odmítne; neplátce sazbu nemá.
@@ -115,12 +117,13 @@ final class SaidInvoiceLines
     /**
      * Položky konceptu v pořadí volání.
      *
+     * @param  list<DraftLine>  $draft  položky upravovaného konceptu před zápisem
      * @return non-empty-list<DraftLine>
      *
      * @throws Rejection `document_lines_required`, `invalid_unit`, `unknown_price_list_item` a odmítnutí položky
      *                   ({@see DraftLines::priced()}), s pořadím položky v textu
      */
-    public static function from(mixed $lines): array
+    public static function from(mixed $lines, array $draft = []): array
     {
         if (! is_array($lines) || $lines === []) {
             throw new Rejection('document_lines_required', self::LINES_REQUIRED);
@@ -129,9 +132,10 @@ final class SaidInvoiceLines
         // Jen ID ve tvaru UUID jdou do dotazu na ceník; jiná hodnota položku neurčí a je neznámá položka.
         $references = array_values(array_filter(array_map(self::reference(...), $lines), fn (?Reference $reference) => $reference !== null && Str::isUuid($reference->id)));
         $prices = CompanyPrices::current($references);
+        $kept = new KeptDraftLines($draft);
         $drafted = [];
         foreach ($lines as $index => $line) {
-            $drafted[] = self::line($line, $index + 1, $prices);
+            $drafted[] = self::line($line, $index + 1, $prices, $kept);
         }
         try {
             // Tvar a meze položek ověří tatáž kontrola jako úprava konceptu, ať neplatná položka koncept nezaloží.
@@ -149,7 +153,7 @@ final class SaidInvoiceLines
      *
      * @throws Rejection
      */
-    private static function line(array $line, int $position, CompanyPrices $prices): DraftLine
+    private static function line(array $line, int $position, CompanyPrices $prices, KeptDraftLines $kept): DraftLine
     {
         $reference = self::reference($line);
         $name = is_string($line['name'] ?? null) ? $line['name'] : '';
@@ -163,16 +167,14 @@ final class SaidInvoiceLines
         // k faktuře, ověří úprava konceptu (`DraftLineSources`).
         [$costId, $receiptLineId] = self::source($line, $position);
         if ($reference !== null) {
-            // TODO(#524): řádek konceptu odkazující na vyřazenou položku má při úpravě větou držet svou cenu (jako
-            // `DraftLines::assertItemsExist` a `QuoteContent`), ne odmítnout celou úpravu jako neznámou položku.
-            $item = $prices->item($reference) ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
-            if (! $item->matchesUnit($unit?->value)) {
-                throw new Rejection('invalid_unit', sprintf(self::OTHER_UNIT, $position, $item->unit->value));
+            [$listedUnit, $listedPrice, $listedVat, $itemId, $listedOrigin] = self::listed($reference, $name, $price, $position, $prices, $kept);
+            if ($unit !== null && $unit !== $listedUnit) {
+                throw new Rejection('invalid_unit', sprintf(self::OTHER_UNIT, $position, $listedUnit->value));
             }
-            $price = $withVat ? self::withoutVat($price, $saidVat ?? $item->vat_code, $prices, $position) : $price;
-            $listPrice = $price === null || $price === $item->unit_price;
+            $price = $withVat ? self::withoutVat($price, $saidVat ?? $listedVat, $prices, $position) : $price;
+            $origin = $price === null || $price === $listedPrice ? $listedOrigin : PriceOrigin::Said->value;
 
-            return new DraftLine($name, $quantity, $item->unit, $price ?? $item->unit_price, $saidVat ?? $item->vat_code, ($listPrice ? PriceOrigin::PriceList : PriceOrigin::Said)->value, $item->id, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
+            return new DraftLine($name, $quantity, $listedUnit, $price ?? $listedPrice, $saidVat ?? $listedVat, $origin, $itemId, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
         }
         if ($price === null) {
             throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
@@ -187,6 +189,25 @@ final class SaidInvoiceLines
         $price = $withVat ? self::withoutVat($price, $saidVat, $prices, $position) : $price;
 
         return new DraftLine($name, $quantity, $unit, $price, $saidVat ?? $prices->freeItemVatCode, PriceOrigin::Said->value, null, $saidVat === null && $prices->freeItemVatCode !== null, $costId, $receiptLineId);
+    }
+
+    /**
+     * Co řádku s odkazem do ceníku platí, když řemeslník neřekl jinak: jednotka, cena, sazba, ID a původ z potvrzené
+     * položky ceníku, jinak z řádku konceptu, který na ni už odkazuje ({@see KeptDraftLines}).
+     *
+     * @return array{Unit, int, ?string, string, string}
+     *
+     * @throws Rejection `unknown_price_list_item`
+     */
+    private static function listed(Reference $reference, string $name, ?int $price, int $position, CompanyPrices $prices, KeptDraftLines $kept): array
+    {
+        $item = $prices->item($reference);
+        if ($item !== null) {
+            return [$item->unit, $item->unit_price, $item->vat_code, $item->id, PriceOrigin::PriceList->value];
+        }
+        $old = $kept->take($reference, $name, $price) ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
+
+        return [$old->unit, $old->unitPrice, $old->vatCode, (string) $old->priceListItemId, $old->origin];
     }
 
     /**

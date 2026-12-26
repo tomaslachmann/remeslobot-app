@@ -104,7 +104,7 @@ final class SpendAlarms
 
     public static function recordFailed(RecoverCompanySpend $job, string $reason): void
     {
-        SafeLog::critical('Útrata se nezapsala v transakci se záznamem volání, dopíše ji fronta.', [...self::context($job), 'reason' => $reason]);
+        SafeLog::critical('Útrata se nezapsala, dopíše ji fronta.', [...self::context($job), 'reason' => $reason]);
     }
 
     public static function notQueued(RecoverCompanySpend $job, Throwable $e): void

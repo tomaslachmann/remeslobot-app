@@ -63,7 +63,7 @@ type Props = Omit<ComponentProps<typeof JobDetailView>, 'costs' | 'papers'> & { 
 
 /** Náklady a dokumenty jsou v `args` jako data a prvky Reactu vznikají až tady: prvky v `args` Storybook neumí přenést. */
 function Detail({ costs, papers, ...props }: Props) {
-  return <JobDetailView {...props} costs={<CostsList costs={costs} />} papers={<PapersList companyId="company-1" now={props.now} records={papers} />} />;
+  return <JobDetailView {...props} costs={<CostsList companyId="company-1" costs={costs} />} papers={<PapersList companyId="company-1" now={props.now} records={papers} />} />;
 }
 
 const meta = {

@@ -209,6 +209,17 @@ final readonly class Files
      */
     public function read(Actor $actor, string $fileId, ?string $subjectType = null, ?string $subjectId = null): mixed
     {
+        return $this->content($actor, $fileId, $subjectType, $subjectId)['stream'];
+    }
+
+    /**
+     * Totéž čtení jako {@see self::read()} se stejnými pravidly přístupu, navíc s typem a velikostí pro odpověď
+     * HTTP. Volající stream zavře.
+     *
+     * @return array{stream: resource, mime: string, size: int}
+     */
+    public function content(Actor $actor, string $fileId, ?string $subjectType = null, ?string $subjectId = null): array
+    {
         $company = $actor->companyId;
         $member = $actor->kind === ActorKind::Tradesman && $actor->id !== null;
         $subject = $subjectType !== null && $subjectId !== null && Str::isUuid($subjectId) ? [$subjectType, strtolower($subjectId)] : null;
@@ -226,7 +237,7 @@ final readonly class Files
                 throw new RuntimeException('Velikost uloženého souboru nesouhlasí.');
             }
 
-            return $stream;
+            return ['stream' => $stream, 'mime' => $file['mime'], 'size' => $file['size']];
         });
     }
 

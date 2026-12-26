@@ -37,6 +37,18 @@ final readonly class Steps
     }
 
     /**
+     * Návrh, jehož vyřízením (provedením nebo odmítnutím) vznikl záznam příkazu `$invocationId`, nebo `null`: příkaz
+     * nepustila karta. Podle něj konzument události pozná kartu, která ji způsobila (vrácená změna, ADR 0050).
+     */
+    public function proposalBehind(string $invocationId): ?string
+    {
+        $id = AssistantStep::query()->where('action_invocation_id', $invocationId)->whereNotNull('proposal_id')
+            ->orderByDesc('created_at')->orderByDesc('id')->value('proposal_id');
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
      * Data výsledku příkazu, kterým exekutor návrh `$proposalId` firmy `$companyId` provedl (poslední krok „udělal“ se
      * záznamem příkazu), nebo `null`: návrh příkaz neměl, neprošel, nebo se ještě neprovedl. Podle nich karta řekne, co
      * se odpovědí stalo (#1522).

@@ -16,6 +16,7 @@ use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicDriver;
 use App\Domain\Ai\Internal\Transport\Azure\AzureDriver;
 use App\Domain\Ai\Internal\Transport\Mistral\MistralDriver;
 use App\Domain\Ai\Internal\Viewing\ModelCallsCommand;
+use App\Domain\Ai\Spending\SpeechSpend;
 use App\Domain\Ai\Spending\SpendConversion;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
@@ -45,6 +46,14 @@ final class AiServiceProvider extends ServiceProvider
             $prices = Config::array('ai.prices');
 
             return new Pricing($prices, Config::string('ai.unpriced_estimate_model'));
+        });
+
+        // Řeč má vlastní ceník i model pro odhad (#2446); počítá ji týž Pricing.
+        $this->app->when(SpeechSpend::class)->needs(Pricing::class)->give(function (): Pricing {
+            /** @var PriceList $prices */
+            $prices = Config::array('ai.speech.prices');
+
+            return new Pricing($prices, Config::string('ai.speech.unpriced_estimate_model'));
         });
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu ({@see Models}).

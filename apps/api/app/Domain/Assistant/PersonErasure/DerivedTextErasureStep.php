@@ -2,9 +2,11 @@
 
 namespace App\Domain\Assistant\PersonErasure;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Company\Membership;
 use App\Domain\Conversation\Actions\KeepChangeSentence;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
@@ -14,6 +16,8 @@ use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
+use App\Domain\People\Actions\EraseLateWrites;
+use App\Domain\People\Erasure\ErasesLateWrites;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
@@ -32,11 +36,18 @@ use Closure;
  * ({@see ConversationSummary::lock()}, `summary_before_erasure`), stejně jako věta o změnách
  * ({@see LockedSentence::lock()}, `sentence_before_erasure`). Hledání, které právě běží, zmizí taky: jeho tah skončí bez zápisu a řemeslník se
  * zeptá znovu.
+ *
+ * Shrnutí i větu mohl po výmazu někdo složit z odpovědi tahu, který při něm běžel. {@see self::eraseLate()} je proto smaže
+ * znovu; co se právě skládá, odmítne týž počet v ledgeru, protože ho dočištění zvýší ({@see EraseLateWrites}). Hledání ne:
+ * to, které při výmazu běželo, zmizelo s ním, a ostatní jsou nová.
  */
-final readonly class DerivedTextErasureStep implements ErasureStep, LocksBeforeErasure
+final readonly class DerivedTextErasureStep implements ErasesLateWrites, ErasureStep, LocksBeforeErasure
 {
-    /** @var list<class-string<ForgettableInput>> příkazy, které tyhle texty zapisují */
-    private const array WRITERS = [KeepConversationSummary::class, KeepChangeSentence::class, StartDrawerSearch::class, AdvanceDrawerSearch::class];
+    /** @var list<class-string<ForgettableInput>> příkazy, které zapisují shrnutí a větu o změnách */
+    private const array COMPOSED = [KeepConversationSummary::class, KeepChangeSentence::class];
+
+    /** @var list<class-string<ForgettableInput>> příkazy, které zapisují hledání */
+    private const array SEARCHED = [StartDrawerSearch::class, AdvanceDrawerSearch::class];
 
     public function name(): string
     {
@@ -54,17 +65,37 @@ final readonly class DerivedTextErasureStep implements ErasureStep, LocksBeforeE
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        self::asEachMember(function (): void {
+        self::eraseComposed($context);
+        self::asEachMember(fn () => DrawerSearch::query()->delete());
+        self::clearInputs($context, self::SEARCHED);
+    }
+
+    public function eraseLate(ActionContext $context, array $personIds, InvocationPeriod $started): void
+    {
+        self::eraseComposed($context);
+    }
+
+    /** Zámky před mazáním: uložení, které už běží, se dopíše a smaže se taky, další počká a odmítne se. */
+    private static function eraseComposed(ActionContext $context): void
+    {
+        self::asEachMember(function (string $userId) use ($context): void {
+            ConversationSummary::lock($context->companyId(), $userId);
+            LockedSentence::lock($context->companyId(), $userId);
             ConversationSummary::query()->delete();
             PreparedSentence::query()->delete();
-            DrawerSearch::query()->delete();
         });
-        foreach (self::WRITERS as $type) {
+        self::clearInputs($context, self::COMPOSED);
+    }
+
+    /** @param  list<class-string<Action>>  $types */
+    private static function clearInputs(ActionContext $context, array $types): void
+    {
+        foreach ($types as $type) {
             InvocationInput::clearAll($context, $type);
         }
     }
 
-    /** @param  Closure(string): void  $work */
+    /** @param  Closure(string): mixed  $work */
     private static function asEachMember(Closure $work): void
     {
         /** @var list<string> $userIds */

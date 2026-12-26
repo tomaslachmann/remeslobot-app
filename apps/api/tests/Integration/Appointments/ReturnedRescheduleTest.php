@@ -2,19 +2,23 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
-use App\Domain\Appointments\Consumers\ReturnedReschedules;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -24,6 +28,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -37,7 +42,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | Pátek padne | Zákazník | Řemeslník |
  * |---|---|---|
  * | dohoda o termínech povoluje | dostane potvrzení čtvrtka, jednou | dozví se to |
- * | „zeptej se“ | potvrzení až po „ano“ | otázka |
+ * | „zeptej se“ | potvrzení až po „ano“ | otázka; po „ne“ už další nedostane |
+ * | „zeptej se“, otázka čeká, mezitím další návrh a „ano“ | nic | dozví se proč; po dalším pádu nová otázka |
  * | potvrzení ještě čeká ve frontě, nebo čtvrtek už ví jinak, nebo o přesun žádal sám | nic navíc | nic |
  * | „mluvím jen já“, nebo čtvrtek už začal | nic | dozví se, že zákazník o termínu neví |
  * | mezitím čeká další přesun, čtvrtek je zrušený, nebo řemeslník potvrzení vrátil | nic | nic |
@@ -62,17 +68,23 @@ beforeEach(function () {
     Appointments::ok($this->scene->confirm($this->scene->tradesman(), $this->thursday));
     // Čas události píše databáze skutečným `now()`, zprávy zastavenými hodinami: domluva dostane čas scény.
     DB::connection(Connections::OWNER)->update("update domain_events set occurred_at = '2026-11-09 10:00+01' where type = 'appointment.agreed' and aggregate_id = ?", [$this->thursday]);
-    HoldTurns::consumers();
+    returnedConsumers();
 });
 
 afterEach(fn () => Outbound::resetClock());
 
-/** Řemeslník navrhne místo čtvrtka pátek 9:00 a fronta potvrzení čtvrtka stáhne; vrátí ID přesunu. */
-function returnedMoveProposed(mixed $test): string
+/** Konzumenti doběhnou do konce: pravidlo vrácené změny čte uvolnění přesunu až v dalším průchodu. */
+function returnedConsumers(): void
 {
-    $moved = Appointments::id(Appointments::ok($test->scene->propose($test->scene->tradesman(), $test->thursday, Appointments::slot('2026-11-13 09:00'))));
+    while (app(EventConsumers::class)->run() > 0);
+}
+
+/** Řemeslník navrhne místo čtvrtka pátek 9:00 a fronta potvrzení čtvrtka stáhne; vrátí ID přesunu. */
+function returnedMoveProposed(mixed $test, string $to = '2026-11-13 09:00'): string
+{
+    $moved = Appointments::id(Appointments::ok($test->scene->propose($test->scene->tradesman(), $test->thursday, Appointments::slot($to))));
     Outbound::dispatch('2026-11-09 10:02');
-    HoldTurns::consumers();
+    returnedConsumers();
     $confirmations = returnedConfirmations($test);
     expect(end($confirmations))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_agreed');
 
@@ -83,7 +95,7 @@ function returnedMoveProposed(mixed $test): string
 function returnedMoveDeclined(mixed $test, string $moved): void
 {
     Appointments::ok($test->scene->decline($test->scene->customer(), $moved));
-    HoldTurns::consumers();
+    returnedConsumers();
 }
 
 /** @return list<RoomMessage> potvrzení termínu od nejstaršího */
@@ -114,9 +126,7 @@ it('pátek padne: čtvrtek se zákazníkovi potvrdí rovnou, jednou, a řemesln�
     $moved = returnedMoveProposed($this);
 
     $falls($this->scene, $moved);
-    foreach (range(1, 3) as $ignored) {
-        HoldTurns::consumers();
-    }
+    returnedConsumers();
 
     expect($this->scene->load($moved)->state)->toBe(AppointmentState::Released)
         ->and(returnedConfirmations($this))->toHaveCount(2)
@@ -125,7 +135,7 @@ it('pátek padne: čtvrtek se zákazníkovi potvrdí rovnou, jednou, a řemesln�
         ->and(returnedCards($this, 'approval'))->toBe([]);
 
     Outbound::dispatch('2026-11-10 13:00');
-    HoldTurns::consumers();
+    returnedConsumers();
     expect(returnedSms())->toHaveCount(1);
 })->with([
     'zákazník ho odmítne' => [fn (Appointments $scene, string $moved) => Appointments::ok($scene->decline($scene->customer(), $moved))],
@@ -134,7 +144,7 @@ it('pátek padne: čtvrtek se zákazníkovi potvrdí rovnou, jednou, a řemesln�
         Outbound::at('2026-11-10 12:01');
         foreach (range(1, 3) as $ignored) {
             Appointments::timers();
-            HoldTurns::consumers();
+            returnedConsumers();
         }
     }],
 ]);
@@ -145,7 +155,7 @@ it('opakované zpracování téže události druhé potvrzení ani oznámení ne
 
     $replay = fn () => CompanyContext::run($this->scene->company->id, function () use ($moved): void {
         $event = DB::table('domain_events')->where('type', 'appointment.released')->where('aggregate_id', $moved)->sole();
-        app(ReturnedReschedules::class)->handle(StoredEvent::fromRow($event, app(EventTypes::class)));
+        app(ReturnedChanges::class)->handle(StoredEvent::fromRow($event, app(EventTypes::class)));
     });
     $replay();
     Outbound::dispatch('2026-11-09 10:05');
@@ -169,11 +179,69 @@ it('dohoda „zeptej se“: Bára se zeptá a potvrzení odejde až po „ano“
         ->and(returnedSms())->toBe([]);
 
     Appointments::ok(Proposals::answer($this->scene->company, $this->scene->workerId, returnedCards($this, 'approval')[0]->id, ['decision' => 'approve']));
-    HoldTurns::consumers();
+    returnedConsumers();
     Outbound::dispatch('2026-11-09 10:10');
 
     expect(returnedConfirmations($this))->toHaveCount(1)
         ->and(returnedSms())->toHaveCount(1);
+});
+
+/** Řemeslník odpoví na poslední otázku o čtvrtku a konzumenti doběhnou; vrátí její kartu po vyřízení. */
+function returnedAnswer(mixed $test, string $decision): Proposal
+{
+    $questions = returnedCards($test, 'approval');
+    $id = end($questions)->id;
+    Appointments::ok(Proposals::answer($test->scene->company, $test->scene->workerId, $id, ['decision' => $decision]));
+    returnedConsumers();
+
+    return Proposals::load($test->scene->company, $id);
+}
+
+it('dohoda „zeptej se“ a řemeslník řekl ne: další padlý přesun druhou otázku nezaloží', function () {
+    GrantedAreas::install(false);
+    returnedMoveDeclined($this, returnedMoveProposed($this));
+    returnedAnswer($this, 'decline');
+
+    returnedMoveDeclined($this, returnedMoveProposed($this, '2026-11-13 13:00'));
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(returnedTexts($this, 'approval'))->toBe([RETURNED_QUESTION])
+        ->and(returnedSms())->toBe([]);
+});
+
+it('otázka čeká a řemeslník navrhne další čas: po „ano“ čtvrtek neodejde, karta řekne proč, a po dalším pádu se Bára zeptá znovu', function () {
+    GrantedAreas::install(false);
+    returnedMoveDeclined($this, returnedMoveProposed($this));
+    $again = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $this->thursday, Appointments::slot('2026-11-13 13:00'))));
+
+    $card = returnedAnswer($this, 'approve');
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalTypes::class)->get('approval')->spokenAnswer($card)))
+        ->toBe('Schváleno, ale nešlo to: Neodešla, protože to, co říká, mezitím přestalo platit.')
+        ->and(returnedConfirmations($this))->toHaveCount(1)
+        ->and(returnedConfirmations($this)[0])->status->toBe(OutboundStatus::Withdrawn)->attempt->toBe(1)
+        ->and(returnedSms())->toBe([]);
+
+    returnedMoveDeclined($this, $again);
+    expect(array_map(fn (Proposal $question): ?SettlementOutcome => $question->outcome, returnedCards($this, 'approval')))->toBe([SettlementOutcome::Failed, null]);
+
+    returnedAnswer($this, 'approve');
+    Outbound::dispatch('2026-11-09 10:20');
+    expect(returnedSms())->toHaveCount(1);
+});
+
+it('firmy se nevidí: uvolnění přesunu zpracované v kontextu cizí firmy nic nezaloží', function () {
+    $other = Companies::create('Dvořák');
+    $moved = returnedMoveProposed($this);
+    Appointments::ok($this->scene->decline($this->scene->customer(), $moved));
+    $event = CompanyContext::run($this->scene->company->id, fn () => app(EventLog::class)->latest(AppointmentReleased::class, $moved));
+
+    CompanyContext::run($other->id, fn () => app(ReturnedChanges::class)->handle($event));
+
+    expect(Outbound::proposals($other))->toBe([])
+        ->and(returnedConfirmations($this))->toHaveCount(1);
 });
 
 it('pátek padne dřív, než se potvrzení čtvrtka stáhne: odejde to původní a nic navíc', function () {
@@ -207,7 +275,7 @@ it('o přesun žádal zákazník a řemeslník ho odmítl: potvrzení se znovu n
     expect(returnedConfirmations($this)[0]->status)->toBe(OutboundStatus::Withdrawn);
 
     Appointments::ok($this->scene->decline($this->scene->tradesman(), $moved));
-    HoldTurns::consumers();
+    returnedConsumers();
 
     expect(returnedConfirmations($this))->toHaveCount(1)
         ->and(returnedTexts($this, 'notice'))->not->toContain(RETURNED_CONFIRMED);
@@ -233,7 +301,7 @@ it('přesun padne, až když čtvrtek začal: zákazníkovi nic, řemeslník se 
     Outbound::at('2026-11-12 11:01');
     foreach (range(1, 3) as $ignored) {
         Appointments::timers();
-        HoldTurns::consumers();
+        returnedConsumers();
     }
 
     expect($this->scene->load($moved)->state)->toBe(AppointmentState::Released)
@@ -247,7 +315,7 @@ it('čtvrtek po padlém pátku neplatí: potvrzení neodejde', function (Closure
     Appointments::ok($this->scene->decline($this->scene->customer(), $moved));
     $meanwhile($this->scene, $this->thursday);
 
-    HoldTurns::consumers();
+    returnedConsumers();
 
     expect(returnedConfirmations($this))->toHaveCount(1)
         ->and(returnedTexts($this, 'notice'))->not->toContain(RETURNED_CONFIRMED);

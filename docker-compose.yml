@@ -163,6 +163,43 @@ services:
     <<: *process
     command: php artisan events:work
 
+  # Hlas v rozhovoru (#2446), jen s profilem: `docker compose --profile voice up -d voice` vedle API.
+  # Syntéza přes Google je placená. Bez souboru z VOICE_CREDENTIALS_FILE se kontejner nevytvoří.
+  # Aplikace ho volá na EXPO_PUBLIC_VOICE_URL (simulátor iOS: http://localhost:8084), zařízení přes
+  # HTTPS proxy, která odpověď nebufferuje a neloguje hlavičky.
+  voice:
+    profiles: [voice]
+    build:
+      context: .
+      dockerfile: apps/gateway/Dockerfile
+    command: pnpm exec tsx src/voice/main.ts
+    volumes:
+      - ./apps/gateway/src:/repo/apps/gateway/src:ro
+      - ./packages/contracts/src:/repo/packages/contracts/src:ro
+      - type: bind
+        source: ${VOICE_CREDENTIALS_FILE:-./VOICE_CREDENTIALS_FILE-neni-nastaveny}
+        target: /run/secrets/google.json
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PORT: "8084"
+      API_URL: http://api:8000/api
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
+      VOICE_MODEL: ${VOICE_MODEL:-gemini-3.8-flash-lite-tts}
+      VOICE_REGION: ${VOICE_REGION:-eu}
+      VOICE_SAMPLE_RATE: ${VOICE_SAMPLE_RATE:-24000}
+      # Styl ze spiku #18: bez něj zněla čeština se slovenským nebo ukrajinským přízvukem.
+      VOICE_STYLE: "${VOICE_STYLE:-Rodilá česká mluvčí, spisovná čeština s přirozeným českým přízvukem a intonací, klidně a přátelsky do telefonu.}"
+    ports:
+      - "127.0.0.1:${VOICE_PORT:-8084}:8084"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8084/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 5
+
   # Gateway (#219, ADR 0034): WebSocket aplikací na portu 8080 (simulátor), interní relé na
   # 8081 jen v síti compose. Zdrojáky jsou připojené jako u API; změnu načte restart služby.
   gateway:

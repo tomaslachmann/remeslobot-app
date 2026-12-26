@@ -10,16 +10,21 @@ use App\Domain\Appointments\Confirmations\ConfirmationDelivery;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Confirmations\ToldCustomer;
 use App\Domain\Appointments\Confirmations\UndeliveredConfirmation;
+use App\Domain\Appointments\Events\AppointmentReleased;
+use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Notices\AppointmentNoticeOnce;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -27,8 +32,8 @@ use App\Domain\Rooms\RoomMessage;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Termín, jehož přesun padl: původní čas platí dál, ale potvrzení zákazníkovi se kvůli přesunu stáhlo (#2449). Zakladatel
- * 25. 12. 2026: „Potvrdit čtvrtek rovnou (Doporučeno)“. Rozhoduje dohoda o termínech stejně jako u potvrzení z myšlení:
+ * Termín, jehož přesun padl: původní čas platí dál, ale potvrzení zákazníkovi se kvůli přesunu stáhlo (#2449, výjimka
+ * termínu v ADR 0050). Zakladatel 25. 12. 2026: „Potvrdit čtvrtek rovnou (Doporučeno)“. Rozhoduje dohoda o termínech stejně jako u potvrzení z myšlení:
  * povolí-li je, odejde nové potvrzení stejnou cestou jako první ({@see ConfirmationDelivery}) a řemeslník se to dozví;
  * jinak se Bára zeptá ({@see ReturnedMessageQuestion}).
  *
@@ -53,6 +58,23 @@ final readonly class ReturnedAppointment implements ReturnedMatter
         return Appointment::AGGREGATE;
     }
 
+    /**
+     * Přesun, který naposledy čekal na zákazníka, padl (zákazník ho odmítl nebo nepotvrdil, řemeslník ho uvolnil): vrátil se
+     * původní termín. Přesun, který naposledy čekal na řemeslníka, sem nepatří: požádal o něj zákazník, původní termín tedy
+     * zná, a že platí dál, mu po žádosti z rozhovoru říká šablona `original_appointment_stands` (#1605). Uvolněný termín sám
+     * už neřekne, na koho čekal, poslední žádost ano.
+     */
+    public function returnedBy(StoredEvent $event): ?string
+    {
+        if (! $event->is(AppointmentReleased::class)) {
+            return null;
+        }
+        $original = Appointment::query()->find($event->aggregateId)?->replaces_appointment_id;
+        $awaited = $original === null ? null : app(EventLog::class)->latest(AppointmentRequested::class, $event->aggregateId)?->payload['state'];
+
+        return $awaited === AppointmentState::AwaitingCustomer->value ? $original : null;
+    }
+
     /** Jen poslední potvrzení termínu: když po staženém vzniklo další, platí to, co se stalo s ním (odešlo, řemeslník ho vrátil). */
     public function messages(Builder $stopped, string $matterId): Builder
     {
@@ -62,8 +84,15 @@ final readonly class ReturnedAppointment implements ReturnedMatter
         return $stopped->whereKey($latest);
     }
 
-    public function settle(RoomMessage $message, string $matterId, Actor $actor, string $key, ?string $followsId): void
+    /** Potvrzení termínu na dotaz neodpovídá, zahajuje ho Bára. */
+    public function answers(RoomMessage $message): bool
     {
+        return false;
+    }
+
+    public function settle(RoomMessage $message, ReturnedChange $change): void
+    {
+        $matterId = $change->matterId;
         $appointment = Appointment::query()->findOrFail($matterId);
         $roomId = JobCustomerRoom::of($appointment->job_id);
         if ($roomId !== null && ToldCustomer::sinceAgreed(app(EventLog::class), $roomId, $matterId)) {
@@ -74,16 +103,16 @@ final readonly class ReturnedAppointment implements ReturnedMatter
 
             return;
         }
-        if (! self::granted($actor, $roomId)) {
+        if (! self::granted($message->company_id, $roomId)) {
             $noticed = app(NoticedAppointments::class)->of($matterId);
             if ($noticed !== null) {
-                $this->question->ask($message, self::sentence(self::QUESTION, $noticed), $actor, $key, $followsId);
+                $this->question->ask($message, self::sentence(self::QUESTION, $noticed), $change);
             }
 
             return;
         }
-        if (app(ConfirmationDelivery::class)->send($message->company_id, $appointment, $roomId, ConfirmationKey::after($matterId, $key))) {
-            app(AppointmentNoticeOnce::class)->raise($message->company_id, $matterId, "appointment:{$matterId}:confirmation_returned:{$key}", fn (NoticedAppointment $noticed): string => self::sentence(self::CONFIRMED, $noticed));
+        if (app(ConfirmationDelivery::class)->send($message->company_id, $appointment, $roomId, ConfirmationKey::after($matterId, $change->key))) {
+            app(AppointmentNoticeOnce::class)->raise($message->company_id, $matterId, "appointment:{$matterId}:confirmation_returned:{$change->key}", fn (NoticedAppointment $noticed): string => self::sentence(self::CONFIRMED, $noticed));
         }
     }
 
@@ -100,11 +129,11 @@ final readonly class ReturnedAppointment implements ReturnedMatter
     }
 
     /** Povoluje dohoda oblast potvrzení (termíny) pro zákazníka místnosti? Tatáž brána jako u šablony z myšlení. */
-    private static function granted(Actor $actor, string $roomId): bool
+    private static function granted(string $companyId, string $roomId): bool
     {
         $area = app(MessageTemplates::class)->get(AppointmentConfirmedTemplate::NAME)->area();
 
-        return $area !== null && app(RiskPolicy::class)->decide($actor, $area, RoomCustomer::of($roomId))->granted;
+        return $area !== null && app(RiskPolicy::class)->decide(Actor::assistant($companyId), $area, RoomCustomer::of($roomId))->granted;
     }
 
     private static function sentence(string $text, NoticedAppointment $noticed): string

@@ -5,6 +5,7 @@ namespace App\Domain\Exports\Kinds\AccountantPack;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
+use App\Domain\Exports\Messages\UnsentMonths;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -38,17 +39,44 @@ final class PackItems
     public static function of(Builder $records, LocalDate $month, string $type, string $day, array $bindings = []): Builder
     {
         $model = $records->getModel();
-        $sent = fn (QueryBuilder $query): QueryBuilder => $query->from('company_exports as pack')->selectRaw('1')->whereColumn('pack.company_id', $model->qualifyColumn('company_id'))
-            ->where('pack.kind', AccountantPack::NAME)->whereIn('pack.id', SharePack::sentPacks());
-        $carriers = fn (QueryBuilder $query): QueryBuilder => $sent($query)->join('company_export_items as item', function (JoinClause $join): void {
+        $carriers = fn (QueryBuilder $query): QueryBuilder => self::sent($query, $model)->join('company_export_items as item', function (JoinClause $join): void {
             $join->on('item.company_id', '=', 'pack.company_id')->on('item.export_id', '=', 'pack.id');
         })->where('item.item_type', $type)->whereColumn('item.item_id', $model->getQualifiedKeyName());
 
         return $records->whereRaw("{$day} < ?", [...$bindings, (string) AccountantPack::next($month)])->where(fn (Builder $wanted) => $wanted
             ->whereRaw("{$day} >= ?", [...$bindings, (string) $month])
             ->orWhere(fn (Builder $supplement) => $supplement
-                ->whereExists(fn (QueryBuilder $query) => $sent($query)->whereRaw("pack.month = date_trunc('month', {$day})::date", $bindings))
+                ->whereExists(fn (QueryBuilder $query) => self::sent($query, $model)->whereRaw("pack.month = date_trunc('month', {$day})::date", $bindings))
                 ->whereNotExists(fn (QueryBuilder $query) => $carriers($query)->where('pack.month', '<>', (string) $month))));
+    }
+
+    /**
+     * Měsíce před `$month`, které mají vlastní záznam z `$records` a za které účetní žádný balík nedostala. Do doplňku nejdou,
+     * řemeslníkovi je připomene {@see UnsentMonths}. Parametry jako {@see self::of()}, volá se v kontextu firmy.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $records
+     * @param  literal-string  $day
+     * @param  list<string>  $bindings
+     * @return list<string> první dny měsíců, `Y-m-d`
+     */
+    public static function unsentMonths(Builder $records, LocalDate $month, string $day, array $bindings = []): array
+    {
+        $model = $records->getModel();
+        /** @var list<string> $months */
+        $months = $records->whereRaw("{$day} < ?", [...$bindings, (string) $month])
+            ->whereNotExists(fn (QueryBuilder $query) => self::sent($query, $model)->whereRaw("pack.month = date_trunc('month', {$day})::date", $bindings))
+            ->distinct()->selectRaw("date_trunc('month', {$day})::date::text as month", $bindings)->toBase()->pluck('month')->all();
+
+        return $months;
+    }
+
+    /** Balíky (`pack`), které účetní firmy záznamu `$model` dostala ({@see SharePack::sentPacks()}). */
+    private static function sent(QueryBuilder $query, Model $model): QueryBuilder
+    {
+        return $query->from('company_exports as pack')->selectRaw('1')->whereColumn('pack.company_id', $model->qualifyColumn('company_id'))
+            ->where('pack.kind', AccountantPack::NAME)->whereIn('pack.id', SharePack::sentPacks());
     }
 
     /** Měsíc, za který je záznam se dnem `$day` v balíku za `$month` doplněk; záznam toho měsíce doplněk není. */

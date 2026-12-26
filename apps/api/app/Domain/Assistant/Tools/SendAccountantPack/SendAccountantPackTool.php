@@ -159,14 +159,14 @@ final readonly class SendAccountantPackTool implements TurnTool
         return self::withFacts(($card === null ? null : $this->agreement->decided($run, $card->id, $outcome->actionInvocationId)) ?? $outcome, $run);
     }
 
-    /** Výsledek o kartě s tím, co v jejím balíku chybí; kartu vyřízenou dohodou řemeslník neviděl, proto i s tím, že měsíc neskončil. */
+    /** Výsledek o kartě s tím, co v jejím balíku chybí; kartu vyřízenou dohodou řemeslník neviděl, proto i s tím, co by na ní stálo. */
     private static function withFacts(ToolOutcome $outcome, ToolRun $run): ToolOutcome
     {
         $export = data_get(CardInResult::cardOf($outcome, $run->turn->companyId)?->payload, 'command.input.export_id');
         if (! is_string($export)) {
             return $outcome;
         }
-        $facts = CompanyContext::run($run->turn->companyId, fn (): array => MonthPack::facts(CompanyExport::query()->findOrFail($export), monthEnd: $outcome->cards->waitingId === null));
+        $facts = CompanyContext::run($run->turn->companyId, fn (): array => MonthPack::facts(CompanyExport::query()->findOrFail($export), withoutCard: $outcome->cards->waitingId === null));
 
         return $facts === [] ? $outcome : $outcome->saying(implode(' ', [$outcome->text, ...$facts]));
     }

@@ -1,12 +1,17 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\UnsentMonths;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Tenancy\CompanyContext;
@@ -15,7 +20,9 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
@@ -32,7 +39,7 @@ use Tests\Support\Proposals;
  * | odeslaný | ano | poslání vrácené | náklad jako doplněk |
  * | odeslaný | ano | odeslaný (i ve frontě) | nic |
  * | odeslaný | ne | není, neposlaný, odeslaný | nic |
- * | neposlaný | ano, ne | není, neposlaný | nic: celý listopad čeká na své poslání |
+ * | neposlaný | ano, ne | není, neposlaný | nic: listopad se pošle zvlášť a oznámení i karta prosince ho připomenou |
  * | neposlaný | ano | odeslaný | nic |
  */
 
@@ -142,4 +149,84 @@ it('nový listopad odejde až po prosinci: znovu složený prosinec náklad z n�
 
     expect(supplementDays($this->company, $december))->toBe(['2026-11-22', '2026-12-02'])
         ->and(supplementDays($this->company, AccountantPacks::pack($this->company, '2026-12-01')))->toBe(['2026-12-02']);
+});
+
+it('tři měsíce po sobě: prosinec s doplňkem neodešel a převzal ho leden, znovu složený prosinec ho neopakuje', function () {
+    ($this->rebuilt)();
+    Outbound::at('2027-01-01 07:00');
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+    Outbound::at('2027-02-01 07:00');
+    $january = AccountantPacks::ready($this->company, '2027-01-01');
+    ($this->send)($january);
+
+    expect([supplementDays($this->company, $december), supplementDays($this->company, $january)])->toBe([['2026-11-22', '2026-12-02'], ['2026-11-22', '2027-01-02']])
+        ->and(CompanyContext::run($this->company->id, fn () => SharePack::outdated(CompanyExport::query()->findOrFail($december))))->toBeTrue()
+        ->and(supplementDays($this->company, AccountantPacks::pack($this->company, '2026-12-01')))->toBe(['2026-12-02']);
+});
+
+it('nový listopad se vrátil až po odeslání prosince: náklad převezme leden', function () {
+    $november = ($this->rebuilt)();
+    Outbound::at('2026-12-10 10:00');
+    ($this->send)($november);
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+    ($this->send)($december);
+    $message = CompanyContext::run($this->company->id, fn () => SharePack::messageWith($november));
+    expect(Outbound::undo($this->company, $message->id)->ok())->toBeTrue();
+    Outbound::at('2027-02-01 07:00');
+
+    expect(supplementDays($this->company, $december))->toBe(['2026-12-02'])
+        ->and(supplementDays($this->company, AccountantPacks::ready($this->company, '2027-01-01')))->toBe(['2026-11-22', '2027-01-02']);
+});
+
+it('starší měsíc, který účetní neodešel, připomene oznámení i karta, dokud neodejde', function () {
+    AccountantPacks::cost($this->company, '2026-09-15');
+    $november = AccountantPacks::ready($this->company, '2026-11-01');
+    Outbound::at('2027-01-01 07:00');
+    // Budoucí ani vlastní měsíc se nepřipomíná.
+    AccountantPacks::cost($this->company, '2027-01-01');
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+    $card = fn (string $export): Proposal => Proposals::load($this->company, Proposals::id(Proposals::raise($this->company, ApprovalType::NAME, [
+        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $this->accountant, 'email' => 'jana@ucto.cz']],
+    ], $export, subjectType: ExportSubject::NAME)));
+    $notice = fn (string $export): string => CompanyContext::run($this->company->id, fn () => app(ExportKinds::class)->get(ExportKinds::ACCOUNTANT)->readyText(CompanyExport::query()->findOrFail($export)));
+    $both = ' Podklady za září 2026 a listopad 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+    $september = ' Podklady za září 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+
+    $waiting = $card($december);
+    expect($notice($december))->toBe('Balík pro účetní za prosinec 2026 je připravený. Když mi řekneš, pošlu ho účetní.'.$both)
+        ->and($waiting->payload['text'])->toBe('Poslat balík pro účetní za prosinec 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.'.$both)
+        ->and($notice($november))->toEndWith($september);
+
+    ($this->send)(AccountantPacks::pack($this->company, '2026-11-01'));
+    expect($notice($december))->toEndWith('pošlu ho účetní.'.$september);
+
+    // Karta z doby, kdy listopad ještě chyběl, jde schválit dál.
+    CreditNotes::approveCard($this->company, $waiting->id, null);
+    ($this->send)(AccountantPacks::pack($this->company, '2026-09-01'));
+    expect(CompanyContext::run($this->company->id, fn () => SharePack::messageWith($december)))->not->toBeNull()
+        ->and($notice($december))->toEndWith('pošlu ho účetní.');
+});
+
+it('starší měsíc jen s fakturou se připomene, se zrušeným nákladem ne', function () {
+    GoldenDocuments::issue($this->company, DocumentDrafts::create($this->company), [...CreditNotes::INVOICE, 'taxable_date' => '2026-10-30'], now()->toIso8601String());
+    AccountantPacks::cost($this->company, '2026-09-15');
+    $cost = (string) CompanyContext::run($this->company->id, fn () => DB::table('costs')->value('id'));
+    expect(CompanyActions::run($this->company, new CancelCost($cost), actor: Actor::tradesman($this->company->id, Proposals::tradesman($this->company)))->ok())->toBeTrue();
+    $november = AccountantPacks::ready($this->company, '2026-11-01');
+
+    expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($november))))
+        ->toBe('Podklady za říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.');
+});
+
+it('výmaz účetní: listopad nová nemá, takže se místo doplňku připomene celý', function () {
+    ($this->send)(AccountantPacks::ready($this->company, '2026-11-01'));
+    Outbound::at('2026-11-22 10:00');
+    AccountantPacks::cost($this->company, '2026-11-22');
+    expect(CompanyActions::run($this->company, new ErasePerson($this->accountant), actor: Actor::tradesman($this->company->id, Proposals::tradesman($this->company)))->ok())->toBeTrue();
+    Outbound::at('2027-01-01 07:00');
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+
+    expect(supplementDays($this->company, $december))->toBe(['2026-12-02'])
+        ->and(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($december))))->toContain('za listopad 2026 ')
+        ->and(supplementDays($this->company, AccountantPacks::pack($this->company, '2026-11-01')))->toBe(['2026-11-02', '2026-11-22']);
 });

@@ -51,6 +51,7 @@ use Tests\Support\Rules;
  * | běžící měsíc | karta, výsledek i e-mail řeknou, že balík vznikl před koncem měsíce |
  * | takový balík po konci měsíce, neposlaný | sestaví se nový |
  * | takový balík už odešel | něco přibylo: sestaví se nový a výsledek řekne, že nahrazuje odeslané; nic nepřibylo: „už odešly“ |
+ * | starší měsíc účetní neodešel | karta nebo výsledek ho připomene; na pokyn se pošle, prošlý se napřed připraví znovu |
  * | „nikdy sama nepiš“ až po odeslání podle dohody | e-mail ve frontě neodejde |
  * | účetní není, je jich víc, nemá e-mail, nepřeje si zprávy; měsíc bez dokladů, budoucí, neplatný | karta nevznikne, Bára ví, na co se zeptat |
  * | režim zákazníka | nástroj nemá (`ToolCatalogTest`) |
@@ -328,6 +329,23 @@ it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta s
         ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
         ->and(($this->exports)())->toHaveCount(2);
 });
+
+it('starší měsíc, který neodešel, Bára připomene u novějšího a prošlý na pokyn připraví znovu', function (bool $alone) {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('do_and_tell');
+    $this->day = '2026-12-01';
+    ($this->at)($this->minute);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    $unsent = 'Podklady za říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+
+    expect(($this->prepare)(['month' => '2026-11'])[0])->toEndWith($unsent);
+    [$text] = ($this->say)(['month' => '2026-11']);
+    // Na kartě to už stojí; bez ní to řekne výsledek. Pokaždé jednou.
+    expect(substr_count($text, $unsent))->toBe(1)
+        ->and(($this->cards)()[0]->payload['text'])->toEndWith($unsent)
+        ->and(($this->say)())->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false]);
+})->with(['bez dohody' => [false], 's dohodou' => [true]]);
 
 it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
     $accountant = AccountantPacks::accountant($this->company);

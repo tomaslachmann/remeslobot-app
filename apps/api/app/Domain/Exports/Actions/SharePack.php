@@ -126,7 +126,8 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     }
 
     /**
-     * Zprávy s balíkem, které účetní zůstaly.
+     * Zprávy s balíkem, které účetní zůstaly. Balík dnes odchází jen e-mailem; až půjde předat jinak, patří to sem taky.
+     * Zprávy vymazané účetní nejsou, balík se pak bere jako neposlaný: nová účetní nic nemá.
      *
      * @return Builder<RoomMessage>
      */

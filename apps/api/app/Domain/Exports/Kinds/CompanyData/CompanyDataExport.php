@@ -48,6 +48,11 @@ final readonly class CompanyDataExport implements ExportKind
         return false;
     }
 
+    public function unsentBefore(CompanyExport $export): array
+    {
+        return [];
+    }
+
     public function readyText(CompanyExport $export): string
     {
         return AnnounceExport::READY.($export->missing > 0 ? AnnounceExport::READY_INCOMPLETE : '');

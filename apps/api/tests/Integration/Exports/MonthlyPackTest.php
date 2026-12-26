@@ -179,6 +179,16 @@ it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, je
         ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
 });
 
+it('odeslaný balík z neúplného měsíce platí, i když vznikl novější neposlaný a nic nepřibylo', function () {
+    AccountantPacks::send($this->company, AccountantPacks::accountant($this->company), AccountantPacks::ready($this->company));
+    $this->travelTo(CarbonImmutable::parse('2026-10-25 10:00Z'));
+    AccountantPacks::pack($this->company, '2026-10-01');
+
+    monthlyPackAt();
+
+    expect(monthlyPacks($this->company))->toBe(array_fill(0, 2, ['accountant_pack', '2026-10-01', 'ready']));
+});
+
 it('balík jiného měsíce ani export všech dat měsíc nezabírá', function (?string $month, string $kind) {
     AccountantPacks::ready($this->company, $month, $kind);
     AccountantPacks::cost($this->company);

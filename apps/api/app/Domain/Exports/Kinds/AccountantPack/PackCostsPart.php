@@ -32,6 +32,9 @@ final readonly class PackCostsPart implements ExportPart
     /** Druh záznamu v obsahu exportu. */
     private const string ITEM = 'cost';
 
+    /** Den, podle kterého náklad patří do měsíce; parametr je pásmo firmy. */
+    private const string DAY = 'coalesce(costs.purchased_on, (costs.created_at at time zone ?::text)::date)';
+
     private const string FOLDER = 'uctenky';
 
     private const string SUPPLEMENT_FOLDER = 'doplnek/uctenky';
@@ -63,8 +66,19 @@ final readonly class PackCostsPart implements ExportPart
      */
     public static function costs(LocalDate $month): Builder
     {
-        return PackItems::of(Cost::query()->whereNull('cancelled_at'), $month, self::ITEM,
-            'coalesce(costs.purchased_on, (costs.created_at at time zone ?::text)::date)', [Company::current()->timezone->name]);
+        return PackItems::of(self::records(), $month, self::ITEM, self::DAY, [Company::current()->timezone->name]);
+    }
+
+    /** @return list<string> starší měsíce s nákladem, které účetní neodešly ({@see PackItems::unsentMonths()}) */
+    public static function unsentMonths(LocalDate $month): array
+    {
+        return PackItems::unsentMonths(self::records(), $month, self::DAY, [Company::current()->timezone->name]);
+    }
+
+    /** @return Builder<Cost> */
+    private static function records(): Builder
+    {
+        return Cost::query()->whereNull('cancelled_at');
     }
 
     public function write(Actor $system, ExportArchive $archive): void

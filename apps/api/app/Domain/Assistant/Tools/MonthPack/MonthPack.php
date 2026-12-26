@@ -17,6 +17,7 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
+use App\Domain\Exports\Messages\UnsentMonths;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Support\Time\LocalDate;
@@ -56,17 +57,20 @@ final readonly class MonthPack
     /**
      * Co o hotovém balíku musí řemeslník vědět: co v něm chybí ({@see PackGaps}; zakladatel 22. 12. 2026: „Zabalit, co je,
      * a říct to (Doporučeno)“), že za týž měsíc už účetní balík dostala ({@see SharePack::sentBefore()}),
-     * a s `$monthEnd` i to, že vznikl před koncem měsíce. Volá se ve firmě tahu.
+     * a s `$withoutCard` i to, co by jinak řekla karta poslání: že vznikl před koncem měsíce a které starší měsíce účetní
+     * ještě neodešly ({@see UnsentMonths}). Volá se ve firmě tahu.
      *
      * @return list<string>
      */
-    public static function facts(CompanyExport $pack, bool $monthEnd): array
+    public static function facts(CompanyExport $pack, bool $withoutCard): array
     {
         $gaps = PackGaps::of($pack);
+        $unsent = $withoutCard ? UnsentMonths::before($pack) : null;
 
         return [
-            ...($monthEnd && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
+            ...($withoutCard && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
             ...(SharePack::sentBefore($pack) ? [PackClaim::SENT_BEFORE] : []),
+            ...($unsent === null ? [] : [$unsent]),
             ...($gaps === [] ? [] : [sprintf(self::GAPS, implode('; ', $gaps))]),
         ];
     }

@@ -952,12 +952,12 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 
 **Stráž podnětů**:
-Pojistka ceny a frekvence proti myšlení bez konce. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
+Pojistka ceny a frekvence proti myšlení bez konce a pevná hranice noci. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
 _Kód_: CueGuard
 _Avoid_: pravidlo chování, filtr podnětů
 

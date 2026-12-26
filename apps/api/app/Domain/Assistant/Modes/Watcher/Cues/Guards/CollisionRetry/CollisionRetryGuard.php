@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  *   (review #1345, S3);
  * - srážku řeší karta ({@see PendingResolutions::resolving()}: čekající, nebo přijatá a ještě neprovedená).
  * Závěrečnou kontrolu zahodí s `collision_unresolved` a oznámení řemeslníkovi pošle {@see CollisionRetries}.
- * Ostatních podnětů se netýká. V registru stráží je první (viz `WatcherServiceProvider`).
+ * Ostatních podnětů se netýká. V registru stráží je hned za noční stráží (viz `WatcherServiceProvider`).
  */
 final readonly class CollisionRetryGuard implements CueGuard
 {

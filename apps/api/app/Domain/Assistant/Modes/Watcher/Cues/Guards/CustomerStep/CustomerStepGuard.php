@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\Config;
  * Vlastní krok Báry z tahu zákazníka Hlídače nebudí (#1200): co Bára právě udělala v rozhovoru se zákazníkem
  * (založila poptávku, podržela termín, předala), o tom řemeslník už dostal kartu nebo oznámení a Hlídač by
  * na týž termín položil druhou otázku (zkouška, scénář 11). Podnět z takové události nebudí hned, počká
- * `assistant.cues.customer_step_minutes` ({@see CueVerdict::postpone()}) a pak ho vezme tah; nic se neztratí.
+ * `assistant.cues.customer_step_minutes` od svého vzniku ({@see CueVerdict::postpone()}) a pak ho vezme tah; nic se neztratí.
+ * Čas se nepočítá od `batched_at`: podnět, který napřed odčekal noc (`NightGuard`) nebo dávku stropu, dočká zbytek.
  *
  * Časové podněty termínu (`appointment.hold_expiring`, `appointment.unconfirmed`) způsobil časovač, ne krok
  * tahu zákazníka, takže stráží projdou a budí hned: lhůtu, kterou hlídají, tahle stráž nezdrží. Událost, jejíž
@@ -55,8 +56,9 @@ final readonly class CustomerStepGuard implements CueGuard
 
     public function verdict(AssistantCue $cue, CarbonImmutable $now): ?CueVerdict
     {
-        // Podnět, který si odklad odčekal, projde: guard ho podruhé odkládat nesmí, jinak by nikdy nebyl na řadě.
-        if ($cue->batched_at !== null) {
+        $created = $cue->created_at;
+        $wakeAt = $created->addMinutes(Config::integer('assistant.cues.customer_step_minutes'));
+        if ($now->greaterThanOrEqualTo($wakeAt)) {
             return null;
         }
         $event = $this->events->findById($cue->source_ref);
@@ -64,8 +66,8 @@ final readonly class CustomerStepGuard implements CueGuard
             return null;
         }
 
-        return $this->isCustomerStep($event, $cue, $now)
-            ? CueVerdict::postpone($now->addMinutes(Config::integer('assistant.cues.customer_step_minutes')), $now)
+        return $this->isCustomerStep($event, $cue, $created)
+            ? CueVerdict::postpone($wakeAt, $now)
             : null;
     }
 
@@ -76,7 +78,7 @@ final readonly class CustomerStepGuard implements CueGuard
         return $type instanceof WakesAtOnce && $type->wakesAtOnce($event);
     }
 
-    private function isCustomerStep(StoredEvent $event, AssistantCue $cue, CarbonImmutable $now): bool
+    private function isCustomerStep(StoredEvent $event, AssistantCue $cue, CarbonImmutable $created): bool
     {
         $turnIds = $this->turnIds($event);
         if ($turnIds !== []) {
@@ -92,7 +94,7 @@ final readonly class CustomerStepGuard implements CueGuard
 
         // Záměrný okraj: vnořený příkaz Hlídače bez klíče do 120 s po tahu zákazníka se odloží také (jen se odloží,
         // nic se neztratí; hlídá to test). Vnořený příkaz nemá klíč: parťák bez uživatele (ne za řemeslníka), zatímco běží tah zákazníka.
-        return $event->actorKind === ActorKind::Assistant->value && $event->actorId === null && $this->customerTurnIsFresh($cue, $now);
+        return $event->actorKind === ActorKind::Assistant->value && $event->actorId === null && $this->customerTurnIsFresh($cue, $created);
     }
 
     /**
@@ -110,8 +112,8 @@ final readonly class CustomerStepGuard implements CueGuard
         return array_values(array_filter([is_string($inPayload) ? $inPayload : null, $inKey]));
     }
 
-    /** Běží, nebo právě doběhl tah zákazníka v místnosti podnětu, resp. v místnosti zákazníka zakázky podnětu? */
-    private function customerTurnIsFresh(AssistantCue $cue, CarbonImmutable $now): bool
+    /** Běžel při vzniku podnětu, nebo krátce předtím doběhl tah zákazníka v místnosti podnětu, resp. v místnosti zákazníka zakázky podnětu? */
+    private function customerTurnIsFresh(AssistantCue $cue, CarbonImmutable $created): bool
     {
         $rooms = match ($cue->subject_type) {
             CueSubject::ROOM => [$cue->subject_id],
@@ -122,7 +124,7 @@ final readonly class CustomerStepGuard implements CueGuard
         return $rooms !== [] && TurnRecord::query()
             ->where('mode', AssistantMode::Customer->value)
             ->whereIn('subject_id', $rooms)
-            ->where('updated_at', '>', $now->subSeconds(self::FRESH_SECONDS)->toIso8601ZuluString('microsecond'))
+            ->where('updated_at', '>', $created->subSeconds(self::FRESH_SECONDS)->toIso8601ZuluString('microsecond'))
             ->exists();
     }
 }

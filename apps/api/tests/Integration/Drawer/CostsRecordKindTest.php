@@ -164,6 +164,8 @@ it('po „doklad nemám“ nese výpis i detail `no_receipt`, stav zůstává be
 
     expect($attached->ok())->toBeTrue()
         ->and($row->forModel()['cost'] ?? [])->toMatchArray(['receipt' => true])->not->toHaveKey('no_receipt')
+        // Soubor účtenky je jen pro aplikaci (#1548).
+        ->not->toHaveKey('receipt_file_id')
         ->and(($this->read)($this->trip))->toMatchArray(['receipt' => true])->not->toHaveKey('no_receipt');
 });
 

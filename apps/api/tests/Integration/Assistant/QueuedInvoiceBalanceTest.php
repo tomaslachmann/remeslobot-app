@@ -11,6 +11,7 @@ use App\Domain\Documents\Events\PaymentReversed;
 use App\Domain\Documents\Messages\Reminder\Outdated\OutdatedReminderNotices;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Events\EventLog;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
@@ -21,10 +22,12 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -435,28 +438,44 @@ it('připomínka zastavená změnou zůstatku: řemeslník se jednou dozví, že
     }, null],
 ]);
 
-it('částečná platba a připomínka: neřekne nic o neschválené, o té, kterou nahradila karta, ani když částka zase platí', function (string $case) {
-    if ($case === 'neschválená') {
-        $queued = Outbound::message($this->company, InvoiceReminders::queued($this->company, Quotes::load($this->company, $this->quote)->job_id, $this->invoice, $this->room));
-    } else {
-        $queued = queuedBalanceReminder($this);
-    }
-    $question = $case === 'nahrazená kartou' ? InvoiceReminders::question($this->company, $this->room, $this->invoice) : null;
-    InvoiceReminders::consume();
-    $payment = ($this->pay)(500000);
-    if ($question !== null) {
+it('částečná platba a připomínka: řekne to jen o schválené, kterou zastavil zůstatek, a dokud stará částka neplatí', function (string $case, int $told) {
+    $own = in_array($case, ['neschválená', 'neschválená, kterou pustil odpovědí na kartě'], true);
+    $queued = $own
+        ? Outbound::message($this->company, InvoiceReminders::queued($this->company, Quotes::load($this->company, $this->quote)->job_id, $this->invoice, $this->room))
+        : queuedBalanceReminder($this);
+    $answer = function (): void {
+        $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+        InvoiceReminders::consume();
         ($this->answer)($question, ['option' => PaymentChoices::REMIND]);
+    };
+    if ($case === 'neschválená, kterou pustil odpovědí na kartě') {
+        $answer();
+    }
+    $payment = ($this->pay)(500000);
+    if ($case === 'nahradila ji karta') {
+        $answer();
+    }
+    if ($case === 'zákazník řekl „nepište mi“') {
+        $customer = CompanyContext::run($this->company->id, fn () => RoomCustomer::of($this->room));
+        expect(CompanyActions::run($this->company, new SetContactRefusal($customer, true))->ok())->toBeTrue();
     }
     Outbound::dispatch('2026-11-24 08:00');
-    if ($case === 'částka zase platí') {
+    if ($case === 'platbu mezitím stornoval') {
         expect(CompanyActions::run($this->company, new ReversePayment($payment), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
     }
     InvoiceReminders::consume();
 
-    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('invoice_not_open')
-        ->and(($this->notices)())->toBe([])
-        ->and(($this->offers)())->toHaveCount($case === 'částka zase platí' ? 1 : 0);
-})->with(['neschválená', 'nahrazená kartou', 'částka zase platí']);
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)
+        ->status_reason->toBe($case === 'zákazník řekl „nepište mi“' ? ClaimMessage::CONTACT_REFUSED : 'invoice_not_open')
+        ->and(($this->notices)())->toHaveCount($told)
+        ->and(($this->offers)())->toHaveCount($case === 'platbu mezitím stornoval' ? 1 : 0);
+})->with([
+    ['neschválená', 0],
+    ['neschválená, kterou pustil odpovědí na kartě', 1],
+    ['nahradila ji karta', 0],
+    ['zákazník řekl „nepište mi“', 0],
+    ['platbu mezitím stornoval', 0],
+]);
 
 // ADR 0050: pravidlo platí pro schválenou zprávu. Souhlas je i „Nezaplatil, připomeň“, kterým řemeslník čekající připomínku pustil.
 it('připomínka, kterou Bára zahájila sama: po stornu se na ni ptá, jen když ji řemeslník mezitím pustil odpovědí na kartě', function (bool $released) {

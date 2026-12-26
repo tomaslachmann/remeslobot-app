@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Rejection;
-use App\Http\Controllers\Voice\SpeechSpendController;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
@@ -28,7 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function (): void {
-            Route::post('/internal/speech-spend', SpeechSpendController::class);
+            Route::middleware(RequireValidUtf8::class)->group(__DIR__.'/../routes/internal.php');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

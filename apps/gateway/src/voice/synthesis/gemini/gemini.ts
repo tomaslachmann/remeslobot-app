@@ -23,7 +23,6 @@ function signingKey(pem: string) {
 /** Gemini TTS přes Agent Platform. Styl jde mimo text, pokyn v textu by hlas přečetl nahlas (spike #18). */
 export function geminiSpeech(account: ServiceAccount, { model, region, style }: GeminiSettings): SpeechSynthesizer {
   const { project_id, client_email, private_key } = account;
-  if (!project_id || !client_email || !private_key) throw new Error('Neúplný servisní účet pro hlas.');
   const host = Object.hasOwn(hosts, region) ? hosts[region] : undefined;
   if (host === undefined) throw new Error(`Neznámý region hlasu VOICE_REGION (${Object.keys(hosts).join(', ')}).`);
   const key = signingKey(private_key);

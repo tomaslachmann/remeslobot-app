@@ -1,5 +1,6 @@
 // Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
-// uzavřený (úroveň, událost, kód, prefix cesty, port, druh chyby, délka a spotřeba řeči), aby se do logu nedostal token,
+// uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, volající jen jako značka, druh chyby,
+// délka a spotřeba řeči), aby se do logu nedostal token,
 // cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
 // v textu chyby může být cokoli z toho.
 type Level = 'info' | 'warn' | 'error';

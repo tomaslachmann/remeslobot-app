@@ -35,12 +35,6 @@ final readonly class PackClaim implements TemplateClaim
         return Company::current()->timezone->localDate($export->created_at)->firstOfMonth()->compare(self::monthOf($export)) <= 0;
     }
 
-    /** Balík z doby před koncem měsíce, jehož měsíc už skončil: neposílá se, sestaví se nový. Volá se ve firmě exportu. */
-    public static function outdated(CompanyExport $export): bool
-    {
-        return self::early($export) && Company::current()->today()->firstOfMonth()->compare(self::monthOf($export)) > 0;
-    }
-
     private static function monthOf(CompanyExport $export): LocalDate
     {
         return LocalDate::fromString((string) $export->month);

@@ -9102,6 +9102,10 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "read_aloud": {
+                        "type": "boolean",
+                        "description": "Odpov\u011b\u010f par\u0165\u00e1ka jde p\u0159e\u010d\u00edst nahlas (#2446): aplikace u n\u00ed nab\u00eddne tla\u010d\u00edtko. Pole je jen tam, kde to jde; jinak chyb\u00ed."
                     }
                 },
                 "required": [

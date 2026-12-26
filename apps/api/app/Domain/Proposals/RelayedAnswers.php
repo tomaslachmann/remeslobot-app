@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use Illuminate\Support\Collection;
@@ -66,6 +67,21 @@ final readonly class RelayedAnswers
         $type = $this->types->find($card->type);
 
         return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
+    }
+
+    /**
+     * Měla karta `$card` poslat zákazníkovi odpověď a neposlala ji (#1819, zakladatel 25. 12. 2026 k „ne“ na kartě zprávy)?
+     * Karta nese zprávu ({@see self::messageOf()}; vymazaná už žádnou nemá) a zákazník po ní zůstal bez odpovědi
+     * ({@see CustomerLeftWaitingType}). Jestli pořád čeká, říká až `UnsentMessages`: mezitím mu mohl někdo odpovědět.
+     *
+     * TODO(#1819): odmítnutá karta „Poslat nabídku?“ po ťuknuté slevě tu není: na zprávu zákazníka odkazuje jen přes
+     * odpověď řemeslníka (`follows_id`) a visí na jeho rozhovoru, takže Hlídače nad zákazníkem nevzbudí.
+     */
+    public function answerNotSent(Proposal $card): bool
+    {
+        $type = $this->types->find($card->type);
+
+        return $type instanceof CustomerLeftWaitingType && $this->messageOf($card) !== null && $type->leavesCustomerWaiting($card);
     }
 
     /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */

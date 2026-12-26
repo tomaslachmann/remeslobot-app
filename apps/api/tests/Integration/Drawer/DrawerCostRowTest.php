@@ -3,15 +3,21 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Http\Resources\Drawer\DrawerRecordRowResource;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\PriceList;
 
 /*
@@ -22,6 +28,7 @@ use Tests\Support\PriceList;
  * |---|---|
  * | náklad z věty 2 000 Kč k zakázce | `total_hellers` 200000, `CZK`, `receipt` false, zakázka |
  * | režie bez zakázky | `job` je `null` |
+ * | náklad s fotkou účtenky / bez ní | `receipt_file_id` je id souboru / `null` |
  * | jiný druh (zakázky) | pole `cost` v řádku není |
  * | plátce DPH, náklad 2 420 Kč s DPH 420 Kč | `work_balance_hellers` 200000 (základ), součet řádků = `costs_hellers` zakázky |
  * | neplátce, tentýž náklad | `work_balance_hellers` 242000, součet řádků = `costs_hellers` zakázky |
@@ -33,6 +40,9 @@ use Tests\Support\PriceList;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    FileFixtures::bindRetention();
+    Queue::fake([ScanFileObject::class]);
     ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->firm = Companies::find($this->company);
     $this->job = DocumentDrafts::job($this->firm);
@@ -58,6 +68,18 @@ it('řádek nákladu nese částku v haléřích, měnu, doklad, nejasné údaje
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records');
     expect($read->json('items.0.cost'))->toMatchArray(['total_hellers' => 200000, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->job}"])
         ->and($read->json('items.0.cost.cost_id'))->toBeString();
+});
+
+it('receipt_file_id je soubor účtenky, bez dokladu null', function () {
+    ($this->cost)($this->job, 200000);
+    expect(($this->list)(['kind' => 'costs'])->assertOk()->json('items.0.cost.receipt_file_id'))->toBeNull();
+
+    $stored = app(Files::class)->storeIncoming(Actor::system($this->company), FileFixtures::stream(FileFixtures::png('uctenka')), 'company', $this->company, 'communication');
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 200000)->update(['file_id' => $stored]);
+
+    $read = ($this->list)(['kind' => 'costs'])->assertOk();
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records');
+    expect($read->json('items.0.cost'))->toMatchArray(['receipt' => true, 'receipt_file_id' => $stored]);
 });
 
 it('režie nemá zakázku', function () {

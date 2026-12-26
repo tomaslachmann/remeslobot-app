@@ -164,6 +164,9 @@ const TEXT_WITHOUT_PERSON = [
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
+    // Podepsaná zpráva karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Totéž drží návrh i po výmazu
+    // (ADR 0040). Slova řemeslníka v ní být nemohou: karta dokladu chce podpis vždy a větou schválit nejde.
+    'ID, otisk a rozhodnutí podepsané karty' => ['Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage']],
     'datum nebo čas' => [
         'Appointments\HoldAppointment' => ['during'], 'Appointments\ProposeAppointmentTime' => ['during'], 'Appointments\RecordAgreedAppointment' => ['during'],
         'Appointments\RecordAgreedReschedule' => ['during'], 'Appointments\RescheduleForCustomer' => ['during'],
@@ -189,7 +192,8 @@ const TEXT_WITHOUT_PERSON = [
         // Znění šablony pro všechny zákazníky firmy (#56): hodnoty o zákazníkovi dosazuje kód až při odeslání, ve znění nejsou.
         'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['text'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
-        // Opis položek z fotky: název s údajem zákazníka čtení zahodí dřív, než ho uloží (`PricePhotoReader`), a jinam než do ceníku nejde.
+        // Opis položek z fotky do ceníku: název, u kterého model nepotvrdí, že je obecný, čtení zahodí dřív, než ho uloží
+        // (`PricePhotoReader`). Stojí to na úsudku modelu, ne na kontrole v kódu: údaj, který model přehlédne, tu zůstane.
         'PriceList\RecordPricePhoto' => ['reading'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],
@@ -205,8 +209,6 @@ const TEXT_TO_REDACT = [
     // hledání v šuplíku). Podle ID člověka v diktátu se dřívější stavy ve vstupech nenajdou.
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
-    // Zpráva, kterou řemeslník podepsal při schválení karty: důkaz podpisu (ADR 0040), o redakci se teprve rozhodne.
-    'Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],

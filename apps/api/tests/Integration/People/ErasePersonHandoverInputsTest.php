@@ -61,6 +61,8 @@ beforeEach(function () {
         ->mapWithKeys(fn (object $row) => [$row->id => [
             'type' => $row->command_type, 'input' => json_decode($row->input, true), 'outcome' => $row->outcome, 'result' => $row->result, 'reason' => $row->reason,
         ]])->all());
+    $this->signature = fn (string $job, string $name, ?Company $company = null): string => app(Files::class)
+        ->storeTrusted(Actor::system(($company ?? $this->company)->id), FileFixtures::stream(FileFixtures::png("podpis {$name}")), 'job', $job, HandoverSignatureRetention::NAME);
     // Zahozený, podepsaný a rozpracovaný protokol a neprovedené pokusy; vrátí ID podepsaného.
     $this->words = function (string $job, string $name, ?Company $company = null): string {
         $company ??= $this->company;
@@ -69,7 +71,7 @@ beforeEach(function () {
         ($this->ok)(new DiscardHandoverProtocol($discarded, 2), $company);
         $signed = ($this->draft)($job, $name, $company);
         ($this->ok)(new EditHandoverProtocol($signed, 1, reservations: "Baterie {$name}."), $company);
-        $signature = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png("podpis {$name}")), 'job', $job, HandoverSignatureRetention::NAME);
+        $signature = ($this->signature)($job, $name, $company);
         ($this->ok)(new SignHandoverProtocol($signed, 2, $signature, "Škrábanec, {$name}."), $company);
         expect(($this->run)(new SignHandoverProtocol($signed, 3, $signature, "Znovu {$name}."), $company)->outcome)->toBe(Outcome::Rejected);
         ($this->draft)($job, $name, $company);
@@ -118,7 +120,9 @@ it('u zakázky přepsané na jiného zákazníka zmizí jen vstupy z doby, kdy b
     $hers = array_slice(array_keys(($this->inputs)()), 1);
     $move(People::create($this->company, 'Petr Malý', '+420777000333'));
     ($this->ok)(new EditHandoverProtocol($protocol, 2, work: 'Obklad Malého.'));
+    ($this->ok)(new SignHandoverProtocol($protocol, 3, ($this->signature)($job, 'Malý'), 'Výhrada Malého.'));
     $before = ($this->inputs)();
+    expect(array_last($before)['input']['reservations'])->toBe('Výhrada Malého.');
 
     ($this->ok)(new ErasePerson($erased));
 

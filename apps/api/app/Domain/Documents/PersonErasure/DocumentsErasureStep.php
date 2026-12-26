@@ -26,7 +26,8 @@ use App\Domain\People\Person;
  * mezitím někdo smazal (zná ho už jen log událostí), a u zakázky, která s konceptem přešla na jiného zákazníka, ze vstupů
  * z doby, kdy byla vymazaného ({@see JobTenures}). Co je na vystaveném dokladu, drží jeho položky, snímek a pečeť.
  *
- * TODO(#1570): zpráva souhlasu (`approvedMessage`) ve vstupu vystavení zůstává: je to znění, které řemeslník podepsal.
+ * TODO(#1570): nevystavený koncept faktury vymazaného zůstává i s názvy položek (`document_lines`) a jde dál upravovat, takže
+ * i pozdější vstup `ReviseInvoiceDraft` text nechá. Jestli má výmaz koncept smazat jako nepřijatou nabídku, čeká na rozhodnutí.
  */
 final readonly class DocumentsErasureStep implements ErasureStep
 {
@@ -43,7 +44,6 @@ final readonly class DocumentsErasureStep implements ErasureStep
             /** @var list<string> $documents */
             $documents = CustomerDocuments::of(Document::query(), $personId)->orderBy('id')->pluck('id')->all();
             CorrectionReasons::redact($context, $documents);
-            self::redactDrafts($context, $documents, new InvocationPeriod);
         }
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
             $documents = [...$this->documentsIn(DocumentDraftCreated::class, 'job_id', $tenure->jobIds), ...$this->documentsIn(DocumentAssignedToJob::class, 'job_id', $tenure->jobIds)];
@@ -52,8 +52,9 @@ final readonly class DocumentsErasureStep implements ErasureStep
         // Koncept na člověka bez zakázky je jeho do přiřazení k zakázce; dál rozhoduje, čí je zakázka.
         $direct = $this->documentsIn(DocumentDraftCreated::class, 'person_id', $personIds);
         $assigned = $this->events->latestOf(DocumentAssignedToJob::class, $direct);
-        foreach ($direct as $documentId) {
-            self::redactDrafts($context, [$documentId], new InvocationPeriod(until: ($assigned[$documentId] ?? null)?->id));
+        self::redactDrafts($context, array_values(array_diff($direct, array_keys($assigned))), new InvocationPeriod);
+        foreach ($assigned as $documentId => $event) {
+            self::redactDrafts($context, [$documentId], new InvocationPeriod(until: $event->id));
         }
     }
 

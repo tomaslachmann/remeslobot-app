@@ -282,17 +282,9 @@ it('záznam i útrata jsou v jedné transakci: když selže útrata, nezůstane 
     $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
-    $owner = DB::connection(Connections::OWNER);
-    $owner->statement('alter table company_spend_days rename to company_spend_days_off');
+    CompanySpends::whileUnwritable(fn () => ModelCallRecords::callFor($a));
 
-    try {
-        ModelCallRecords::callFor($a);
-        $records = ModelCallRecords::all();
-    } finally {
-        $owner->statement('alter table company_spend_days_off rename to company_spend_days');
-    }
-
-    expect($records)->toHaveCount(0)
+    expect(ModelCallRecords::all())->toHaveCount(0)
         ->and(CompanySpends::queue()->count())->toBe(1);
 });
 

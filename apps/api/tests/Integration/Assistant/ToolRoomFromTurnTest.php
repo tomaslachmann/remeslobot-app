@@ -81,6 +81,8 @@ const TOOL_ARGUMENTS = [
     'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'side', 'status', 'title'],
     // Jen režim řemeslníka (#1514): koncept ověří kód ve firmě tahu (RLS), zakázka ani zákazník jen zúží, které koncepty se nabídnou; místnost neurčují.
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
+    // Jen režim řemeslníka (#47): nabídku z `quote_id` ověří kód ve firmě tahu (RLS) a osoba je zákazník její zakázky; místnost neurčuje.
+    'discount_quote' => ['discount_percent', 'from', 'quote_id', 'said'],
     // Jen režim řemeslníka (#1578): zakázku z `job_id` ověří kód ve firmě tahu; osoba je její zákazník, místnost žádná, nic neodchází.
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
     // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
@@ -301,7 +303,7 @@ const TOOL_ARGUMENTS = [
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
     // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
+    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
 ];
 
 /**

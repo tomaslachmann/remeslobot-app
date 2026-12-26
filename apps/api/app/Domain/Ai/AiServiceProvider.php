@@ -16,9 +16,11 @@ use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicDriver;
 use App\Domain\Ai\Internal\Transport\Azure\AzureDriver;
 use App\Domain\Ai\Internal\Transport\Mistral\MistralDriver;
 use App\Domain\Ai\Internal\Viewing\ModelCallsCommand;
+use App\Domain\Ai\Spending\SpeechSpend;
 use App\Domain\Ai\Spending\SpendConversion;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 
@@ -47,6 +49,14 @@ final class AiServiceProvider extends ServiceProvider
             return new Pricing($prices, Config::string('ai.unpriced_estimate_model'));
         });
 
+        // Řeč má vlastní ceník i model pro odhad (#2446); počítá ji týž Pricing.
+        $this->app->when(SpeechSpend::class)->needs(Pricing::class)->give(function (): Pricing {
+            /** @var PriceList $prices */
+            $prices = Config::array('ai.speech.prices');
+
+            return new Pricing($prices, Config::string('ai.speech.unpriced_estimate_model'));
+        });
+
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu ({@see Models}).
         $this->app->bind(RecordingModel::class, fn (Application $app): Model => $app->make(Models::class)->named(null));
         $this->app->alias(RecordingModel::class, Model::class);
@@ -66,6 +76,11 @@ final class AiServiceProvider extends ServiceProvider
                 $schedule->command(FetchUsdRateCommand::class)->dailyAt($time)->timezone(FetchUsdRateCommand::TIMEZONE)->onOneServer()->withoutOverlapping(10);
             }
         });
+
+        // `artisan serve` pouští do požadavků jen vyjmenované proměnné; bez tajemství by výkaz řeči (#2446) dostal 401.
+        if (! in_array('VOICE_SPEND_SECRET', ServeCommand::$passthroughVariables, true)) {
+            ServeCommand::$passthroughVariables[] = 'VOICE_SPEND_SECRET';
+        }
 
         if ($this->app->runningInConsole()) {
             $this->commands([ModelCallsCommand::class, FetchUsdRateCommand::class]);

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
+use App\Domain\Assistant\ToolTimes\WrittenToolTimes;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -39,7 +40,7 @@ beforeEach(function () {
 });
 
 it('nástroje Báry dostanou součty, k úhradě, zbytek, splatnost a položky s cenou celé položky', function () {
-    $documents = CompanyContext::run($this->company->id, fn () => JobDocuments::ofJob($this->job, LocalDate::fromString('2026-11-09')));
+    $documents = CompanyContext::run($this->company->id, fn () => JobDocuments::ofJob($this->job, LocalDate::fromString('2026-11-09'), new WrittenToolTimes));
 
     expect(array_map(array_keys(...), $documents))->toBe([
         ['id', 'doc_type', 'number', 'state', 'totals', 'payable', 'outstanding', 'due_date', 'lines'],
@@ -85,8 +86,8 @@ it('detail dobropisu v Šuplíku nese k úhradě, součty a položky s názvem, 
         ->and($read['payable'])->toBe('-10 580 Kč')
         ->and($read['totals'])->toBe(['base' => '-10 580 Kč', 'vat' => '0 Kč', 'total' => '-10 580 Kč'])
         ->and($read['lines'])->toBe([
-            ['name' => "Pokládka podlahy\nvčetně lišt", 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'vat_code' => null, 'vat_rate_bp' => 0],
-            ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'vat_code' => null, 'vat_rate_bp' => 0],
+            ['name' => "Pokládka podlahy\nvčetně lišt", 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'vat_code' => null, 'vat_rate' => '0 %'],
+            ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'vat_code' => null, 'vat_rate' => '0 %'],
         ]);
 });
 

@@ -65,8 +65,7 @@ final readonly class MemoryAudience
     public static function everyMember(): self
     {
         return new self(static function (Builder $memories): Builder {
-            $members = Membership::activeUserIds();
-            $only = count($members) === 1 ? $members[0] : null;
+            $only = Membership::onlyActiveUserId();
 
             return $memories->where(static function (Builder $heard) use ($only): void {
                 $heard->where('subject_type', '!=', MemorySubject::Tradesman->value);

@@ -55,6 +55,10 @@ return [
         'client_ids' => array_values(array_filter(explode(',', (string) env('GOOGLE_CLIENT_IDS', '')))),
     ],
 
+    'voice' => [
+        'spend_secret' => env('VOICE_SPEND_SECRET'),
+    ],
+
     // Gateway (ADR 0034): interní adresa, na kterou API předává stream do aplikace řemeslníka
     // (#219), a sdílené tajemství toho požadavku. Bez adresy se nestreamuje, aplikace dočte rozhovor.
     'gateway' => [

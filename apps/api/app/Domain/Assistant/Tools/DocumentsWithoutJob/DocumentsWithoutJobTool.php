@@ -7,6 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
 use App\Domain\Assistant\Tools\SourcedResult;
@@ -47,6 +48,8 @@ final readonly class DocumentsWithoutJobTool implements Free, TurnTool
         .'Pro tvrzení v reply_customer vezmi invoice_id jen z id dokladu s doc_type invoice. '
         .JobDocuments::SAY_BY_CLAIM;
 
+    public function __construct(private TurnModes $modes) {}
+
     public function name(): string
     {
         return self::NAME;
@@ -85,7 +88,7 @@ final readonly class DocumentsWithoutJobTool implements Free, TurnTool
             $documents = $customerId === null ? [] : DocumentBilling::issuedForPerson($customerId);
 
             return SourcedResult::of(self::NAME, [
-                'documents' => JobDocuments::of(array_slice($documents, -self::MAX_LISTED), Company::current()->today()),
+                'documents' => JobDocuments::of(array_slice($documents, -self::MAX_LISTED), Company::current()->today(), $this->modes->toolTimesOf($run->turn->mode)),
                 ...(count($documents) > self::MAX_LISTED ? ['note' => self::MORE] : []),
             ]);
         });

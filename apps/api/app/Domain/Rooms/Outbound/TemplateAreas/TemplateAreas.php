@@ -29,6 +29,33 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $area instanceof DescribesAutonomy ? $area->autonomyAbout() : $area?->about();
     }
 
+    public function described(array $names): string
+    {
+        return implode(', ', array_map(fn (string $name): string => "{$name} = věci ".rtrim((string) $this->autonomyAbout($name), ','), $names));
+    }
+
+    /**
+     * Čeho se může týkat vlastní text zákazníkovi, výčet pro model: „appointments termínů, …“. U užší oblasti
+     * ({@see NarrowsArea}) říká i to, které je částí.
+     */
+    public function topics(): string
+    {
+        return implode(', ', array_map(
+            fn (DescribesTopic $area): string => "{$area->name()} {$area->topicAbout()}".($area instanceof NarrowsArea ? " (část {$area->within()})" : ''),
+            $this->topicAreas(),
+        ));
+    }
+
+    /**
+     * Jména oblastí, kterými jde vlastní text označit: právě ty, které vysvětluje {@see topics()}.
+     *
+     * @return list<string>
+     */
+    public function topicNames(): array
+    {
+        return array_map(fn (DescribesTopic $area): string => $area->name(), $this->topicAreas());
+    }
+
     public function askingAbout(string $name): ?string
     {
         $area = $this->find($name);
@@ -65,6 +92,12 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         }
 
         return null;
+    }
+
+    /** @return list<DescribesTopic> */
+    private function topicAreas(): array
+    {
+        return array_values(array_filter($this->all(), fn (TemplateArea $area): bool => $area instanceof DescribesTopic));
     }
 
     protected function kind(): string

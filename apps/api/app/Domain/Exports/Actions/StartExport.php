@@ -38,12 +38,13 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
         $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
-        // TODO(#1622): lhůta zaseknutí běží od založení exportu, ne od začátku skládání. Export, který ve frontě `exports`
-        // (jeden worker pro všechny firmy) čeká déle, tu další spuštění označí za neúspěšný a jeho úloha pak skončí bez
-        // oznámení. Exporty i balíky už spouští i Bára (#1624, #1626); než bude firem tolik, aby fronta čekala hodiny, má se lhůta měřit od začátku skládání.
-        // Prvního ráno navíc `MonthlyPackCommand` (#1625) zařadí balíky všech firem jednoho pásma naráz, takže fronta naroste skokem.
-        DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', CompanyExport::stuckBefore())
-            ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+        foreach (CompanyExport::query()->where('state', CompanyExport::PREPARING)->orderBy('id')->get() as $export) {
+            if ($export->stuck()) {
+                // Bez zámku, ať běžící export nečeká; verze hlídá, že ho úloha mezitím nezačala skládat.
+                DB::table('company_exports')->where('id', $export->id)->where('version', $export->version)
+                    ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+            }
+        }
 
         $id = (string) Str::uuid7();
         // Souběžný požadavek tu na unikátu `company_exports_one_preparing` počká a pak najde export toho prvního.

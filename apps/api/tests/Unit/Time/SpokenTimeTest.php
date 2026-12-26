@@ -76,3 +76,25 @@ it('okno z časů s posunem se řekne v jejich pásmu, bez pásma firmy (#1235)'
     'přes půlnoc' => ['2026-11-11T22:00:00+01:00', '2026-11-12T01:00:00+01:00', 'středa 11. 11. od 22:00 do čtvrtek 12. 11. 1:00'],
     'přes přechod na zimní čas' => ['2026-10-24T23:30:00+02:00', '2026-10-25T02:30:00+01:00', 'sobota 24. 10. od 23:30 do neděle 25. 10. 2:30'],
 ]);
+
+it('v hovoru řekne den i hodinu slovy v pásmu firmy', function (string $iso, string $expected) {
+    $at = CarbonImmutable::parse($iso);
+    $phrase = SpokenTime::aloud($at, Timezone::fromName('Europe/Prague'));
+
+    expect($phrase)->toBe($expected)->not->toMatch('/[0-9:]/');
+})->with([
+    ['2026-11-16T00:00:00Z', 'v pondělí šestnáctého listopadu v jednu hodinu'],
+    ['2026-11-17T01:30:00Z', 'v úterý sedmnáctého listopadu ve dvě hodiny a třicet minut'],
+    ['2026-11-18T07:37:00Z', 've středu osmnáctého listopadu v osm hodin a třicet sedm minut'],
+    ['2026-11-19T13:00:00Z', 've čtvrtek devatenáctého listopadu ve čtrnáct hodin'],
+    ['2026-11-20T08:01:00Z', 'v pátek dvacátého listopadu v devět hodin a jednu minutu'],
+    ['2026-11-21T11:04:00Z', 'v sobotu dvacátého prvního listopadu ve dvanáct hodin a čtyři minuty'],
+    ['2026-05-30T22:00:00Z', 'v neděli třicátého prvního května o půlnoci'],
+]);
+
+it('okno v hovoru skloňuje hodiny i minuty po od a do', function () {
+    $window = new TimeRange(CarbonImmutable::parse('2026-11-19T08:30:00+01:00'), CarbonImmutable::parse('2026-11-19T14:00:00+01:00'));
+
+    expect(SpokenTime::aloudBetween($window, Timezone::fromName('Europe/Prague')))
+        ->toBe('ve čtvrtek devatenáctého listopadu od osmi hodin a třiceti minut do čtrnácti hodin');
+});

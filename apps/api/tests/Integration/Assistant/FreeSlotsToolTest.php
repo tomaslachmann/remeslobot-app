@@ -29,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -53,12 +54,12 @@ beforeEach(function () {
 });
 
 /** Tah zákazníka v místnosti `$room`, ve kterém model zavolá `list_free_slots`; vrátí výstup volání. */
-function freeSlots(Company $company, string $room, array $input): ToolOutcome
+function freeSlots(Company $company, string $room, array $input, AssistantMode $mode = AssistantMode::Customer): ToolOutcome
 {
     // Tah odpovídá jen na novou zprávu: výstup z dřívějšího tahu nesmí projít jako výsledek.
     RecordingDecision::forget();
     FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, $input, id: 'call_slots'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
-    Turns::run($company, $room);
+    Turns::run($company, $room, $mode);
 
     return RecordingDecision::output('call_slots');
 }
@@ -85,6 +86,22 @@ function freeWindow(string $from, string $to): array
 {
     return ['starts_at' => "{$from}:00+01:00", 'ends_at' => "{$to}:00+01:00"];
 }
+
+it('v hovoru přidá k časům v kalendáři slova pro hlas i pro kontrolu věty', function () {
+    $scene = Appointments::scene();
+    PhoneTestMode::register();
+    $input = ['kind' => 'survey', 'from' => '2026-11-10', 'to' => '2026-11-11'];
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), $input, AssistantMode::Phone));
+
+    expect($body['spoken_from'])->toBe('v úterý desátého listopadu')
+        ->and($body['spoken_to'])->toBe('ve středu jedenáctého listopadu')
+        ->and($body['spoken_earliest_start'])->toBe('v úterý desátého listopadu o půlnoci')
+        ->and($body['windows'][0])->toBe([
+            ...freeWindow('2026-11-10T08:00', '2026-11-10T16:00'),
+            'spoken' => 'v úterý desátého listopadu od osmi hodin do šestnácti hodin',
+        ]);
+});
 
 it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a bez dní mimo pracovní dobu', function () {
     $scene = Appointments::scene();

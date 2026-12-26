@@ -13,6 +13,27 @@ use IntlDateFormatter;
  */
 final class SpokenTime
 {
+    private const array ORDINAL = [
+        1 => 'prvního', 'druhého', 'třetího', 'čtvrtého', 'pátého', 'šestého', 'sedmého', 'osmého', 'devátého', 'desátého',
+        'jedenáctého', 'dvanáctého', 'třináctého', 'čtrnáctého', 'patnáctého', 'šestnáctého', 'sedmnáctého', 'osmnáctého',
+        'devatenáctého', 'dvacátého', 'dvacátého prvního', 'dvacátého druhého', 'dvacátého třetího', 'dvacátého čtvrtého',
+        'dvacátého pátého', 'dvacátého šestého', 'dvacátého sedmého', 'dvacátého osmého', 'dvacátého devátého',
+        'třicátého', 'třicátého prvního',
+    ];
+
+    /** Číslovky pro hodiny a minuty, po „v“ a po „od/do“. */
+    private const array AT = [
+        'nula', 'jednu', 'dvě', 'tři', 'čtyři', 'pět', 'šest', 'sedm', 'osm', 'devět', 'deset',
+        'jedenáct', 'dvanáct', 'třináct', 'čtrnáct', 'patnáct', 'šestnáct', 'sedmnáct', 'osmnáct', 'devatenáct',
+        20 => 'dvacet', 30 => 'třicet', 40 => 'čtyřicet', 50 => 'padesát',
+    ];
+
+    private const array FROM = [
+        'nuly', 'jedné', 'dvou', 'tří', 'čtyř', 'pěti', 'šesti', 'sedmi', 'osmi', 'devíti', 'deseti',
+        'jedenácti', 'dvanácti', 'třinácti', 'čtrnácti', 'patnácti', 'šestnácti', 'sedmnácti', 'osmnácti', 'devatenácti',
+        20 => 'dvaceti', 30 => 'třiceti', 40 => 'čtyřiceti', 50 => 'padesáti',
+    ];
+
     /** Den v týdnu s předložkou podle ISO čísla dne. */
     private const array ON_WEEKDAY = [1 => 'v pondělí', 2 => 'v úterý', 3 => 've středu', 4 => 've čtvrtek', 5 => 'v pátek', 6 => 'v sobotu', 7 => 'v neděli'];
 
@@ -23,6 +44,74 @@ final class SpokenTime
     public static function of(CarbonImmutable $at, Timezone $timezone): string
     {
         return self::formatted($at->toDateTimeImmutable(), $timezone, 'EEEE d. M.').' '.self::atHour($at, $timezone);
+    }
+
+    /** Datum pro hlas (#1020). Samotné MMMM by mohlo vrátit první pád, proto zachováme den ve vzoru ICU. */
+    public static function aloudDay(LocalDate $date): string
+    {
+        $day = str_replace($date->day.'.', self::ORDINAL[$date->day], self::date($date));
+
+        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.$day;
+    }
+
+    /** Začátek nabízeného času nebo termínu v hovoru. */
+    public static function aloud(CarbonImmutable $at, Timezone $timezone): string
+    {
+        $local = $at->setTimezone($timezone->name);
+        $day = self::aloudDay($timezone->localDate($at));
+        if ($local->hour === 0 && $local->minute === 0) {
+            return $day.' o půlnoci';
+        }
+
+        return $day.' '.self::preposition($local->hour).' '.self::clock($local, false);
+    }
+
+    /** Volné okno v hovoru. Při přechodu přes půlnoc musí být slyšet i druhý den. */
+    public static function aloudBetween(TimeRange $during, Timezone $timezone): string
+    {
+        $start = $during->start->setTimezone($timezone->name);
+        $end = $during->end->setTimezone($timezone->name);
+        $day = self::aloudDay($timezone->localDate($during->start));
+        $until = $start->isSameDay($end) ? '' : ' '.self::aloudDay($timezone->localDate($during->end));
+
+        return $day.' od '.self::clock($start, true).' do '.self::clock($end, true).$until;
+    }
+
+    private static function clock(CarbonImmutable $local, bool $range): string
+    {
+        $hour = $local->hour;
+        $minute = $local->minute;
+        if ($range && $hour === 0 && $minute === 0) {
+            return 'půlnoci';
+        }
+        $hours = $range ? ($hour === 1 ? 'hodiny' : 'hodin') : match ($hour) {
+            1 => 'hodinu',
+            2, 3, 4 => 'hodiny',
+            default => 'hodin',
+        };
+        $time = self::number($hour, $range).' '.$hours;
+        if ($minute === 0) {
+            return $time;
+        }
+        $minutes = $range ? ($minute === 1 ? 'minuty' : 'minut') : match ($minute) {
+            1 => 'minutu',
+            2, 3, 4 => 'minuty',
+            default => 'minut',
+        };
+
+        return $time.' a '.self::number($minute, $range).' '.$minutes;
+    }
+
+    private static function number(int $value, bool $range): string
+    {
+        $words = $range ? self::FROM : self::AT;
+
+        if (isset($words[$value])) {
+            return $words[$value];
+        }
+        $unit = $value % 10;
+
+        return $words[$value - $unit].' '.($unit === 1 && ! $range ? 'jedna' : $words[$unit]);
     }
 
     /** Den v týdnu česky („čtvrtek“) v pásmu, které okamžik nese. */
@@ -102,7 +191,12 @@ final class SpokenTime
     {
         $local = $at->setTimezone($timezone->name);
 
-        return (in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v').' '.$local->format('G:i');
+        return self::preposition($local->hour).' '.$local->format('G:i');
+    }
+
+    private static function preposition(int $hour): string
+    {
+        return in_array($hour, self::HOURS_WITH_VE, true) ? 've' : 'v';
     }
 
     /** Den, jak ho okamžik nese (podle jeho posunu, ne podle pásma firmy). */

@@ -18,6 +18,7 @@ use App\Domain\Appointments\Travel\WindowTravel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\FollowUpAppointments;
+use App\Domain\Assistant\Modes\ToolTimes;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
@@ -33,7 +34,6 @@ use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\Membership;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
@@ -157,18 +157,20 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         // Síť, proto až po transakci.
         $travelled = app(WindowTravel::class)->shorten($company->id, $legs, $free->minutes, $destination->placeId, $home);
         $timezone = $company->timezone;
+        $times = ToolTimes::for($run->turn->mode);
         $tooLate = self::tooLate($input, $timezone->localDate($free->earliest));
 
         return SourcedResult::of(self::NAME, [
             'from' => (string) $input->from,
             'to' => (string) $input->to,
-            'earliest_start' => IsoTimeRange::instantIn($free->earliest, $timezone),
+            ...$times->days($input->from, $input->to),
+            ...$times->deadline('earliest_start', $free->earliest, $timezone),
             ...($tooLate === null ? [] : ['too_late' => $tooLate]),
             'minutes' => $free->minutes,
             'travel' => self::travel($travelled->coverage, $destination->reason),
             'home_travel' => HomeTravelFact::of($travelled->home),
             ...(self::uneven($travelled->windows) ? ['times_hint' => self::EVEN_TIMES] : []),
-            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes, WindowLegs::around($legs, $window->during)?->basis($destination->placeId, $home))->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
+            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes, WindowLegs::around($legs, $window->during)?->basis($destination->placeId, $home))->id, ...$times->window($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
     }
 

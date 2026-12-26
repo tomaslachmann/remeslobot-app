@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\ToolTimes;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
@@ -96,10 +97,11 @@ final readonly class JobDetailsTool implements Free, TurnTool
             }
             $company = Company::current();
             $today = $company->today();
+            $times = ToolTimes::for($run->turn->mode);
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
-                'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($company->timezone), Appointment::ofJob($job->id)->get()->all()),
+                'appointments' => array_map(fn (Appointment $appointment) => $times->details($appointment, $company->timezone), Appointment::ofJob($job->id)->get()->all()),
                 'quotes' => SentQuotes::factsOfJob($job->id, $today),
                 'documents' => JobDocuments::ofJob($job->id, $today),
             ]);

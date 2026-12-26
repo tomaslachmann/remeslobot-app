@@ -1,12 +1,12 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\Outdated\OutdatedPriceNotices;
 use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
@@ -18,12 +18,19 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Events\QuoteEdited;
+use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
+use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
+use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Rechecks\HoldsAgain;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
+use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
-use App\Domain\Rooms\Outbound\Returned\ReturnedMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -31,6 +38,7 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -58,7 +66,7 @@ use Tests\Support\Rooms;
  * | úprava čeká na odeslání, nebo už nová verze odešla | neodejde | dozví se, že se nabídka změnila |
  * | nová verze má stejnou cenu i platnost | odejde | nic |
  * | zákazník ji odmítl | neodejde | dozví se, že nabídka neplatí |
- * | úprava čekala a ráno ji zahodí | neodešla; po „ano“ odejde | Bára se zeptá, jestli ji poslat; když mu mezitím odpověděl sám, neptá se |
+ * | úprava čekala a ráno ji zahodí | neodešla; po „ano“ odejde | Bára se zeptá, jestli ji poslat; když mu mezitím odpověděl sám, neptá se; na připomenutí z myšlení a neschválenou odpověď taky ne; přednost má „Posílám nabídku“ |
  * | totéž u věci, jejíž modul se neptá (termín, #2447) | rozhodne modul | jádro kartu nezaloží |
  * | úprava čeká a jde o opakovaný pokus | neodejde, na „Poslat i tak?“ se neptá | „znovu“ jen když se neví, jestli došel první |
  */
@@ -197,47 +205,88 @@ it('odpověď z tahu si pamatuje, jakou cenu řekla: 17 000 Kč neodejde, když 
     'nová verze má stejnou cenu i platnost' => [85000, OutboundStatus::Sent, null],
 ]);
 
+/** Stažená odpověď `$reply` podruhé jako starší zpráva „Posílám nabídku“ s odeslanou verzí nabídky `$quote`; vrátí její ID. */
+function queuedPriceSentMessage(Company $company, string $quote, RoomMessage $reply): string
+{
+    $key = CompanyContext::run($company->id, fn (): string => QuoteSentMessage::key((string) SentQuotes::latest($quote)?->id));
+    $copied = implode(', ', array_diff(Schema::getColumnListing('room_messages'), ['id', 'idempotency_key', 'template', 'status_reason', 'created_at', 'provider_message_id']));
+    // Čas zprávy dává databáze: zpráva s odkazem vznikla dřív než odpověď, přednost má i tak.
+    Outbound::at('2026-11-23 22:00');
+    CompanyActions::run($company, new RunStatement(
+        "insert into room_messages (id, idempotency_key, template, status_reason, created_at, {$copied}) select gen_random_uuid(), ?, ?, ?, created_at, {$copied} from room_messages where id = ?",
+        [$key, QuoteSentTemplate::NAME, QuoteStillAwaitingRecheck::NAME, $reply->id],
+    ));
+    Outbound::at('2026-11-24 08:05');
+    $sent = CompanyContext::run($company->id, fn (): RoomMessage => RoomMessage::query()->where('idempotency_key', $key)->firstOrFail());
+    expect($sent->created_at?->lt($reply->created_at))->toBeTrue();
+
+    return $sent->id;
+}
+
 // Zakladatel 25. 12. 2026: „Nabídnout poslat původní (Doporučeno)“.
-it('úprava zahozená až ráno: Bára se zeptá, jestli poslat odpověď s původní cenou; když zákazníkovi mezitím odpověděl řemeslník sám, neptá se', function (bool $answered) {
+it('úprava zahozená až ráno: Bára se zeptá, jestli poslat schválenou odpověď s původní cenou, kterou zákazník nemá', function (?Closure $arrange, ?string $asks) {
     $queued = queuedPriceApproved($this);
     QuoteFollowUps::unsentRevision($this->company, $this->quote);
     queuedPriceMorning($this->company, $queued);
-    if ($answered) {
-        expect(app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $this->room, 'Vyjde to na 7 000 Kč.', null, 'test:own')->ok())->toBeTrue();
-    }
+    $about = $arrange === null ? $queued->id : ($arrange($this, $queued) ?? $queued->id);
     $input = CompanyContext::run($this->company->id, fn (): array => app(QuoteSentMessage::class)->input(Quote::query()->findOrFail($this->quote)));
     $card = Proposals::id(Proposals::raise($this->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 3, ...$input]]], Quotes::load($this->company, $this->quote)->job_id, subjectType: 'job'));
 
     Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'decline']);
-    app(EventConsumers::class)->run();
+    // Odmítnutí zahodí úpravu v jednom průchodu konzumentů, pravidlo vrácené změny čte její událost v dalším.
+    while (app(EventConsumers::class)->run() > 0);
     $offers = array_values(array_filter(Outbound::proposals($this->company), fn (Proposal $proposal): bool => ($proposal->payload['command']['type'] ?? null) === ResendMessageCommand::NAME));
 
-    if ($answered) {
+    if ($asks === null) {
         expect($offers)->toBe([]);
 
         return;
     }
     expect($offers)->toHaveCount(1)
-        ->and([$offers[0]->subject_id, $offers[0]->follows_id])->toBe([$this->room, $card])
-        ->and($offers[0]->payload['text'])->toBe(sprintf(ReturnedQuote::REPLY, '', 'Jan Novák, +420 777 123 456', '', QUEUED_PRICE_TEXT));
+        ->and([$offers[0]->subject_id, $offers[0]->follows_id, $offers[0]->payload['command']['input']['message_id']])->toBe([$this->room, $card, $about])
+        ->and($offers[0]->payload['text'])->toBe(sprintf($asks, '7 000 Kč', 'Jan Novák, +420 777 123 456', ' s platností do 5. prosince', QUEUED_PRICE_TEXT));
 
     Proposals::answer($this->company, Proposals::tradesman($this->company), $offers[0]->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
     Outbound::dispatch('2026-11-24 08:10');
 
-    expect(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
-})->with(['zákazník odpověď nemá' => [false], 'řemeslník mu mezitím odpověděl sám' => [true]]);
+    expect(Outbound::message($this->company, $about)->status)->toBe(OutboundStatus::Sent);
+})->with([
+    'zákazník odpověď nemá' => [null, ReturnedQuote::REPLY],
+    'řemeslník mu mezitím odpověděl sám' => [function (object $test) {
+        expect(app(TradesmanMessages::class)->write(Outbound::tradesman($test->company), $test->room, 'Vyjde to na 7 000 Kč.', null, 'test:own')->ok())->toBeTrue();
+    }, null],
+    // Review #2447 S4: pravidlo mluví o schválené zprávě; připomenutí nabídky zahajuje Bára sama.
+    'připomenutí nabídky z myšlení' => [function (object $test, RoomMessage $queued) {
+        CompanyActions::run($test->company, new RunStatement('update room_messages set template = ? where id = ?', [QuoteFollowUpTemplate::NAME, $queued->id]));
+    }, null],
+    'odpověď, kterou řemeslník neschvaloval' => [function (object $test, RoomMessage $queued) {
+        CompanyActions::run($test->company, new RunStatement('update room_messages set proposal_id = null, approved_by = null where id = ?', [$queued->id]));
+    }, null],
+    // Okraj: stáhla se zpráva s odkazem i odpověď s cenou; Bára se zeptá jen na zprávu s odkazem, i když je starší.
+    'stáhla se i zpráva „Posílám nabídku“' => [fn (object $test, RoomMessage $queued): string => queuedPriceSentMessage($test->company, $test->quote, $queued), ReturnedQuote::QUOTE],
+]);
 
 // Zakladatel 25. 12. 2026: „Ano, jedno pravidlo v jádru zpráv (Doporučeno)“; u termínu „Potvrdit čtvrtek rovnou (Doporučeno)“.
-it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až zase platí, a jádro samo kartu nezakládá', function (InitiatedBy $origin, bool $tradesmanWrote, bool $settles) {
+it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až zase platí, a jádro samo kartu nezakládá', function (array $columns, bool $tradesmanWrote, bool $settles, bool $answers = true) {
     $module = new class implements ReturnedMatter
     {
-        /** @var list<array{string, string}> */
+        /** @var list<array{string, string, string|null}> */
         public array $settled = [];
+
+        /** Věc, jejíž změnu vrací každá událost, dokud je nastavená. */
+        public ?string $returns = null;
+
+        public bool $answers = true;
 
         public function name(): string
         {
             return 'settles_itself';
+        }
+
+        public function returnedBy(StoredEvent $event): ?string
+        {
+            return $this->returns;
         }
 
         public function messages(Builder $stopped, string $matterId): Builder
@@ -245,43 +294,85 @@ it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až 
             return $stopped->where('id', $matterId);
         }
 
-        public function settle(RoomMessage $message, string $matterId, Actor $actor, string $key, ?string $followsId): void
+        public function answers(RoomMessage $message): bool
         {
-            $this->settled[] = [$message->id, $key];
+            return $this->answers;
+        }
+
+        public function settle(RoomMessage $message, ReturnedChange $change): void
+        {
+            $this->settled[] = [$message->id, $change->key, $change->followsId];
         }
 
         public function note(RoomMessage $message): string
         {
-            return ' Odejde sama.';
+            return 'Odejde sama.';
         }
     };
+    // Přeověření, které po vrácené změně odpovídá samo: před odesláním by zprávu drželo dál.
+    $recheck = new class implements HoldsAgain
+    {
+        public function name(): string
+        {
+            return 'holds_by_itself';
+        }
+
+        public function askOnRetry(): bool
+        {
+            return false;
+        }
+
+        public function stillValid(RoomMessage $message): bool
+        {
+            return false;
+        }
+
+        public function holdsAgain(RoomMessage $message): bool
+        {
+            return true;
+        }
+    };
+    $module->answers = $answers;
     app()->instance($module::class, $module);
     app()->tag([$module::class], RoomsServiceProvider::RETURNED_MATTERS);
+    app()->instance($recheck::class, $recheck);
+    app()->tag([$recheck::class], RoomsServiceProvider::RECHECKS);
     $queued = queuedPriceApproved($this);
-    // I zahajovaná zpráva (potvrzení termínu) nese v `reply_to_id` poslední zprávu zákazníka.
     expect($queued->reply_to_id)->toBe($this->asked);
-    CompanyActions::run($this->company, new RunStatement('update room_messages set initiated_by = ? where id = ?', [$origin->value, $queued->id]));
-    $returned = fn (string $key): string => CompanyContext::run($this->company->id, function () use ($queued, $key): string {
-        $messages = app(ReturnedMessages::class);
-        $messages->settle('settles_itself', $queued->id, Actor::assistant($this->company->id), $key);
+    // Vrácení změny přijde jako událost; `$event` je kterákoli událost firmy, modul říká, že změnu vrací.
+    $returned = fn (): array => CompanyContext::run($this->company->id, function () use ($queued, $module): array {
+        $event = app(EventLog::class)->latest(QuoteEdited::class, $this->quote) ?? throw new LogicException('Nabídka nemá událost úpravy.');
+        $module->returns = $queued->id;
+        app(ReturnedChanges::class)->handle($event);
+        $module->returns = null;
 
-        return $messages->note('settles_itself', $queued->id);
+        return [$event->id, app(ReturnedChanges::class)->note('settles_itself', $queued->id)];
     });
     QuoteFollowUps::unsentRevision($this->company, $this->quote);
-    $waiting = $returned('čeká ve frontě');
+    [, $waiting] = $returned();
     queuedPriceMorning($this->company, $queued);
     if ($tradesmanWrote) {
         expect(app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $this->room, 'Šlo by to v pátek?', null, 'test:own')->ok())->toBeTrue();
     }
     $before = count(Outbound::proposals($this->company));
-    $changed = $returned('změna pořád platí');
+    [, $changed] = $returned();
     expect(Quotes::run($this->company, new DiscardQuoteEdit($this->quote, 3))->ok())->toBeTrue();
+    foreach ($columns as $column => $value) {
+        CompanyActions::run($this->company, new RunStatement("update room_messages set {$column} = ? where id = ?", [$value instanceof Closure ? $value($this) : $value, $queued->id]));
+    }
 
-    expect([$waiting, $changed, $returned('změna se vrátila')])->toBe(['', '', $settles ? ' Odejde sama.' : ''])
-        ->and($module->settled)->toBe($settles ? [[$queued->id, 'změna se vrátila']] : [])
+    [$event, $after] = $returned();
+
+    expect([$waiting, $changed, $after])->toBe(['', '', $settles ? 'Odejde sama.' : ''])
+        ->and($module->settled)->toBe($settles ? [[$queued->id, $event, null]] : [])
         ->and(Outbound::proposals($this->company))->toHaveCount($before);
 })->with([
-    'odpověď na dotaz' => [InitiatedBy::Reply, false, true],
-    'odpověď na dotaz, na který mezitím odpověděl řemeslník' => [InitiatedBy::Reply, true, false],
-    'zahajovaná zpráva, po které psal řemeslník' => [InitiatedBy::Assistant, true, true],
+    'odpověď na dotaz' => [[], false, true],
+    'odpověď na dotaz, na který mezitím odpověděl řemeslník' => [[], true, false],
+    // Review #2447 B1: „Posílám nabídku“, připomínka platby i potvrzení termínu nesou `reply_to_id`, ale na dotaz neodpovídají.
+    'zpráva, která na dotaz neodpovídá a po které psal řemeslník' => [[], true, true, false],
+    'zpráva, o které se neví, jestli došla' => [['retries_unknown' => true], false, false],
+    'zpráva stažená s otázkou „Poslat i tak?“ druhou otázku nedostane' => [['status_reason' => 'customer_wrote'], false, false],
+    'dotaz, na který odpovídala, se mezitím odstěhoval do jiné místnosti' => [['reply_to_id' => fn (object $test): string => (string) Rooms::sms($test->company, '+420777999888', 'Dobrý den.')->messageId], false, false],
+    'přeověření, které po vrácené změně odpovídá samo' => [['status_reason' => 'holds_by_itself'], false, true],
 ]);

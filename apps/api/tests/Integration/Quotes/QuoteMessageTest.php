@@ -78,9 +78,7 @@ use Tests\Support\Quotes;
  * | totéž při opakování zprávy, o které se neví, jestli došla | nic neodejde a Bára řekne, že původní neodešla znovu |
  * | podpis v noci, zákazník do rána nabídku přijme | zpráva neodejde a nic se neříká |
  * | karta k odeslání úpravy odmítnutá | „kterou už zákazník dostal“ jen když zpráva odešla; stažená nebo čekající řekne svůj stav; když se neví, jestli došla, o odkazu se nic netvrdí |
- * | totéž, když se ranní zpráva kvůli úpravě stáhla | Bára se jednou zeptá, jestli poslat původní; sama nic nepošle, po „ano“ odejde tatáž zpráva |
- * | po „ano“ řemeslník nabídku upraví, než zpráva odejde | stará cena neodejde, Bára to řekne a po další zahozené úpravě se zeptá znovu |
- * | totéž u zákazníka, který mezitím řekl „nepište mi“ | nezeptá se |
+ * | totéž, když se ranní zpráva kvůli úpravě stáhla | Bára se zeptá, jestli poslat původní, a řekne to i ve větě odmítnutí; u zákazníka, který řekl „nepište mi“, ne (`ReturnedQuoteTest`) |
  * | podpis v noci, úprava, kterou řemeslník do rána zahodil | zpráva ráno odejde |
  * | podpis v noci, pak řemeslník pošle novou verzi | ráno odejde jen zpráva s novou cenou, o staré se nic neříká |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
@@ -134,11 +132,11 @@ beforeEach(function () {
         return array_values(array_map(fn (Proposal $notice): array => [$notice->subject_type, $notice->subject_id, $notice->payload['text'] ?? null],
             array_filter(Outbound::proposals($this->company), fn (Proposal $proposal): bool => $proposal->type === NoticeType::NAME)));
     };
-    // Neodeslaná úprava nabídky; `decline` řekne ne kartě (bez ní nové „Poslat nabídku?“) a vrátí ji.
-    $this->edit = fn () => expect(Quotes::run($this->company, new EditQuote($this->quote, Quotes::load($this->company, $this->quote)->version, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+    // `decline` řekne ne kartě (bez ní nové „Poslat nabídku?“) a vrátí ji.
     $this->decline = function (?string $card = null): string {
         Proposals::answer($this->company, Proposals::tradesman($this->company), $card ??= ($this->card)(), ['decision' => 'decline']);
-        app(EventConsumers::class)->run();
+        // Odmítnutí zahodí úpravu v jednom průchodu konzumentů, pravidlo vrácené změny čte její událost v dalším.
+        while (app(EventConsumers::class)->run() > 0);
 
         return $card;
     };
@@ -375,7 +373,7 @@ it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídk
     'ranní zpráva se stáhla' => [function (object $test) {
         ($test->editedOvernight)();
         Outbound::dispatch('2026-11-24 08:00');
-    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'.ReturnedQuote::NOTE, 1],
+    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena. '.ReturnedQuote::NOTE, 1],
     'ranní zpráva se stáhla a zákazník řekl „nepište mi“' => [function (object $test) {
         ($test->editedOvernight)();
         Outbound::dispatch('2026-11-24 08:00');
@@ -392,66 +390,6 @@ it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídk
         Outbound::dispatch('2026-11-24 08:00');
     }, '.'],
 ]);
-
-// Zakladatel 25. 12. 2026: „Nabídnout poslat původní (Doporučeno)“.
-it('zahozená úprava, kvůli které zákazník nabídku nedostal: Bára se zeptá na původní, sama ji nepošle a po „ano“ odejde tatáž zpráva', function () {
-    $queued = ($this->editedOvernight)();
-    Outbound::dispatch('2026-11-24 08:00');
-    Outbound::at('2026-11-24 09:00');
-
-    $card = ($this->decline)();
-    [$offer] = ($this->offers)();
-    Outbound::dispatch('2026-11-24 09:05');
-
-    expect([$offer->subject_type, $offer->subject_id, $offer->follows_id, $offer->requires_signature, $offer->outcome])->toBe(['room', $this->room, $card, false, null])
-        ->and($offer->payload['text'])->toBe("Původní nabídku {$this->said} s platností do 5. prosince zákazník nedostal. Mám mu ji poslat?")
-        ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn);
-
-    Proposals::answer($this->company, Proposals::tradesman($this->company), $offer->id, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
-    Outbound::dispatch('2026-11-24 09:10');
-    $messages = InvoiceMessages::sent($this->company);
-
-    expect($messages)->toHaveCount(1)
-        ->and($messages[0]->id)->toBe($queued->id)
-        ->and($messages[0]->status)->not->toBe(OutboundStatus::Withdrawn)->not->toBe(OutboundStatus::Queued)
-        // Odejde totéž znění; Bára se jen na začátku představí, protože je to její první zpráva zákazníkovi.
-        ->and($messages[0]->body)->toEndWith($queued->body)
-        ->and(($this->spoken)($card))->toEndWith(', kterou už zákazník dostal.')
-        ->and(($this->offers)())->toHaveCount(1);
-});
-
-it('na původní nabídku se Bára po „ne“ neptá znovu, ani když řemeslník zahodí další úpravu', function () {
-    ($this->editedOvernight)();
-    Outbound::dispatch('2026-11-24 08:00');
-    ($this->decline)();
-    ($this->decline)(($this->offers)()[0]->id);
-    ($this->edit)();
-
-    $card = ($this->decline)();
-
-    expect(($this->offers)())->toHaveCount(1)
-        ->and(($this->spoken)($card))->toEndWith(' s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.');
-});
-
-it('po „ano“ zase upravená nabídka: stará cena neodejde, Bára to řekne a po další zahozené úpravě se zeptá znovu', function () {
-    $queued = ($this->editedOvernight)();
-    Outbound::dispatch('2026-11-24 08:00');
-    expect(($this->notices)())->toHaveCount(1);
-    Outbound::at('2026-11-24 09:00');
-    ($this->decline)();
-    Proposals::answer($this->company, Proposals::tradesman($this->company), ($this->offers)()[0]->id, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
-    ($this->edit)();
-
-    Outbound::dispatch('2026-11-24 09:05');
-
-    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
-        ->and(array_column(($this->notices)(), 2))->toBe(array_fill(0, 2, sprintf(OutdatedQuoteNotices::TEXT, '')));
-
-    ($this->decline)();
-    expect(array_map(fn (Proposal $offer): ?SettlementOutcome => $offer->outcome, ($this->offers)()))->toBe([SettlementOutcome::Approved, null]);
-});
 
 it('podpis v noci a úprava, kterou řemeslník do rána zahodil: zpráva ráno odejde a nic se neoznamuje', function () {
     $queued = ($this->editedOvernight)();

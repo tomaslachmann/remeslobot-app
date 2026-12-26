@@ -24,6 +24,12 @@ final readonly class QuoteContent
         public PaymentMethod $paymentMethod = PaymentMethod::Cashless,
     ) {}
 
+    /** Týž obsah s platností `$validUntil`. */
+    public function withValidity(?string $validUntil): self
+    {
+        return new self($this->lines, $this->priceBasis, $this->taxableDate, $validUntil, $this->paymentMethod);
+    }
+
     /** @throws Rejection */
     public function totals(): ComputedTotals
     {

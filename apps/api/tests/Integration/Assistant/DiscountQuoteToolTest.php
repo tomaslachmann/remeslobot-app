@@ -26,6 +26,7 @@ use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -37,6 +38,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
@@ -56,6 +58,10 @@ use Tests\Support\Rooms;
  * | zákazník slevu už dostal, nebo je nad odeslanou verzí úprava bez slevy | bez `from` se nezapíše nic a Bára dostane částky ze všech základů |
  * | zákazník slevu už dostal a řemeslník ťukl na další, která ještě neodešla | zase obě částky a výběr (zakladatel 26. 12. 2026: „Zeptat se znovu“) |
  * | neodeslaná úprava se slevou s jinou cenou, než má zákazník / za tutéž cenu | zase částky a výběr / neptá se, úprava zůstane |
+ * | odeslaná se slevou, upravená větou a znovu odeslaná | sleva v ní zůstane poznat: obě částky a výběr |
+ * | prošlá platnost doplněná přes `draft_quote` | sleva jde zapsat z kterékoli ceny, platí doplněná platnost |
+ * | vybraná cena je z verze bez později přidané položky | zapíše se a Bára řekne, co zmizelo |
+ * | nabídku mezitím změnil někdo jiný; nabídka cizí firmy | nezapíše se nic |
  * | řemeslník si základ rozmyslí dřív, než sleva odešla (`from`) | platí ten, který řekl naposled |
  * | druhá sleva u plátce s dvěma sazbami a haléři | na haléř totéž, jako kdyby byla první |
  * | na řemeslníka čeká karta ke stažení nabídky | stáhne se a Bára se to dozví |
@@ -134,6 +140,20 @@ function discountToolCards(object $test): Collection
 function discountToolWaiting(object $test): array
 {
     return CompanyContext::run($test->company->id, fn () => array_map(fn (array $waiting) => [$waiting['answer']->id, $waiting['card']->id], app(AnswerRelay::class)->waiting($test->company->id, $test->room)));
+}
+
+/** @param  list<array{0: string, 1: string, 2: int}>  $lines  název, množství a cena; jako z `draft_quote`, tedy bez ceny před slevou */
+function discountToolEdit(object $test, array $lines, int $days = 30): void
+{
+    $quote = Quotes::load($test->company, $test->quote);
+    $content = new QuoteContent(array_map(fn (array $line) => new QuoteLine($line[0], $line[1], Unit::SquareMetre, $line[2], 'non_payer', null, 'said'), $lines), 'net', Quotes::content()->taxableDate, (string) $test->company->today()->plusDays($days));
+    expect(CompanyActions::run($test->company, new EditQuote($quote->id, $quote->version, $content))->ok())->toBeTrue();
+}
+
+/** Odešle poslední verzi nabídky zákazníkovi. */
+function discountToolSend(object $test): void
+{
+    expect(Quotes::run($test->company, SendQuote::direct($test->quote, Quotes::load($test->company, $test->quote)->version))->ok())->toBeTrue();
 }
 
 /** Poslední verze nabídky: [číslo, částka k úhradě v haléřích, odeslaná]. */
@@ -241,8 +261,7 @@ it('sleva se nesčítá ani po úpravě konceptu, která položku se slevou nech
 
 it('zákazník slevu už dostal: nic se nezapíše a vybere řemeslník', function (string $from, int $payable) {
     ($this->discount)(10);
-    $version = Quotes::load($this->company, $this->quote)->version;
-    expect(Quotes::run($this->company, SendQuote::direct($this->quote, $version))->ok())->toBeTrue();
+    discountToolSend($this);
 
     $unclear = ($this->discount)(15, text: 'Dej mu patnáct.');
     $between = discountToolRevision($this);
@@ -259,8 +278,7 @@ it('zákazník slevu už dostal: nic se nezapíše a vybere řemeslník', functi
 
 it('řemeslník si základ rozmyslí dřív, než sleva odešla: platí ten, který řekl naposled', function (string $first, string $then, int $payable) {
     ($this->discount)(10);
-    $version = Quotes::load($this->company, $this->quote)->version;
-    expect(Quotes::run($this->company, SendQuote::direct($this->quote, $version))->ok())->toBeTrue();
+    discountToolSend($this);
     ($this->discount)(15, $first, 'Vyber tuhle.');
 
     [, $error] = ($this->discount)(15, $then, 'Ne, z té druhé.');
@@ -349,7 +367,7 @@ it('volba na kartě ťuknutá dřív: věta slevu nahradí a otázka zákazníka
 
 it('zákazník slevu už dostal a řemeslník ťukl na další: jiná sleva řečená větou se zase ptá s oběma částkami', function (string $from, int $payable) {
     ($this->discount)(10);
-    expect(Quotes::run($this->company, SendQuote::direct($this->quote, Quotes::load($this->company, $this->quote)->version))->ok())->toBeTrue();
+    discountToolSend($this);
     $question = ($this->handoff)();
     Proposals::answer($this->company, $this->scene->workerId, $question, ['option' => 'Po slevě 5 %: 5 985 Kč']);
     Turns::drainEvents();
@@ -370,12 +388,7 @@ it('zákazník slevu už dostal a řemeslník ťukl na další: jiná sleva ře�
 ]);
 
 it('neodeslaná úprava se slevou má jinou cenu, než má zákazník: jiná sleva se zase ptá', function () {
-    $edit = function (int $price): void {
-        $quote = Quotes::load($this->company, $this->quote);
-        $line = Quotes::content()->lines[0];
-        expect(CompanyActions::run($this->company, new EditQuote($quote->id, $quote->version, new QuoteContent([new QuoteLine($line->name, $line->quantity, $line->unit, $price, $line->vatMode, $line->vatCode, $line->origin)], 'net', Quotes::content()->taxableDate, (string) $this->company->today()->plusDays(30))))->ok())->toBeTrue();
-    };
-    $edit(40000);
+    discountToolEdit($this, [['Pokládka vinylu', '20.000', 40000]]);
     ($this->discount)(10, DiscountQuoteTool::FROM_UNSENT);
 
     [$text, $error] = ($this->discount)(15);
@@ -386,15 +399,95 @@ it('neodeslaná úprava se slevou má jinou cenu, než má zákazník: jiná sle
 });
 
 it('neodeslaná úprava za tutéž cenu není druhá cena: neptá se a úprava zůstane', function () {
-    $quote = Quotes::load($this->company, $this->quote);
-    $line = Quotes::content()->lines[0];
-    expect(CompanyActions::run($this->company, new EditQuote($quote->id, $quote->version, new QuoteContent([new QuoteLine('Pokládka s lištami', $line->quantity, $line->unit, $line->unitPrice, $line->vatMode, $line->vatCode, $line->origin)], 'net', Quotes::content()->taxableDate, (string) $this->company->today()->plusDays(30))))->ok())->toBeTrue();
+    discountToolEdit($this, [['Pokládka s lištami', '20.000', 35000]]);
 
     [, $error] = ($this->discount)(10);
 
     expect($error)->toBeFalse()
         ->and(discountToolRevision($this))->toBe([2, 630000, false])
         ->and(array_column(Quotes::lines($this->company, $this->quote), 'name'))->toBe(['Pokládka s lištami']);
+});
+
+it('odeslaná nabídka se slevou upravená větou a znovu odeslaná: sleva v ní zůstává poznat a Bára se zeptá', function (array $extra, array $amounts) {
+    ($this->discount)(10);
+    discountToolSend($this);
+    discountToolEdit($this, [['Pokládka vinylu', '20.000', 31500], ...$extra], 60);
+    discountToolSend($this);
+
+    [$text, $error] = ($this->discount)(15, text: 'Dej mu patnáct.');
+
+    expect($error)->toBeTrue()
+        ->and($text)->toBe(sprintf(DiscountQuoteTool::WHICH, sprintf(DiscountQuoteTool::BASES['original'], $amounts[0], $amounts[1]).sprintf(DiscountQuoteTool::BASES['sent'], $amounts[2], $amounts[3])))
+        ->and(discountToolRevision($this)[0])->toBe(3);
+})->with([
+    'jen delší platnost' => [[], ['7 000 Kč', '5 950 Kč', '6 300 Kč', '5 355 Kč']],
+    'přidaná doprava' => [[['Doprava', '1.000', 50000]], ['7 500 Kč', '6 375 Kč', '6 800 Kč', '5 780 Kč']],
+]);
+
+it('prošlá nabídka: po doplnění platnosti jde sleva zapsat z kterékoli ceny', function (bool $discounted, ?string $from, int $payable) {
+    if ($discounted) {
+        ($this->discount)(10);
+        discountToolSend($this);
+    }
+    $this->travel(31)->days();
+    expect(($this->discount)(15, $from)[0])->toContain('Platnost nabídky už uplynula.');
+    discountToolEdit($this, [['Pokládka vinylu', '20.000', $discounted ? 31500 : 35000]], 10);
+    $until = Quotes::revision($this->company, $this->quote)->valid_until;
+
+    [, $error] = ($this->discount)(15, $from);
+
+    expect($error)->toBeFalse()
+        ->and(discountToolRevision($this)[1])->toBe($payable)
+        ->and(Quotes::revision($this->company, $this->quote)->valid_until)->toBe($until)
+        ->and(discountToolCards($this))->toHaveCount(1);
+})->with([
+    'bez slevy' => [false, null, 595000],
+    'se slevou, z ceny před ní' => [true, DiscountQuoteTool::FROM_ORIGINAL, 595000],
+    'se slevou, z ceny, kterou má' => [true, DiscountQuoteTool::FROM_SENT, 535500],
+]);
+
+it('výběr jiné ceny, ve které přidaná položka není: Bára se dozví, co zmizelo', function () {
+    ($this->discount)(10);
+    discountToolSend($this);
+    [$clean] = ($this->discount)(15, DiscountQuoteTool::FROM_ORIGINAL);
+    discountToolEdit($this, [['Pokládka vinylu', '20.000', 29750], ['Doprava', '1.000', 50000]]);
+
+    [$text, $error] = ($this->discount)(15, DiscountQuoteTool::FROM_SENT);
+
+    expect($error)->toBeFalse()
+        ->and(discountToolRevision($this))->toBe([3, 535500, false])
+        ->and($text)->toContain('v nabídce nezůstaly: Doprava, 1 ')
+        ->and($clean)->not->toContain('nezůstaly');
+});
+
+it('nabídku mezi čtením a zápisem změnil někdo jiný: nezapíše se nic', function () {
+    $question = ($this->handoff)();
+    $changed = false;
+    // Hledání otázky na slevu je mezi čtením nabídky a zápisem verze.
+    DB::listen(function (QueryExecuted $query) use (&$changed): void {
+        if (! $changed && in_array('discount', $query->bindings, true) && str_contains($query->sql, 'topic_kind')) {
+            $changed = true;
+            DB::connection('pgsql_owner')->table('quotes')->where('id', $this->quote)->increment('version');
+        }
+    });
+
+    [$text, $error] = ($this->discount)(10);
+
+    expect($changed)->toBeTrue()
+        ->and($error)->toBeTrue()
+        ->and($text)->toStartWith(DiscountQuoteTool::NOT_WRITTEN)
+        ->and(discountToolRevision($this))->toBe([1, 700000, true])
+        ->and(discountToolCards($this))->toBeEmpty()
+        ->and(Proposals::load($this->company, $question)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('nabídku cizí firmy nevidí a nezmění', function () {
+    $other = Companies::create('Svoboda');
+    $foreign = Quotes::create($other, '777000222');
+    BlindFake::knows($foreign, 'test chyby: id jiné firmy; nástroj ho má odmítnout');
+
+    expect(($this->discount)(10, quote: $foreign))->toBe([DiscountQuoteTool::NO_QUOTE, true])
+        ->and(Quotes::load($other, $foreign)->version)->toBe(1);
 });
 
 it('když sleva zapsat nejde, nezapíše se nic, otázka čeká dál a Bára dostane důvod', function (Closure $prepare, array $input, string $said) {

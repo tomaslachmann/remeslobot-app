@@ -16,10 +16,12 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\DraftQuote\QuoteJob;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
+use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\QuoteCards\QuoteCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\SpokenPercent;
@@ -107,6 +109,9 @@ final readonly class DiscountQuoteTool implements TurnTool
 
     public const string EDITS_LOST = ' Úpravy v té novější verzi zůstanou jen s unsent, jinak zmizí; řekni mu to.';
 
+    /** Položky neodeslané verze, které ve vybrané ceně nejsou. */
+    public const string LOST_LINES = ' Položky, které byly jen v novější neodeslané verzi, v nabídce nezůstaly: %s. Řekni to řemeslníkovi a zeptej se, jestli je má mít i tahle.';
+
     /** Částka, o které nejde říct pravdivou větu. */
     private const string UNPRICED = 'částku neznám';
 
@@ -174,7 +179,7 @@ final readonly class DiscountQuoteTool implements TurnTool
         if ($prepared instanceof ToolOutcome) {
             return $prepared;
         }
-        [$quote, $content] = $prepared;
+        [$quote, $content, $lost] = $prepared;
         try {
             $raised = $this->write($call, $run, $quote, $content, $said, $heard);
         } catch (Rejection $rejection) {
@@ -183,13 +188,13 @@ final readonly class DiscountQuoteTool implements TurnTool
         // Čekající stažení starší verze nová verze předběhla, stejně jako u draft_quote; kartu k odeslání vyměnilo už založení.
         $stale = $this->quoteCards->withdrawStale($run, $quote->id, $quote->version + 1, DraftQuoteTool::STALE_CARDS);
 
-        return self::ready($raised, $run, $call, $stale);
+        return self::ready($raised, $run, $call, $lost.$stale);
     }
 
     /**
-     * Nabídka a obsah její nové verze se slevou, nebo rada modelu. Čte ve firmě tahu.
+     * Nabídka, obsah její nové verze se slevou a věta o položkách, které tím zmizí, nebo rada modelu. Čte ve firmě tahu.
      *
-     * @return array{0: Quote, 1: QuoteContent}|ToolOutcome
+     * @return array{0: Quote, 1: QuoteContent, 2: string}|ToolOutcome
      */
     private static function prepare(ToolCall $call): array|ToolOutcome
     {
@@ -211,7 +216,14 @@ final readonly class DiscountQuoteTool implements TurnTool
         try {
             $base = count($bases) === 1 ? reset($bases) : ($bases[is_string($from) ? $from : ''] ?? null);
 
-            return $base === null ? self::which($bases, $discountBp) : [$quote, DiscountedTotals::content($base[0], $discountBp, $base[1])];
+            if ($base === null) {
+                return self::which($bases, $discountBp);
+            }
+            // Vybraná cena určuje jen ceny a položky; platnost je vždy z poslední verze, ať doplněná platnost platí.
+            $latest = $quote->latestRevision();
+            $lost = ReplacedLines::sentence(DraftLines::ofRevision($latest), DraftLines::ofRevision($base[0]), self::LOST_LINES);
+
+            return [$quote, DiscountedTotals::content($base[0], $discountBp, $base[1])->withValidity($latest->valid_until), $lost];
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_WRITTEN.$rejection->getMessage());
         }
@@ -317,9 +329,10 @@ final readonly class DiscountQuoteTool implements TurnTool
 
     /**
      * Připravená nabídka: procento, částka před slevou a po ní, jestli tím má odpověď zákazník, a otázka, kterou řemeslník
-     * dostal. Všechno z uloženého, takže obnovený tah řekne totéž; `$stale` jen při zápisu.
+     * dostal. Všechno z uloženého, takže obnovený tah řekne totéž; `$changed` (co zmizelo
+     * z nabídky a jaké karty se stáhly) jen při zápisu.
      */
-    private static function ready(Result $raised, ToolRun $run, ToolCall $call, string $stale = ''): ToolOutcome
+    private static function ready(Result $raised, ToolRun $run, ToolCall $call, string $changed = ''): ToolOutcome
     {
         $outcome = ProposeDecision::raised($raised, self::FAILED);
         $card = CardInResult::cardOf($outcome, $run->turn->companyId);
@@ -335,6 +348,6 @@ final readonly class DiscountQuoteTool implements TurnTool
             return $before === null || $after === null ? sprintf(self::READY_UNPRICED, $percent) : sprintf(self::READY, $percent, $before, $after);
         });
 
-        return CardInResult::waiting($outcome->saying($text.($card->follows_id === null ? '' : self::ANSWERED).$stale), $card);
+        return CardInResult::waiting($outcome->saying($text.($card->follows_id === null ? '' : self::ANSWERED).$changed), $card);
     }
 }

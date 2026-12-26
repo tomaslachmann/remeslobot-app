@@ -104,12 +104,19 @@ final class ConversationController extends Controller
      *
      * Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
      * a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
-     * i parťák bez vybraného hlasu jsou 404.
+     * i parťák bez vybraného hlasu jsou 404. Na tvrdém stropu útraty firmy (#2471) je to odmítnutí
+     * `read_aloud_hard_cap`: text se nevydá, takže placená syntéza nezačne.
+     *
+     * @throws Rejection
      */
     public function speech(string $company, string $entry): JsonResponse
     {
         $record = ConversationEntry::query()->where('user_id', UserContext::active())->findOrFail($entry);
         $reply = SpokenReply::of($record) ?? throw new NotFoundHttpException;
+        $blocked = SpokenReply::blockedFor($record->company_id);
+        if ($blocked !== null) {
+            throw new Rejection(SpokenReply::HARD_CAP, $blocked);
+        }
 
         return response()->json([
             'user_id' => $record->user_id,

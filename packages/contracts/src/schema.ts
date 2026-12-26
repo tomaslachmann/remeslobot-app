@@ -477,7 +477,8 @@ export interface paths {
          * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem
          * @description Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
          *     a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
-         *     i parťák bez vybraného hlasu jsou 404.
+         *     i parťák bez vybraného hlasu jsou 404. Na tvrdém stropu útraty firmy (#2471) je to odmítnutí
+         *     `read_aloud_hard_cap`: text se nevydá, takže placená syntéza nezačne.
          */
         get: operations["companies.conversation.entries.speech"];
         put?: never;
@@ -2631,6 +2632,8 @@ export interface components {
             quick_replies?: string[];
             /** @description Odpověď parťáka jde přečíst nahlas (#2446): aplikace u ní nabídne tlačítko. Pole je jen tam, kde to jde; jinak chybí. */
             read_aloud?: boolean;
+            /** @description Proč čtení nahlas teď nejde (#2471), věta pro řemeslníka: aplikace tlačítko zablokuje a větu u něj ukáže. Platí pro celou firmu v okamžiku odpovědi, takže rozhoduje nejnovější záznam, který aplikace má. Pole je jen vedle `read_aloud`, a jen když číst nejde (tvrdý strop útraty); jinak chybí. */
+            read_aloud_blocked?: string;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {

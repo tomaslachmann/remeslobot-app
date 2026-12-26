@@ -107,13 +107,14 @@ it('ťuknutí na jinou odpověď předchozí čtení zastaví a začne nové', a
   await second.body!.cancel();
 });
 
-it.each([401, 403, 404])('odmítnutí API %i dostane telefon beze změny a nic se nesyntetizuje', async (status) => {
+it.each([401, 403, 404, 422])('odmítnutí API %i dostane telefon beze změny a nic se nesyntetizuje', async (status) => {
   const speech = vi.fn<SpeechSynthesizer>();
   const { url, report } = await listen(speech, () => Response.json({ message: 'Ne.' }, { status }));
 
   expect((await fetch(url(entry), { headers })).status).toBe(status);
   expect(speech).not.toHaveBeenCalled();
   expect(report).not.toHaveBeenCalled();
+  expect(logged().filter(({ level }) => level === 'error')).toEqual([]);
 });
 
 it('bez tokenu se na API ani neptá', async () => {

@@ -22,7 +22,7 @@ use Symfony\Component\Mime\MimeTypes;
  * Náklady balíku podle data nákupu (rozhodnutí 23. 11. 2026, #505: „Ano, tabulka a fotky“): tabulka a fotky účtenek.
  * Řádek říká jméno souboru své fotky, nebo „bez dokladu“. Zrušený náklad (#1544) v balíku není. Náklad s nejasným
  * datem nákupu patří do měsíce, kdy byl zapsaný (den v pásmu firmy,
- * rozhodnutí 22. 12. 2026: „Podle dne zápisu“); v poznámce má „chybí datum“. Účtenka zapsaná až po balíku svého měsíce
+ * rozhodnutí 22. 12. 2026: „Podle dne zápisu“); v poznámce má „chybí datum“. Účtenka zapsaná až po odeslaném balíku svého měsíce
  * jde do dalšího jako doplněk (rozhodnutí 22. 12. 2026: „Ano, doplněk“).
  */
 final readonly class PackCostsPart implements ExportPart

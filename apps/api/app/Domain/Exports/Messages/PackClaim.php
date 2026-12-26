@@ -3,6 +3,7 @@
 namespace App\Domain\Exports\Messages;
 
 use App\Domain\Company\Company;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Time\LocalDate;
@@ -20,6 +21,9 @@ final readonly class PackClaim implements TemplateClaim
 {
     /** Balík vznikl před koncem svého měsíce: věta pro řemeslníka, platí i po něm. */
     public const string BEFORE_MONTH_END = 'Balík vznikl před koncem měsíce, je v něm jen to, co bylo do té doby zapsané.';
+
+    /** Účetní za týž měsíc už dostala dřívější balík ({@see SharePack::sentBefore()}): věta pro řemeslníka (zakladatel 26. 12. 2026, #2473: „Nové znění (Doporučeno)“). */
+    public const string SENT_BEFORE = 'Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.';
 
     private function __construct(public CarbonImmutable $month, public bool $incomplete, public bool $beforeMonthEnd) {}
 

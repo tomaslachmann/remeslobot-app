@@ -99,7 +99,7 @@ final readonly class AccountantPack implements ExportKind
         [$early, $sentBefore] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export)]);
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
-            .($sentBefore ? ' Část podkladů za tenhle měsíc už účetní odešla dřív.' : '')
+            .($sentBefore ? ' '.PackClaim::SENT_BEFORE : '')
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '');
     }

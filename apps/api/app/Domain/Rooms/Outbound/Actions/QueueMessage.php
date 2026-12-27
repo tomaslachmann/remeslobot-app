@@ -98,7 +98,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public bool $heldAsAssistant = false,
         /** Nedoručená zpráva, kterou tahle posílá znovu jinudy ({@see self::ALREADY_RESENT}, #2064). */
         public ?string $resendOf = null,
-        /** Zakázka, o které zpráva mluví (myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
+        /** Zakázka, o které zpráva mluví (ze záznamu nebo z myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
     ) {}
 

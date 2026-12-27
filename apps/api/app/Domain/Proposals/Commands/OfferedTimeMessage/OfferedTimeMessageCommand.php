@@ -59,6 +59,12 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         }
     }
 
+    protected function jobId(array $input): string
+    {
+        /** @var array{job_id: string} $input ověřený vstup */
+        return $input['job_id'];
+    }
+
     protected function outgoingText(ApprovedCommand $command): string
     {
         /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */

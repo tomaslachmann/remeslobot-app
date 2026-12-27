@@ -211,7 +211,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
                 endsTurn: true,
                 notice: ToolNotice::byAgreement(),
                 pendingNotice: $this->pending($run, $offer, $key),
-                handover: new ToolHandover(template: new ToolTemplate($offer->name(), $draft['claims'], $key, $draft['link'])),
+                handover: new ToolHandover(template: new ToolTemplate($offer->name(), $draft['claims'], $key, $draft['link']), jobId: $draft['job_id']),
             );
         });
     }
@@ -266,7 +266,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
      * Čte ve firmě tahu.
      *
      * @param  array<string, string>  $ids
-     * @return array{room: string, claims: list<TemplateClaim>, link: MessageLinkRef|null, text: string, valid_until: CarbonImmutable|null}|ToolOutcome
+     * @return array{room: string, job_id: string|null, claims: list<TemplateClaim>, link: MessageLinkRef|null, text: string, valid_until: CarbonImmutable|null}|ToolOutcome
      */
     private function draft(ToolRun $run, TemplateOffer $offer, array $ids): array|ToolOutcome
     {
@@ -276,9 +276,11 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         if ($focus === null || $room === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
-        $draft = $this->guards->refusal($turn, $room, $offer->name(), $focus['job_id']) ?? $this->drafts->ready($turn->companyId, $offer, $ids, $focus);
+        // Dohodu na zakázce drží záznam, o kterém zpráva mluví, ať se myslí nad čímkoli; zpráva bez záznamu patří zakázce tahu (#137).
+        $jobId = $offer->jobId($ids) ?? $focus['job_id'];
+        $draft = $this->guards->refusal($turn, $room, $offer->name(), $jobId) ?? $this->drafts->ready($turn->companyId, $offer, $ids, $focus);
 
-        return is_string($draft) ? ToolOutcome::error($draft) : [...$draft, 'room' => $room];
+        return is_string($draft) ? ToolOutcome::error($draft) : [...$draft, 'room' => $room, 'job_id' => $jobId];
     }
 
     /**

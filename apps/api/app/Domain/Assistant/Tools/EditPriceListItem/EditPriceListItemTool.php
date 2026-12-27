@@ -26,6 +26,7 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\CorrectPriceListItem;
 use App\Domain\PriceList\Actions\EditConfirmedPriceListItem;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
@@ -171,7 +172,7 @@ final readonly class EditPriceListItemTool implements TurnTool
     {
         // Celý vstup opravy je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.
         $key = InvocationKeys::fromMessage('price_list_correction', $run->turn->lastInput(), $item->id, hash('sha256', $shape->name), $shape->unit, (string) $shape->unitPrice, $shape->vatCode ?? 'none');
-        $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape->name, $shape->unit, $shape->unitPrice, $shape->vatCode), $key);
+        $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape->name, $shape->unit, $shape->unitPrice, $shape->vatCode, PriceListItemOrigin::Conversation), $key);
         if (! $corrected->ok() && ($corrected->data['code'] ?? null) !== 'correction_unchanged') {
             return ToolOutcome::error(self::NOT_EDITED.($corrected->reason ?? self::CHANGED_MEANWHILE));
         }

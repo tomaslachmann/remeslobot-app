@@ -184,6 +184,31 @@ it('po změně plátcovství nevznikne potvrzená položka v rozporu se sazbou',
     'přestal být plátcem, položka se sazbou' => [true, 'standard', 'vat_code_not_applicable'],
 ]);
 
+it('původ patří k ceně: oprava nepotvrzené položky z fotky ho přepíše jen s novou cenou nebo jednotkou a potvrzení ho nechá (#63)', function (array $input, PriceListItemOrigin $origin) {
+    $a = Companies::create('Hájek podlahy');
+    $id = PriceList::add($a, origin: PriceListItemOrigin::Photo)->data['item_id'];
+
+    expect(PriceList::correct($a, $id, ...$input)->ok())->toBeTrue()
+        ->and(PriceList::confirm($a, $id, 2)->ok())->toBeTrue()
+        ->and(PriceList::load($a, $id))->origin->toBe($origin)->state->toBe(PriceListItemState::Confirmed);
+})->with([
+    'nová cena' => [['price' => 9900], PriceListItemOrigin::Conversation],
+    'nová jednotka' => [['unit' => 'piece'], PriceListItemOrigin::Conversation],
+    'jen nový název' => [['name' => 'Pokládka lina'], PriceListItemOrigin::Photo],
+]);
+
+it('původ patří k ceně: úprava potvrzené položky z fotky ho přepíše jen se změnou jednotky a ceny (#63)', function (array $input, PriceListItemOrigin $origin) {
+    $a = Companies::create('Hájek podlahy');
+    $id = PriceList::add($a, origin: PriceListItemOrigin::Photo)->data['item_id'];
+    PriceList::confirm($a, $id);
+
+    expect(PriceList::edit($a, $id, ...$input)->ok())->toBeTrue()
+        ->and(PriceList::load($a, $id))->origin->toBe($origin);
+})->with([
+    'jednotka a cena' => [['unit' => 'piece', 'price' => 9000], PriceListItemOrigin::Conversation],
+    'jen nový název' => [['name' => 'Pokládka lina'], PriceListItemOrigin::Photo],
+]);
+
 it('změna ceny potvrzené položky je nová hodnota s původem a stará zůstává v logu', function () {
     $a = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($a);

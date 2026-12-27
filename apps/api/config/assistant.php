@@ -15,7 +15,8 @@ return [
         'batch_minutes' => (int) env('ASSISTANT_CUES_BATCH_MINUTES', 30),
         // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka, a podnět z karty,
         // ze které zákazníkovi neodešla odpověď (#1819): řemeslník má čas říct, co dál.
-        // Tutéž dobu od rozhodnutí karty nebo úkonu v aplikaci platí podnět z něj v noci za reakci na řemeslníka a nečeká na ráno (#2480, #2497).
+        // Tutéž dobu od rozhodnutí karty, úkonu v aplikaci nebo pokynu v rozhovoru platí podnět z něj v noci za reakci
+        // na řemeslníka a nečeká na ráno (#2480, #2497, #2504).
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
         // Myšlení po předané odpovědi zákazníka čeká na konec navazujícího tahu (#1218, rozhodnutí orchestrátora
         // 22. 11. 2026): stráž ho odkládá po minutě, a když navazující tah do stropu nevznikne ani neskončí, pustí ho.

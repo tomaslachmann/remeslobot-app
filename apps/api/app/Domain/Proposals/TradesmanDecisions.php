@@ -24,8 +24,7 @@ final readonly class TradesmanDecisions
      */
     public function behind(StoredEvent $event): ?CarbonImmutable
     {
-        $cardId = $event->is(ProposalSettled::class) ? $event->aggregateId : CommandKey::cardId(InvocationKeys::of($event->causationId) ?? '');
-        $card = $cardId === null ? null : Proposal::query()->find($cardId);
+        $card = self::card($event);
 
         return match (true) {
             $card === null => null,
@@ -33,6 +32,25 @@ final readonly class TradesmanDecisions
             $this->withdrawnBy->people([$card->id], WithdrawnBy::MEMBERS) !== [] => self::decidedAt($card, $card->withdrawn_at),
             default => null,
         };
+    }
+
+    /**
+     * Tah, který založil kartu, ze které událost vznikla a kterou za řemeslníka schválila dohoda. `null`, když událost
+     * z karty není, nerozhodla ji dohoda, nebo ji nezaložil tah.
+     */
+    public function agreedInTurn(StoredEvent $event): ?string
+    {
+        $card = self::card($event);
+
+        return $card !== null && Answer::byAgreement($card->answer ?? []) ? $card->turn_id : null;
+    }
+
+    /** Karta, ze které událost vznikla: vyřízená karta, nebo karta z klíče příkazu. */
+    private static function card(StoredEvent $event): ?Proposal
+    {
+        $cardId = $event->is(ProposalSettled::class) ? $event->aggregateId : CommandKey::cardId(InvocationKeys::of($event->causationId) ?? '');
+
+        return $cardId === null ? null : Proposal::query()->find($cardId);
     }
 
     /** Rozhodnutí je na hodinách databáze, vyřízení na hodinách aplikace: platí dřívější, ať lhůta od činu nikdy nekončí po lhůtě od vyřízení. */

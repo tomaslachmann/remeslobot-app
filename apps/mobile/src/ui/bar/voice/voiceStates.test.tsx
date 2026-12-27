@@ -72,10 +72,10 @@ it.each<[VoiceStateName, string[]]>([
   expect(buttonsOf(bar)).toEqual(buttons);
 });
 
-it('Rozumím vrátí lištu do klidu: pole „Zeptej se Báry…“ bez přepisu', async () => {
+it('Rozumím vrátí lištu do klidu: pole „Napiš, nebo vyfoť…“ bez přepisu', async () => {
   const bar = await renderBar(barProps({ voice: 'understood', ...recording }));
 
-  expect(byType(bar, 'TextInput')[0].props.placeholder).toBe('Zeptej se Báry…');
+  expect(byType(bar, 'TextInput')[0].props.placeholder).toBe('Napiš, nebo vyfoť…');
   expect(textsOf(bar)).toEqual([]);
 });
 

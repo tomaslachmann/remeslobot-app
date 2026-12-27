@@ -41,6 +41,14 @@
       [
         "expo-contacts",
         { "contactsPermission": "Přístup ke kontaktům slouží k tomu, aby aplikace poznala, když ti píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Fotoaparát slouží k vyfocení účtenky nebo zakázky, kterou pak pošleš v rozhovoru.",
+          "photosPermission": "Fotky slouží k tomu, aby šla poslat v rozhovoru fotka, kterou vybereš. Ostatní fotky aplikace nevidí.",
+          "microphonePermission": false
+        }
       ]
     ]
   }

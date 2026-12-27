@@ -7,7 +7,7 @@ import { stepSubject } from './stepSubjects';
 
 const revoked = (access?: string) => stepSubject({ change: 'access_revoked', command: null, message: null, proposal: null, ...(access === undefined ? {} : { access }) } as unknown as DrawerStep, defaultAssistant).title;
 
-it('vypnutý přístup pojmenuje druh i tehdy, když ho Účet neukazuje (oznámení, přesměrování hovorů)', () => {
+it('vypnutý přístup pojmenuje druh i tehdy, když ho Účet neukazuje (přesměrování hovorů)', () => {
   expect(revoked('calendar')).toBe('Vypnutí přístupu · Kalendář');
   expect(revoked('notifications')).toBe('Vypnutí přístupu · Oznámení');
   expect(revoked('call_forwarding')).toBe('Vypnutí přístupu · Přesměrování hovorů');
@@ -31,9 +31,9 @@ it('název druhu zná i druh, který Účet neukazuje; neznámý druh nemá nic'
   expect(accessKindTitle('toString')).toBeUndefined();
 });
 
-it('druhy Účtu berou název z téže definice a povolit z Účtu jde právě kalendář a kontakty (stejně jako grantsOnCard na serveru)', () => {
+it('druhy Účtu berou název z téže definice a povolit z Účtu jde právě oznámení, kalendář a kontakty (stejně jako grantsOnCard na serveru)', () => {
   const inAccount = Object.keys(accessKindTitles).flatMap((name) => accessKindOf(name) ?? []);
 
-  expect(inAccount.map((module) => [module.name, module.title])).toEqual([['calendar', 'Kalendář'], ['contacts', 'Kontakty']]);
-  expect(inAccount.filter((module) => module.permission !== undefined).map((module) => module.name)).toEqual(['calendar', 'contacts']);
+  expect(inAccount.map((module) => [module.name, module.title])).toEqual([['calendar', 'Kalendář'], ['contacts', 'Kontakty'], ['notifications', 'Oznámení']]);
+  expect(inAccount.filter((module) => module.permission !== undefined).map((module) => module.name)).toEqual(['calendar', 'contacts', 'notifications']);
 });

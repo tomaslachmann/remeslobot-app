@@ -13,7 +13,7 @@ import { recordingAnnouncement } from '@/ui/bar/voice/recordingAnnouncement';
  * ohlásí „Poslouchám“ dřív, než mikrofon dostane volající, ať ohlášení nezazní do nahrávky.
  */
 export function IdleBar({ text, onMicrophonePress, disabled, ...field }: AskBarInput) {
-  const look = askFieldLook(text);
+  const look = askFieldLook(text, field.attached);
   const startRecording = () => {
     announce(recordingAnnouncement);
     onMicrophonePress();

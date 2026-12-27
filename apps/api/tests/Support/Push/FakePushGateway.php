@@ -37,6 +37,11 @@ final class FakePushGateway implements PushGateway
         return true;
     }
 
+    public function nextStopNeedsNotifications(): bool
+    {
+        return false;
+    }
+
     public function nextStop(array $device, ?NextStop $stop): ?array
     {
         return null;

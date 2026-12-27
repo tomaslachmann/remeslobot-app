@@ -3,7 +3,7 @@ export type AccessOutcome = 'granted' | 'denied';
 
 /**
  * Druh přístupu, který telefon umí povolit z karty nabídky (#1635): modul ve složce podle druhu, ve vlastnosti `permission` modulu druhu v registru `accessKinds` (Účet),
- * s vlastní žádostí o oprávnění systému. Druh bez modulu (oznámení, přesměrování hovorů) karta „Povolit“ nenabídne.
+ * s vlastní žádostí o oprávnění systému. Druh bez modulu (přesměrování hovorů) karta „Povolit“ nenabídne.
  */
 export type AccessKind = {
   /** Umí tohle sestavení aplikace o oprávnění požádat? Bez nativního modulu (starší vývojový build) ne a „Povolit“ se neukáže. */
@@ -14,7 +14,7 @@ export type AccessKind = {
 
 /**
  * Český název každého druhu přístupu na serveru (`AccessKinds`), jedna definice pro Účet (`title` modulu druhu) i pro deník
- * Báry, který pojmenuje i vypnutý druh, který Účet neukazuje (oznámení, přesměrování hovorů). Nový druh na serveru = nový řádek tady.
+ * Báry, který pojmenuje i vypnutý druh, který Účet neukazuje (přesměrování hovorů). Nový druh na serveru = nový řádek tady.
  */
 export const accessKindTitles = {
   calendar: 'Kalendář',

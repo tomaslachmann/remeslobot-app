@@ -32,10 +32,11 @@ interface HeldOffer extends TemplateOffer
     public function waitingQuestion(array $ids): ?Proposal;
 
     /**
-     * Dostal zákazník po okamžiku `$since` k témuž záznamu z `$ids` zprávu téhož účelu, nebo na odeslání čeká? Karta, která
-     * vznikla před ní, už neplatí: řemeslník by jejím schválením poslal totéž podruhé (#2479). Čte ve firmě volajícího.
+     * Proč neplatí karta, která vznikla v okamžiku `$since`, když zákazník po něm k témuž záznamu z `$ids` dostal zprávu
+     * téhož účelu nebo taková na odeslání čeká (schválením by odešlo totéž podruhé, #2479); jinak `null`. Důvod čte
+     * řemeslník u schválené karty. Čte ve firmě volajícího.
      *
      * @param  array<string, string>  $ids
      */
-    public function sentSince(array $ids, CarbonInterface $since): bool;
+    public function supersededSince(array $ids, CarbonInterface $since): ?string;
 }

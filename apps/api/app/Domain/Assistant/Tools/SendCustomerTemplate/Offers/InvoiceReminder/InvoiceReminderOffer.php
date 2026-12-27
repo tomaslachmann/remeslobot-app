@@ -11,6 +11,7 @@ use App\Domain\Documents\Messages\Reminder\InvoiceReminderClaim;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedInvoiceQuestions;
@@ -112,9 +113,9 @@ final readonly class InvoiceReminderOffer implements HeldOffer
         return $this->returned->waitingOn($ids['invoice'] ?? '');
     }
 
-    public function sentSince(array $ids, CarbonInterface $since): bool
+    public function supersededSince(array $ids, CarbonInterface $since): ?string
     {
-        return app(DocumentReminders::class)->since($ids['invoice'] ?? '', $since);
+        return app(DocumentReminders::class)->since($ids['invoice'] ?? '', $since) ? InvoiceStillOpenRecheck::FOLLOWED : null;
     }
 
     public function jobId(array $ids): ?string

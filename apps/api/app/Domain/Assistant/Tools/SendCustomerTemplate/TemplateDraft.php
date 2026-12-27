@@ -196,7 +196,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
      */
     public function outdated(string $companyId, string $proposalId, array $reply): bool
     {
-        return $this->approved($companyId, $proposalId, $reply) === null;
+        return is_string($this->approved($companyId, $proposalId, $reply));
     }
 
     /**
@@ -248,20 +248,24 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Při schválení karty: tvrzení se ověří znovu nad ohniskem karty ({@see self::cardFocus()}) a šablona musí vyjít přesně
-     * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde.
+     * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde. Když zákazník mezitím
+     * totéž dostal, řekne to důvod nabídky ({@see HeldOffer::supersededSince()}).
      * Platná zpráva, kterou nabídka teď drží ({@see HeldOffer}), neodejde s jejím důvodem.
      */
     public function refusal(string $companyId, string $proposalId, array $reply): ?string
     {
         $approved = $this->approved($companyId, $proposalId, $reply);
 
-        return $approved === null ? self::CHANGED : CompanyContext::run($companyId, fn (): ?string => $this->held($approved['offer'], $approved['focus']));
+        return is_string($approved) ? $approved : CompanyContext::run($companyId, fn (): ?string => $this->held($approved['offer'], $approved['focus']));
     }
 
     /** Klíč z nabídky (u termínu s jeho ID) a lhůta šablony, stejně jako při provedení (review #1314 S1). */
     public function delivery(string $companyId, string $proposalId, string $key, array $reply): array
     {
-        $approved = $this->approved($companyId, $proposalId, $reply) ?? throw new LogicException('Schválená zpráva ze šablony se nedá složit; refusal() ji měl odmítnout.');
+        $approved = $this->approved($companyId, $proposalId, $reply);
+        if (is_string($approved)) {
+            throw new LogicException("Schválená zpráva ze šablony se nedá složit; refusal() ji měl odmítnout: {$approved}");
+        }
 
         return ['key' => $approved['offer']->messageKey($approved['ids'], $key), 'valid_until' => $approved['valid_until']];
     }
@@ -277,30 +281,32 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
-     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak `null` (zmizelý tah, subjekt, šablona mimo
-     * katalog, tvrzení neplatí, jiný text, nebo zákazník mezitím totéž dostal, {@see HeldOffer::sentSince()}).
+     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak důvod pro řemeslníka: zákazník mezitím
+     * totéž dostal ({@see HeldOffer::supersededSince()}), nebo {@see self::CHANGED} (zmizelý tah, subjekt, šablona mimo
+     * katalog, tvrzení neplatí, jiný text).
      *
      * @param  array<string, mixed>  $reply
-     * @return array{offer: TemplateOffer, ids: array<string, string>, focus: Focus, valid_until: CarbonImmutable|null}|null
+     * @return array{offer: TemplateOffer, ids: array<string, string>, focus: Focus, valid_until: CarbonImmutable|null}|string
      */
-    private function approved(string $companyId, string $proposalId, array $reply): ?array
+    private function approved(string $companyId, string $proposalId, array $reply): array|string
     {
-        return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): ?array {
+        return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): array|string {
             $template = $reply['template'] ?? null;
             $offer = is_string($template) ? $this->offers->find($template) : null;
             $card = Proposal::query()->find($proposalId, ['id', 'turn_id', 'subject_type', 'subject_id', 'created_at']);
             $focus = $this->cardFocus($companyId, $card);
             if ($offer === null || $card?->created_at === null || $focus === null) {
-                return null;
+                return self::CHANGED;
             }
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
-            if ($offer instanceof HeldOffer && $offer->sentSince($ids, $card->created_at)) {
-                return null;
+            $superseded = $offer instanceof HeldOffer ? $offer->supersededSince($ids, $card->created_at) : null;
+            if ($superseded !== null) {
+                return $superseded;
             }
             $draft = $this->compose($companyId, $offer, $ids, $focus);
             if (is_string($draft) || $draft['text'] !== ($reply['text'] ?? null) || $draft['link']?->ref !== data_get($reply, 'link.ref')) {
-                return null;
+                return self::CHANGED;
             }
 
             return ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']];

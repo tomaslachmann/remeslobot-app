@@ -8,7 +8,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
@@ -65,7 +64,10 @@ use Tests\Support\Rooms;
  * | řemeslník neodpoví a Bára po dni nabídne zrušení | myšlení počká dál |
  * | přijde další platba, takže „ano“ už nic nepošle | připomínku zbytku nedrží; „ano“ na starou otázku nic nepošle |
  * | otázka je na odpověď se zůstatkem, ne na připomínku | myšlení počká, na pokyn řemeslníka karta vznikne |
- * | karta s připomínkou (první i další) vznikla těsně před otázkou a řemeslník schválí obojí, v libovolném pořadí | odejde jedna, to druhé nic nepošle |
+ * | karta s připomínkou (první i další) vznikla těsně před otázkou a řemeslník schválí obojí, v libovolném pořadí | odejde jedna, to druhé nic nepošle a řekne, že mezitím odešla jiná |
+ * | řekne „ne“, myšlení připraví novou kartu a na otázku k platbě řekne „Nezaplatil, připomeň“ | odejde zastavená; nová karta po schválení řekne totéž, a když ji neotevře, po odeslání se stáhne |
+ * | po vzniku karty odejde připomínka jiné faktury | karta platí dál a po schválení odejde |
+ * | „Nezaplatil, připomeň“ přijde, až když Bára nabídla otázku zrušit | zastavená odejde a otázka se stáhne |
  * Bez čekající otázky: starší připomínka puštěná až po novější se počítá jako pozdější, takže se novější nenabídne.
  */
 
@@ -185,6 +187,31 @@ function returnedReminderAsked(object $test): array
 function returnedReminderAsks(Proposal $question): string
 {
     return ProposeDecision::PENDING.' '.sprintf(CardInResult::ON_CARD, $question->payload['text']);
+}
+
+/** Co karta říká po schválení. */
+function returnedReminderSpoken(object $test, string $card): ?string
+{
+    return CompanyContext::run($test->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($card)));
+}
+
+/**
+ * Na otázku po stornu řekl „ne“, myšlení připravilo novou kartu a na otázku k platbě řekl v 9:05 „Nezaplatil, připomeň“:
+ * zastavená připomínka čeká na odeslání. Vrátí novou kartu.
+ */
+function returnedReminderSuperseded(object $test): Proposal
+{
+    $question = returnedReminderQuestion($test);
+    ($test->answer)($question->id, ['decision' => 'decline']);
+    returnedReminderThought($test);
+    [$card] = ($test->waiting)();
+    $payment = InvoiceReminders::question($test->company, $test->room, $test->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:05');
+    ($test->answer)($payment, ['option' => PaymentChoices::REMIND]);
+    expect(($test->statuses)())->toBe([OutboundStatus::Queued]);
+
+    return $card;
 }
 
 /** Šablony čekajících karet s připomínkou. @return list<string|null> */
@@ -424,8 +451,7 @@ it('karta s připomínkou vznikla těsně před otázkou: řemeslník ji schvál
     Outbound::dispatch('2026-11-24 09:20');
 
     expect(($this->statuses)())->toBe([...$sent, ...($cardFirst ? [OutboundStatus::Withdrawn, OutboundStatus::Sent] : [OutboundStatus::Sent])])
-        ->and(CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($two->id))))
-        ->toBe('Schváleno, ale nešlo to: '.($cardFirst ? InvoiceStillOpenRecheck::FOLLOWED : TemplateDraft::CHANGED));
+        ->and(returnedReminderSpoken($this, $two->id))->toBe('Schváleno, ale nešlo to: '.InvoiceStillOpenRecheck::FOLLOWED);
 })->with(['první' => InvoiceReminderTemplate::NAME, 'další' => InvoiceNextReminderTemplate::NAME])->with(['napřed kartu' => true, 'napřed otázku' => false]);
 
 it('karta zastarala, protože připomínka mezitím odešla po otázce: na „připomeň“ vznikne nová a po „ano“ odejde', function () {
@@ -450,6 +476,71 @@ it('karta zastarala, protože připomínka mezitím odešla po otázce: na „p�
     Outbound::dispatch('2026-11-24 09:20');
 
     expect(($this->statuses)())->toBe([OutboundStatus::Sent, OutboundStatus::Sent, OutboundStatus::Sent]);
+});
+
+// Review #2520 kolo 2, S1: žádný údaj platit nepřestal, zákazník připomínku právě dostal.
+it('karta z myšlení po „ne“ a pak „Nezaplatil, připomeň“: schválená karta řekne, že mezitím odešla jiná', function (bool $sent) {
+    $card = returnedReminderSuperseded($this);
+    if ($sent) {
+        Outbound::dispatch('2026-11-24 09:10');
+    }
+
+    ($this->answer)($card->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:20');
+
+    expect(returnedReminderSpoken($this, $card->id))->toBe('Schváleno, ale nešlo to: '.InvoiceStillOpenRecheck::FOLLOWED)
+        ->and(($this->statuses)())->toBe([OutboundStatus::Sent]);
+})->with(['jiná čeká na odeslání' => [false], 'jiná odešla' => [true]]);
+
+it('zastaralá karta se stáhne, až jiná připomínka odejde; dokud ji jde vrátit, karta čeká', function () {
+    $card = returnedReminderSuperseded($this);
+    $before = Proposals::load($this->company, $card->id)->status;
+
+    Outbound::dispatch('2026-11-24 09:10');
+    InvoiceReminders::consume();
+
+    expect($before)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $card->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(($this->statuses)())->toBe([OutboundStatus::Sent]);
+});
+
+it('připomínka jiné faktury kartu nezneplatní ani nestáhne: po schválení odejde', function () {
+    returnedReminderFirstSent($this);
+    Outbound::at('2026-11-24 09:00');
+    returnedReminderThought($this, InvoiceNextReminderTemplate::NAME);
+    [$card] = ($this->waiting)();
+    $other = InvoiceReminders::issued($this->company, $this->job);
+    BlindFake::knows($other, 'z přípravy testu');
+    Outbound::at('2026-11-24 09:05');
+    returnedReminderThought($this, invoice: $other);
+    ($this->answer)(($this->waiting)()[1]->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:10');
+    InvoiceReminders::consume();
+    $waiting = array_column(($this->waiting)(), 'id');
+
+    ($this->answer)($card->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:20');
+
+    expect($waiting)->toBe([$card->id])
+        ->and(($this->statuses)())->toBe([OutboundStatus::Sent, OutboundStatus::Sent, OutboundStatus::Sent]);
+});
+
+it('„Nezaplatil, připomeň“ stáhne i otázku, kterou Bára po dni nabídla zrušit', function () {
+    $question = returnedReminderQuestion($this);
+    Outbound::at('2026-11-25 10:00');
+    Proposals::followUp();
+    InvoiceReminders::consume();
+    $offered = Proposals::load($this->company, $question->id)->status;
+    $payment = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-25 10:05');
+
+    ($this->answer)($payment, ['option' => PaymentChoices::REMIND]);
+    Outbound::dispatch('2026-11-25 10:10');
+
+    expect($offered)->toBe(ProposalStatus::CancelOffered)
+        ->and(Proposals::load($this->company, $question->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(($this->statuses)())->toBe([OutboundStatus::Sent]);
 });
 
 // Review #2453 kolo 2, L2: rozhoduje, kdy připomínka odešla, ne kdy vznikla.

@@ -65,9 +65,9 @@ final readonly class InvoiceNextReminderOffer implements HeldOffer
         return $this->first->waitingQuestion($ids);
     }
 
-    public function sentSince(array $ids, CarbonInterface $since): bool
+    public function supersededSince(array $ids, CarbonInterface $since): ?string
     {
-        return $this->first->sentSince($ids, $since);
+        return $this->first->supersededSince($ids, $since);
     }
 
     public function jobId(array $ids): ?string

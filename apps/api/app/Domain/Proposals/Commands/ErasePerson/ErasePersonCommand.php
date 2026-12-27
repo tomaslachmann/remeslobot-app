@@ -52,9 +52,10 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
      * (#1569), nepodepsané dokumenty zmizí (#2297). Od výmazu tahů rozhovoru mizí i části rozhovoru s Bárou, kde s údaji
      * pracovala, včetně souborů z nich (zakladatel 24. 12. 2026: „Ano, takhle s #2351 (Doporučeno)“). U zakázky
      * s vystaveným dokladem zůstanou i odeslané nabídky, které zákazník nepřijal (`QuoteBasis`). Karta to neříká, zakladatel
-     * 24. 12. 2026 rozhodl znění neměnit („Jak predtim“).
+     * 24. 12. 2026 rozhodl znění neměnit („Jak predtim“). Nevystavené faktury a dobropisy mizí taky a karta je jmenuje
+     * (#1570, zakladatel 27. 12. 2026: „Ano, touto větou (Recommended)“).
      */
-    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, části našeho rozhovoru, kde jsem s jeho údaji pracovala, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
+    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, části našeho rozhovoru, kde jsem s jeho údaji pracovala, poznámky, nepřijaté nabídky, nevystavené faktury a dobropisy a dokumenty psané pro něj. '
         .'Zůstanou vystavené doklady, přijaté nabídky, účtenky a všechno podepsané. Budoucí termíny zruším.%s%s%s Vrátit se to nedá.';
 
     private const string OPEN = ' Otevřené zakázky uzavřu: %s.';

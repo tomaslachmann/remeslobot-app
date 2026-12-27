@@ -26,7 +26,7 @@ vi.mock('@/account/accessGrants/kinds/accessKinds', () => {
     },
   };
 
-  return { accessKindOf: (name: string) => (name === 'calendar' ? { permission: calendar } : name === 'notifications' ? { permission: calendar, denied: () => 'Karty uvidíš jen v aplikaci.' } : undefined) };
+  return { accessKindOf: (name: string) => (name === 'calendar' ? { permission: calendar } : name === 'notifications' ? { permission: calendar, denied: () => 'Telefon oznámení nepovolil, takže ti žádná nepřijdou.' } : undefined) };
 });
 
 beforeEach(() => {
@@ -172,9 +172,9 @@ it('po zamítnutí systémem mluví karta o parťákovi jeho jménem (#457)', ()
 it('odmítnutá oznámení mají na kartě vlastní vysvětlení s cestou do nastavení a nic nepošlou', async () => {
   phone.outcome = 'denied';
   const { answer, target: server } = target();
-  await expect(choiceOf('Povolit', offer('notifications')).send(server, 'key-1' as never)).rejects.toThrow('Karty uvidíš jen v aplikaci.');
+  await expect(choiceOf('Povolit', offer('notifications')).send(server, 'key-1' as never)).rejects.toThrow('Telefon oznámení nepovolil, takže ti žádná nepřijdou.');
   expect(answer).not.toHaveBeenCalled();
 
-  const card = await show(offer('notifications'), { ...idle, failure: 'Karty uvidíš jen v aplikaci.' });
+  const card = await show(offer('notifications'), { ...idle, failure: 'Telefon oznámení nepovolil, takže ti žádná nepřijdou.' });
   expect(buttonNamed(card, 'Otevřít nastavení')).toBeDefined();
 });

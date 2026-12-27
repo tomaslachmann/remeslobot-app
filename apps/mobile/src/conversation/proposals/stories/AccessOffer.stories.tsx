@@ -24,7 +24,7 @@ const calendar: ProposalOf<'question'> = {
 const notifications: ProposalOf<'question'> = {
   ...calendar,
   id: 'p-access-notifications',
-  payload: { kind: 'access_offer', access: 'notifications', text: 'Dám ti vědět, když se někdo ozve.', sees: 'Budu ti posílat upozornění do telefonu. Bez nich uvidíš karty jen v aplikaci. Z telefonu nic nevidím.' },
+  payload: { kind: 'access_offer', access: 'notifications', text: 'Dám ti vědět, když se někdo ozve.', sees: 'Pošlu ti oznámení, když od tebe budu něco potřebovat nebo pro tebe budu mít zprávu. Bez oznámení to uvidíš, až otevřeš aplikaci.' },
 };
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };

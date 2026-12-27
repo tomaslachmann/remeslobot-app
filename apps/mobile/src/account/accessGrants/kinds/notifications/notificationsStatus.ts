@@ -4,10 +4,10 @@ import { openPhoneSettings, requestOrDenied } from '@/access/phoneAccess';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { AccessKindStatus } from '../accessStatuses';
 
-/** Texty stavu oznámení (#304). Tykání; volby agenta ke schválení zakladatelem. */
+/** Texty stavu oznámení (#304). Znění schválil zakladatel 27. 12. 2026. */
 export const notificationsStatusTexts = {
-  denied: 'Oznámení jsou v telefonu vypnutá, karty uvidíš jen v aplikaci. Zapni je v nastavení telefonu.',
-  unasked: 'Tenhle telefon oznámení ještě nepovolil.',
+  denied: 'Oznámení jsou v telefonu vypnutá, takže ti žádná nepřijdou. Zapneš je v nastavení telefonu.',
+  unasked: 'Na tomhle telefonu ještě nemáš oznámení povolená, takže ti sem žádná nepřijdou.',
 } as const;
 
 const queryKey = ['notifications-permission'];

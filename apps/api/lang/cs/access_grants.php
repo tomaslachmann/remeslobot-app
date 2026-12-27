@@ -10,7 +10,8 @@ return [
     'kinds' => [
         'notifications' => [
             'to' => 'k oznámením',
-            'sees' => 'Budu ti posílat upozornění do telefonu. Bez nich uvidíš karty jen v aplikaci. Z telefonu nic nevidím.',
+            // Oznámení z telefonu nic nečtou, proto bez věty, co Bára neuvidí (zakladatel 27. 12. 2026).
+            'sees' => 'Pošlu ti oznámení, když od tebe budu něco potřebovat nebo pro tebe budu mít zprávu. Bez oznámení to uvidíš, až otevřeš aplikaci.',
         ],
         'calendar' => [
             'to' => 'ke kalendáři',

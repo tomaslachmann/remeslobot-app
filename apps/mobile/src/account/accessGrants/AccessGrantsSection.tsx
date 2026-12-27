@@ -17,7 +17,7 @@ import { useAccessGrants, useChangeAccess, type AccessGrantsRead } from './useAc
 
 /**
  * Oddíl Přístupy v Účtu (#1636, UC-4): přístupy, které dnes něco dělají (oznámení, kalendář, kontakty), s vypínačem, větou co
- * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data nebo zastaví upozornění, proto se napřed potvrdí
+ * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data nebo zastaví oznámení, proto se napřed potvrdí
  * a potvrzení řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82). Vypínač je aktivní i u přístupu, který
  * Bára nabídla a čeká na kartě: zapnutí z Účtu je táž cesta jako „Povolit“ na kartě a server kartu zároveň vyřídí
  * (rozhodnutí zakladatele 21. 12. 2026 v #1636).
@@ -93,7 +93,8 @@ function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<
   const assistant = useAssistant();
   const { module, on, grant } = row;
   const showSwitch = on || available;
-  const notes = [module.sees(assistant), module.hidden];
+  const notes = [module.sees(assistant)];
+  if (module.hidden !== undefined) notes.push(module.hidden);
   if (grant.state === 'revoked') notes.push(module.without(assistant));
   // Povolení systému telefonu po vypnutí zůstává (UC-4 v #82); druh bez něj (`permission`) o něm nemluví.
   if (grant.state === 'revoked' && module.permission !== undefined) notes.push(texts.alsoInPhoneSettings);

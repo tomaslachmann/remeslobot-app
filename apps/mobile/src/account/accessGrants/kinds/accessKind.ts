@@ -17,7 +17,8 @@ export type AccessKindModule = {
   readonly title: string;
   /** Věty o parťákovi nesou jeho jméno a zájmeno v jeho rodě z API (#457). */
   readonly sees: ByAssistant;
-  readonly hidden: string;
+  /** Jen u druhu, který z telefonu něco čte; oznámení nic nečtou, a tak ji nemají (zakladatel 27. 12. 2026). */
+  readonly hidden?: string;
   readonly without: ByAssistant;
   readonly forgets: ByAssistant;
   /** Věta, když systém telefonu oprávnění nedal; druh bez ní má společnou (`proposalTexts.accessOffer.denied`). */

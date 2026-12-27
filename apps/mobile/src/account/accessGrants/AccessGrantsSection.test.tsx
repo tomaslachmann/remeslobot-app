@@ -413,7 +413,7 @@ it('odmítnutá oznámení: nic se nezapíše, o token si neřekne a Účet vysv
 
   expect(writes(server)).toEqual([]);
   expect(phone.pushToken).not.toHaveBeenCalled();
-  expect(textsOf(screen)).toContain('Telefon oznámení nepovolil, takže karty uvidíš jen v aplikaci. Povolit je můžeš v nastavení telefonu.');
+  expect(textsOf(screen)).toContain('Telefon oznámení nepovolil, takže ti žádná nepřijdou. Povolit je můžeš v nastavení telefonu.');
   expect(buttonNamed(screen, 'Otevřít nastavení')).toBeDefined();
 });
 
@@ -436,12 +436,16 @@ it('vypnutí oznámení řekne, co přestane, a odebere přístup na serveru', a
     },
   );
   await press(switchNamed(screen, 'Oznámení'));
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Oznámení?', 'Bára ti přestane posílat upozornění do telefonu. Karty uvidíš jen v aplikaci.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Oznámení?', 'Bára ti přestane posílat oznámení. Co je nového, uvidíš, až otevřeš aplikaci.']));
   expect(writes(server)).toEqual([]);
 
   await press(buttonNamed(screen, 'Vypnout'));
   expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['DELETE', `${GRANTS}/notifications`]]);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Z telefonu nic nevidí.', 'Karty uvidíš jen v aplikaci.', IN_PHONE_SETTINGS]));
+  const notes = ['Bára ti pošle oznámení, když od tebe něco potřebuje nebo pro tebe má zprávu.', 'Oznámení teď nechodí. Co je nového, uvidíš, až otevřeš aplikaci.', IN_PHONE_SETTINGS];
+  // Oznámení z telefonu nic nečtou: žádná věta o tom, co Bára nevidí, ani prázdný řádek místo ní.
+  expect(switchNamed(screen, 'Oznámení')?.props.accessibilityHint).toBe(notes.join(' '));
+  const texts = textsOf(screen);
+  expect(texts.slice(texts.indexOf(notes[0]!), texts.indexOf(notes[0]!) + notes.length)).toEqual(notes);
 });
 
 it('sestavení bez modulu oznámení se telefonu na jejich stav neptá', async () => {
@@ -454,7 +458,7 @@ it('sestavení bez modulu oznámení se telefonu na jejich stav neptá', async (
 it('oznámení vypnutá v telefonu Účet ohlásí s cestou do nastavení; povolená neříkají nic navíc', async () => {
   phone.permission = { granted: false, status: 'denied', canAskAgain: false };
   const off = await open(() => notifications('granted'));
-  expect(textsOf(off.screen)).toContain('Oznámení jsou v telefonu vypnutá, karty uvidíš jen v aplikaci. Zapni je v nastavení telefonu.');
+  expect(textsOf(off.screen)).toContain('Oznámení jsou v telefonu vypnutá, takže ti žádná nepřijdou. Zapneš je v nastavení telefonu.');
   expect(buttonNamed(off.screen, 'Otevřít nastavení')).toBeDefined();
 
   phone.permission = { granted: true, status: 'granted', canAskAgain: true };
@@ -466,10 +470,10 @@ it('telefon, který se na oznámení ještě neptal, je povolí odsud a hlášen
   phone.permission = { granted: false, status: 'undetermined', canAskAgain: true };
   phone.notifications.mockImplementationOnce(async () => (phone.permission = { granted: true, status: 'granted', canAskAgain: true }));
   const { screen } = await open(() => notifications('granted'));
-  expect(textsOf(screen)).toContain('Tenhle telefon oznámení ještě nepovolil.');
+  expect(textsOf(screen)).toContain('Na tomhle telefonu ještě nemáš oznámení povolená, takže ti sem žádná nepřijdou.');
 
   await press(buttonNamed(screen, 'Povolit'));
 
   expect(phone.notifications).toHaveBeenCalledOnce();
-  expect(textsOf(screen)).not.toContain('Tenhle telefon oznámení ještě nepovolil.');
+  expect(textsOf(screen)).not.toContain('Na tomhle telefonu ještě nemáš oznámení povolená, takže ti sem žádná nepřijdou.');
 });

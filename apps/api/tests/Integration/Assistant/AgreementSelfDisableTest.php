@@ -24,6 +24,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\Actions\EndRule;
@@ -31,6 +32,8 @@ use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -65,7 +68,8 @@ use Tests\Support\Rules;
  * | myšlení nad firmou, odkaz na dohodu firmy | karta nese verzi, složka `company` |
  * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
- * | třetí „ne“ v noci (22–6) | dohoda vypnutá hned, zpráva jednou v 6:00 (#2480) |
+ * | třetí „ne“, které řemeslník sám dal v noci (22–6) | dohoda vypnutá hned a zpráva hned, jednou (#2497) |
+ * | třetí „ne“ v noci za řemeslníka dala dohoda, nebo se k němu Bára dostala až po hodině (výpadek) | dohoda vypnutá, zpráva jednou v 6:00 (#2480, #2497) |
  * | táž dohoda do rána potvrzená znovu | zpráva nepřijde (review #2485 S1) |
  * | odložená zpráva se spustí až v další noci (výpadek) | nic, přijde jednou v 6:00 |
  * | odložená zpráva selže po všech pokusech | nová řada za hodinu, jen ve dne |
@@ -83,7 +87,10 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    DatabaseClock::reset();
+});
 
 beforeEach(function () {
     // Den, ať zpráva o vypnutí nečeká na ráno; čas stojí, posouvá ho každá karta (`selfDisableDecide()`).
@@ -293,8 +300,13 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
         ->and(CompanyActions::run($company, new EndRule($version), actor: Actor::tradesman($company->id, $decider))->data['code'] ?? null)->toBe('rule_already_ended');
 });
 
-/** Dohoda, kterou `$decider` třetím „ne“ vypnul ve chvíli `$at`; odložená zpráva zůstane ve falešné frontě. @return array{Company, string, string} firma, verze a řemeslník */
-function selfDisabledAt(string $at): array
+/**
+ * Dohoda, která se vypnula ve chvíli `$at`: třetí „ne“ dal řemeslník `$decider` o `$minutes` minut dřív, víc než 60 je
+ * výpadek konzumenta. `$byAgreement`: „ne“ za něj dala dohoda. Odložená zpráva zůstane ve falešné frontě.
+ *
+ * @return array{Company, string, string} firma, verze a řemeslník
+ */
+function selfDisabledAt(string $at, int $minutes = 61, bool $byAgreement = false): array
 {
     Queue::fake([RunAssistantTurn::class, AnnounceDisabledAgreement::class]);
     $company = Companies::create('Truhlářství Novák');
@@ -303,15 +315,31 @@ function selfDisabledAt(string $at): array
     $decider = Proposals::tradesman($company);
     selfDisableDecide($company, $room, $version, userId: $decider);
     selfDisableDecide($company, $room, $version, userId: $decider);
+    DatabaseClock::freeze(Appointments::at($at)->subMinutes($minutes));
+    test()->travelTo(Appointments::at($at)->subMinutes($minutes));
+    $third = selfDisableCard($company, $room, $version);
+    Proposals::answer($company, $decider, $third, ['decision' => 'decline']);
+    if ($byAgreement) {
+        // Znak, který vedle odpovědi zapisuje `Decisions::answerByAgreement()`.
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $third)->update(['answer' => json_encode(['decision' => 'decline', Answer::BY_AGREEMENT => true])]);
+    }
     test()->travelTo(Appointments::at($at));
-    selfDisableDecide($company, $room, $version, userId: $decider);
+    Turns::drainEvents();
     expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto);
 
     return [$company, $version, $decider];
 }
 
-it('třetí „ne“ v noci dohodu vypne hned, ale zpráva o tom počká do 6:00 a přijde jednou', function (string $at) {
-    [$company, , $decider] = selfDisabledAt($at);
+it('třetí „ne“, které řemeslník sám dal v noci, dohodu vypne a zpráva o tom přijde hned, bez fronty a jednou', function (string $at, int $minutes) {
+    [$company, , $decider] = selfDisabledAt($at, $minutes);
+
+    expect(selfDisableNotices($company))->toBe([sprintf(AnnounceDisabledAgreement::TEXT[0][0], 'Nabídky urguj po pěti dnech')])
+        ->and(selfDisableNoticeSubjects($company))->toBe(["conversation:{$decider}"]);
+    Queue::assertNotPushed(AnnounceDisabledAgreement::class);
+})->with(['23:00' => ['2026-11-09 23:00', 0], '5:59' => ['2026-11-10 05:59', 0], 'do hodiny od „ne“' => ['2026-11-09 23:59', 59]]);
+
+it('vypnutí v noci, které není reakcí na právě dané „ne“ řemeslníka: zpráva počká do 6:00 a přijde jednou', function (string $at, int $minutes, bool $byAgreement) {
+    [$company, , $decider] = selfDisabledAt($at, $minutes, $byAgreement);
 
     expect(selfDisableNotices($company))->toBe([]);
     $notice = Queue::pushed(AnnounceDisabledAgreement::class)->sole();
@@ -322,9 +350,14 @@ it('třetí „ne“ v noci dohodu vypne hned, ale zpráva o tom počká do 6:00
     app()->call([$notice, 'handle']);
     expect(selfDisableNotices($company))->toBe([sprintf(AnnounceDisabledAgreement::TEXT[0][0], 'Nabídky urguj po pěti dnech')])
         ->and(selfDisableNoticeSubjects($company))->toBe(["conversation:{$decider}"]);
-})->with(['22:00' => '2026-11-09 22:00', '5:59' => '2026-11-10 05:59']);
+})->with([
+    'výpadek, 22:00' => ['2026-11-09 22:00', 61, false],
+    'výpadek, 5:59' => ['2026-11-10 05:59', 61, false],
+    'hodina od „ne“' => ['2026-11-10 00:00', 60, false],
+    'odpověď dohody' => ['2026-11-09 23:00', 0, true],
+]);
 
-it('třetí „ne“ na hranici dne: zpráva přijde hned, bez fronty', function (string $at) {
+it('vypnutí na hranici dne: zpráva přijde hned, bez fronty, i když „ne“ padlo dávno', function (string $at) {
     [$company] = selfDisabledAt($at);
 
     expect(selfDisableNotices($company))->toHaveCount(1);

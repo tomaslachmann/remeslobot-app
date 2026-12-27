@@ -11,6 +11,6 @@ enum NoticeOccasion
     /** Běží lhůty nezaplaceného předplatného (#320). */
     case Unpaid;
 
-    /** Platba nezaplacení právě ukončila. */
+    /** Platba právě ukončila, co Bára předtím ohlásila: nezaplacení, nebo úsporný režim po konci zkušebního období (#2501). */
     case Paid;
 }

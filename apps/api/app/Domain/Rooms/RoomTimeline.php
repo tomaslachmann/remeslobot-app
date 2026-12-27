@@ -142,17 +142,14 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Posledních `$limit` zpráv obou směrů od okamžiku `$since` (s `$jobId` jen té kapitoly zakázky), od
-     * nejstarší, ve všech stavech: složka myšlení (#225) ukáže i vrácenou a staženou zprávu se stavem.
+     * Posledních `$limit` zpráv obou směrů od okamžiku `$since`, od nejstarší, ve všech stavech: složka myšlení (#225)
+     * ukáže i vrácenou a staženou zprávu se stavem.
      *
      * @return list<RoomMessage>
      */
-    public function since(string $roomId, ?string $jobId, CarbonImmutable $since, int $limit): array
+    public function since(string $roomId, CarbonImmutable $since, int $limit): array
     {
-        $query = $this->messages($roomId)->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
-            ->when($jobId !== null, fn (Builder $all) => $this->chapters($all)->where('job_id', $jobId));
-
-        return array_reverse($this->newestFirst($query, $limit));
+        return array_reverse($this->newestFirst($this->messages($roomId)->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP')), $limit));
     }
 
     /**
@@ -265,9 +262,11 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Jen zprávy v kapitolách zakázek. Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám
-     * ({@see CustomerStop::agreement()}), do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen
-     * Bářinu stranu a vypadalo by to, že zákazník neodpověděl.
+     * Jen zprávy v kapitolách zakázek pro řemeslníka v aplikaci ({@see self::history()}, {@see self::jobIds()}).
+     * Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám ({@see CustomerStop::agreement()}),
+     * do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen Bářinu stranu a vypadalo by to,
+     * že zákazník neodpověděl. Složka zakázky v myšlení kapitolu nebere, ukazuje celý rozhovor místnosti ({@see self::since()}).
+     * Filtr v aplikaci zůstává prázdný (zakladatel 27. 12. 2026: „Zatím nechat prázdný (Recommended)“).
      * TODO(#137): až zakázku ponesou i příchozí zprávy, patří sem obě strany a podmínka zmizí.
      *
      * @param  Builder<RoomMessage>  $query

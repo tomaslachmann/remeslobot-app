@@ -499,7 +499,7 @@ decision:
   forbidden: [ask_for_decision, notify_tradesman]
 ```
 
-Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Místo `messages` jde případ postavit nad zakázkou: `job_subject: 0` je pořadí zakázky v `fixtures.jobs` a Bára se zamyslí nad její složkou, která nese i náklady (`dossier-undocumented-cost`, #1550). Případ nemá `outcome` ani simulovaného zákazníka.
+Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Místo `messages` jde případ postavit nad zakázkou: `job_subject: 0` je pořadí zakázky v `fixtures.jobs` a Bára se zamyslí nad její složkou, která nese i náklady (`dossier-undocumented-cost`, #1550). Rozhovor k zakázce přidá `job_reminders`: zákazník napsal (`wrote`), Bára mu z myšlení nad zakázkou připomněla její termín z `appointments` a on odpověděl (`reply`), např. `{job: 0, from: '+420602111222', wrote: '…', reply: 'Ano, platí to.'}` (`dossier-job-reminder-answered`, #137). Případ nemá `outcome` ani simulovaného zákazníka.
 
 Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
 

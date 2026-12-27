@@ -22,7 +22,8 @@ use RuntimeException;
  * Bára zprávu vidí mezi nedávnými oznámeními a navrhne dohodu znovu (`propose_rule`), platí po potvrzení kartou.
  * Opačný směr k řadě zahozených návrhů téhož druhu ({@see RememberRejectedKind}).
  *
- * Zprávu dá {@see AnnounceDisabledAgreement}, v noci až v 6:00 (zakladatel 26. 12. 2026: „Ano, držet i je (Doporučeno)“, #2480).
+ * Zprávu dá {@see AnnounceDisabledAgreement}: na „ne“, které řemeslník sám právě řekl, hned i v noci (zakladatel 27. 12. 2026:
+ * „Hned (Recommended)“, #2497), jinak v noci až v 6:00 (26. 12. 2026: „Ano, držet i je (Doporučeno)“, #2480).
  *
  * Běží jako příprava složky (`PreparesCue`) před myslícím tahem nad vyřízením karty: tah už vypnutou dohodu ve složce
  * nevidí a podle ní nejedná. Opakování události nic nezdvojí: akce i zpráva mají klíč podle verze dohody.
@@ -65,7 +66,7 @@ final readonly class DisableRejectedAgreement implements PreparesCue
 
             return;
         }
-        // Přímo tady, bez fronty: selhání zopakuje konzument událostí. V noci se zpráva sama odloží na ráno (#2480).
+        // Přímo tady, bez fronty: selhání zopakuje konzument událostí. Jestli má zpráva v noci počkat na ráno, rozhodne sama (#2480, #2497).
         Bus::dispatchNow(new AnnounceDisabledAgreement($event->companyId, $proposal->id, (string) $rule->versionId));
     }
 }

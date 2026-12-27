@@ -1,9 +1,11 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
+use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -24,6 +26,9 @@ use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\UndoMessage;
+use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -43,13 +48,14 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversation\CustomerReplyCards;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
  * V noci (22:00–06:00 času firmy) řemeslníkovi od Hlídače nepřijde nic, co není odpovědí na jeho vlastní čin (#2472,
- * zakladatel 26. 12. 2026: „Ano, všechny do rána (Doporučeno)“; #2480, odpověď ve 23:00: „Vyřídit hned“). Drží to kód: model v testech pokyn poruší a ptá se vždycky. Šev 3 s konzumenty a plánovačem.
+ * zakladatel 26. 12. 2026: „Ano, všechny do rána (Doporučeno)“; #2480, odpověď ve 23:00: „Vyřídit hned“; #2497, vlastní změna v aplikaci: „Hned, do hodiny (Recommended)“). Drží to kód: model v testech pokyn poruší a ptá se vždycky. Šev 3 s konzumenty a plánovačem.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -62,7 +68,11 @@ use Tests\Support\Rules;
  * | kartu rozhodl řemeslník | podnět projde hodinu od rozhodnutí, pak čeká na ráno |
  * | za řemeslníka odpověděla dohoda, kartu stáhla Bára nebo zákazník | čeká na ráno |
  * | řemeslník kartu v noci zrušil | projde |
- * | „Uvolnit“ na kartě ve 23:00 | podnět z uvolnění projde; uvolnění mimo kartu čeká na ráno |
+ * | „Uvolnit“ na kartě ve 23:00 | podnět z uvolnění projde; když za něj kartu vyřídila dohoda, čeká na ráno |
+ * | člen firmy ve 23:00 sám uvolní termín v aplikaci mimo kartu | podnět projde hodinu od úkonu, pak čeká na ráno |
+ * | tentýž úkon Báry na jeho pokyn, Báry samotné, kódu za řemeslníka nebo systému; zákazník termín zruší | čeká na ráno |
+ * | dva vlastní úkony za noc | každý má svou hodinu |
+ * | ve 23:00 vrátí Bářinu zprávu a Bára z toho píše zákazníkovi bez karty | tah hned, zpráva odejde až po začátku okna |
  * | porada, kterou si řemeslník dohodl na 5:30 | proběhne v 5:30 |
  *
  * Oznámení kódu po verdiktu jiné stráže: srážka v `CollisionRetriesTest`, změna termínu v `SkippedChangeNoticeTest`.
@@ -140,6 +150,32 @@ function nightTake(object $test, string $type, string $subject, string $at): arr
     $test->travelTo(Appointments::at($at));
 
     return CompanyActions::run($test->company, new TakeCues($type, $subject, (string) Str::uuid7()))->data['cue_ids'];
+}
+
+/** Podnět z poslední události `$type` agregátu `$id`; událost už zpracovaly konzumenty. */
+function nightCueOf(object $test, string $type, string $id): AssistantCue
+{
+    return CompanyContext::run($test->company->id, fn () => AssistantCue::query()->where('source_ref', app(EventLog::class)->latest($type, $id)?->id)->sole());
+}
+
+/** Jako {@see nightCueOf()}, událost se ale stala v čase `$at`: čas jí dávají skutečné hodiny databáze. Konzumenty pustí až potom. */
+function nightCueAt(object $test, string $type, string $id, string $at): AssistantCue
+{
+    $event = (string) CompanyContext::run($test->company->id, fn () => app(EventLog::class)->latest($type, $id)?->id);
+    expect(DB::connection(Connections::OWNER)->update('update domain_events set occurred_at = ? where id = ?', [Appointments::at($at)->toIso8601String(), $event]))->toBe(1);
+    CustomerReplyCards::drain();
+
+    return nightCueOf($test, $type, $id);
+}
+
+/** Uvolnění termínu, které zapsal `$kind` bez stropu verdiktu (vypršelá lhůta, dohoda): stojí tu jako událost přímo v logu. */
+function nightReleasedBy(object $test, ActorKind $kind, string $id): void
+{
+    CompanyContext::run($test->company->id, fn () => DB::transaction(function () use ($test, $kind, $id) {
+        $held = DB::table('domain_events')->where('aggregate_id', $id)->orderByDesc('seq')->value('causation_id');
+        DB::select("select set_config('app.in_action', ?, true)", [$test->company->id]);
+        app(EventLog::class)->append(new EventCause($test->company->id, $kind->value, null, (string) $held, direct: true), AppointmentReleased::class, $id, ['job_id' => $test->scene->jobId, 'reason' => 'expired']);
+    }));
 }
 
 it('zákazník napíše ve 2:01: řemeslníkovi v noci nic nepřijde, i když by se model ptal, a ráno se podnět vykoná jednou', function () {
@@ -292,20 +328,122 @@ it('stažená karta: řemeslníkovo zrušení projde hned, stažení Bárou nebo
         ->and(in_array($cue, nightTake($this, 'room', $room, '2026-11-09 23:01'), true))->toBe($byTradesman);
 })->with(['řemeslník', 'Bára', 'zákazník']);
 
-it('podnět z příkazu, který provedla karta rozhodnutá řemeslníkem v noci, projde hned; tentýž úkon mimo kartu čeká', function (bool $byCard) {
+it('podnět z příkazu karty: karta rozhodnutá řemeslníkem v noci projde hned, vyřízená dohodou čeká', function (bool $byAgreement) {
     $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
-    $version = $this->scene->load($id)->version;
-    $card = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $version], $id, subjectType: 'appointment'));
+    $card = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $this->scene->load($id)->version], $id, subjectType: 'appointment'));
     CustomerReplyCards::drain();
     Outbound::at('2026-11-09 23:00');
-    $byCard
-        ? CardAnswers::answer($this->scene, $card, ['option' => 'release'])
-        : Appointments::ok(CompanyActions::run($this->company, new ReleaseAppointment($id, $version), actor: $this->scene->tradesman()));
+    CardAnswers::answer($this->scene, $card, ['option' => 'release']);
     CustomerReplyCards::drain();
-    $cue = CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('source_ref', app(EventLog::class)->latest(AppointmentReleased::class, $id)?->id)->sole());
+    if ($byAgreement) {
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['answer' => json_encode(['option' => 'release', Answer::BY_AGREEMENT => true])]);
+    }
+    $cue = nightCueOf($this, AppointmentReleased::class, $id);
 
-    expect(in_array($cue->id, nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-09 23:01'), true))->toBe($byCard);
-})->with(['kartou' => true, 'mimo kartu' => false]);
+    expect(in_array($cue->id, nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-09 23:01'), true))->toBe(! $byAgreement);
+})->with(['řemeslník' => false, 'dohoda' => true]);
+
+it('úkon v aplikaci mimo kartu: vlastní úkon člena firmy projde v noci hned, úkon kohokoli jiného čeká na ráno', function (string $by, bool $taken) {
+    $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    CustomerReplyCards::drain();
+    $actor = match ($by) {
+        'řemeslník' => $this->scene->tradesman(),
+        'jiný člen firmy' => Actor::tradesman($this->company->id, Proposals::tradesman($this->company)),
+        'Bára na jeho pokyn' => $this->scene->assistantFor(),
+        'kód za řemeslníka' => Actor::onBehalfOfTradesman($this->company->id, $this->scene->workerId),
+        default => null,
+    };
+    Outbound::at('2026-11-09 23:00');
+    if ($actor !== null) {
+        Appointments::ok(CompanyActions::run($this->company, new ReleaseAppointment($id), actor: $actor));
+    } else {
+        nightReleasedBy($this, $by === 'systém' ? ActorKind::System : ActorKind::Assistant, $id);
+    }
+    $cue = nightCueAt($this, AppointmentReleased::class, $id, '2026-11-09 23:00');
+
+    expect(in_array($cue->id, nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-09 23:01'), true))->toBe($taken);
+    if (! $taken) {
+        expect(nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-10 06:00'))->toContain($cue->id);
+    }
+})->with([
+    'řemeslník' => ['řemeslník', true],
+    'jiný člen firmy' => ['jiný člen firmy', true],
+    'Bára na jeho pokyn' => ['Bára na jeho pokyn', false],
+    'kód za řemeslníka' => ['kód za řemeslníka', false],
+    'Bára' => ['Bára', false],
+    'systém' => ['systém', false],
+]);
+
+it('zákazník v noci zruší domluvený termín přes odkaz: podnět čeká na ráno', function () {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-13 09:00'));
+    CustomerReplyCards::drain();
+    Outbound::at('2026-11-09 23:00');
+    Appointments::ok($this->scene->cancel($this->scene->customer(), $id));
+    $cue = nightCueAt($this, AppointmentCancelled::class, $id, '2026-11-09 23:00');
+
+    expect(nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-09 23:01'))->not->toContain($cue->id)
+        ->and(nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-10 06:00'))->toContain($cue->id);
+});
+
+it('vlastní úkon v aplikaci platí v noci hodinu, pak podnět čeká na ráno', function (string $actedAt, string $at, bool $taken) {
+    $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    CustomerReplyCards::drain();
+    Outbound::at($actedAt);
+    Appointments::ok(CompanyActions::run($this->company, new ReleaseAppointment($id), actor: $this->scene->tradesman()));
+    $cue = nightCueAt($this, AppointmentReleased::class, $id, $actedAt);
+
+    expect(in_array($cue->id, nightTake($this, $cue->subject_type, $cue->subject_id, $at), true))->toBe($taken);
+    if (! $taken) {
+        expect(nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-10 05:59'))->not->toContain($cue->id)
+            ->and(nightTake($this, $cue->subject_type, $cue->subject_id, '2026-11-10 06:00'))->toContain($cue->id);
+    }
+})->with([
+    'úkon těsně před nocí' => ['2026-11-09 21:59:30', '2026-11-09 22:00:10', true],
+    'do hodiny' => ['2026-11-09 23:00', '2026-11-09 23:59:59', true],
+    'po hodině (i výpadek fronty)' => ['2026-11-09 23:00', '2026-11-10 00:00', false],
+]);
+
+it('dva vlastní úkony za noc: každý má svou hodinu, novější starší nepustí', function () {
+    $first = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    $second = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-14 09:00'));
+    CustomerReplyCards::drain();
+    $release = function (string $id, string $at): AssistantCue {
+        Outbound::at($at);
+        Appointments::ok(CompanyActions::run($this->company, new ReleaseAppointment($id), actor: $this->scene->tradesman()));
+
+        return nightCueAt($this, AppointmentReleased::class, $id, $at);
+    };
+    $older = $release($first, '2026-11-09 22:30');
+    $newer = $release($second, '2026-11-09 23:40');
+
+    expect(nightTake($this, $newer->subject_type, $newer->subject_id, '2026-11-09 23:45'))->toContain($newer->id)->not->toContain($older->id)
+        ->and(nightTake($this, $older->subject_type, $older->subject_id, '2026-11-10 06:00'))->toContain($older->id)->not->toContain($newer->id);
+});
+
+it('řemeslník ve 23:00 vrátí zprávu v aplikaci: tah běží hned, ale zpráva zákazníkovi bez karty v noci neodejde', function () {
+    $room = (string) CompanyContext::run($this->company->id, fn () => JobCustomerRoom::of($this->scene->jobId));
+    Outbound::at('2026-11-09 22:50');
+    $message = Outbound::queued($this->company, Outbound::send($this->company, $room, new ReminderTemplate, InitiatedBy::Assistant))->id;
+    CustomerReplyCards::drain();
+    $before = nightJobsAt('2026-11-09 22:59', $room);
+
+    Outbound::at('2026-11-09 23:00');
+    Appointments::ok(CompanyActions::run($this->company, new UndoMessage($message), actor: $this->scene->tradesman()));
+    $cue = nightCueAt($this, MessageStatusChanged::class, $message, '2026-11-09 23:00');
+    expect(nightJobsAt('2026-11-09 23:00', $room))->toBe($before + 1);
+
+    FakeModel::swap([
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => 'Dobrý den, ozvu se s jiným termínem.', 'topic' => 'messages'], id: 'call_write'),
+        ReplyTurns::checkPasses(),
+        ReplyTurns::silent(),
+    ]);
+    Turns::run($this->company, $room, AssistantMode::Watcher);
+    Outbound::dispatch('2026-11-10 05:59');
+
+    expect(CompanyContext::run($this->company->id, fn () => AssistantCue::query()->findOrFail($cue->id)->status))->toBe(CueStatus::Thought)
+        ->and(array_map(fn (RoomMessage $sent) => [$sent->status, $sent->held_until?->equalTo(Appointments::at('2026-11-10 08:00'))], Outbound::outgoing($this->company, $room)))
+        ->toBe([[OutboundStatus::Undone, true], [OutboundStatus::Queued, true]]);
+});
 
 it('hranice noci platí pro každý druh podnětu kromě porady', function (CueKind $kind, string $at, bool $taken) {
     $room = (string) Str::uuid7();

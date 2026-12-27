@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SpeechUsage } from '../synthesis/speech.ts';
+import type { RoleSpend } from '@remeslobot/contracts';
+import type { ResponseOutcome } from '../brain/brain.ts';
 import { log } from '../../logging/logger.ts';
 
 /** Jeden započatý úsek řeči; bez hlášených tokenů je spotřeba neznámá, ne nulová. */
@@ -26,6 +28,11 @@ export function callJournal(caller: string | null) {
       log.info('speech_synthesized', { journalId, ...segment });
       if (anomaly) log.warn('tts_anomaly', { journalId, ...segment });
     },
+    /** Odpověď mozku: jak skončila a co stála; bez ohlášené spotřeby je útrata neznámá, ne nulová. */
+    brainResponse: (outcome: ResponseOutcome['status'], spend: RoleSpend | null) => log.info('brain_responded', {
+      journalId, outcome, inputTokens: spend?.input_tokens, outputTokens: spend?.output_tokens, costMicrousd: spend?.cost_microusd,
+    }),
+    brainFailed: () => log.error('brain_failed', { journalId }),
     end: () => log.info('call_ended', { journalId }),
   };
 }

@@ -9,7 +9,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
-use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentAssignedToJob;
 use App\Domain\Documents\Events\DocumentDraftCreated;
@@ -30,8 +29,8 @@ use App\Domain\People\Person;
  * doběhne a doklad zůstane, nebo počká a koncept už nenajde. Založení a úprava čekají na zákazníka nebo zakázku a pak se
  * odmítnou ({@see ReviseInvoiceDraft}).
  *
- * Důvod opravy ze vstupů, které dobropisy vystavily nebo zkusily vystavit ({@see CorrectionReasons}): zakázka
- * s vystaveným dokladem na jiného zákazníka nepřejde, takže dobropisy patří současnému.
+ * Důvod opravy zmizí ze vstupů, které dobropisy vystavily nebo zkusily vystavit ({@see CorrectionReasons}), i u konceptu,
+ * který řemeslník dřív zahodil. Zakázka s vystaveným dokladem na jiného zákazníka nepřejde, období tu proto netřeba.
  *
  * Položky konceptu ({@see ReviseInvoiceDraft}) a odběratel z karty ({@see IssueDocument}, #1570) zmizí i u konceptu, který
  * mezitím někdo smazal (zná ho už jen log událostí), a u zakázky, která s konceptem přešla na jiného zákazníka, ze vstupů
@@ -48,11 +47,8 @@ final readonly class DocumentsErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        foreach ($personIds as $personId) {
-            /** @var list<string> $documents */
-            $documents = CustomerDocuments::of(Document::query(), $personId)->orderBy('id')->pluck('id')->all();
-            CorrectionReasons::redact($context, $documents);
-        }
+        $written = $this->drafts->ids($personIds);
+        CorrectionReasons::redact($context, $written);
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
             $documents = [...$this->documentsIn(DocumentDraftCreated::class, 'job_id', $tenure->jobIds), ...$this->documentsIn(DocumentAssignedToJob::class, 'job_id', $tenure->jobIds)];
             self::redactDrafts($context, $documents, $tenure->period);
@@ -64,20 +60,20 @@ final readonly class DocumentsErasureStep implements ErasureStep
         foreach ($assigned as $documentId => $event) {
             self::redactDrafts($context, [$documentId], new InvocationPeriod(until: $event->id));
         }
-        // Až po důvodech oprav: ty se hledají podle dokladů, které ještě existují.
-        $this->deleteDrafts($context, $personIds);
+        self::deleteDrafts($context, $personIds, $written);
     }
 
     /**
      * @param  non-empty-list<string>  $personIds
+     * @param  list<string>  $documentIds
      *
      * @throws Rejection
      */
-    private function deleteDrafts(ActionContext $context, array $personIds): void
+    private static function deleteDrafts(ActionContext $context, array $personIds, array $documentIds): void
     {
         // Zakázky se zamykají před koncepty, jako u úpravy. Ty, které přešly na jiného zákazníka, zamkl předem krok zakázek.
         JobCustomer::lockJobsOf($personIds);
-        $drafts = Document::query()->whereKey($this->drafts->ids($personIds))->where('state', Document::DRAFT)->orderBy('id')->lockForUpdate()->get();
+        $drafts = Document::query()->whereKey($documentIds)->where('state', Document::DRAFT)->orderBy('id')->lockForUpdate()->get();
         foreach ($drafts as $draft) {
             // Vnitřek akce, ne `Actions::run`: smazání je součást běžícího výmazu a jeho záznamu příkazu.
             (new DeleteDocumentDraft($draft->id, $draft->version))->handle($context);

@@ -1,6 +1,11 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Decisions\ExecuteAndNotify\NoticeAgreement;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
 use App\Domain\Rules\Authorization\Act;
@@ -189,3 +194,21 @@ it('„dávej vědět“ nic nezmění, dokud nic neztišuje; s tišší dohodou
         ->and($kind->unchanged(['mode' => 'alert'], 0, $quiet))->toBeNull()
         ->and($kind->unchanged(['mode' => 'log', 'topic' => 'appointments'], 0, []))->toBeNull();
 });
+
+it('hodnota, kterou kód nezná, je „dávej vědět“: ticho nevznikne omylem', function (array $params) {
+    expect(NotifyKind::modeOf($params))->toBe(Inform::Alert);
+})->with(['neznámá' => [['mode' => 'silent']], 'chybí' => [[]], 'není text' => [['mode' => 1]]]);
+
+it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez takového oznámení vznikne', function (bool $acts, string $mode, bool $alerts) {
+    if ($acts) {
+        Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    }
+    notifyAgree($this->company, ['mode' => $mode, 'about' => 'appointments']);
+    $tool = app(TurnTools::class)->get(HoldAppointmentTool::NAME);
+
+    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', HoldAppointmentTool::NAME, '{}'), $this->novak))->toBe($alerts);
+})->with([
+    'termíny „sama“, o termínech „nedávej vědět“' => [true, 'log', false],
+    'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],
+    'termíny bez dohody o samostatnosti, o termínech „nedávej vědět“' => [false, 'log', true],
+]);

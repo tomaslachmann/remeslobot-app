@@ -23,7 +23,7 @@ export type ConversationSource = {
   /** Zpráva Báře; ID záznamu z telefonu je klíč idempotence téhle zprávy. */
   send: (entryId: string, text: string) => Promise<ConversationEntry>;
   /** Fotka Báře s větou, nebo bez ní (`''`); klíčem je ID záznamu jako u zprávy. */
-  sendPhoto: (entryId: string, text: string, jpeg: Uint8Array) => Promise<ConversationEntry>;
+  sendPhoto: (entryId: string, text: string, bytes: Uint8Array) => Promise<ConversationEntry>;
   /** Poslední záznam, který byl opravdu vidět na obrazovce. */
   seen: (seq: number) => Promise<unknown>;
 };
@@ -50,12 +50,12 @@ export function apiConversationSource(api: ApiClient, companyId: string, newKey:
           body: { text },
         }),
       ),
-    sendPhoto: (entryId, text, jpeg) =>
+    sendPhoto: (entryId, text, bytes) =>
       answer(
         api.PUT('/companies/{company}/conversation/files/{entry}', {
           params: { path: { ...company, entry: entryId } },
           body: { file: PHOTO_FILE_NAME },
-          ...multipartForm(text === '' ? {} : { text }, { name: PHOTO_FILE_NAME, type: 'image/jpeg', bytes: jpeg }),
+          ...multipartForm(text === '' ? {} : { text }, { name: PHOTO_FILE_NAME, type: 'image/jpeg', bytes }),
         }),
       ),
     seen: (seq) =>

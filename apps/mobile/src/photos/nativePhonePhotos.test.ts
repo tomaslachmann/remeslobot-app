@@ -38,7 +38,7 @@ it('bez nativního modulu telefon fotit neumí a ztracenou fotku nehledá', asyn
   expect(picker.getPendingResultAsync).not.toHaveBeenCalled();
 });
 
-it('focení si řekne o povolení a pak vyfotí JPEG', async () => {
+it('focení si řekne o povolení a pak vyfotí', async () => {
   picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
   picker.launchCameraAsync.mockResolvedValue(picked);
 

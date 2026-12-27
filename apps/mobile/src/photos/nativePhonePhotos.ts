@@ -12,8 +12,8 @@ const camera = nativeAccess('ExponentImagePicker', async () => (await picker()).
 const QUALITY = 0.7;
 
 /**
- * Jedna fotka jako JPEG. Android ji s kvalitou pod 1 překóduje sám. iOS nechá HEIC z galerie, jak je, i s nižší kvalitou,
- * proto si o JPEG řekneme systému (`Compatible`); kdyby HEIC přesto přišel, server ho přijme.
+ * Jedna fotka, obvykle jako JPEG (snímek obrazovky zůstane PNG). Android ji s kvalitou pod 1 překóduje sám. iOS nechá HEIC z galerie, jak je, i s nižší kvalitou,
+ * proto si o JPEG řekneme systému (`Compatible`); jiný formát server pozná z obsahu.
  */
 const options = async (): Promise<ImagePickerOptions> => ({
   mediaTypes: 'images',

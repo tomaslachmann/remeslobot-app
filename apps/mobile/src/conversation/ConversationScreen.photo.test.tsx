@@ -3,7 +3,7 @@ import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
-import { MAX_PHOTO_BYTES, type PhonePhotos, type PhotoOutcome } from '@/photos/PhonePhotos';
+import type { PhonePhotos, PhotoOutcome } from '@/photos/PhonePhotos';
 import { COMPANY, entry, MESSAGES_PATH, open, page, requests, settle, typeAndSend } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
@@ -245,7 +245,8 @@ it('bez signálu fotka neodejde, zůstane v liště a po připojení se sama nep
 
 it('fotku nad 20 MB aplikace nenačítá ani neposílá, přesně 20 MB ano', async () => {
   const read = vi.fn(async () => JPEG);
-  let size = MAX_PHOTO_BYTES + 1;
+  // Stejná hranice jako `ContentPolicy::IMAGE_LIMIT` na serveru.
+  let size = 20_000_001;
   const { screen, uploads } = await conversation({ photos: { size: () => size, read } });
   await choose(screen, sheet.library);
   await send(screen);
@@ -254,7 +255,7 @@ it('fotku nad 20 MB aplikace nenačítá ani neposílá, přesně 20 MB ano', as
   expect(read).not.toHaveBeenCalled();
   expect(uploads()).toHaveLength(0);
 
-  size = MAX_PHOTO_BYTES;
+  size = 20_000_000;
   await send(screen);
   expect(uploads()).toHaveLength(1);
 });
@@ -275,6 +276,27 @@ it('fotka z aplikace, kterou Android během focení ukončil, po startu čeká n
   expect(uploads()).toHaveLength(0);
 });
 
+it('obnovená fotka nepřepíše tu, kterou řemeslník mezitím vybral', async () => {
+  let recovered: (photo: { uri: string }) => void = () => undefined;
+  const { screen } = await conversation({ photos: { recover: () => new Promise((resolve) => (recovered = resolve)) } });
+  await choose(screen, sheet.library);
+  await act(async () => recovered({ uri: 'file:///recovered.jpg' }));
+
+  expect(byType(screen, 'Image').map((image) => image.props.source)).toEqual([{ uri: 'file:///a.jpg' }]);
+});
+
+it('rychlá odpověď přiloženou fotku nevezme: odejde jen zpráva a fotka čeká dál', async () => {
+  const offered: ConversationEntry = { ...entry(1, 'assistant', 'V kolik?'), quick_replies: ['V osm'] };
+  const { screen, uploads, server } = await conversation({ entries: [offered] });
+  await choose(screen, sheet.camera);
+  await tap(buttonNamed(screen, 'V osm'));
+  await settle();
+
+  expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(1);
+  expect(uploads()).toHaveLength(0);
+  expect(byType(screen, 'Image')).toHaveLength(1);
+});
+
 it('s přiloženou fotkou kartu k odpovědi připojit nejde a lišta řekne proč; s připojenou kartou není foťák', async () => {
   const { screen } = await conversation({ proposals: [question] });
   const card = () => screen.queryAll((node) => node.props.accessibilityHint === proposalTexts.reply.attachHint && node.props.accessibilityRole === 'button')[0];
@@ -284,6 +306,10 @@ it('s přiloženou fotkou kartu k odpovědi připojit nejde a lišta řekne pro�
 
   expect(textsOf(screen)).toContain(attached.beforeCard);
   expect(textsOf(screen)).not.toContain(proposalTexts.reply.attached);
+
+  await tap(buttonNamed(screen, attached.remove));
+  await choose(screen, sheet.camera);
+  expect(textsOf(screen), 'hláška patří k odebrané fotce').not.toContain(attached.beforeCard);
 
   await tap(buttonNamed(screen, attached.remove));
   await tap(card());

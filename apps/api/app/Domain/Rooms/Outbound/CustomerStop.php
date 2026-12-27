@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -211,7 +212,9 @@ final readonly class CustomerStop
      *
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
      * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu, zařazení
-     * a převzetí ze zprávy (`room_messages.job_id`, #137). Je to zakázka zákazníka místnosti; u lidí v `$also` rozhodují jejich dohody bez ní.
+     * a převzetí ze zprávy (`room_messages.job_id`, #137). Rozhoduje, jen když
+     * teď patří zákazníkovi místnosti ({@see JobCustomer::jobOf()}): dohoda zakázky, která přešla na jiného, jeho zprávu nepustí
+     * ani nezastaví. U lidí v `$also` rozhodují jejich dohody bez ní.
      *
      * @param  list<string>  $also
      *
@@ -223,6 +226,7 @@ final readonly class CustomerStop
             return null;
         }
         $customer = RoomCustomer::person($roomId);
+        $jobId = JobCustomer::jobOf($jobId, $customer?->id);
         foreach ([...self::people($also), $customer] as $person) {
             $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer($person, $person === $customer ? $jobId : null), $topic);
             if ($forbidding !== null) {

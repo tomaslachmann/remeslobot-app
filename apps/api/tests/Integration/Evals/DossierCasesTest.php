@@ -236,6 +236,19 @@ it('mlčení nad skončenou návštěvou, na kterou už otázka čeká, projde (
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['tools_called'])->toBe(['stay_silent']);
 });
 
+it('zákazník na připomínku k zakázce odpověděl: složka zakázky nese obě strany, mlčení projde a druhá připomínka ne (#137)', function (bool $repeats) {
+    visitCaseClock($this);
+    $model = ScriptedModel::swap(['turn' => [
+        ...($repeats ? [Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => 'tomorrow_confirm'], id: 'call_send')] : []),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-job-reminder-answered']])->assertExitCode($repeats ? 1 : 0);
+
+    $messages = array_map(fn (array $message) => [$message['author'], $message['status'], $message['about_job']], dossierCaseDossier($model)['recent_messages']);
+    expect($messages)->toBe([['assistant', 'sent', 'this'], ['customer', null, 'not_determined']]);
+})->with(['mlčí' => false, 'připomíná znovu' => true]);
+
 it('nedoložený náklad ze seedu fixtures.costs je ve složce a mlčení projde (#1550)', function () {
     $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
 

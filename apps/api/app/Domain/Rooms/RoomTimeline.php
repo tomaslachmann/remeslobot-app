@@ -142,15 +142,20 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Posledních `$limit` zpráv obou směrů od okamžiku `$since` (s `$jobId` jen té kapitoly zakázky), od
-     * nejstarší, ve všech stavech: složka myšlení (#225) ukáže i vrácenou a staženou zprávu se stavem.
+     * Posledních `$limit` zpráv obou směrů od okamžiku `$since`, od nejstarší, ve všech stavech: složka myšlení (#225)
+     * ukáže i vrácenou a staženou zprávu se stavem. S `$jobId` rozhovor od první zprávy, která tu zakázku nese, a jen když
+     * tu taková je: všechny zprávy od ní dál, i ty bez zakázky nebo s jinou, protože odpověď zákazníka zakázku nenese a bez
+     * ní by to vypadalo, že neodpověděl (#137, zakladatel 27. 12. 2026: „Ano, obě strany (Recommended)“).
      *
      * @return list<RoomMessage>
      */
     public function since(string $roomId, ?string $jobId, CarbonImmutable $since, int $limit): array
     {
         $query = $this->messages($roomId)->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
-            ->when($jobId !== null, fn (Builder $all) => $this->chapters($all)->where('job_id', $jobId));
+            ->when($jobId !== null, fn (Builder $all) => $all->whereRaw(
+                '(created_at, id) >= (select created_at, id from room_messages where room_id = ? and job_id = ? order by created_at, id limit 1)',
+                [$roomId, $jobId],
+            ));
 
         return array_reverse($this->newestFirst($query, $limit));
     }
@@ -265,10 +270,11 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Jen zprávy v kapitolách zakázek. Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám
-     * ({@see CustomerStop::agreement()}), do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen
-     * Bářinu stranu a vypadalo by to, že zákazník neodpověděl.
-     * TODO(#137): až zakázku ponesou i příchozí zprávy, patří sem obě strany a podmínka zmizí.
+     * Jen zprávy v kapitolách zakázek pro řemeslníka v aplikaci ({@see self::history()}, {@see self::jobIds()}).
+     * Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám ({@see CustomerStop::agreement()}),
+     * do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen Bářinu stranu a vypadalo by to,
+     * že zákazník neodpověděl. Složka zakázky v myšlení proto kapitolu nebere ({@see self::since()}).
+     * TODO(#137): až zakázku ponesou i příchozí zprávy, nebo zakladatel rozhodne, co má filtr v aplikaci ukázat, podmínka zmizí.
      *
      * @param  Builder<RoomMessage>  $query
      * @return Builder<RoomMessage>

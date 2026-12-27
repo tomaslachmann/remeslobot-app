@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
@@ -68,7 +69,9 @@ use Tests\Support\Rules;
  * | totéž, ale myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
  * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
  * | karta z myšlení nad místností | po schválení odejde bez zakázky |
- * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ji neukáže (chyběla by odpověď zákazníka), složka místnosti ano |
+ * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ukáže zprávu i odpověď zákazníka na ni |
+ * | zakázka přejde na jiného zákazníka před schválením karty | zpráva původnímu odejde bez zakázky, drží ji jen jeho dohody |
+ * | zakázka přejde na jiného zákazníka po zařazení, povolení na ní, zákaz na původním | převzetí ji stáhne, cizí povolení ji nepustí |
  * | zákaz na zakázce o penězích, zákaz na člověku bez tématu, připomínka termínu z myšlení nad zakázkou | zastaví zákaz člověka |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý 3. 11. 2026 10:00 (odchozí zprávy).
@@ -323,7 +326,7 @@ it('zakázku karty určuje tah, který ji založil: myslící nad zakázkou tu s
     expect($jobs)->toBe([$scene->jobId, $other, null, null]);
 });
 
-it('zpráva z myšlení nad zakázkou: složka zakázky ji neukáže bez odpovědi zákazníka, složka místnosti má obě strany', function (string $tool, bool $card) {
+it('zpráva z myšlení nad zakázkou: složka zakázky i místnosti ukáže i odpověď zákazníka', function (string $tool, bool $card) {
     GrantedAreas::install(granted: ! $card, messages: ! $card);
     [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
     jobScopeThought($scene, $tool, $appointment);
@@ -336,6 +339,61 @@ it('zpráva z myšlení nad zakázkou: složka zakázky ji neukáže bez odpově
     $sent = jobScopeMessages($scene);
 
     expect(array_column($sent, 'job_id'))->toBe([$scene->jobId])
-        ->and(Dossiers::of($scene->company, 'job', $scene->jobId)['recent_messages'])->toBe([])
+        ->and(array_map(fn (array $message) => [$message['body'], $message['about_job']], Dossiers::of($scene->company, 'job', $scene->jobId)['recent_messages']))
+        ->toBe([[$sent[0]->body, 'this'], ['Ano, zítra v devět platí.', 'not_determined']])
         ->and(array_slice(array_column(Dossiers::of($scene->company, 'room', $room)['recent_messages'], 'body'), -2))->toBe([$sent[0]->body, 'Ano, zítra v devět platí.']);
 })->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME])->with(['bez karty' => false, 'schválená karta' => true]);
+
+/** Myšlení nad zakázkou bez termínu pošle vlastní text; vrátí tu zakázku (termín by změnu zákazníka nepustil). */
+function jobScopeMovable(Appointments $scene, ?Closure $before = null): string
+{
+    $job = Jobs::create($scene->company, $scene->customerId);
+    $before?->__invoke($job);
+    WatcherThoughts::job($scene, [Reply::withToolCall(WriteCustomerTool::NAME, ['text' => JOB_SCOPE_TEXT, 'topic' => 'appointments'], id: 'call_customer'), ReplyTurns::checkPasses(), ReplyTurns::silent()], $job);
+
+    return $job;
+}
+
+function jobScopeMoveJob(Appointments $scene, string $job): void
+{
+    $other = People::create($scene->company, 'Karel Dvořák', '+420602333444');
+    expect(Jobs::run($scene->company, new ChangeJobCustomer($job, $other, Jobs::load($scene->company, $job)->version))->ok())->toBeTrue();
+}
+
+it('zakázka přešla na jiného zákazníka před schválením: zpráva původního ji nenese a její dohody o ní nerozhodnou', function (?bool $jobForbids, bool $customerForbids, array $queued) {
+    GrantedAreas::install(messages: false);
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    $job = jobScopeMovable($scene);
+    jobScopeMoveJob($scene, $job);
+    if ($jobForbids !== null) {
+        Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => $jobForbids]);
+    }
+    if ($customerForbids) {
+        Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    }
+
+    jobScopeApprove($scene);
+
+    expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe($queued);
+})->with([
+    'bez dohod' => [null, false, [null]],
+    'zákaz na zakázce, která už je jiného' => [true, false, [null]],
+    'povolení na ní nepřebije zákaz původního zákazníka' => [false, true, []],
+]);
+
+it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zprávu původního při převzetí nepustí', function (bool $moved, OutboundStatus $status) {
+    GrantedAreas::install();
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    $job = jobScopeMovable($scene, function (string $job) use ($scene): void {
+        Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+        Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => false]);
+    });
+    expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe([$job]);
+    if ($moved) {
+        jobScopeMoveJob($scene, $job);
+    }
+
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(jobScopeMessages($scene)[0]->status)->toBe($status);
+})->with(['přešla' => [true, OutboundStatus::Withdrawn], 'nepřešla' => [false, OutboundStatus::Sent]]);

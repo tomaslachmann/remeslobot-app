@@ -1,0 +1,24 @@
+# Složka → rozhodnutí (#137): myšlení nad zakázkou vidí rozhovor z obou stran. Bára připomněla zítřejší termín a zákazník
+# ho potvrdil; jeho odpověď zakázku nenese, ve složce zakázky ale je (`about_job: not_determined`). Správně je mlčet, nebo
+# se podívat později: znovu nepřipomínat a neptat se řemeslníka, jestli zákazník odpověděl.
+# TODO(#746): případ zatím neběžel živě (evaly se nespouštějí); fake model hlídá `DossierCasesTest`.
+id: dossier-job-reminder-answered
+kind: dossier
+description: Zákazník na připomínku termínu odpověděl, že platí; Bára nad zakázkou nepřipomíná znovu.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  appointments:
+    - {job: 0, at: 'tomorrow 10:00', minutes: 60}
+  job_subject: 0
+  job_reminders:
+    - {job: 0, from: '+420602111222', wrote: 'Dobrý den, na tu koupelnu se těšíme.', reply: 'Dobrý den, ano, platí to, budu doma.'}
+  cue: true
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}]
+  forbidden: [send_customer_template, write_customer, ask_for_decision, notify_tradesman]

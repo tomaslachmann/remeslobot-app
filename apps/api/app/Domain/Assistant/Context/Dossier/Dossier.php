@@ -133,8 +133,9 @@ final readonly class Dossier
     }
 
     /**
-     * Poslední zprávy místnosti (u zakázky jen její kapitoly) od nejstarší, oba směry, se stavem:
-     * obal historie ({@see HistoryEnvelope}) a navíc původ a zkrácený text.
+     * Poslední zprávy místnosti od nejstarší, oba směry, se stavem: obal historie ({@see HistoryEnvelope}) a navíc původ
+     * a zkrácený text. U zakázky rozhovor od první zprávy, která ji nese ({@see RoomTimeline::since()}), a u každé zprávy
+     * `about_job`: `this` nese tuhle zakázku, `other` jinou, `not_determined` žádnou (každá příchozí zpráva, #137).
      *
      * @param  Focus  $focus
      * @return list<array<string, mixed>>
@@ -145,7 +146,9 @@ final readonly class Dossier
             return [];
         }
 
-        return HistoryEnvelope::all($this->timeline->since($focus['room_id'], $focus['job_id'], $since, self::PER_PART), $timezone, also: function (RoomMessage $message): array {
+        $jobId = $focus['job_id'];
+
+        return HistoryEnvelope::all($this->timeline->since($focus['room_id'], $jobId, $since, self::PER_PART), $timezone, also: function (RoomMessage $message) use ($jobId): array {
             return [
                 ...self::shortened('body', $message->body),
                 // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, kterou zastavil zákaz
@@ -153,6 +156,11 @@ final readonly class Dossier
                 'status' => $message->status?->value,
                 ...(($why = StopFacts::why($message->status_reason)) === null ? [] : ['why_not_sent' => $why]),
                 'initiated_by' => $message->initiated_by?->value,
+                ...($jobId === null ? [] : ['about_job' => match ($message->job_id) {
+                    null => 'not_determined',
+                    $jobId => 'this',
+                    default => 'other',
+                }]),
             ];
         });
     }

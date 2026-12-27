@@ -140,6 +140,8 @@ beforeEach(function () {
             app()->call([new BuildExport($export->company_id, $export->id), 'handle']);
         }
     };
+    /** Proč zahozené podněty k myšlení nedošly. */
+    $this->dropped = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('assistant_cues')->where('status', 'dropped')->pluck('drop_reason')->all());
     /** Co řemeslník dostal, od nejstaršího: [druh, text]. */
     $this->told = fn (?string $company = null): array => CompanyContext::run($company ?? $this->company->id, fn () => DB::table('proposals')
         ->orderBy('created_at')->orderBy('id')->get()->map(fn (object $row) => [$row->type, json_decode($row->payload, true)['text']])->all());
@@ -346,6 +348,9 @@ it('balík, který do rána odešel, se nenabízí ani neoznámí', function (bo
     ($this->tick)('2026-11-02 07:00');
 
     expect(($this->told)())->toBe([['approval', 'odeslaná']]);
+    if (! $reduced) {
+        expect(($this->dropped)())->toBe(['pack_settled']);
+    }
 })->with(['běžný provoz' => [false], 'úsporný režim' => [true]]);
 
 it('balík, ke kterému už karta čeká nebo byla odmítnutá, druhou nedostane', function (string $status) {
@@ -359,7 +364,7 @@ it('balík, ke kterému už karta čeká nebo byla odmítnutá, druhou nedostane
 
     ($this->tick)('2026-11-02 07:00');
 
-    expect(($this->told)())->toBe([($this->card)()]);
+    expect(($this->told)())->toBe([($this->card)()])->and(($this->dropped)())->toBe(['pack_settled']);
 })->with(['pending', 'withdrawn']);
 
 it('kdo si o balík řekne, dokud se skládá, dostane slíbené oznámení a kartu ne', function () {

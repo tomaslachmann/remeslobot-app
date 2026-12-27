@@ -137,12 +137,12 @@ jobs:
     # dřívějších 4 vCPU v AWS: 1. 12. 2026 trval job 50 až 65 minut a limit 60 ho rušil.
     # 2. 12. 2026: 303 souborů Integration trvalo přes 77 minut a limit 90 rušil i schválené PR.
     timeout-minutes: 150
-    env:
+    env: &api-env
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
-    defaults:
+    defaults: &api-defaults
       run:
         working-directory: apps/api
-    services:
+    services: &api-services
       postgres:
         image: postgres:18
         env:
@@ -154,8 +154,10 @@ jobs:
           --health-cmd "pg_isready -U remeslobot"
           --health-interval 2s
           --health-retries 30
+    # Kroky s kotvou (`&jméno`) sdílí job integration níž (`*jméno`), aby se neopisovaly.
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
         with:
           # Výběr testů Integration porovnává celé PR od společného předka.
           fetch-depth: 0
@@ -164,7 +166,8 @@ jobs:
       # která v systému chybí (17. 11. 2026 bcmath, dřív pdo_pgsql), proto se z balíčků instalují
       # i ona a setup-php je jen zapne. Když PHP 8.5 i rozšíření na stroji už jsou, instalace
       # se přeskočí. V lokálním CI je PHP v image runneru.
-      - name: PHP 8.5 z balíčků
+      - &php-packages
+        name: PHP 8.5 z balíčků
         run: |
           php -r 'foreach (["bcmath", "gd", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
           # 1. 12. 2026 trval krok i 10 minut: archive.ubuntu.com dávalo ~100 kB/s, security.ubuntu.com se na 3 minuty zasekl a apt stahoval
@@ -187,7 +190,8 @@ jobs:
             sleep 20
           done
           exit 1
-      - uses: shivammathur/setup-php@v2
+      - &setup-php
+        uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
           # pcntl: timeout jobů a SIGTERM ve workerech; gd: převod obrázků na JPEG (#1961); stejně jako v Dockerfile.
@@ -198,7 +202,8 @@ jobs:
       # Render PDF dokladů (#1448): Typst a poppler-utils jako v obrazu API. Verzi a součty Typstu
       # čte z apps/api/Dockerfile, jediného zdroje, takže se nerozejdou. V lokálním CI je obojí
       # v image runneru a instalace se přeskočí.
-      - name: Typst a poppler-utils
+      - &typst
+        name: Typst a poppler-utils
         working-directory: .
         run: |
           arg() { sed -n "s/^ARG $1=//p" apps/api/Dockerfile; }
@@ -218,7 +223,8 @@ jobs:
           command -v pdfinfo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
       # Čtení Wordu a Excelu (#2284): pandoc jako v obrazu API, verze a součty z apps/api/Dockerfile. Image lokálního runneru ho nemá,
       # stáhne se pokaždé.
-      - name: Pandoc
+      - &pandoc
+        name: Pandoc
         working-directory: .
         run: |
           arg() { sed -n "s/^ARG $1=//p" apps/api/Dockerfile; }
@@ -234,17 +240,23 @@ jobs:
           sudo tar -xzf /tmp/pandoc.tar.gz -C /usr/local/bin --strip-components=2 --no-same-owner --wildcards '*/bin/pandoc'
           pandoc --version | grep -qx "pandoc $version"
       # Převod HEIC na JPEG (#1961): `heif-dec` z libheif jako v obrazu API. V lokálním CI je v image runneru.
-      - name: libheif (heif-dec)
+      - &libheif
+        name: libheif (heif-dec)
         run: command -v heif-dec > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265; }
-      - run: composer install --no-interaction --no-progress --prefer-dist
+      - &composer-install
+        run: composer install --no-interaction --no-progress --prefer-dist
       # Node 24 potřebuje už přehled chyb (scripts/ci/write-failure-summary.ts), ne až kontrakt.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - &pnpm
+        uses: pnpm/action-setup@v4
+      - &node
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
-      - run: cp .env.example .env && php artisan key:generate
-      - name: Role a práva (docker/postgres/roles.sql)
+      - &app-env
+        run: cp .env.example .env && php artisan key:generate
+      - &roles
+        name: Role a práva (docker/postgres/roles.sql)
         working-directory: .
         env:
           PGPASSWORD: remeslobot
@@ -343,7 +355,8 @@ jobs:
       # Data serveru jsou v paměti (tmpfs). WAL smí podle výchozího `max_wal_size` narůst na 1 GB, a to se
       # do původního 1g tmpfs i s daty nevešlo: server spadl na „No space left on device“ a zbytek části
       # hlásil „the database system is in recovery mode“ (23. a 25. 11. 2026). Proto menší WAL a větší tmpfs.
-      - name: Postgres pro části Integration
+      - &integration-postgres
+        name: Postgres pro části Integration
         if: ${{ !cancelled() }}
         working-directory: .
         env:
@@ -358,11 +371,12 @@ jobs:
             timeout 60 sh -c "until pg_isready -q -h 127.0.0.1 -p $port -U remeslobot; do sleep 1; done"
             psql -h 127.0.0.1 -p "$port" -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
           done
-      # V rozsahu „changed“ jen změněné testové soubory Integration, jinak celá sada (viz „Rozsah testů“).
+      # Na PR a po sloučení jen změněné testové soubory (viz „Rozsah testů“). Celou sadu v nočním
+      # a ručním běhu pouští job integration.
       - name: Integration po částech
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
         run: php tests/ci/run-integration.php
-        env:
+        env: &integration-env
           DB_HOST: 127.0.0.1
           SHARD_PORTS: 5440,5441,5442,5443
           JUNIT_DIR: storage/junit
@@ -374,14 +388,17 @@ jobs:
           QUEUE_LATENCY_FACTOR: "3"
       # failures.json je podklad pro automatický revert červeného main (revert-red-main.yml),
       # failures.md krátký přehled pro agenta: `gh run download <id> -n test-failures-1` (#1237).
-      - name: Přehled chyb
-        if: failure()
+      # `cancelled()`: po překročení limitu jobu GitHub kroky s `failure()` přeskočí, na kroky
+      # s `cancelled()` nechá 5 minut (#2555).
+      - &failure-summary
+        name: Přehled chyb
+        if: ${{ failure() || cancelled() }}
         run: |
           mkdir -p storage/junit
           php tests/ci/failures.php storage/junit > storage/junit/failures.json
           node ../../scripts/ci/write-failure-summary.ts storage/junit
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         with:
           name: test-failures-${{ github.run_attempt }}
           path: |
@@ -415,6 +432,49 @@ jobs:
             echo "Kontrakt neodpovídá API: spusť pnpm contracts a commitni výsledek."
             exit 1
           fi
+
+  # Celá sada Integration v nočním a ručním běhu (#2555). V jednom jobu se nevešla do 150 minut:
+  # 27. 12. 2026 stihla část 1 ze 4 za 128 minut 2 280 ze 3 197 testů, celek má 12 174 testů. Skupina
+  # souborů = samostatný runner, uvnitř běží po čtyřech částech jako v jobu api. Počet skupin mění
+  # jen matrix. Lokální CI tenhle job vynechává, celou sadu tam pouští job api.
+  integration:
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env: *api-env
+    defaults: *api-defaults
+    services: *api-services
+    steps:
+      - *checkout
+      - *php-packages
+      - *setup-php
+      - *typst
+      - *pandoc
+      - *libheif
+      - *composer-install
+      - *pnpm
+      - *node
+      - *app-env
+      - *roles
+      - *integration-postgres
+      # Limit kroku, ne jen jobu: krok skončí chybou a přehled z doběhlých částí ještě vznikne.
+      - name: Integration, skupina ${{ matrix.group }}
+        timeout-minutes: 60
+        run: INTEGRATION_GROUP=${{ matrix.group }}/${{ strategy.job-total }} php tests/ci/run-integration.php
+        env: *integration-env
+      - *failure-summary
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() || cancelled() }}
+        with:
+          name: test-failures-${{ github.run_attempt }}-integration-${{ matrix.group }}
+          path: |
+            apps/api/storage/junit/failures.json
+            apps/api/storage/junit/failures.md
+          retention-days: 7
 
   # Provoz z docker-compose.yml (#118): API, worker každé fronty, dvě repliky scheduleru a
   # konzumenti logu událostí naběhnou a pracují.

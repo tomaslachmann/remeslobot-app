@@ -172,3 +172,30 @@ test('v jobu api běží kroky po pintu i po pádu předchozí kontroly, aby jed
 test('kontroly v jobu api nepoužívají continue-on-error, aby zelené CI nelhalo', () => {
   assert.deepEqual(full.jobs.api.steps.filter((candidate) => 'continue-on-error' in candidate), []);
 });
+
+type Sharded = {
+  jobs: Record<'api' | 'integration', { if: string; 'timeout-minutes': number; strategy?: { 'fail-fast': boolean; matrix: { group: number[] } }; steps: Record<string, unknown>[] }>;
+};
+const { api, integration } = (parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Sharded).jobs;
+
+test('celou Integration pouští buď job api (PR a push), nebo skupiny jobu integration, nikdy oba ani nikdo', () => {
+  const step = api.steps.find((candidate) => candidate.name === 'Integration po částech');
+  assert.equal(step?.if, "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}");
+  assert.equal(integration.if, "${{ github.event_name != 'pull_request' && github.event_name != 'push' }}");
+});
+
+test('skupiny Integration jdou po sobě od jedné, jedna druhou neruší a limit kroku nechá čas na přehled', () => {
+  const groups = integration.strategy?.matrix.group ?? [];
+  assert.deepEqual(groups, groups.map((_, index) => index + 1));
+  assert.equal(integration.strategy?.['fail-fast'], false);
+  const step = integration.steps.find((candidate) => String(candidate.run).includes('run-integration.php'));
+  assert.match(String(step?.run), /INTEGRATION_GROUP=\$\{\{ matrix\.group \}\}\/\$\{\{ strategy\.job-total \}\}/);
+  assert.ok(Number(step?.['timeout-minutes']) + 10 <= integration['timeout-minutes']);
+});
+
+test('přehled chyb a jeho artefakt vzniknou i po překročení limitu jobu', () => {
+  for (const { steps } of [api, integration]) {
+    const reporting = steps.filter((candidate) => candidate.name === 'Přehled chyb' || String(candidate.uses).startsWith('actions/upload-artifact'));
+    assert.deepEqual(reporting.map((candidate) => candidate.if), ['${{ failure() || cancelled() }}', '${{ failure() || cancelled() }}']);
+  }
+});

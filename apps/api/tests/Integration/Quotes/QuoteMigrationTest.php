@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
@@ -9,6 +10,7 @@ use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -105,8 +107,8 @@ it('migrace slevy jako řádku: neodeslaná verze dostane ceny před slevou a ř
     expect(array_map($row, Quotes::lines($company, $draft)))->toBe([
         ['Obklad', 35000, null, 'standard', 'said'],
         ['Montáž', 10000, null, 'reduced', 'said'],
-        ['Sleva 417,10 Kč bez DPH', -36500, null, 'standard', 'discount'],
-        ['Sleva 417,10 Kč bez DPH', -5210, null, 'reduced', 'discount'],
+        ['Sleva 417,10 Kč bez DPH (21 %)', -36500, null, 'standard', 'discount'],
+        ['Sleva 417,10 Kč bez DPH (12 %)', -5210, null, 'reduced', 'discount'],
     ])
         ->and([$converted->totals['base'], $converted->totals['vat'], $converted->totals['payable']])->toBe([758290, 150710, 909000])
         ->and([$before[0]['base'], $before[0]['vat'], $before[0]['payable']])->toBe([758290, 150710, 909000])
@@ -115,7 +117,36 @@ it('migrace slevy jako řádku: neodeslaná verze dostane ceny před slevou a ř
         // Odeslaná verze je neměnná: zůstane se sníženými cenami a bez řádků slevy.
         ->and(array_map($row, Quotes::lines($company, $sent)))->toBe([['Obklad', 33175, 35000, 'standard', 'said'], ['Montáž', 9479, 10000, 'reduced', 'said']])
         ->and(Quotes::revision($company, $sent)->totals)->toEqual($before[1])
-        ->and(Quotes::revision($company, $sent)->discounts)->toBe([]);
+        ->and(Quotes::revision($company, $sent)->discounts)->toBe([])
+        // Klíč řádku dosavadních položek je jejich pořadí ve verzi; řádek slevy klíč nemá.
+        ->and(array_column(Quotes::lines($company, $draft), 'line_key'))->toBe([1, 2, null, null])
+        ->and(array_column(Quotes::lines($company, $sent), 'line_key'))->toBe([1, 2]);
+});
+
+it('migrace klíčů řádků: položky na témže místě ve verzích téže nabídky mají týž klíč a nové klíče pokračují za nejvyšším', function () {
+    $company = Companies::create('Hájek');
+    $line = fn (string $name) => new QuoteLine($name, '1.000', Unit::Piece, 10000, 'non_payer', null, 'said');
+    $content = fn (string ...$names) => new QuoteContent(array_map($line, array_values($names)), 'net', '2026-11-05', '2026-12-05');
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, People::create($company, 'Jan Novák', '777123456')), $content('Obklad', 'Montáž')))->data['quote_id'];
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    // Koncept nad odeslanou verzí s položkou navíc; položky v něm klíč nenesou, jako před migrací.
+    expect(CompanyActions::run($company, new EditQuote($quote, Quotes::load($company, $quote)->version, $content('Obklad', 'Montáž', 'Lišty')))->ok())->toBeTrue();
+
+    OwnerMigration::down(QUOTE_DISCOUNT_LINES_MIGRATION);
+    OwnerMigration::up(QUOTE_DISCOUNT_LINES_MIGRATION);
+
+    $keys = fn (): array => CompanyContext::run($company->id, fn () => DB::table('quote_lines')->join('quote_revisions', 'quote_revisions.id', '=', 'quote_lines.revision_id')
+        ->where('quote_revisions.quote_id', $quote)->orderBy('revision_no')->orderBy('position')->get(['revision_no', 'quote_lines.name', 'line_key'])->map(fn (object $row) => [$row->revision_no, $row->name, $row->line_key])->all());
+    expect($keys())->toBe([[1, 'Obklad', 1], [1, 'Montáž', 2], [2, 'Obklad', 1], [2, 'Montáž', 2], [2, 'Lišty', 3]])
+        ->and(Quotes::load($company, $quote)->last_line_key)->toBe(3);
+
+    // Další položka dostane čtyřku, i když trojka mezitím z konceptu zmizela.
+    $latest = Quotes::revision($company, $quote);
+    $kept = CompanyContext::run($company->id, fn () => array_slice($latest->content()->lines, 0, 2));
+    $edit = fn (array $lines) => CompanyActions::run($company, new EditQuote($quote, Quotes::load($company, $quote)->version, new QuoteContent($lines, 'net', '2026-11-05', '2026-12-05')));
+    expect($edit($kept)->ok())->toBeTrue()
+        ->and($edit([...$kept, $line('Doprava')])->ok())->toBeTrue()
+        ->and(array_slice($keys(), 2))->toBe([[2, 'Obklad', 1], [2, 'Montáž', 2], [2, 'Doprava', 4]]);
 });
 
 it('migraci slevy jako řádku nejde vrátit, dokud nabídky řádky slev mají', function () {

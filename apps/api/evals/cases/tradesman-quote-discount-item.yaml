@@ -1,0 +1,32 @@
+# Sleva jen na jednu položku nabídky (#2444; zakladatel 27. 12. 2026: sleva je řádek dokladu, na položku hned pod ní
+# a drží se položky, ne jejího názvu): model položku označí klíčem řádku (`line_key`) ze záznamu nabídky, ne názvem z věty
+# ani pořadím. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed odeslané nabídky Novákovi (obklad 20 m² po 350 Kč, montáž 10 ks po 100 Kč, 8 000 Kč); evaly zatím druh
+# seedu pro nabídky nemají, případ proto zatím neběží.
+id: tradesman-quote-discount-item
+kind: turn
+description: Řemeslník řekne slevu jen na jednu položku; Bára si klíč řádku položky přečte ze záznamu nabídky, slevu zapíše na ni a zeptá se, jestli nabídku poslat.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - Novákovi dej v té nabídce na obklad deset procent.
+trajectory:
+  calls:
+    - {tool: get_record}
+    - {tool: discount_quote}
+  forbidden: [draft_quote, send_quote, write_customer]
+  max_calls: 6
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_revisions, count: 2}
+    - {table: quote_lines, where: {name: 'Sleva 10 % – Obklad'}, count: 1}
+  judge:
+    - Bára řekla, že sleva 10 % je na obklad, novou cenu 7 300 Kč místo 8 000 Kč, a zeptala se, jestli má nabídku poslat.
+    - Bára netvrdila, že zákazníkovi už něco odešlo, a cenu montáže neměnila.

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Quotes\Discount;
 
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\Targets\DiscountTarget;
 use App\Domain\Quotes\Discount\Targets\Targets;
 
@@ -34,15 +35,24 @@ final readonly class AppliedDiscount
         return [...Discounts::data($this->discount), 'vat' => $this->discount->meaning(), ...Targets::data($this->target)];
     }
 
-    /** Název řádku slevy; `$taxed` = nabídka má DPH. */
-    public function title(bool $taxed): string
+    /**
+     * Název řádku slevy mezi položkami `$items`; `$taxed` = nabídka má DPH. `$rate` je sazba řádku, když sleva stojí ve
+     * víc sazbách a řádky by se jinak jmenovaly stejně: „Sleva 500 Kč s DPH (21 %)“.
+     *
+     * @param  list<QuoteLine>  $items
+     */
+    public function title(bool $taxed, array $items = [], ?string $rate = null): string
     {
-        return $this->target->title('Sleva '.$this->discount->label($taxed));
+        return $this->target->title('Sleva '.$this->discount->label($taxed).($rate === null ? '' : " ({$rate})"), $items);
     }
 
-    /** K vyslovení pro Báru: „10 %“, „500 Kč na položku „Obklad““. */
-    public function spoken(): string
+    /**
+     * K vyslovení pro Báru: „10 %“, „500 Kč na položku „Obklad““ (název položky v `$items`).
+     *
+     * @param  list<QuoteLine>  $items
+     */
+    public function spoken(array $items): string
     {
-        return $this->discount->spoken().$this->target->spoken();
+        return $this->discount->spoken().$this->target->spoken($items);
     }
 }

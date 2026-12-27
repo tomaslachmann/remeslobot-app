@@ -84,7 +84,7 @@ afterEach(fn () => Turns::repairInserts());
 /** @return array<string, mixed> */
 function discountAmountInput(string $quote, mixed $amount, ?string $vat, ?string $from, mixed $percent, string $said): array
 {
-    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => $amount, 'amount_vat' => $vat, 'line' => null, 'remove' => false, 'said' => $said, 'from' => $from];
+    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => $amount, 'amount_vat' => $vat, 'line_key' => null, 'remove' => false, 'said' => $said, 'from' => $from];
 }
 
 /** Plátce: 7 000 Kč ve 21 % a 1 000 Kč ve 12 %, s DPH 9 590 Kč. */
@@ -116,9 +116,9 @@ it('plátce: sleva v korunách je z ceny s DPH, bez DPH jen když to řekl', fun
         ->and(($this->revision)())->toBe($revision)
         ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], array_slice(Quotes::lines($this->company, $this->quote), 2)))->toBe($rows);
 })->with([
-    'neřekl' => [null, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
-    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
-    'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899063, false], [['Sleva 500 Kč bez DPH', -43750, 'standard'], ['Sleva 500 Kč bez DPH', -6250, 'reduced']], '500 Kč bez DPH', '8 990,63 Kč s DPH'],
+    'neřekl' => [null, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH (21 %)', -36497, 'standard'], ['Sleva 500 Kč s DPH (12 %)', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
+    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH (21 %)', -36497, 'standard'], ['Sleva 500 Kč s DPH (12 %)', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
+    'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899063, false], [['Sleva 500 Kč bez DPH (21 %)', -43750, 'standard'], ['Sleva 500 Kč bez DPH (12 %)', -6250, 'reduced']], '500 Kč bez DPH', '8 990,63 Kč s DPH'],
 ]);
 
 it('neplátce a model poslal „bez DPH“: sleva je prostě v korunách', function () {

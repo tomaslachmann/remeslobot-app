@@ -21,7 +21,6 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
-use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
@@ -64,7 +63,7 @@ final readonly class QuoteCardLines implements CardLineEditor
         $version = $closed ? $quote->version : $expectedVersion;
         $stale = $version !== $quote->version;
         $edited = $closed || ($stale && count($lines) !== count($stored)) ? $stored : EditedCardLines::of($stored, $lines);
-        $action = new EditQuote($quote->id, $version, $closed ? self::unwritten($revision) : self::content($edited, $revision, $stale, $stored));
+        $action = new EditQuote($quote->id, $version, $closed ? self::unwritten($revision) : self::content($edited, $revision, $stale));
         // Vyřízená karta jde dál: odmítne ji až stažení a zápis se vrátí.
         if (! $closed && ! $stale && $card->status === ProposalStatus::Pending && ! EditedCardLines::changes($stored, $edited)) {
             return RevisedCard::revised($action, $quote->version, $card->id);
@@ -77,20 +76,19 @@ final readonly class QuoteCardLines implements CardLineEditor
     /**
      * Obsah nové verze z položek `$lines`, oceněných jako úprava větou, s platností a způsobem platby verze `$revision`.
      * U zastaralé verze (`$stale`) odmítnutí položky nebo sazby vrátí obsah, který akce nezapíše: konflikt má přednost.
-     * Slevy verze zůstanou a řádky slev dopočítá zápis znovu (#2444); sleva na položku jde za položkou na stejném místě
-     * (`$stored`), i když ji řemeslník na kartě přejmenoval.
+     * Karta položky jen přepisuje na místě, takže každá pokračuje v položce na stejném pořadí a nese její klíč řádku:
+     * slevy verze zůstanou, sleva na položku i po přejmenování, a řádky slev dopočítá zápis znovu (#2444).
      *
      * @param  list<DraftLine>  $lines
-     * @param  list<DraftLine>  $stored  položky verze před úpravou, ve stejném pořadí
      *
      * @throws Rejection odmítnutí položky nebo sazby ({@see DraftLines::priced()})
      */
-    private static function content(array $lines, QuoteRevision $revision, bool $stale, array $stored): QuoteContent
+    private static function content(array $lines, QuoteRevision $revision, bool $stale): QuoteContent
     {
         $prices = CompanyPrices::current([]);
         try {
             return DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::from($revision->payment_method))->quoteContent($revision->valid_until)
-                ->withDiscounts(array_map(fn (AppliedDiscount $discount): AppliedDiscount => new AppliedDiscount($discount->discount, $discount->target->following(array_column($stored, 'name'), array_column($lines, 'name'))), $revision->discounts()));
+                ->continuing(array_map(fn (array $row): ?int => is_int($row['line_key'] ?? null) ? $row['line_key'] : null, $revision->items()));
         } catch (Rejection $rejection) {
             return $stale ? self::unwritten($revision) : throw $rejection;
         }

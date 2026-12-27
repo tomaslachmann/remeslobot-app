@@ -2,7 +2,6 @@
 
 namespace App\Domain\Quotes\Discount\Targets;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Quotes\Content\QuoteLine;
 
 /**
@@ -11,9 +10,6 @@ use App\Domain\Quotes\Content\QuoteLine;
  */
 interface DiscountTarget
 {
-    /** Kód odmítnutí: cíl v nabídce nejde určit jednoznačně. */
-    public const string AMBIGUOUS = 'discount_target_ambiguous';
-
     /** Jméno cíle v uložené slevě (`target`). */
     public static function key(): string;
 
@@ -27,7 +23,7 @@ interface DiscountTarget
     /**
      * Co si cíl v uložené slevě drží vedle {@see self::key()}.
      *
-     * @return array<string, string>
+     * @return array<string, int>
      */
     public function data(): array;
 
@@ -36,22 +32,20 @@ interface DiscountTarget
      *
      * @param  list<QuoteLine>  $items
      * @return list<int>
-     *
-     * @throws Rejection {@see self::AMBIGUOUS}
      */
     public function scope(array $items): array;
 
-    /** Název řádku slevy z jejího pojmenování: „Sleva 10 %“, „Sleva 10 % – Obklad“. */
-    public function title(string $discount): string;
-
-    /** Za slevou ve větě pro Báru: nic, nebo „ na položku „Obklad““. */
-    public function spoken(): string;
+    /**
+     * Název řádku slevy z jejího pojmenování: „Sleva 10 %“, „Sleva 10 % – Obklad“ (název položky, jak je teď v `$items`).
+     *
+     * @param  list<QuoteLine>  $items
+     */
+    public function title(string $discount, array $items): string;
 
     /**
-     * Týž cíl po úpravě, která položky jen přepsala a jejich pořadí nechala (karta): názvy před ní a po ní.
+     * Za slevou ve větě pro Báru: nic, nebo „ na položku „Obklad““ (název položky v `$items`).
      *
-     * @param  list<string>  $before
-     * @param  list<string>  $after
+     * @param  list<QuoteLine>  $items
      */
-    public function following(array $before, array $after): self;
+    public function spoken(array $items): string;
 }

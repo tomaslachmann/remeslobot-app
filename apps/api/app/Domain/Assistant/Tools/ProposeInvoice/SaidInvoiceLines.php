@@ -88,11 +88,12 @@ final class SaidInvoiceLines
     /**
      * Schéma jedné položky ve vstupu nástroje, který položky převádí touto třídou (faktura i nabídka, #1529). Faktura
      * (`$sourced`) má navíc zdroj přeúčtované položky (#1464) jen k přidání nové položky z nákladu; zdroj položky, která
-     * v konceptu už je, drží server (`KeptSources`). Nabídka zdroj nemá.
+     * v konceptu už je, drží server (`KeptSources`). Nabídka zdroj nemá; její nástroj přidá vlastní pole (`$extra`).
      *
+     * @param  array<string, array<string, mixed>>  $extra  další, volitelná pole položky
      * @return array<string, mixed>
      */
-    public static function schema(bool $sourced = false): array
+    public static function schema(bool $sourced = false, array $extra = []): array
     {
         $nullable = fn (string $type, string $description) => ['type' => [$type, 'null'], 'description' => $description];
         $line = [
@@ -105,6 +106,7 @@ final class SaidInvoiceLines
         ];
 
         $required = array_keys($line);
+        $line = [...$line, ...$extra];
         if ($sourced) {
             // Volitelné (nástroj faktury není strict): běžná položka zdroj ani cenu s DPH nemá. Vynechaný údaj je cena
             // bez DPH, tedy dnešní chování, a u nákupní ceny se Bára zeptá ({@see PurchasePricedLines}).

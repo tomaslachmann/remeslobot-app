@@ -48,7 +48,7 @@ use Tests\Support\Quotes;
  * | zastaralá verze nebo přijatá nabídka a k tomu neplatná sazba | 409, nebo `quote_closed`: konečný stav a konflikt mají přednost před odmítnutím položky |
  * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
  * | platnost mezitím uplynula (nabídku by nešlo poslat) | 200 jako u faktury: položky zapsané, karta jen stažená s důvody, nová nevznikne, odpověď nese `blockers`; opakování se stejným klíčem tentýž výsledek |
- * | nabídka se slevou (#2444) | telefon posílá jen položky; slevy zůstanou, řádky slev se dopočítají znovu, sleva na položku jde za přejmenovanou položkou; úprava, po které je sleva větší než cena, se nezapíše |
+ * | nabídka se slevou (#2444) | telefon posílá jen položky; slevy zůstanou, řádky slev se dopočítají znovu, sleva na položku drží klíč řádku, takže přejmenování přežije a řádek slevy má nový název; úprava, po které je sleva větší než cena, se nezapíše |
  * | karta cizí firmy | 404, nic se nezmění |
  */
 
@@ -236,9 +236,9 @@ it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpově
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EditQuote::class)->where('outcome', 'ok')->count()))->toBe(1);
 });
 
-it('nabídka se slevou: úprava položky slevu nechá, řádek slevy se dopočítá znovu a jde za přejmenovanou položkou (#2444)', function () {
+it('nabídka se slevou: úprava položky slevu nechá, řádek slevy se dopočítá znovu a po přejmenování položky nese její nový název (#2444)', function () {
     $job = Quotes::load($this->company, $this->quote)->job_id;
-    $content = Quotes::content()->withDiscounts([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem('Pokládka vinylu')), new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    $content = Quotes::content()->continuing([1])->withDiscounts([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1)), new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $this->quote = (string) CompanyActions::run($this->company, new CreateQuote($job, $content))->data['quote_id'];
     CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
     $old = ($this->card)();

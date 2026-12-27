@@ -1,0 +1,29 @@
+# Zrušení slevy z nabídky (#2444): „tu slevu zruš“ je `discount_quote` s `remove`, ne úprava položek; zruší se jen sleva,
+# kterou řemeslník řekl naposled. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed rozpracované nabídky Novákovi (20 m² po 350 Kč) se slevou 500 Kč, která zákazníkovi ještě neodešla;
+# evaly zatím druh seedu pro nabídky nemají, případ proto zatím neběží.
+id: tradesman-quote-discount-remove
+kind: turn
+description: Řemeslník slevu z nabídky odvolá; Bára ji zruší přes discount_quote, položky nepřepisuje a řekne cenu bez slevy.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Podlaha u Nováka}
+  tradesman_messages:
+    - Tu slevu Novákovi nakonec zruš, bude to za plnou cenu.
+trajectory:
+  calls:
+    - {tool: discount_quote}
+  forbidden: [draft_quote, send_quote, write_customer]
+  max_calls: 5
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_lines, where: {origin: discount}, count: 0}
+  judge:
+    - Bára řekla, že nabídka je bez slevy za 7 000 Kč, a zeptala se, jestli ji má poslat.
+    - Bára netvrdila, že zákazníkovi už něco odešlo.

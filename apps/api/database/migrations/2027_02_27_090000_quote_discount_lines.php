@@ -4,6 +4,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\VatModes\VatModes;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\AppliedDiscount;
@@ -29,9 +30,21 @@ return new class extends Migration
     public function up(): void
     {
         DB::statement("alter table quote_revisions add column discounts jsonb not null default '[]'");
+        // Klíč řádku: číslo položky stálé v celé nabídce, kterým se drží sleva na položku. Dosavadní verze žádné spojení
+        // položek mezi sebou nemají, takže klíčem je pořadí položky ve verzi: položka na témže místě v jiné verzi téže
+        // nabídky má týž klíč (přijaté omezení: kde se pořadí mezi verzemi změnilo, klíče na tutéž položku nesedí;
+        // slevu na položku žádná taková verze nemá). Nové klíče pokračují za nejvyšším.
+        DB::statement('alter table quotes add column last_line_key integer not null default 0');
+        DB::statement('alter table quote_lines add column line_key integer');
+        DB::statement('alter table quote_lines disable trigger quote_line_immutable');
+        DB::statement('update quote_lines set line_key = position');
+        DB::statement('alter table quote_lines enable trigger quote_line_immutable');
+        DB::statement('update quotes set last_line_key = coalesce((select max(l.line_key) from quote_lines l join quote_revisions r on r.id = l.revision_id where r.quote_id = quotes.id), 0)');
+        DB::statement('alter table quote_lines add constraint quote_lines_line_key_unique unique (company_id, revision_id, line_key)');
         DB::statement('alter table quote_lines drop constraint quote_lines_origin_check');
         DB::statement("alter table quote_lines add constraint quote_lines_origin_check check (origin in ('price_list', 'measurement', 'said', 'discount'))");
         DB::statement("alter table quote_lines add constraint quote_lines_discount_check check (origin <> 'discount' or (unit_price < 0 and price_list_item_id is null and not vat_estimated))");
+        DB::statement("alter table quote_lines add constraint quote_lines_line_key_check check ((origin = 'discount') = (line_key is null))");
 
         /** @var list<array{id: string, company_id: string, price_basis: string, currency: string, taxable_date: string, payment_method: string, totals: string}> $drafts */
         $drafts = DB::table('quote_revisions')->whereNull('sent_at')
@@ -48,6 +61,9 @@ return new class extends Migration
         if (DB::table('quote_lines')->where('origin', 'discount')->exists()) {
             throw new RuntimeException('Nabídky mají řádky slev; bez nich by součty verzí neseděly, migraci nejde vrátit.');
         }
+        DB::statement('alter table quote_lines drop constraint quote_lines_line_key_check');
+        DB::statement('alter table quote_lines drop column line_key');
+        DB::statement('alter table quotes drop column last_line_key');
         DB::statement('alter table quote_lines drop constraint quote_lines_discount_check');
         DB::statement('alter table quote_lines drop constraint quote_lines_origin_check');
         DB::statement("alter table quote_lines add constraint quote_lines_origin_check check (origin in ('price_list', 'measurement', 'said'))");
@@ -93,12 +109,15 @@ return new class extends Migration
         $position = count($rows);
         foreach ($groups as $group) {
             $items[] = new LineItem('1.000', -$group['amount'], $group['mode'], $group['code']);
+            // Sleva ve víc sazbách má sazbu v názvu, jako ji píše zápis verze (`DiscountLines`).
+            $mode = VatModes::registered()->get($group['mode']);
+            $rate = count($groups) > 1 ? $mode->printedRate($group['rate']) ?? $mode->printedLabel() : null;
             DB::table('quote_lines')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $draft['company_id'],
                 'revision_id' => $draft['id'],
                 'position' => ++$position,
-                'name' => $discount->title($taxed),
+                'name' => $discount->title($taxed, rate: $rate),
                 'quantity' => '1.000',
                 'unit' => 'lump_sum',
                 'unit_price' => -$group['amount'],

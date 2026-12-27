@@ -27,18 +27,13 @@ final readonly class WholeQuote implements DiscountTarget
         return array_keys($items);
     }
 
-    public function title(string $discount): string
+    public function title(string $discount, array $items): string
     {
         return $discount;
     }
 
-    public function spoken(): string
+    public function spoken(array $items): string
     {
         return '';
-    }
-
-    public function following(array $before, array $after): self
-    {
-        return $this;
     }
 }

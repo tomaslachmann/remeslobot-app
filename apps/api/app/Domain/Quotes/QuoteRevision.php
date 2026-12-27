@@ -48,7 +48,8 @@ final class QuoteRevision extends Model
     }
 
     /**
-     * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel. Řádky slev dopočítá
+     * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel. Položkám bez klíče
+     * řádku přidělí další číslo nabídky (`quotes.last_line_key`). Řádky slev dopočítá
      * z toho, co řemeslník řekl ({@see QuoteContent::priced()}), a slevy uloží s verzí; obsah, který slevy neurčuje,
      * nechá slevy verze `$current`, takže po úpravě položek koruny zůstanou a procenta se přepočtou.
      * Volající drží zámek kořene agregátu ({@see Quote::forChange()}).
@@ -74,13 +75,17 @@ final class QuoteRevision extends Model
             'discounts' => array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts),
         ])->save();
 
-        // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech.
+        // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech. Nová položka dostane další klíč
+        // řádku nabídky; číslo se nevrací, ani když položka zmizí. Řádek slevy klíč nemá.
+        $lastKey = max($quote->last_line_key ?? 0, ...array_map(fn (QuoteLine $line): int => $line->key ?? 0, $lines));
         foreach ($lines as $position => $line) {
+            $key = $line->origin === QuoteLine::DISCOUNT ? null : $line->key ?? ++$lastKey;
             DB::table('quote_lines')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $quote->company_id,
                 'revision_id' => $revision->id,
                 'position' => $position + 1,
+                'line_key' => $key,
                 'name' => $line->name,
                 'quantity' => $line->quantity,
                 'unit' => $line->unit->value,
@@ -93,6 +98,10 @@ final class QuoteRevision extends Model
                 'price_list_item_id' => $line->priceListItemId,
                 'vat_estimated' => $line->vatEstimated,
             ]);
+        }
+        if ($lastKey !== ($quote->last_line_key ?? 0)) {
+            $quote->last_line_key = $lastKey;
+            $quote->save();
         }
 
         return $revision;
@@ -138,6 +147,7 @@ final class QuoteRevision extends Model
                 self::text($row, 'origin'),
                 is_string($row['price_list_item_id'] ?? null) ? $row['price_list_item_id'] : null,
                 ($row['vat_estimated'] ?? false) === true,
+                is_int($row['line_key'] ?? null) ? $row['line_key'] : null,
             ), $this->items());
         } catch (InvalidArgumentException|ValueError) {
             throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');

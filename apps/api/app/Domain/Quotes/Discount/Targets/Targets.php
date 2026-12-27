@@ -23,7 +23,7 @@ final class Targets
         return $kind === null ? null : $kind::from($stored);
     }
 
-    /** @return array<string, string> cíl k uložení */
+    /** @return array<string, int|string> cíl k uložení */
     public static function data(DiscountTarget $target): array
     {
         return ['target' => $target::key(), ...$target->data()];

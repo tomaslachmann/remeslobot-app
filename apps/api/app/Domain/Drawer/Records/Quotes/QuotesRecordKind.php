@@ -159,7 +159,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, KeptFromReading, 
             ...SpokenAmount::payableField($revision->totals, $revision->currency),
             'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
             'lines' => array_map(fn (array $line) => [
-                'position' => $line['position'],
+                'line_key' => $line['line_key'],
                 'name' => $line['name'],
                 'quantity' => $line['quantity'],
                 'unit' => $line['unit'],

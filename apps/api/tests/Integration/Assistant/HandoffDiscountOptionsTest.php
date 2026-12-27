@@ -215,7 +215,7 @@ it('ťuknutí na volbu v korunách: nová verze nabídky na haléř podle volby 
     $revision = Quotes::revision($company, $this->quote);
     expect([$revision->revision_no, $revision->totals['payable'], $revision->sent_at])->toBe([2, 909000, null])
         // Ceny položek zůstávají; 500 Kč s DPH se mezi sazby dělí podle ceny s DPH: 364,97 Kč ve 21 % a 52,13 Kč ve 12 %.
-        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], Quotes::lines($company, $this->quote)))->toBe([['Pokládka vinylu', 35000, 'standard'], ['Lišty', 10000, 'reduced'], ['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']])
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], Quotes::lines($company, $this->quote)))->toBe([['Pokládka vinylu', 35000, 'standard'], ['Lišty', 10000, 'reduced'], ['Sleva 500 Kč s DPH (21 %)', -36497, 'standard'], ['Sleva 500 Kč s DPH (12 %)', -5213, 'reduced']])
         ->and(CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', SendQuoteCommand::NAME)->count()))->toBe(1);
 });
 

@@ -113,7 +113,7 @@ afterEach(fn () => Turns::repairInserts());
 /** @return array<string, mixed> */
 function discountToolInput(string $quote, int|float $percent, string $said, ?string $from = null): array
 {
-    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => null, 'amount_vat' => null, 'line' => null, 'remove' => false, 'said' => $said, 'from' => $from];
+    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => null, 'amount_vat' => null, 'line_key' => null, 'remove' => false, 'said' => $said, 'from' => $from];
 }
 
 /** Otázka na slevu, kterou v tahu zákazníka položí `ask_tradesman`: odpověď slovy by jinak předal navazující tah. */

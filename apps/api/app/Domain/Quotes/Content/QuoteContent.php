@@ -55,6 +55,18 @@ final readonly class QuoteContent
         return new self($this->lines, $this->priceBasis, $this->taxableDate, $this->validUntil, $this->paymentMethod, $discounts);
     }
 
+    /**
+     * Týž obsah, jehož položky pokračují v položkách s klíči `$keys` na stejném indexu (`null` = nová položka).
+     *
+     * @param  array<int, int|null>  $keys
+     */
+    public function continuing(array $keys): self
+    {
+        $lines = array_map(fn (QuoteLine $line, int $index): QuoteLine => $line->withKey($keys[$index] ?? null), $this->lines, array_keys($this->lines));
+
+        return new self($lines, $this->priceBasis, $this->taxableDate, $this->validUntil, $this->paymentMethod, $this->discounts);
+    }
+
     /** Týž obsah se slevou `$discount` za těmi, které už nese. */
     public function withDiscount(AppliedDiscount $discount): self
     {

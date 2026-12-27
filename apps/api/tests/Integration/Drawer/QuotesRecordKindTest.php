@@ -85,7 +85,7 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
         'customer_name' => 'Jan Novák',
     ])
         ->and($read['lines'])->toBe([[
-            'position' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => '350 Kč',
+            'line_key' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => '350 Kč',
             'vat_code' => null, 'vat_rate' => '0 %', 'origin' => 'said',
         ]])
         ->and($read['totals'])->toBe(['base' => '7 000 Kč', 'vat' => '0 Kč', 'total' => '7 000 Kč'])

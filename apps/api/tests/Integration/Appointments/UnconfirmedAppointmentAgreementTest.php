@@ -46,6 +46,8 @@ use Tests\Support\Rules;
  * | mužský asistent | oznámení „uvolnil“ |
  * | dohodu odvolají mezi rozhodnutím a uvolněním | držený, otázka |
  * | složka myšlení po uvolnění | řádek nese `tradesman_notified` |
+ * | na časovač přijde řada ve 2:00 | do 5:59 nic, v 6:00 jednou otázka, s dohodou uvolnění a oznámení (#2480) |
+ * | na časovač přijde řada ve 2:00 a termín začíná v 5:30 | v 5:30 se uvolní, otázka nepřijde |
  * | pád mezi uvolněním a oznámením | oznámení se dožene, jedno |
  */
 uses(CleanDatabase::class);
@@ -235,4 +237,42 @@ it('po pádu mezi uvolněním a oznámením se oznámení dožene', function () 
     expect($scene->load($id)->state)->toBe(AppointmentState::Released)
         ->and($scene->proposals('question'))->toBe([])
         ->and(unconfirmedNotices($scene))->toHaveCount(1);
+});
+
+it('v noci se řemeslníka na nepotvrzený termín neptá ani mu neoznamuje uvolnění: přijde to jednou v 6:00', function (bool $agreed) {
+    $scene = $agreed ? unconfirmedDefaultsScene() : Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    // Plánovač měl od lhůty (úterý 12:00) výpadek; na časovač přijde řada až v noci.
+    foreach (['2026-11-11 02:00', '2026-11-11 05:59'] as $night) {
+        $this->travelTo(Appointments::at($night));
+        Appointments::timers();
+        Appointments::timers();
+        unconfirmedConsumers();
+        expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+            ->and($scene->proposals('question'))->toBe([])
+            ->and(unconfirmedNotices($scene))->toBe([]);
+    }
+
+    foreach (['2026-11-11 06:00', '2026-11-11 06:01'] as $morning) {
+        $this->travelTo(Appointments::at($morning));
+        Appointments::timers();
+        unconfirmedConsumers();
+        expect($scene->load($id)->state)->toBe($agreed ? AppointmentState::Released : AppointmentState::AwaitingCustomer)
+            ->and($scene->proposals('question'))->toHaveCount($agreed ? 0 : 1)
+            ->and(unconfirmedNotices($scene))->toHaveCount($agreed ? 1 : 0);
+    }
+})->with(['otázka' => false, 'uvolnění podle dohody' => true]);
+
+it('termín, který začíná dřív než ráno, se uvolní svým začátkem a otázka v noci ani ráno nepřijde', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 05:30'));
+    foreach (['2026-11-13 02:00', '2026-11-13 05:29', '2026-11-13 05:30', '2026-11-13 06:00'] as $at) {
+        $this->travelTo(Appointments::at($at));
+        Appointments::timers();
+        Appointments::timers();
+        unconfirmedConsumers();
+        expect($scene->load($id)->state)->toBe($at < '2026-11-13 05:30' ? AppointmentState::AwaitingCustomer : AppointmentState::Released);
+    }
+
+    expect($scene->proposals('question'))->toBe([]);
 });

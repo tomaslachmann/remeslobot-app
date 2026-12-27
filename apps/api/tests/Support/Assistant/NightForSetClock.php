@@ -18,7 +18,7 @@ final readonly class NightForSetClock implements CueGuard
 
     public static function install(): void
     {
-        app()->bind(NightGuard::class, fn () => new self(new NightGuard));
+        app()->extend(NightGuard::class, fn (NightGuard $guard) => new self($guard));
     }
 
     public function name(): string

@@ -209,17 +209,18 @@ it('faktura zaplacená, než připomínku schválí: nic neodejde', function (bo
     expect(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
 })->with(['platba se zpracovala dřív' => true, 'schválil dřív' => false]);
 
-it('táž připomínka už na jeho ano čeká: druhá nevznikne', function (bool $fromThinking) {
+it('táž připomínka už na jeho ano čeká: druhá nevznikne', function (bool $fromThinking, bool $granted) {
     GrantedAreas::install();
     $fromThinking ? InvoiceReminders::thought($this->company, $this->job, $this->invoice) : remindAsked($this);
     expect(remindCards($this))->toHaveCount(1);
+    GrantedAreas::install(granted: $granted);
 
     [$text, $error] = remindAsked($this, id: 'call_again');
 
     expect(remindCards($this))->toHaveCount(1)
         ->and($error)->toBeFalse()
         ->and($text)->toStartWith(ProposeDecision::PENDING)->toContain(remindCards($this)[0]->payload['text']);
-})->with(['z rozhovoru' => false, 'z myšlení' => true]);
+})->with(['z rozhovoru' => false, 'z myšlení' => true])->with(['na kartu' => false, 's povolenou oblastí' => true]);
 
 it('s povolenou oblastí odejde na jeho pokyn hned bez karty, i ve 22:10', function (string $at, string $after) {
     GrantedAreas::install(granted: true);
@@ -385,8 +386,8 @@ it('„Nezaplatil, připomeň mu to“ při čekající otázce: je to odpověď
         ->and(remindCards($this))->toHaveCount(1);
 })->with(['otázka na tuhle fakturu' => true, 'otázka bez faktury' => false])->with(['odpověděl rovnou' => false, 'až po doptání' => true]);
 
-it('zákazník bez kontaktu nebo neznámý doklad: nic nevznikne a Bára ví proč', function (bool $known) {
-    GrantedAreas::install();
+it('zákazník bez kontaktu nebo neznámý doklad: nic nevznikne a Bára ví proč', function (bool $known, bool $granted) {
+    GrantedAreas::install(granted: $granted);
     if ($known) {
         // Zákazník, který nepsal a kontakt nemá; testovací e-mail by jinak doručil komukoli.
         $job = DocumentDrafts::job($this->company, '777666555');
@@ -402,7 +403,7 @@ it('zákazník bez kontaktu nebo neznámý doklad: nic nevznikne a Bára ví pro
 
     expect($text)->toBe($known ? TradesmanWriting::UNREACHABLE : sprintf(RequestedInvoiceReminder::REFUSED, RemindInvoiceTool::NO_DOCUMENT))
         ->and(Outbound::proposals($this->company))->toBe([]);
-})->with(['bez kontaktu' => true, 'neznámý doklad' => false]);
+})->with(['bez kontaktu' => true, 'neznámý doklad' => false])->with(['na kartu' => false, 's povolenou oblastí' => true]);
 
 it('obnovený tah nic nezdvojí', function (bool $granted, bool $showFirst) {
     GrantedAreas::install(granted: $granted);

@@ -188,6 +188,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->bind(PhoneContactQuestion::class, PhoneContactCard::class);
         $this->app->bind(CustomerPaymentQuestions::class, PaymentQuestions::class);
+        $this->app->bind(ReturnedInvoiceQuestions::class, ReturnedInvoice::class);
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
         DeferredCommands::bind($this->app, self::COMMANDS);

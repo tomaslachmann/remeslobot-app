@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextReminder\I
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\InvoiceChangedWithdrawal;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\WithdrawOutdatedReminderCards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\WithdrawSupersededReminderCards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\RequestedInvoiceReminder;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\Outdated\WithdrawOutdatedQuoteFollowUpCards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
@@ -42,7 +43,7 @@ final class TemplateOffersServiceProvider extends ServiceProvider
     {
         $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class, AppointmentConfirmedOffer::class, StillConfirmingOffer::class, ConfirmReminderOffer::class, ApologyTwoSlotsOffer::class, ApologyNoSlotsOffer::class, UnconfirmedTwoSlotsOffer::class, QuoteFollowUpOffer::class, InvoiceReminderOffer::class, InvoiceNextReminderOffer::class], self::TEMPLATE_OFFERS);
         TemplateOffers::bind($this->app, self::TEMPLATE_OFFERS);
-        $this->app->tag([WithdrawOutdatedReminderCards::class, WithdrawOutdatedQuoteFollowUpCards::class, WithdrawOutdatedAppointmentCards::class, WithdrawOutdatedReceiptCards::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([WithdrawOutdatedReminderCards::class, WithdrawSupersededReminderCards::class, WithdrawOutdatedQuoteFollowUpCards::class, WithdrawOutdatedAppointmentCards::class, WithdrawOutdatedReceiptCards::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([InvoiceChangedWithdrawal::class], WithdrawalReasons::TAG);
         $this->app->bind(InvoiceReminderDrafts::class, RequestedInvoiceReminder::class);
     }

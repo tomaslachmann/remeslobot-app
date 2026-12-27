@@ -198,6 +198,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             $via,
             reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
+            jobId: $this->replyRoute->jobId($turnId),
         );
     }
 

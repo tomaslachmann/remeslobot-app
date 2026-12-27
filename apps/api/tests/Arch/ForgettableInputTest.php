@@ -16,8 +16,13 @@ use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Documents\Actions\IssueCreditNote;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
+use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
+use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
+use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
@@ -88,6 +93,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
         AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, IssueCreditNote::class, RecordCost::class, RecordInboundEmail::class,
         AppendEntry::class, AttachEntryThinking::class,
+        IssueDocument::class, ReviseInvoiceDraft::class, DraftHandoverProtocol::class, EditHandoverProtocol::class, SignHandoverProtocol::class,
         // Karty: slova řemeslníka v odpovědi, obsah nástupce a důvod stažení; `RaiseProposal` jen odmítnuté pokusy.
         AnswerCardBySentence::class, AnswerInConversation::class, AnswerProposal::class, AnswerSignedProposal::class, RaiseProposal::class,
         ReplaceEditedCard::class, RequestSignature::class, SupersedeProposal::class, WithdrawProposal::class,
@@ -103,7 +109,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Assistant\PersonErasure', 'App\Domain\Conversation\Kinds\Erased', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Assistant\PersonErasure', 'App\Domain\Conversation\Kinds\Erased', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Documents\PersonErasure', 'App\Domain\HandoverProtocols\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -157,6 +163,11 @@ const TEXT_WITHOUT_PERSON = [
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef', 'resendOf'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],
+    'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
+    // Zpráva schválené karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Slova řemeslníka v ní být
+    // nemohou: karta dokladu chce podpis nebo podepsanou dohodu a větou schválit nejde. U karty s podpisem drží totéž i návrh
+    // po výmazu; u faktury vystavené dohodou tu zůstává původní otisk karty, ze kterého se jméno přečíst nedá (ADR 0040).
+    'ID, otisk a rozhodnutí schválené karty' => ['Documents\IssueCreditNote' => ['approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage']],
     'datum nebo čas' => [
         'Appointments\HoldAppointment' => ['during'], 'Appointments\ProposeAppointmentTime' => ['during'], 'Appointments\RecordAgreedAppointment' => ['during'],
         'Appointments\RecordAgreedReschedule' => ['during'], 'Appointments\RescheduleForCustomer' => ['during'],
@@ -182,6 +193,9 @@ const TEXT_WITHOUT_PERSON = [
         // Znění šablony pro všechny zákazníky firmy (#56): hodnoty o zákazníkovi dosazuje kód až při odeslání, ve znění nejsou.
         'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['text'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
+        // Opis položek z fotky do ceníku: název, u kterého model nepotvrdí, že je obecný, čtení zahodí dřív, než ho uloží
+        // (`PricePhotoReader`). Stojí to na úsudku modelu, ne na kontrole v kódu: údaj, který model přehlédne, tu zůstane.
+        'PriceList\RecordPricePhoto' => ['reading'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],
     ],
@@ -192,13 +206,10 @@ const TEXT_WITHOUT_PERSON = [
  * akce sem nepatří, dostane rovnou {@see PersonalInput} a krok výmazu své domény.
  */
 const TEXT_TO_REDACT = [
+    // TODO(#1570): čeká na rozhodnutí zakladatele, jestli má výmaz kohokoli smazat text všech diktátů firmy (jako shrnutí a
+    // hledání v šuplíku). Podle ID člověka v diktátu se dřívější stavy ve vstupech nenajdou.
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
-    'Documents\IssueCreditNote' => ['corrections', 'approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage', 'expectedBuyer'],
-    'Documents\ReviseInvoiceDraft' => ['lines'],
-    'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
-    'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
-    'PriceList\RecordPricePhoto' => ['reading'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],

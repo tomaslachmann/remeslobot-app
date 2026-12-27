@@ -139,11 +139,12 @@ export const ReadByHer: Story = {
     ),
   },
 };
-/** Potvrzení položky ceníku (#1552): provedené, navržené i zamítnuté má stejný název, ikonu ceníku (zahozený řádek ikonu nemá), cenu neříká. */
+/** Potvrzení položky ceníku (#1552): provedené, navržené i zamítnuté má stejný název, ikonu ceníku (zahozený řádek ikonu nemá), cenu neříká; karta položek z fotky (#63) je tentýž krok. */
 export const PriceListItem = storyOf('Uložení do ceníku', [
   step('11:00', { command: 'confirm_price_list_item', proposal: { id: 'n-6', type: 'approval', outcome: 'approved' }, customer: undefined }),
   step('10:50', { kind: 'proposed', command: 'confirm_price_list_item', proposal: { id: 'n-7', type: 'approval', outcome: 'declined' }, customer: undefined }),
   step('10:40', { kind: 'discarded', command: 'confirm_price_list_item', proposal: { id: 'n-8', type: 'approval', outcome: 'declined' }, customer: undefined }),
+  step('10:30', { command: 'confirm_price_list_items', proposal: { id: 'n-9', type: 'approval', outcome: 'approved' }, customer: undefined }),
 ]);
 /** Zákaz kontaktu (#1038): zapnutí a zrušení jsou kroky bez zprávy a návrhu pojmenované podle `change`; zpráva stažená kvůli zákazu řekne proč. */
 export const ContactRefusal = storyOf('Zákaz kontaktu', [

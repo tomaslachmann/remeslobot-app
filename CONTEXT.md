@@ -584,7 +584,7 @@ E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštov
 _Kód_: AssistantAddresses
 
 **Evidence doručení**:
-Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
+Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy) nebo hovor (podle `call_id`). Opakované doručení téže zprávy nebo hovoru jde vždy do firmy, která je dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery
 
 **Původ zprávy**:
@@ -592,7 +592,7 @@ Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), 
 _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pending`), MessageOrigin
 
 **Tiché hodiny**:
-Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají, ledaže řemeslník v noci (22:00–06:00) zvolí místo „Poslat“ „Ráno v …“, když píše sám, nebo když schvaluje kartu se zprávou zákazníkovi: zpráva pak počká na začátek okna firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde, i když zákazník mezitím napsal. Stejně počká zpráva, kterou karta v noci (22:00–06:00) pošle jako následek svého úkonu a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“ (nabídka času, zrušení termínu, faktura po podpisu), ať kartu ťukl řemeslník, nebo ji schválila dohoda; karta se vyřídí hned, čeká jen odeslání.
+Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu; odpověď je dohoda firmy, a dokud platí, znovu se neptá; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají, ledaže řemeslník v noci (22:00–06:00) zvolí místo „Poslat“ „Ráno v …“, když píše sám, nebo když schvaluje kartu se zprávou zákazníkovi: zpráva pak počká na začátek okna firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde, i když zákazník mezitím napsal. Stejně počká zpráva, kterou karta v noci (22:00–06:00) pošle jako následek svého úkonu a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“ (nabídka času, zrušení termínu, faktura po podpisu), ať kartu ťukl řemeslník, nebo ji schválila dohoda; karta se vyřídí hned, čeká jen odeslání.
 _Kód_: QuietHours, InitiationWindow, MessageWindow, MorningSend, MorningResend, OffersMorning
 _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 
@@ -624,6 +624,10 @@ _Avoid_: odhlášení, blokace
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message
 _Avoid_: komunikace, notifikace
+
+**Hovor**:
+Jeden telefonní hovor na číslo parťáka, od začátku do konce. Patří do místnosti volajícího, kterou založí i bez zprávy; číslo volajícího se uloží jako identifikátor člověka, ne k hovoru.
+_Kód_: PhoneCall, `call_id`
 
 **Urgence**:
 Popostrčení zákazníka, který neodpověděl na nabídku nebo nepotvrdil termín.
@@ -952,7 +956,7 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Projde jen podnět z karty, kterou řemeslník sám v poslední hodině rozhodl: je vzhůru a čeká reakci (#2480). Odpověď dohody za něj ani stažení parťákem jeho čin není. Oznámení, že se dohoda po třetím „ne“ sama vypnula, i otázka „Uvolnit, nebo ještě počkat?“ v noci počkají na 6:00. Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 

@@ -90,6 +90,8 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
 
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
+  const refreshToday = useCallback(() => client.invalidateQueries({ queryKey: key }), [client, key]);
+
   // Žádost o podpis se čte z výpisu: list se nabízí až po jeho obnově (#1811).
   const signatureRequested = useCallback(
     (proposalId: string) => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }).then(() => onSignatureRequested(proposalId)),
@@ -97,8 +99,8 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
   );
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, resumeTurn, refreshProposals, signatureRequested, thinking: thinkingEvents }),
-    [catchUp, endTurn, refreshProposals, resumeTurn, signatureRequested, thinkingEvents, today, turnHeard, turnSeen],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, resumeTurn, refreshProposals, reloadConversation: () => void refreshToday(), signatureRequested, thinking: thinkingEvents }),
+    [catchUp, endTurn, refreshProposals, refreshToday, resumeTurn, signatureRequested, thinkingEvents, today, turnHeard, turnSeen],
   );
 
   useEffect(
@@ -200,7 +202,7 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
     send,
     seen: source.seen,
     /** Načte dnešek znovu ze serveru (údaje, které z řádků nevyčtu: nepřítomnost v hlavičce). */
-    refreshToday: useCallback(() => client.invalidateQueries({ queryKey: key }), [client, key]),
+    refreshToday,
     /** Nahrazené otázky dneška přímo ze serveru; zapíše je i do dne v cache. */
     supersededToday,
     retry: () => void days.refetch(),

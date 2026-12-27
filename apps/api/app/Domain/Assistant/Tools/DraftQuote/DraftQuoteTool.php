@@ -193,6 +193,8 @@ final readonly class DraftQuoteTool implements TurnTool
         $quote ??= QuoteJob::draft($job);
         try {
             $prices = CompanyPrices::current([]);
+            // TODO(#524): řádky upravované verze (`DraftLines::ofRevision()`) sem nejdou, takže úprava nabídky větou s
+            // vyřazenou položkou ceníku dál neprojde.
             $priced = DraftLines::priced(SaidInvoiceLines::from($call->input['lines'] ?? null), $prices, $prices->taxableDate, PaymentMethod::Cashless);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(QuoteJob::NOT_DRAFTED.$rejection->getMessage());

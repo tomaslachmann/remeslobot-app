@@ -30,11 +30,9 @@ use LogicException;
  * zprávu. Která dohoda pro zprávu rozhodne, říká {@see NeverInitiateRules}; vynucuje ji zastavení zprávy podle
  * zákazníka (`CustomerStop`, kód `agreement_forbids`) při zařazení, převzetí i v pojistce myšlení.
  *
- * Cíl zprávy nese skupiny i zakázku, o které zpráva mluví (#260 b2): pojistka myšlení ji bere z ohniska tahu, převzetí
- * ze zprávy. TODO(#137): zpráva z myšlení zatím `job_id` nenese, takže zákaz na zakázce uzavřený až po zařazení ji při
- * převzetí nezastaví. TODO(#137): zařazení zakázku nezná, proto pojistka myšlení drží i zákaz bez zakázky a povolení
- * na zakázce (`forbids: false`) obecnější zákaz zatím neruší; cesta zápisu (b3, `propose_rule`) ho do té doby nesmí
- * nabízet (review #1426 S1). Zakladatel 22. 11. 2026: zákazy
+ * Cíl zprávy nese skupiny i zakázku, o které zpráva mluví (#260 b2): pojistka myšlení ji bere z ohniska tahu, zařazení
+ * a převzetí ze zprávy (`room_messages.job_id`, #137), takže zpráva z myšlení nad zakázkou se drží zákazu i povolení té
+ * zakázky všude stejně. Zakladatel 22. 11. 2026: zákazy
  * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
  * proto porovnávají i oblast (`rule_version_topic()`). Nová dohoda proto nahrazuje jen dohodu své oblasti; dohodu bez
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
@@ -119,8 +117,8 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     }
 
     /**
-     * TODO(#137): zprávy z myšlení zakázku zatím nenesou a zařazení se ptá bez ní, takže povolení na zakázce obecnější
-     * zákaz neruší (review #1426 S1); do té doby ho z věty nenabízí.
+     * TODO(#137): zakázku nese jen zpráva z myšlení nad zakázkou. Zpráva z rozhovoru s řemeslníkem, z myšlení nad místností
+     * ani potvrzení od kódu ji nenese, u nich by povolení na zakázce obecnější zákaz nezrušilo; do té doby ho z věty nenabízí.
      */
     public function unproposable(array $params, ScopeType $scope): ?string
     {

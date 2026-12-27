@@ -40,9 +40,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Povolení peněz chce podpis zařízení ({@see AgreeRule::needsSignature()}, #1617; zakladatel 5. 11. 2026: „Obličej při
  * potvrzení a povolení (Recommended)“): podepsaný souhlas zapíše {@see AgreeSignedRule}, nepodepsaný odmítne už odpověď
  * na kartu a podruhé zápis dohody.
- *
- * TODO(#295): krok s tímto příkazem ukazuje deník v mobilu zatím jen jako obecný „Krok“; název
- * kroku přibude s oddílem Dohody v Šuplíku.
  */
 final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, SignsByContent
 {

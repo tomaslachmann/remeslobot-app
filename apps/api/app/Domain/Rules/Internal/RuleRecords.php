@@ -10,7 +10,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\FollowsAgreementChange;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
+use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RulesInEffect;
@@ -25,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  * čas před verzí, kterou pak ukončuje, nebo by se dva zápisy zablokovaly navzájem. Zápisy na stejném druhu a rozsahu
  * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
  * `EXCLUDE` v databázi je pojistka ({@see RuleConflicts}). Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
- * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`, ukončení `rule.ended`.
+ * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`, ukončení `rule.ended`
+ * a druh, podle jehož dohody už něco čeká ({@see FollowsAgreementChange}), se o změně dozví v téže transakci.
  */
 final class RuleRecords
 {
@@ -153,6 +156,7 @@ final class RuleRecords
         self::end($rule, $old, $now);
         $rule->update(['state' => $state]);
         $context->record(RuleEnded::class, $rule->id, ['rule_version_id' => $old->id, 'kind' => $old->kind, 'scope_type' => $old->scope_type]);
+        self::changed($context, app(RuleKinds::class)->get($old->kind));
     }
 
     /**
@@ -253,8 +257,16 @@ final class RuleRecords
             'origin' => $draft->origin->value,
             'supersedes_id' => $supersedes,
         ]);
+        self::changed($context, $draft->kind);
 
         return ['rule_id' => $rule->id, 'rule_version_id' => $version->id, 'version' => $rule->version];
+    }
+
+    private static function changed(ActionContext $context, RuleKind $kind): void
+    {
+        if ($kind instanceof FollowsAgreementChange) {
+            $kind->agreementChanged($context);
+        }
     }
 
     private static function open(string $versionId): bool

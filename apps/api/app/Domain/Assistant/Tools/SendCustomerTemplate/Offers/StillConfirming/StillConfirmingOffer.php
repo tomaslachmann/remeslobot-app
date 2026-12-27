@@ -6,6 +6,7 @@ use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AwaitingAppointment;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\QuietHours;
@@ -45,6 +46,11 @@ final readonly class StillConfirmingOffer implements TemplateOffer
         $claim = $this->appointments->claim($id, $focus, Side::Tradesman);
 
         return $claim === null ? sprintf(self::NOT_WAITING, $id) : [self::keepable($claim)];
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
     }
 
     public function messageKey(array $ids, string $key): string

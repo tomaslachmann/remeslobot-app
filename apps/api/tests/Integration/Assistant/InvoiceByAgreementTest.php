@@ -405,9 +405,9 @@ it('tah obnovený po rozhodnutí dohodou nad kartou, která už čekala: druhá 
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });
 
-it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí, zpráva neodejde a výsledek to řekne', function () {
+it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí, zpráva neodejde a výsledek to řekne', function (string $scope) {
     ($this->agree)('person', $this->novak);
-    CardOutcomeWaits::worker(fn () => Rules::agree($this->company, NeverInitiateKind::NAME, 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]));
+    CardOutcomeWaits::worker(fn () => Rules::agree($this->company, NeverInitiateKind::NAME, $scope, $scope === 'job' ? $this->job : $this->novak, Rules::COMPOSED, ['forbids' => true]));
 
     $model = invoiceByAgreementTurn($this);
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
@@ -415,6 +415,17 @@ it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí
     expect(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toBe([])
         ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu z vlastní iniciativy nepíšu');
+})->with(['na člověku' => 'person', 'na zakázce faktury (#137)' => 'job']);
+
+it('„nikdy mu sama nepiš“ a povolení na zakázce faktury: dohoda fakturu vystaví a pošle, zpráva zakázku nese (#137)', function () {
+    ($this->agree)('person', $this->novak);
+    Rules::agree($this->company, NeverInitiateKind::NAME, 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($this->company, NeverInitiateKind::NAME, 'job', $this->job, Rules::COMPOSED, ['forbids' => false]);
+
+    invoiceByAgreementTurn($this);
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(array_map(fn ($message) => $message->job_id, InvoiceMessages::sent($this->company)))->toBe([$this->job]);
 });
 
 it('dohoda odvolaná mezi souhlasem a vystavením fakturu nevystaví', function () {

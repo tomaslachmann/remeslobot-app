@@ -372,7 +372,19 @@ it('zákaz řemeslníka: zákazníkovi nic, řemeslník se místo otázky dozví
 })->with([
     '„mluvím jen já“' => [fn (Appointments $scene) => Outbound::silent($scene->company, $scene->customerId)],
     'dohoda „nikdy nezahajuj“' => [fn (Appointments $scene) => Appointments::ok(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']))],
+    'dohoda „nikdy nezahajuj“ na zakázce termínu (#137)' => [fn (Appointments $scene) => Appointments::ok(Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]))],
 ])->with(['dohoda o termínech povoluje' => true, '„zeptej se“' => false]);
+
+it('zákaz na člověku a povolení na zakázce termínu: čtvrtek se zákazníkovi potvrdí a zpráva zakázku nese (#137)', function () {
+    $moved = returnedMoveProposed($this);
+    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]));
+    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->scene->jobId, Rules::COMPOSED, ['forbids' => false]));
+
+    returnedMoveDeclined($this, $moved);
+
+    expect(array_map(fn (RoomMessage $message) => $message->job_id, returnedConfirmations($this)))->toBe([$this->scene->jobId, $this->scene->jobId])
+        ->and(returnedTexts($this, 'notice'))->toBe([RETURNED_CONFIRMED]);
+});
 
 it('zákazník psal a řemeslník mu mezitím odpověděl sám: čtvrtek se potvrdí stejně, potvrzení není odpověď na dotaz', function () {
     $moved = returnedMoveProposed($this);

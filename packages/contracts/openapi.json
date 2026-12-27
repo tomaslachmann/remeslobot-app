@@ -11399,10 +11399,13 @@
                     },
                     "price_list_item": {
                         "type": "object",
-                        "description": "Jen u polo\u017eky cen\u00edku, ostatn\u00ed druhy pole nemaj\u00ed. `uses` je, v kolika odeslan\u00fdch nab\u00eddk\u00e1ch\na vystaven\u00fdch dokladech (bez dobropis\u016f) firmy polo\u017eka je; koncepty se nepo\u010d\u00edtaj\u00ed. Aplikace uk\u00e1\u017ee\n\u201epou\u017eito N\u00d7\u201c, nulu neuk\u00e1\u017ee.",
+                        "description": "Jen u polo\u017eky cen\u00edku, ostatn\u00ed druhy pole nemaj\u00ed. `uses` je, v kolika odeslan\u00fdch nab\u00eddk\u00e1ch\na vystaven\u00fdch dokladech (bez dobropis\u016f) firmy polo\u017eka je; koncepty se nepo\u010d\u00edtaj\u00ed. Aplikace uk\u00e1\u017ee\n\u201epou\u017eito N\u00d7\u201c, nulu neuk\u00e1\u017ee. `origin` je, odkud je aktu\u00e1ln\u00ed cena; slovo k n\u011bmu m\u00e1 aplikace a ukazuje\nho jen u ceny z fotky.",
                         "properties": {
                             "uses": {
                                 "type": "integer"
+                            },
+                            "origin": {
+                                "$ref": "#/components/schemas/PriceListItemOrigin"
                             }
                         },
                         "required": [
@@ -14539,6 +14542,17 @@
                     "android"
                 ],
                 "title": "Platform"
+            },
+            "PriceListItemOrigin": {
+                "type": "string",
+                "description": "Odkud je aktu\u00e1ln\u00ed cena polo\u017eky: z fotky faktury nebo nab\u00eddky, z dikt\u00e1tu, z rozhovoru s B\u00e1rou, nebo ji \u0159emesln\u00edk zadal ru\u010dn\u011b v aplikaci. Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `price_list_items_origin_check`.\n",
+                "enum": [
+                    "dictation",
+                    "conversation",
+                    "photo",
+                    "manual"
+                ],
+                "title": "PriceListItemOrigin"
             },
             "Proposer": {
                 "type": "string",

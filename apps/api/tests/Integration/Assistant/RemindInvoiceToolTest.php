@@ -75,6 +75,8 @@ use Tests\Support\Rules;
  * | první připomínka už odešla | druhá jde šablonou další připomínky |
  * | první připomínka ještě čeká na odeslání | nic nového (`ONE_WAITS`) |
  * | zaplacená faktura, zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ (na kartu i s povolením) | nic nevznikne, Bára ví proč |
+ * | „nikdy nezahajuj“ na zakázce faktury (#137) | jako na člověku; přijde-li až po vzniku karty, schválení nic nepošle |
+ * | „nikdy nezahajuj“ na člověku a povolení na zakázce faktury / jiné (#137) | odejde se zakázkou faktury / nic nevznikne |
  * | čeká otázka „zaplatil?“ (na kartu i s povolením) | nic nevznikne; výsledek řekne, která otázka čeká, jestli je k téhle faktuře a že jeho slova můžou být odpověď |
  * | čeká otázka a on napsal „Nezaplatil, připomeň mu to“ (hned, nebo až po doptání) | zapíše se jako odpověď, vznikne jedna připomínka na jeho ano a po „Ano.“ odejde jednou |
  * | zákazník bez kontaktu / neznámý doklad | nic nevznikne, Bára ví proč |
@@ -300,7 +302,34 @@ it('připomínka, která odejít nesmí, nevznikne ani na kartu a Bára ví pro�
     'zákaz kontaktu' => [fn (object $test) => CompanyActions::run($test->company, new SetContactRefusal((string) Outbound::roomPerson($test->company, $test->room), true)), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.'],
     'mluvím jen já' => [fn (object $test) => Outbound::silent($test->company, (string) Outbound::roomPerson($test->company, $test->room)), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
     'nikdy nezahajuj' => [fn (object $test) => Rules::agree($test->company, 'never_initiate', 'person', Outbound::roomPerson($test->company, $test->room), Rules::COMPOSED, ['forbids' => true]), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: Sama nezahajuj zprávy.'],
+    'nikdy nezahajuj na zakázce faktury (#137)' => [fn (object $test) => Rules::agree($test->company, 'never_initiate', 'job', $test->job, Rules::COMPOSED, ['forbids' => true]), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: Sama nezahajuj zprávy.'],
 ])->with(['na kartu' => false, 's povolením' => true]);
+
+it('zákaz na člověku: povolení na zakázce faktury připomínku pustí a zpráva zakázku nese, povolení na jiné zakázce ne (#137)', function (bool $granted, bool $own) {
+    GrantedAreas::install(granted: $granted);
+    $person = (string) Outbound::roomPerson($this->company, $this->room);
+    Rules::agree($this->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($this->company, 'never_initiate', 'job', $own ? $this->job : Jobs::create($this->company, $person), Rules::COMPOSED, ['forbids' => false]);
+
+    [, $error] = remindAsked($this);
+    if ($own && ! $granted) {
+        remindApprove($this);
+    }
+    Outbound::dispatch('2026-11-24 09:05');
+
+    expect($error)->toBe(! $own)
+        ->and(array_map(fn ($message) => [$message->job_id, $message->status], InvoiceReminders::messages($this->company, $this->room)))->toBe($own ? [[$this->job, OutboundStatus::Sent]] : []);
+})->with(['na kartu' => false, 's povolením' => true])->with(['na zakázce faktury' => true, 'na jiné zakázce' => false]);
+
+it('zákaz na zakázce faktury, který přijde až po kartě, schválená připomínka neodejde (#137)', function () {
+    GrantedAreas::install();
+    remindAsked($this);
+    Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]);
+
+    remindApprove($this);
+
+    expect(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
+});
 
 it('čeká otázka na platbu: připomínka nevznikne a Bára ví, která otázka to je a co s ní', function (bool $onInvoice, bool $granted) {
     GrantedAreas::install(granted: $granted);

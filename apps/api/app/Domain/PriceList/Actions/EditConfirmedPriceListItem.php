@@ -12,6 +12,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\PriceList\Events\PriceListItemEdited;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\PriceList\Revision\PriceListItemRevision;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -78,7 +79,8 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
         if ($revision === null) {
             return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::UNCHANGED];
         }
-        $revision->apply($context, $item, PriceListItemEdited::class);
+        // Úpravu potvrzené položky vede jen rozhovor, cenu v nové jednotce řekl řemeslník.
+        $revision->apply($context, $item, PriceListItemEdited::class, PriceListItemOrigin::Conversation);
 
         return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::EDITED];
     }

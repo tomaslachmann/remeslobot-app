@@ -35,7 +35,7 @@ use App\Domain\Rooms\RoomCustomer;
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
- * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). Text z myšlení nad zakázkou drží i dohody na jejím
+ * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). Text o zakázce drží i dohody na jejím
  * rozsahu ({@see ReplyRoute::jobId()}, #137). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
@@ -53,10 +53,13 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id'], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
+        }
+        if (array_key_exists('job_id', $reply)) {
+            PayloadFields::id($reply, 'job_id', 'invalid_payload');
         }
         AttachedPaper::validate($reply);
     }
@@ -72,7 +75,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
             allowedWhenSilent: false,
             topic: CustomerStop::agreementTopic(null, $topic),
             also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
-            jobId: app(ReplyRoute::class)->jobId(Proposal::query()->find($command->proposalId)?->turn_id),
+            jobId: app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id),
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
@@ -115,6 +118,12 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         }
 
         return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null, 'action' => null];
+    }
+
+    /** Zakázka termínu, dokumentu nebo znovu posílané zprávy, o které text je; dodal ji kód, který kartu založil. */
+    public function jobId(array $reply): ?string
+    {
+        return is_string($reply['job_id'] ?? null) ? $reply['job_id'] : null;
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

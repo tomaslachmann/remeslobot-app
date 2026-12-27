@@ -32,7 +32,8 @@ use WeakMap;
  *
  * Celá položka nese i `quotes_count`, v kolika nabídkách s odeslanou verzí je (#1295, počítá se dotazem). Řádek
  * nese pro aplikaci v `price_list_item.uses`, kolikrát byla položka použita v odeslaných nabídkách a vystavených
- * dokladech (#1553, „použito N×“); model ho v řádku nedostane, hledání pro Báru se nemění.
+ * dokladech (#1553, „použito N×“), a v `price_list_item.origin`, odkud je její cena (#63, „z fotky“); model v řádku
+ * nedostane ani jedno, hledání pro Báru se nemění.
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
  *
@@ -169,6 +170,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             $item->state->value,
             priceListItem: AppOnly::each([
                 'uses' => $this->uses[$item] ?? throw new LogicException("Položka ceníku {$item->id} nepřišla z dotazu druhu, použití nejsou načtená."),
+                'origin' => $item->origin->value,
             ]),
         );
     }

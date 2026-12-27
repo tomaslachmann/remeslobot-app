@@ -4,12 +4,12 @@ import { AgreementsContent } from './AgreementsContent';
 
 /**
  * Přihrádka Dohody (#295, návrh 33): co smí Bára sama, pravidla, co se naučila, co čeká na ano a pevné
- * hranice (`AgreementsContent`). Přepínač nemá: návrh 33 žádný nemá.
- * TODO(#295): údaj na dlaždici (`tileCount`), čeká na server.
+ * hranice (`AgreementsContent`); na dlaždici počet platných dohod. Přepínač nemá: návrh 33 žádný nemá.
  */
 export const agreementsSection: DrawerSectionModule = {
   name: 'agreements',
   icon: 'handshakeLine',
   ...drawerTexts.sections.agreements,
   Content: AgreementsContent,
+  tileCount: drawerTexts.agreements.tile,
 };

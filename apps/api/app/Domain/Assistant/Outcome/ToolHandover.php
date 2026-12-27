@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Outcome;
 
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 
 /** Co nástroj připravil k předání. Zápis do rozhovoru nebo odeslání zákazníkovi patří režimu. */
 final class ToolHandover
@@ -14,6 +15,8 @@ final class ToolHandover
         public readonly ?CheckedReply $reply = null,
         public readonly ?ToolTemplate $template = null,
         public private(set) ?ReplyDestination $destination = null,
+        /** Zakázka, o které zpráva zákazníkovi mluví ({@see CustomerOutbox::send()}, #137); `null` = žádná. */
+        public readonly ?string $jobId = null,
     ) {}
 
     /** Po rozhodnutí „proveď a oznam“ určuje místnost sám režim. */

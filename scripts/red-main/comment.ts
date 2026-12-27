@@ -4,7 +4,7 @@ import type { Failure } from './decide.ts';
 const MAX_TESTS = 30;
 const MAX_MESSAGE = 1500;
 
-function fenced(text: string): string {
+export function fenced(text: string): string {
   const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((match) => match[0].length));
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return `${fence}text\n${text}\n${fence}`;

@@ -8,6 +8,7 @@ use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\WeekendReminderAgreement;
 
 /** Odpověď o připomínkách o zakázaném víkendu podle dohody {@see WeekendRemindersKind}. */
@@ -25,6 +26,11 @@ final readonly class WeekendRemindersRules implements WeekendReminderAgreement
         $allowed = $rule->params[WeekendRemindersKind::ALLOWED] ?? null;
 
         return is_bool($allowed) ? $allowed : throw $rule->invalidParams('chybí ano/ne');
+    }
+
+    public function lastVersion(): ?string
+    {
+        return RuleVersion::query()->where('kind', WeekendRemindersKind::NAME)->orderByDesc('id')->first(['id'])?->id;
     }
 
     /** Původ je návrh parťáka: ptala se Bára, řemeslník odpověděl. */

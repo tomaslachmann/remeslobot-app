@@ -8,6 +8,7 @@ use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 
 /**
@@ -49,6 +50,11 @@ final readonly class ApologyTwoSlotsOffer implements TemplateOffer
         }
 
         return $this->appointments->twoSlots($appointment) ?? sprintf(self::NO_SLOTS, $id);
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
     }
 
     /** Klíč nese ID termínu, ne časy: obnovený tah zprávu pod klíčem najde, i když se kalendář mezitím změnil. */

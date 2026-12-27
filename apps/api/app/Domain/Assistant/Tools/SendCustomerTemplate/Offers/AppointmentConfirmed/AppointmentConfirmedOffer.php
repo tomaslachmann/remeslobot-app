@@ -70,6 +70,11 @@ final readonly class AppointmentConfirmedOffer implements TemplateOffer
         return [AppointmentTime::in(Company::current()->timezone, $appointment->startsAt())];
     }
 
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
+    }
+
     public function messageKey(array $ids, string $key): string
     {
         return AppointmentMessageKey::of($key, $ids['appointment'] ?? '');

@@ -31,6 +31,11 @@ final readonly class CompanyDossier implements DossierSubject
         return CueSubject::COMPANY;
     }
 
+    public function jobId(string $subjectId): ?string
+    {
+        return null;
+    }
+
     public function focus(string $subjectId): array
     {
         $company = Company::current();

@@ -31,6 +31,11 @@ final readonly class JobDossier implements DossierSubject
         return CueSubject::JOB;
     }
 
+    public function jobId(string $subjectId): string
+    {
+        return $subjectId;
+    }
+
     public function focus(string $subjectId): array
     {
         $job = AggregateLookup::find(Job::class, $subjectId);

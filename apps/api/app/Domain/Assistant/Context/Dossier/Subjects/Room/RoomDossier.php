@@ -34,6 +34,11 @@ final readonly class RoomDossier implements DossierSubject
         return CueSubject::ROOM;
     }
 
+    public function jobId(string $subjectId): ?string
+    {
+        return null;
+    }
+
     public function focus(string $subjectId): array
     {
         $room = RoomRedirect::resolve($subjectId);

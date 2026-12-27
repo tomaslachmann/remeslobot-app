@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $origin_room_id
  * @property bool $excluded_from_turn přesunutá historie není vstup nového tahu
  * @property string|null $dispatched_room_id místnost, ze které odchozí zpráva naposledy odešla (převzetí)
- * @property string|null $job_id kapitola zakázky, o které zpráva mluví (nullable do #29/#137)
+ * @property string|null $job_id kapitola zakázky, o které zpráva mluví (#137): odchozí ji nese z myšlení nad zakázkou, jiná zpráva zatím ne
  * @property MessageDirection $direction
  * @property AuthorKind $author_kind
  * @property string|null $author_person_id

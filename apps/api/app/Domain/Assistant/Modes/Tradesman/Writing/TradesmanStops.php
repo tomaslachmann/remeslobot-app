@@ -6,7 +6,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
@@ -62,8 +61,7 @@ final readonly class TradesmanStops
     /**
      * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
      * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId` i zákaz na jejím rozsahu (#260 b2).
-     * TODO(#137): jako pojistka myšlení ({@see TemplateGuards::initiating()}) drží zákaz se zakázkou i bez ní, dokud se
-     * zařazení ptá bez zakázky.
+     * TODO(#137): zpráva z rozhovoru zakázku nenese, zařazení se ptá bez ní; proto tu drží zákaz se zakázkou i bez ní.
      *
      * @param  list<string>  $also
      */

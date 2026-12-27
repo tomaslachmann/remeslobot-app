@@ -10,7 +10,7 @@ use App\Domain\Documents\Drafts\DraftLine;
  * se nástroj zeptá ({@see SaidInvoiceLines}). Rozhoduje se nad celým seznamem řádků téže položky:
  * 1. opis ({@see SaidRetiredLine::copies()}) patří svému řádku konceptu a ten už nikomu jinému;
  * 2. zbylý řádek může být kterýkoli zbylý řádek konceptu; má-li některý z nich stejný název, jen ten;
- * 3. řádky nad počet řádků konceptu jsou nové odkazy a kandidáta nemají.
+ * 3. řádky nad počet řádků konceptu jsou nové odkazy a kandidáta nemají, nejdřív ty s názvem, který v konceptu není.
  * Upravený řádek se tak pozná, když jsou ostatní opsané. Shoda jen v množství nebo jen v ceně nerozhoduje: „12 za 300“ může být
  * zlevněný řádek 12 × 350 i navýšený řádek 2 × 300.
  */
@@ -53,7 +53,9 @@ final class KeptDraftLines
             }
         } while ($copies !== []);
 
-        $new = array_slice($said, count($stored), preserve_keys: true);
+        // Nový odkaz je nejdřív řádek s názvem, který mezi zbylými řádky konceptu není, teprve pak poslední ve volání.
+        $known = array_filter($said, fn (SaidRetiredLine $line) => in_array($line->name, array_column($stored, 'name'), true));
+        $new = array_slice($known + $said, count($stored), preserve_keys: true);
         foreach ($said as $position => $line) {
             $named = array_filter($stored, fn (DraftLine $old) => $old->name === $line->name);
             $rivals = array_filter($said, fn (SaidRetiredLine $other) => $other->name === $line->name);

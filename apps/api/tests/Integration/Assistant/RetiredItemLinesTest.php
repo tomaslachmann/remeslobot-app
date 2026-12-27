@@ -21,6 +21,8 @@ use Tests\Support\PriceList;
  * | ostatní řádky opsané, jeden odebraný, přesunutý, přejmenovaný nebo s jiným množstvím | drží svou cenu |
  * | víc řádků změněných najednou a neřečená cena, která by podle řádku byla jiná | „chybí cena“ |
  * | cena řečená, neřečená sazba, která by podle řádku byla jiná | otázka na sazbu |
+ * | neřečená sazba, která je u jednoho řádku jen odhad a u druhého ne | otázka na sazbu |
+ * | řádek navíc s názvem, který v konceptu není | neznámá položka je on, ne řádek konceptu |
  * | jakékoli pořadí řádků konceptu i volání | týž výsledek |
  */
 
@@ -34,15 +36,15 @@ beforeEach(function () {
     $this->item = (string) PriceList::add($this->company, vatCode: 'standard')->data['item_id'];
     PriceList::confirm($this->company, $this->item);
     expect(PriceList::retire($this->company, $this->item)->ok())->toBeTrue();
-    // Řádek konceptu [název, množství, cena v Kč, sazba, původ].
-    $this->stored = fn (array $line): DraftLine => new DraftLine($line[0], $line[1].'.000', Unit::SquareMetre, $line[2] * 100, $line[3] ?? 'standard', $line[4] ?? 'said', $this->item);
+    // Řádek konceptu [název, množství, cena v Kč, sazba, původ, sazba je odhad].
+    $this->stored = fn (array $line): DraftLine => new DraftLine($line[0], $line[1].'.000', Unit::SquareMetre, $line[2] * 100, $line[3] ?? 'standard', $line[4] ?? 'said', $this->item, $line[5] ?? false);
     // Řádek volání [název, množství, cena v Kč, sazba, cena je s DPH].
     $this->said = fn (array $line): array => ['name' => $line[0], 'quantity' => (string) $line[1], 'unit' => null, 'unit_price' => $line[2] ?? null, 'price_list_item_id' => $this->item, 'vat_code' => $line[3] ?? null, 'unit_price_with_vat' => $line[4] ?? false];
-    // Řádky po úpravě jako [název, množství, cena v Kč, sazba, původ], nebo odmítnutí [kód, text].
+    // Řádky po úpravě jako [název, množství, cena v Kč, sazba, původ, sazba je odhad], nebo odmítnutí [kód, text].
     $this->revise = fn (array $draft, array $said): array => CompanyContext::run($this->company->id, function () use ($draft, $said): array {
         try {
             return array_map(
-                fn (DraftLine $line) => [$line->name, (int) $line->quantity, $line->unitPrice / 100, $line->vatCode, $line->origin],
+                fn (DraftLine $line) => [$line->name, (int) $line->quantity, $line->unitPrice / 100, $line->vatCode, $line->origin, $line->vatEstimated],
                 SaidInvoiceLines::from(array_map($this->said, $said), array_map($this->stored, $draft)),
             );
         } catch (Rejection $rejection) {
@@ -142,6 +144,8 @@ it('řádek drží cenu svého řádku konceptu, nebo se nástroj zeptá na to, 
         'kolo 2: cena s DPH, sazba ne' => [$rates, [['X', 20, 400, null, true]], 'cenu s DPH přepočítá nástroj na cenu bez DPH až podle sazby'],
         'cena ani sazba řečená: napřed cena' => [$rates, [['X', 20]], 'chybí cena.'],
         'cena stejná, sazby různé: jen sazba' => [[['X', 2, 300], ['X', 12, 300, 'reduced']], [['X', 20]], 'jestli je u těch položek základní, nebo snížená sazba'],
+        'sazba stejná, jen u jednoho řádku odhad' => [[['X', 2, 300], ['X', 12, 300, 'standard', 'said', true]], [['X', 20]], 'jestli je u těch položek základní, nebo snížená sazba'],
+        'opis dvou řádků, které se liší jen odhadem sazby' => [[['X', 2, 300], ['X', 2, 300, 'standard', 'said', true]], [['X', 2]], 'jestli je u těch položek základní, nebo snížená sazba'],
         'cena i sazba řečená' => [$rates, [['X', 20, 400, 'reduced']], [[400, 'reduced', 'said']]],
         'nové množství jednoho řádku' => [$two, [['X', 2], ['X', 13]], [$small, $large]],
         'nová cena jednoho řádku' => [$two, [['X', 2], ['X', 12, 400]], [$small, [400, 'standard', 'said']]],
@@ -156,6 +160,22 @@ it('řádek drží cenu svého řádku konceptu, nebo se nástroj zeptá na to, 
         'řádek navíc' => [$two, [['X', 2], ['X', 12], ['X', 5]], 'v ceníku firmy ji nenajdu'],
         'řádek navíc, všechny změněné' => [$two, [['X', 3, 1], ['X', 5, 1], ['X', 7, 1]], 'v ceníku firmy ji nenajdu'],
     ];
+});
+
+it('odhad sazby řádku zůstane odhadem, dokud ji řemeslník neřekne', function () {
+    $draft = [['X', 2, 300, 'standard', 'said', true]];
+
+    expect(($this->revise)($draft, [['X', 5]]))->toBe([['X', 5, 300, 'standard', 'said', true]])
+        ->and(($this->revise)($draft, [['X', 5, null, 'standard']]))->toBe([['X', 5, 300, 'standard', 'said', false]]);
+});
+
+it('neznámá položka je řádek s názvem, který v konceptu není, i když je ve volání první', function () {
+    $draft = [['Dlažba', 2, 300]];
+
+    expect(($this->revise)($draft, [['Obklad', 5], ['Dlažba', 3]])['text'])->toStartWith('Položka 1: v ceníku firmy ji nenajdu')
+        ->and(($this->revise)($draft, [['Dlažba', 3], ['Obklad', 5]])['text'])->toStartWith('Položka 2: v ceníku firmy ji nenajdu')
+        // Název opsaného řádku už je rozebraný: druhá dlažba je nová, změněný obklad v konceptu je.
+        ->and(($this->revise)([...$draft, ['Obklad', 5, 350]], [['Dlažba', 2], ['Dlažba', 3], ['Obklad', 7]])['text'])->toStartWith('Položka 2: v ceníku firmy ji nenajdu');
 });
 
 it('různá jednotka řádků téže položky: řečená vybere řádek, neřečená se dořekne', function () {

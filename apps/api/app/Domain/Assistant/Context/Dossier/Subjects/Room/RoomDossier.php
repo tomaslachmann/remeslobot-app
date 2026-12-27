@@ -34,6 +34,11 @@ final readonly class RoomDossier implements DossierSubject
         return CueSubject::ROOM;
     }
 
+    public function jobId(string $subjectId): ?string
+    {
+        return null;
+    }
+
     public function focus(string $subjectId): array
     {
         $room = RoomRedirect::resolve($subjectId);
@@ -65,7 +70,7 @@ final readonly class RoomDossier implements DossierSubject
             // Kroky a rozhodnutí z místností, které řemeslník do této přiřadil (stejně jako návrhy, #619).
             'subject_ids' => RoomRedirect::merged($room->id),
             'person_id' => $person?->id,
-            'job_id' => null,
+            'job_id' => $this->jobId($subjectId),
             'room_id' => $room->id,
             'proposal_subject' => new SubjectRef(RoomSubject::NAME, $room->id),
             'memory' => $person === null ? [] : [new Touched(MemorySubject::Person, $person->id)],

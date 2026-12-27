@@ -6,7 +6,7 @@ use App\Domain\Rooms\InitiatedBy;
 
 /**
  * Port: jaký původ odchozí zprávy ({@see InitiatedBy}) smí nést návrh, který založil tah parťáka,
- * jestli ho založil tah rozhovoru se zákazníkem nebo myslící tah a v čím rozhovoru s řemeslníkem vznikl.
+ * jestli ho založil tah rozhovoru se zákazníkem nebo myslící tah, v čím rozhovoru s řemeslníkem vznikl a nad kterou zakázkou.
  * Návrh si původ v obsahu jen tvrdí; kolik smí, určí kód podle toho, odkud návrh přišel (režim
  * tahu `proposals.turn_id`), ne data od parťáka. Implementuje ho modul Assistant, ať Proposals
  * nezávisí na tazích.
@@ -51,6 +51,9 @@ interface TurnOrigins
      * tah `null`. Členství neověřuje, to udělá až zápis do rozhovoru.
      */
     public function conversationOwner(string $turnId): ?string;
+
+    /** Zakázka, nad kterou myšlení v tahu `$turnId` běželo (#137); jiný nebo neznámý tah `null`. */
+    public function jobOf(string $turnId): ?string;
 
     /**
      * Patří karta z tahu `$turnId` po vyřízení do rozhovoru toho, kdo ji vyřídil (#802)? Neznámý tah ne.

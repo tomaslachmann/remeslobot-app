@@ -22,6 +22,10 @@ test('noční běh jde plánem i ručně, jen nad main, a volá joby z ci.yml be
   for (const job of Object.values(nightly.jobs)) assert.match(job.if ?? '', /github\.ref == 'refs\/heads\/main'/);
 });
 
+test('report běží i po jobu zrušeném časovým limitem', () => {
+  assert.equal(nightly.jobs.report?.if, "${{ always() && github.ref == 'refs/heads/main' }}");
+});
+
 test('zápis do tiketů má jen job report', () => {
   assert.deepEqual(nightly.permissions, { contents: 'read' });
   assert.equal(nightly.jobs.suite?.permissions, undefined);

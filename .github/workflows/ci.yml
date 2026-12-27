@@ -25,8 +25,8 @@ concurrency:
 # 2. 12. 2026: „api testy až před sloučením“); štítek přidává slučovací fronta těsně před sloučením.
 # Rozhodnutí zakladatele 2. 12. 2026 („testy jen změny chování a změn kódu, ne vše nonstop“): na PR
 # a po sloučení do main pouští job api jen testové soubory, které změna přidala nebo upravila. Celá
-# sada běží na Actions jen při ručním běhu; denně ji orchestrátor pouští lokálně nad main
-# (rozhodnutí zakladatele 3. 12. 2026: na Actions trvá 100+ minut, lokálně kolem 15).
+# sada běží na Actions jednou za noc nad main (nightly-api-suite.yml, rozhodnutí zakladatele
+# 27. 12. 2026, #2532) a při ručním běhu.
 jobs:
   changes:
     if: github.event_name == 'pull_request'

@@ -23,8 +23,9 @@ jobs:
 
   report:
     needs: suite
-    # I po pádu sady; ručně zrušený běh nic nehlásí.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    # `always()`, ne `!cancelled()`: job přes časový limit končí `cancelled` a musí se ohlásit
+    # (za cenu, že se ohlásí i ručně zrušený běh).
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,6 +39,8 @@ jobs:
       # failures.json z jobu api; když spadlo něco jiného, artefakt není a krok nic nestáhne.
       - uses: actions/download-artifact@v4
         if: needs.suite.result != 'success'
+        # Tiket musí vzniknout i bez přehledu.
+        continue-on-error: true
         with:
           pattern: test-failures-${{ github.run_attempt }}
           merge-multiple: true

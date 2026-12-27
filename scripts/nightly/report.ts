@@ -17,11 +17,18 @@ export type Api = (args: string[]) => string;
 export interface NightlyRun {
   repo: string;
   url: string;
-  green: boolean;
-  failures: Failure[];
+  runId: string;
+  attempt: string;
+  // Výsledek jobu se sadou (`needs.suite.result`); zelený je jen `success`, `cancelled` ne.
+  result: string;
+  // `null`: přehled chyb chybí nebo nejde přečíst.
+  failures: Failure[] | null;
 }
 
-function testList(failures: Failure[]): string {
+function testList(failures: Failure[] | null): string {
+  if (failures === null) {
+    return 'Přehled padajících testů chybí nebo není čitelný (pád procesu PHP, příprava běhu, časový limit nebo jiný job). Podívej se do běhu.';
+  }
   const lines = failures.map(({ file, test }) => {
     // Pest píše do `file` i název testu za `::` a někdy absolutní cestu runneru.
     const path = (file.split('::')[0] ?? '').replace(/^.*\/apps\/api\//, '');
@@ -29,7 +36,7 @@ function testList(failures: Failure[]): string {
   });
   const unique = [...new Set(lines)];
   if (unique.length === 0) {
-    return 'Seznam padajících testů není: spadla jiná kontrola nebo job, příprava běhu, nebo běh přetekl časový limit.';
+    return 'V přehledu není žádný padající test: spadla jiná kontrola nebo job.';
   }
   const hidden = unique.length - MAX_TESTS;
   return [
@@ -45,13 +52,14 @@ function openTickets(api: Api, repo: string): number[] {
     '--paginate',
     `repos/${repo}/issues?state=open&creator=${AUTHOR}&per_page=100`,
     '--jq',
-    '.[] | select(.pull_request == null) | {number, title}',
+    '.[] | {number, title, pull_request}',
   ]);
   return output
     .split('\n')
     .filter((line) => line !== '')
-    .map((line) => JSON.parse(line) as { number: number; title: string })
-    .filter((issue) => issue.title === TITLE)
+    .map((line) => JSON.parse(line) as { number: number; title: string; pull_request: unknown })
+    // REST vrací mezi issues i PR.
+    .filter((issue) => !issue.pull_request && issue.title === TITLE)
     .map((issue) => issue.number)
     .sort((a, b) => a - b);
 }
@@ -60,16 +68,42 @@ function comment(api: Api, repo: string, issue: number, body: string): void {
   api([`repos/${repo}/issues/${issue}/comments`, '-f', `body=${body}`]);
 }
 
-export function reportNightlyRun(api: Api, { repo, url, green, failures }: NightlyRun): string {
+// Joby, které v běhu nedoběhly v pořádku. Seznam jobů veřejného repa jde číst i bez práva
+// `actions`; když to nevyjde, tiket vznikne bez jmen.
+function failedJobs(api: Api, { repo, runId, attempt }: NightlyRun): string {
+  let names: string[];
+  try {
+    names = api([
+      '--paginate',
+      `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`,
+      '--jq',
+      '.jobs[] | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped") | "\\(.name) (\\(.conclusion))"',
+    ])
+      .split('\n')
+      .filter((line) => line !== '');
+  } catch (error) {
+    console.warn(`Joby běhu se nepodařilo zjistit: ${String(error)}`);
+    names = [];
+  }
+  return names.length === 0 ? 'Spadlý job se nepodařilo zjistit.' : `Nedoběhlo v pořádku: ${names.map((name) => `\`${name}\``).join(', ')}.`;
+}
+
+export function reportNightlyRun(api: Api, run: NightlyRun): string {
+  const { repo, url, result, failures } = run;
   const tickets = openTickets(api, repo);
-  if (green) {
+  if (result === 'success') {
     for (const issue of tickets) {
       comment(api, repo, issue, `Noční běh je zelený: ${url}`);
       api(['-X', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=closed', '-f', 'state_reason=completed']);
     }
     return tickets.length === 0 ? 'Zelený běh, žádný otevřený tiket.' : `Zelený běh, zavřeno: #${tickets.join(', #')}.`;
   }
-  const body = `Běh: ${url}\n\n${testList(failures)}`;
+  const body = [
+    `Běh: ${url}`,
+    ...(result === 'cancelled' ? ['Sada nedoběhla: běh je zrušený, nebo přetekl časový limit.'] : []),
+    failedJobs(api, run),
+    testList(failures),
+  ].join('\n\n');
   const [existing] = tickets;
   if (existing !== undefined) {
     comment(api, repo, existing, body);

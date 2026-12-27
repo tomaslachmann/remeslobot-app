@@ -30,10 +30,10 @@ use Tests\Support\Rules;
  * | Scénář | Dnes | Cíl | Etapa |
  * |---|---|---|---|
  * | 12: se zákazem na zakázce | nic neodejde, Bára dostane větu zákazu; kontrola neběží, karta nevznikne | `deny`; důvody jmenují všechny čtyři dohody | 2 (#2537) |
- * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` | 2 (#2537) |
- * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | po převodu `alone` rozhodne `notify` | 2 (#2537) |
- * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` | 2 (#2537) |
- * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast | stejně | 2 (#2537) |
+ * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
+ * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
+ * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
+ * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
  */
 
 uses(CleanDatabase::class);
@@ -81,7 +81,7 @@ it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce,
         ->and(QuoteFollowUps::cards($this->company))->toBe([]);
 })->group('agreements-today');
 
-// DNES, změní etapa 2 (#2537): o oznámení dnes rozhoduje úroveň přísnější z křížících se dohod, po převodu `notify`.
+// DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.
 it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda, se zprávami se kříží a platí přísnější z obou', function (?string $novak, array $sent, array $cards) {
     if ($novak !== null) {
         Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => $novak, 'area' => 'quote_follow_ups']));
@@ -95,9 +95,9 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
     'Novákovi nabídky „dej vědět“' => ['do_and_tell', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
     'Novákovi nabídky „sama“' => ['alone', [CROSSING_TEXT], []],
     'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]],
-])->group('agreements-today');
+])->group('agreements-kept');
 
-// DNES, změní etapa 2 (#2537): poslední slovo na témž rozsahu a zákaz, který drží i povolenou užší oblast.
+// DRŽÍ i po etapě 2 (#2537): zákaz drží i výslovně povolenou užší oblast. Že to řemeslníkovi nikdo neřekne, je chyba #2548.
 it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“ a nakonec „o penězích nepiš“: připomenutí neodejde ani na kartu', function (bool $banned, int $sent) {
     Outbound::at('2026-11-23 10:05');
     QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'alone']);
@@ -110,4 +110,4 @@ it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“
 
     expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($sent)
         ->and(QuoteFollowUps::cards($this->company))->toBe([]);
-})->with(['po druhé větě' => [false, 1], 'po třetí větě' => [true, 0]])->group('agreements-today');
+})->with(['po druhé větě' => [false, 1], 'po třetí větě' => [true, 0]])->group('agreements-kept');

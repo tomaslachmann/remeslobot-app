@@ -1,18 +1,24 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Document;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Rules;
 
 /*
@@ -23,8 +29,10 @@ use Tests\Support\Rules;
  * | Situace | Dnes | Cíl | Etapa |
  * |---|---|---|---|
  * | samostatnost na rozsahu zakázky („u téhle zakázky se ptej“) | zápis odmítne `scope_not_allowed` | `autonomy` platí i na zakázce (§2.3, scénář 15) | 2 (#2537) |
- * | aktér bez firmy (uživatel mimo firmu) při dohodě „ve všem jednej sama“ | povolení oblasti nedostane | stejně | 2 (#2537) |
- * | povolení peněz uložené bez podpisu, vystavení faktury (scénář 37) | návrh, který čeká na podpis; úkon bez podpisu táž dohoda povolí | stejně: `require_approval` s podpisem | 2 (#2537) |
+ * | povolení peněz uložené bez podpisu, Bára za řemeslníka vystavuje fakturu (scénář 37) | brána navrhne, akce bez podpisu neproběhne a faktura zůstane konceptem; s podepsaným povolením se vystaví | stejně: `require_approval` s podpisem (DRŽÍ) | 2 (#2537) |
+ *
+ * Aktér bez firmy tu test nemá: bez firmy je jen uživatel (`Actor::user`) a třída rizika „ptej se, dokud není povoleno“
+ * se u něj na povolení neptá, takže pojistka v `AutonomyRules` není veřejným vstupem dosažitelná.
  */
 
 uses(CleanDatabase::class);
@@ -46,23 +54,28 @@ it('dohodu o samostatnosti na rozsahu zakázky zápis odmítne; na člověku ji 
         ->and($onPerson->outcome)->toBe(Outcome::Ok);
 })->group('agreements-today');
 
-// DNES, změní etapa 2 (#2537): podpis dnes hlídá čtení dohody (`signed`), ne jen její zápis.
-it('scénář 37: povolení „ve všem“ uložené bez podpisu fakturu nevystaví, Bára se zeptá; termín podle něj podrží sama', function () {
+// DRŽÍ i po etapě 2 (#2537): podpis nahradí jen dohoda, kterou řemeslník podepsal.
+it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle podepsaného povolení; s nepodepsaným brána jen navrhne a faktura zůstane konceptem', function (bool $signed, Verdict $verdict, array $outcome, string $state) {
     $company = $this->scene->company;
-    $row = [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama a dej vědět.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'do_and_tell'])];
-    Rules::run($company, new InsertRow('rule_versions', $row));
+    if ($signed) {
+        Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell']));
+    } else {
+        Rules::run($company, new InsertRow('rule_versions', [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama a dej vědět.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'do_and_tell'])]));
+    }
+    $novak = People::create($company, 'Jan Novák', '+420777000111');
+    $invoice = DocumentDrafts::create($company, job: Jobs::create($company, $novak));
+    DocumentDrafts::addLine($company, $invoice);
     $assistant = Actor::assistantFor($company->id, $this->scene->workerId);
+    $gate = app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $novak);
 
-    expect(Rules::stored($company, $row['id'])['signed_key_fingerprint'])->toBeNull()
-        ->and(app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $this->scene->customerId)->verdict)->toBe(Verdict::Propose)
-        ->and(app(RiskPolicy::class)->decide($assistant, HoldAppointment::class, $this->scene->customerId)->verdict)->toBe(Verdict::ExecuteAndNotify);
-})->group('agreements-today');
+    $result = app(Actions::class)->run(GateCeiling::under($assistant, IssueDocument::class, $novak), Issuing::action($company, $invoice));
 
-// DNES, změní etapa 2 (#2537): kdykoli se nedá přečíst, komu úkon patří, povolení se nedá.
-it('aktér bez firmy povolení oblasti nedostane ani při dohodě „ve všem jednej sama“; parťák firmy ano', function () {
-    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone']));
-    $permissions = app(AreaPermissions::class);
-
-    expect($permissions->granted(Actor::user($this->scene->workerId), HoldAppointment::class, $this->scene->customerId))->toBeFalse()
-        ->and($permissions->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
-})->group('agreements-today');
+    expect($gate->verdict)->toBe($verdict)
+        ->and([$result->outcome, $result->data['code'] ?? null])->toBe($outcome)
+        ->and(DocumentDrafts::load($company, $invoice)->state)->toBe($state)
+        // Úkon bez podpisu (podržení termínu) táž dohoda povolí i nepodepsaná.
+        ->and(app(RiskPolicy::class)->decide($assistant, HoldAppointment::class, $novak)->verdict)->toBe(Verdict::ExecuteAndNotify);
+})->with([
+    'povolení bez podpisu' => [false, Verdict::Propose, [Outcome::Rejected, 'above_ceiling'], Document::DRAFT],
+    'podepsané povolení' => [true, Verdict::ExecuteAndNotify, [Outcome::Ok, null], Document::ISSUED],
+])->group('agreements-kept');

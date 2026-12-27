@@ -11,6 +11,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
+use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\Rules;
 
 /*
@@ -18,12 +19,17 @@ use Tests\Support\Rules;
  * v rozhovoru vybere termín. Brána dnes `alone` a `do_and_tell` nerozlišuje: řemeslník dostane oznámení vždy, ať je
  * „sama“ dohoda firmy, člověka, nebo obojí. Bez dohody a s „zeptej se“ drží `AutonomyAgreementsTest` (podržení čeká).
  *
- * | Firma | Zákazník | Dnes | Cíl (ADR 0051) | Etapa |
- * |---|---|---|---|---|
- * | `alone` | – | domluveno, oznámení ano | po převodu na `act` + `notify: log` by oznámení zmizelo; jestli je to vědomá změna, určí #2537 | 2 (#2537) |
- * | `alone` | `do_and_tell` | domluveno, oznámení ano | oznámení ano | 2 (#2537) |
- * | `do_and_tell` | `alone` | domluveno, oznámení ano | totéž: po převodu by oznámení zmizelo | 2 (#2537) |
- * | `do_and_tell` | – | domluveno, oznámení ano | stejně | – |
+ * Zakladatel 27. 12. 2026 k převodu `alone`: „Ne, úkony z brány oznamovat“ (ADR 0051, Převod `alone`; scénář 50). Dohoda
+ * `notify` vzniklá převodem je zúžená na zprávy, které Bára zahájila sama (`initiated_only`), a úkonu z brány se netýká.
+ * Etapa 2 proto žádný řádek změnit nesmí.
+ *
+ * | Firma | Zákazník | Dnes | Po převodu (etapa 2, #2537) |
+ * |---|---|---|---|
+ * | `do_and_tell` | – | domluveno, oznámení i push | stejně |
+ * | `alone` | – | domluveno, oznámení i push | stejně |
+ * | `alone` | `do_and_tell` | domluveno, oznámení i push | stejně |
+ * | `do_and_tell` | `alone` | domluveno, oznámení i push | stejně |
+ * | – | `alone` | domluveno, oznámení i push | stejně |
  */
 
 uses(CleanDatabase::class);
@@ -37,7 +43,7 @@ beforeEach(function () {
 
 afterEach(fn () => HoldTurns::repair());
 
-// DNES, změní etapa 2 (#2537): po úkonu z brány oznámení přijde i při „sama“; `notify` to má řídit dohodou.
+// DRŽÍ i po etapě 2 (#2537): úkon z brány se oznamuje i při „sama“ (zakladatel 27. 12. 2026).
 it('zákazník si vybere termín a termíny smí Bára sama: termín je domluvený a řemeslník dostane oznámení při každé úrovni', function (?string $company, ?string $person) {
     foreach (['company' => $company, 'person' => $person] as $scope => $level) {
         if ($level !== null) {
@@ -47,17 +53,19 @@ it('zákazník si vybere termín a termíny smí Bára sama: termín je domluven
     Proposals::registerTestModules();
     Turns::registerTestModules();
     Queue::fake();
+    $phone = TradesmanPhone::of($this->scene->workerId);
 
     HoldTurns::turn($this->scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $this->scene->jobId));
 
     expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::otherProposals($this->scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']])
-        ->and(HoldTurns::questions($this->scene))->not->toContain('appointment_request');
+        ->and(HoldTurns::questions($this->scene))->not->toContain('appointment_request')
+        ->and($phone->buzzed())->toHaveCount(1);
 })->with([
     'firma „dej vědět“' => ['do_and_tell', null],
     'firma „sama“' => ['alone', null],
     'firma „sama“, zákazník „dej vědět“' => ['alone', 'do_and_tell'],
     'firma „dej vědět“, zákazník „sama“' => ['do_and_tell', 'alone'],
     'jen zákazník „sama“' => [null, 'alone'],
-])->group('agreements-today');
+])->group('agreements-kept');

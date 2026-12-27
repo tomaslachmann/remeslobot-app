@@ -1,11 +1,19 @@
 <?php
 
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
 
@@ -16,11 +24,11 @@ use Tests\Support\Rules;
  *
  * | Situace | Dnes | Cíl | Etapa |
  * |---|---|---|---|
- * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00, oznámení „připravila“ | stejně | 2 (#2537) |
- * | totéž a v neděli přibude zákaz | v pondělí se stáhne (`agreement_forbids`), řemeslník nic nového nedostane | stažení stejně; důvod má říct karta (scénář 21) | 2 (#2537) |
- * | „zeptej se“, řemeslník schválí v sobotu | odejde hned v sobotu (zakladatel 23. 12. 2026) | stejně; scénář 20 se podle rozhodnutí 23. 12. upravuje | 2 (#2537) |
- * | „zeptej se“, schválí v sobotu večer „Ráno v …“ | čeká na pondělí 8:00, ne na neděli ráno | odložené odeslání se před odesláním vyhodnotí znovu | 2 (#2537) |
- * | totéž a v neděli přibude zákaz | v pondělí se stáhne | stejně (scénář 21) | 2 (#2537) |
+ * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00, oznámení „připravila“ | stejně: `notBefore` pondělí (DRŽÍ) | 2 (#2537) |
+ * | totéž a v neděli přibude zákaz (scénář 21) | v pondělí se stáhne (`agreement_forbids`); kód řemeslníkovi nic neřekne (žádná karta, záznam v rozhovoru ani push), jen Bára dostane podnět k zamyšlení nad místností (#2547) | stažení stejně; Bára řekne proč | 2 (#2537) |
+ * | „zeptej se“, řemeslník schválí v sobotu (scénář 20) | odejde hned v sobotu (zakladatel 23. 12. 2026) | stejně (DRŽÍ) | 2 (#2537) |
+ * | „zeptej se“, schválí v sobotu večer „Ráno v …“ | čeká na pondělí 8:00, ne na neděli ráno, a karta mu to neřekne (#2546) | odložené odeslání se před odesláním vyhodnotí znovu; co s textem volby, řeší #2546 | 2 (#2537) |
+ * | totéž a v neděli přibude zákaz | v pondělí se stáhne | stejně (DRŽÍ) | 2 (#2537) |
  */
 
 uses(CleanDatabase::class);
@@ -37,7 +45,7 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-// DNES, změní etapa 2 (#2537): okno i zákaz se dnes čtou ve frontě odchozích zpráv, ne v `Authorization`.
+// DRŽÍ i po etapě 2 (#2537): když Bára jedná sama, platí okno zpráv (ADR 0051, invariant 9).
 it('sobota a Bára připomíná sama: zpráva čeká na pondělní okno a řemeslník dostane oznámení, že je připravená', function () {
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
@@ -50,22 +58,37 @@ it('sobota a Bára připomíná sama: zpráva čeká na pondělní okno a řemes
         ->and(QuoteFollowUps::cards($this->company))->toBe([['notice', 'Sama jsem připravila připomenutí nabídky – Jan Novák; odejde, jakmile to dovolí okno zpráv, pokud se do té doby nic nezmění: „'.QuoteFollowUps::TEXT.'“']])
         ->and($saturday)->toBe(OutboundStatus::Queued)
         ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
-})->group('agreements-today');
+})->group('agreements-kept');
 
-// DNES, změní etapa 2 (#2537): stažení zákazem řemeslníkovi dnes nic neřekne (scénář 21: karta řekne proč).
-it('sobotní připomenutí čeká na pondělí a v neděli přibude zákaz: v pondělí se stáhne a řemeslník nic nového nedostane', function (string $topic) {
+/** Co řemeslník firmy `$company` dostal: karty a záznamy v rozhovoru. @return array{list<array{string, mixed}>, int} */
+function weekendTold(Company $company): array
+{
+    Turns::drainEvents();
+    $owner = Proposals::tradesman($company);
+
+    return [QuoteFollowUps::cards($company), UserContext::run($owner, fn () => CompanyContext::run($company->id, fn () => ConversationEntry::query()->count()))];
+}
+
+// DNES, změní etapa 2 (#2537; chyba #2547): stažení zákazem řemeslníkovi kód nic neřekne (scénář 21: Bára řekne proč).
+it('scénář 21: sobotní připomenutí čeká na pondělí a v neděli přibude zákaz: v pondělí se stáhne, řemeslník nedostane nic a Bára jen podnět', function (string $topic) {
+    Queue::fake();
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
-    $before = QuoteFollowUps::cards($this->company);
     Outbound::at('2026-11-29 12:00');
     Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => $topic]));
+    $before = weekendTold($this->company);
+    $phone = TradesmanPhone::of(Proposals::tradesman($this->company));
+    $cues = fn (): int => CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('subject_id', $this->room)->count());
+    $cuesBefore = $cues();
     Outbound::dispatch('2026-11-30 08:05');
 
     expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_forbids')
-        ->and(QuoteFollowUps::cards($this->company))->toBe($before);
+        ->and(weekendTold($this->company))->toBe($before)
+        ->and($phone->buzzed())->toBe([])
+        ->and($cues())->toBe($cuesBefore + 1);
 })->with(['o připomínání nabídek' => ['quote_follow_ups'], 'o penězích' => ['money']])->group('agreements-today');
 
-// DNES (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru“); scénář 20 přílohy ADR 0051 se podle toho upravuje, etapa 2 (#2537).
+// DRŽÍ i po etapě 2 (#2537): zakladatel 23. 12. 2026 „Odejde hned jako z rozhovoru“ (scénář 20; ADR 0051, invariant 9).
 it('sobota a „zeptej se“: karta čeká, a když ji řemeslník v sobotu schválí, zpráva odejde hned, na pondělí nečeká', function () {
     QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
@@ -78,9 +101,10 @@ it('sobota a „zeptej se“: karta čeká, a když ji řemeslník v sobotu schv
         ->and(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(['approval'])
         ->and([$queued->held_until, $queued->initiated_by, $queued->held_as_assistant])->toBe([null, InitiatedBy::Tradesman, true])
         ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
-})->group('agreements-today');
+})->group('agreements-kept');
 
-// DNES, změní etapa 2 (#2537): odložené odeslání („Ráno v …“) čeká na okno zpráv a při převzetí se rozhodne znovu.
+// DNES (chyba #2546): sobotní „Ráno v …“ počká až na pondělí a karta to neřekne. Že odložené odeslání čeká na okno
+// a před odesláním se rozhodne znovu, DRŽÍ i po etapě 2 (#2537).
 it('sobota večer schválené „Ráno v …“: čeká na pondělní okno, ne na nedělní ráno; nedělní zákaz ho v pondělí stáhne', function (bool $banned, OutboundStatus $monday) {
     QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);

@@ -23,6 +23,12 @@ final class JobCustomer
         return AggregateLookup::find(Job::class, $jobId)->customer_person_id;
     }
 
+    /** Je zákazníkem zakázky `$jobId` teď člověk `$personId`? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
+    public static function is(string $jobId, ?string $personId): bool
+    {
+        return $personId !== null && Job::query()->whereKey($jobId)->where('customer_person_id', $personId)->exists();
+    }
+
     /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
     public static function erased(string $jobId): bool
     {

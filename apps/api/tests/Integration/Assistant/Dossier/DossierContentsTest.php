@@ -273,7 +273,7 @@ it('zahajované zprávy dnes počítá podle dne z hodin databáze, jako strop p
     Outbound::resetClock();
 });
 
-it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma s počtem otevřených zakázek', function () {
+it('zakázka: kdo, zprávy a zákazníkova místnost; firma s počtem otevřených zakázek', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
     $chapter = (string) Rooms::sms($a->company, '777123456', 'K té podlaze: mám ji změřenou.')->messageId;
@@ -283,7 +283,7 @@ it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma s poč
     $company = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id);
 
     expect($job['who']['job_details']['id'])->toBe($a->jobId)
-        ->and(array_column($job['recent_messages'], 'body'))->toBe(['K té podlaze: mám ji změřenou.'])
+        ->and(array_column($job['recent_messages'], 'body'))->toBe(array_column(Dossiers::of($a->company, CueSubject::ROOM, $room)['recent_messages'], 'body'))->toContain('K té podlaze: mám ji změřenou.')
         ->and($job['time'])->toHaveKey('written_first_today')
         ->and($company['who'])->toMatchArray(['company_name' => 'Hájek podlahy', 'open_jobs' => 1, 'spending_cap' => 'below'])
         ->and($company['recent_messages'])->toBe([])

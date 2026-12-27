@@ -10,6 +10,7 @@ use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpKey;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
@@ -95,6 +96,11 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
         $room = $focus['room_id'];
 
         return $room === null ? null : $this->sent->sentMessage(Str::lower($id), $room);
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return Str::isUuid($ids['quote'] ?? '') ? Quote::query()->find($ids['quote'])?->job_id : null;
     }
 
     public function messageKey(array $ids, string $key): string

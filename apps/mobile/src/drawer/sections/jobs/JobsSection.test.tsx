@@ -337,8 +337,8 @@ it('když první čtení spadne, přihrádka to řekne bez prázdného stavu a �
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
 });
+
 /** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Penězům jen počet bez dluhu, ze kterého dlaždice Peníze údaj neskládá. */
-/** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Dohodám počet, který dlaždice Dohody zatím neumí říct. */
 const whole = (count?: number) =>
   show(<WholeDrawerScreen companyId={COMPANY} />, () => ({
     status: 200,

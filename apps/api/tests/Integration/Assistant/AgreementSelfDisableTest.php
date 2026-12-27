@@ -67,6 +67,7 @@ use Tests\Support\Rules;
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
  * | třetí „ne“ v noci (22–6) | dohoda vypnutá hned, zpráva jednou v 6:00 (#2480) |
  * | táž dohoda do rána potvrzená znovu | zpráva nepřijde (review #2485 S1) |
+ * | odložená zpráva se spustí až v další noci (výpadek) | nic, přijde jednou v 6:00 |
  * | odložená zpráva selže po všech pokusech | nová řada za hodinu, jen ve dne |
  * | kdo třetí krok zahodil, už není člen | zpráva v rozhovoru nejstaršího vlastníka |
  * | dva zahozené, schválený, zahozený | dohoda platí dál |
@@ -329,6 +330,24 @@ it('třetí „ne“ na hranici dne: zpráva přijde hned, bez fronty', function
     expect(selfDisableNotices($company))->toHaveCount(1);
     Queue::assertNotPushed(AnnounceDisabledAgreement::class);
 })->with(['21:59' => '2026-11-09 21:59', '6:00' => '2026-11-10 06:00']);
+
+// Worker po výpadku nebo řada pokusů, která začala těsně před 22:00 (review #2485 kolo 2 L2).
+it('odložená zpráva, která se spustí až v další noci, nic nepošle a přijde jednou ráno', function () {
+    [$company] = selfDisabledAt('2026-11-09 23:00');
+    $late = Queue::pushed(AnnounceDisabledAgreement::class)->sole();
+
+    test()->travelTo(Appointments::at('2026-11-10 23:10'));
+    app()->call([$late, 'handle']);
+
+    expect(selfDisableNotices($company))->toBe([])
+        ->and(Queue::pushed(AnnounceDisabledAgreement::class))->toHaveCount(2);
+    $again = Queue::pushed(AnnounceDisabledAgreement::class)->last();
+    expect($again->delay->equalTo(Appointments::at('2026-11-11 06:00')))->toBeTrue();
+
+    test()->travelTo(Appointments::at('2026-11-11 06:00'));
+    app()->call([$again, 'handle']);
+    expect(selfDisableNotices($company))->toHaveCount(1);
+});
 
 // Znovu potvrzená dohoda je nová dohoda, vypnutá verze zůstává `disabled_auto`; rozhoduje druh, rozsah a věta.
 it('dohoda potvrzená do rána znovu: zpráva o vypnutí by nebyla pravda a nepřijde', function (string $scope, string $sentence, int $notices) {

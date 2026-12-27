@@ -22,9 +22,10 @@ use Throwable;
 /**
  * Zpráva řemeslníkovi, že se dohoda po třetím zahozeném kroku sama vypnula ({@see DisableRejectedAgreement}): v jeho
  * rozhovoru s Bárou, nikdy v místnosti zákazníka (review #2090 S4). Dostane ji ten, kdo třetí krok zahodil, a když už není
- * členem, nejstarší vlastník jako porada ({@see Membership::eldestOwner()}). Ve dne běží hned, v noci čeká ve frontě na
- * ráno (#2480). Fronta nese jen ID; komu a s jakou větou, se zjistí až při odeslání. Dohoda, kterou mezitím smazal výmaz
- * člověka, zprávu nedá, ani dohoda, kterou řemeslník mezitím potvrdil znovu: zpráva by nebyla pravda. Opakování nic
+ * členem, nejstarší vlastník jako porada ({@see Membership::eldestOwner()}). V noci, ať se spustí odkudkoli (třetí „ne“,
+ * worker po výpadku), nic nepošle a odloží se na ráno ({@see QuietHours::nightOver()}, #2480). Fronta nese jen ID; komu
+ * a s jakou větou, se zjistí až při odeslání. Dohoda, kterou mezitím smazal výmaz člověka, zprávu nedá, ani dohoda,
+ * kterou řemeslník mezitím potvrdil znovu: zpráva by nebyla pravda. Opakování nic
  * nezdvojí, klíč je podle verze dohody.
  */
 final class AnnounceDisabledAgreement implements ShouldQueue
@@ -52,6 +53,12 @@ final class AnnounceDisabledAgreement implements ShouldQueue
     public function handle(NoticeOnce $notices, AssistantPersonas $personas, RulesInEffect $rules): void
     {
         CompanyContext::run($this->companyId, function () use ($notices, $personas, $rules): void {
+            $now = CarbonImmutable::now();
+            if ($now->lessThan(QuietHours::nightOver(Company::current(), $now))) {
+                $this->againAt($now);
+
+                return;
+            }
             $version = RuleVersion::query()->find($this->ruleVersionId);
             if ($version === null || self::agreedAgain($version, $rules)) {
                 return;
@@ -67,8 +74,13 @@ final class AnnounceDisabledAgreement implements ShouldQueue
     public function failed(?Throwable $exception = null): void
     {
         Log::critical('Zprávu o samovypnuté dohodě se nepodařilo založit, zkusí se znovu.', ['company_id' => $this->companyId, 'rule_version_id' => $this->ruleVersionId]);
-        CompanyContext::run($this->companyId, fn () => dispatch((new self($this->companyId, $this->declinedId, $this->ruleVersionId))
-            ->delay(QuietHours::nightOver(Company::current(), CarbonImmutable::now()->addSeconds(self::RETRY_LATER)))));
+        CompanyContext::run($this->companyId, fn () => $this->againAt(CarbonImmutable::now()->addSeconds(self::RETRY_LATER)));
+    }
+
+    /** Nový job se svou řadou pokusů v čase `$at`, a když je to v noci, ráno. Ve firmě z kontextu. */
+    private function againAt(CarbonImmutable $at): void
+    {
+        dispatch((new self($this->companyId, $this->declinedId, $this->ruleVersionId))->delay(QuietHours::nightOver(Company::current(), $at)));
     }
 
     /** Platí zase táž dohoda (druh, rozsah a věta)? Znovu potvrzená je nová dohoda, vypnutá verze zůstává vypnutá. */

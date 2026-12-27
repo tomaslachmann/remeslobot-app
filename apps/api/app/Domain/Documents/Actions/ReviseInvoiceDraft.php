@@ -16,12 +16,14 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Keys\KeptLineKeys;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 
 /**
  * Přepíše položky konceptu faktury úplným seznamem a posune verzi konceptu (#1487; zakladatel 25. 11. 2026: „polozky
@@ -42,13 +44,23 @@ use App\Domain\Documents\Types\DocumentTypes;
  * a položka účtenky) a pošle úplný seznam s verzí, kterou viděl. Zdroj položek, které v konceptu už jsou, drží akce sama
  * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
  *
+ * Slevy (#2563) koncept drží, jak je řemeslník řekl, a řádky slev se dopočítají při každém zápisu ({@see DraftLines}):
+ * po úpravě položek koruny zůstanou a procenta se přepočtou, jako u nabídky. `$discounts` `null` slevy konceptu nechá;
+ * seznam je nahradí (faktura z přijaté nabídky převezme její slevy). Klíč řádku položky, která v konceptu už je, drží
+ * akce sama ({@see KeptLineKeys}); sleva na položku, která v konceptu už není, zmizí s ní a výsledek to řekne
+ * (`dropped_discounts`). Sleva větší než cena, ze které se odečítá, je odmítnutí a nezapíše se nic.
+ *
  * Úprava, která čekala na výmaz zákazníka, se odmítne (`person_erased`, #1570), stejně jako založení nového konceptu
  * ({@see CreateDocumentDraft}): koncept výmaz smazal a položky by zůstaly ve vstupu příkazu.
  */
 final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
-    /** @param  list<DraftLine>  $lines  úplný seznam položek v pořadí na dokladu */
-    public function __construct(public string $documentId, public int $expectedVersion, public array $lines) {}
+    /**
+     * @param  list<DraftLine>  $lines  úplný seznam položek v pořadí na dokladu, bez řádků slev
+     * @param  list<array<string, int|string>>|null  $discounts  slevy dokladu, jak je řemeslník řekl, v uloženém tvaru
+     *                                                           ({@see AppliedDiscount::data()}; vstup akce se zapisuje jako data); `null` = beze změny
+     */
+    public function __construct(public string $documentId, public int $expectedVersion, public array $lines, public ?array $discounts = null) {}
 
     public static function personalInput(): array
     {
@@ -56,10 +68,10 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
     }
 
     /**
-     * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>}
+     * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>, dropped_discounts: list<string>}
      *
-     * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
-     *                   a jejich zdrojů ({@see DraftLineSources})
+     * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí položek a slev ({@see DraftLines::priced()})
+     *                   a zdrojů položek ({@see DraftLineSources})
      */
     public function handle(ActionContext $context): array
     {
@@ -74,15 +86,25 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
             throw new Rejection('corrective_document_not_supported', 'Položky dokladu, který opravuje jiný doklad, takhle upravit nejde.');
         }
         $before = DraftLines::of($document);
-        $sent = KeptSources::onto($before, $this->lines);
+        $sent = KeptLineKeys::onto($before, KeptSources::onto($before, $this->lines));
+        $discounts = $this->discounts === null ? $document->discounts() : array_values(array_filter(array_map(AppliedDiscount::from(...), $this->discounts)));
         $prices = CompanyPrices::current([]);
-        $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless, $discounts);
         DraftLineSources::assert($document, $sent);
         $changes = $lines->changes($before);
         $lines->write($document);
         AggregateVersion::advance($document, $this->expectedVersion);
         $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];
 
-        return [...$document->recorded($context, DocumentDraftRevised::class, $payload), 'changes' => $changes, 'totals' => $lines->totals->toArray()];
+        // Sleva, jejíž položka v konceptu není, se nezapsala: volající to řekne slovy, jak ji řemeslník řekl.
+        $dropped = array_values(array_udiff($discounts, $lines->discounts, fn (AppliedDiscount $a, AppliedDiscount $b): int => $a->data() <=> $b->data()));
+
+        return [
+            ...$document->recorded($context, DocumentDraftRevised::class, $payload),
+            'changes' => $changes,
+            'totals' => $lines->totals->toArray(),
+            // Název položky, na které sleva byla, je z konceptu před úpravou.
+            'dropped_discounts' => DraftLines::spokenDiscounts($dropped, $before),
+        ];
     }
 }

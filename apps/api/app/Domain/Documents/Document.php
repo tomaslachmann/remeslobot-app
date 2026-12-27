@@ -5,6 +5,7 @@ namespace App\Domain\Documents;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Events\EventType;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $seal_no pořadí v řetězu pečetí firmy
  * @property string|null $seal_hash pečeť (CONTEXT: Pečeť)
  * @property string|null $prev_seal_hash pečeť předchozího dokladu firmy
+ * @property list<array<string, mixed>>|null $discounts slevy, jak je řemeslník řekl ({@see AppliedDiscount::data()}, #2563); řádky slev z nich dopočítá zápis konceptu
  */
 final class Document extends Model
 {
@@ -67,8 +69,19 @@ final class Document extends Model
             'supplier_snapshot' => 'array',
             'buyer_snapshot' => 'array',
             'totals' => 'array',
+            'discounts' => 'array',
             'seal_no' => 'integer',
         ];
+    }
+
+    /**
+     * Slevy dokladu, jak je řemeslník řekl; co z uloženého nejde přečíst, mezi nimi není.
+     *
+     * @return list<AppliedDiscount>
+     */
+    public function discounts(): array
+    {
+        return array_values(array_filter(array_map(AppliedDiscount::from(...), $this->discounts ?? [])));
     }
 
     /**

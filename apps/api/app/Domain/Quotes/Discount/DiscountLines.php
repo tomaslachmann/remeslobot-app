@@ -3,16 +3,21 @@
 namespace App\Domain\Quotes\Discount;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\PriceBases\PriceBasis;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\RecapRow;
 use App\Domain\Documents\VatModes\VatModes;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Support\Time\LocalDate;
 
 /**
- * Řádky slev nabídky (zakladatel 27. 12. 2026, #2444): jediné místo, kde se sleva z nabídky počítá. Sleva je vždycky
+ * Řádky slev nabídky i faktury (zakladatel 27. 12. 2026, #2444, #2563): jediné místo, kde se sleva počítá. Sleva je vždycky
  * řádek se zápornou částkou, do cen položek se nerozpočítává: z celé nabídky stojí na konci, z jedné položky hned pod ní.
  * Řádek má režim a sazbu DPH položek, ze kterých slevu odečítá; u nabídky s víc sazbami je řádek na každou a sleva se
  * mezi ně dělí v poměru jejich cen, haléře po dělení dostanou skupiny s největším zbytkem, při shodě ta dřív v nabídce.
@@ -32,6 +37,29 @@ final class DiscountLines
 {
     /** Kód odmítnutí: sleva nevyjde ani na haléř. */
     public const string NOTHING = 'discount_nothing';
+
+    /**
+     * Řádky dokladu i s řádky slev, jejich součty a slevy, které na dokladu zůstaly: jediný přechod od položek a toho,
+     * co řemeslník řekl, k řádkům a částkám, pro verzi nabídky (`QuoteContent`) i koncept faktury (`DraftLines`, #2563).
+     * Bez slev vrátí položky a jejich součty beze změny.
+     *
+     * @param  list<QuoteLine>  $items  položky v pořadí
+     * @param  ComputedTotals  $priced  součty samotných položek ve stejném pořadí
+     * @param  list<AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny
+     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: list<AppliedDiscount>}
+     *
+     * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING} a odmítnutí výpočtu (`DocumentTotals`)
+     */
+    public static function applied(array $items, ComputedTotals $priced, array $discounts, string $priceBasis, LocalDate $taxableDate, PaymentMethod $method, VatRateSchedule $rates): array
+    {
+        if ($discounts === []) {
+            return [$items, $priced, []];
+        }
+        [$rows, $kept] = self::of($items, $priced, $discounts, PriceBases::registered()->get($priceBasis));
+        $lines = array_map(fn (QuoteLine $row): LineItem => new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rows);
+
+        return [$rows, DocumentTotals::compute($lines, $priceBasis, $taxableDate, $method, $rates), $kept];
+    }
 
     /**
      * @param  list<QuoteLine>  $items  položky nabídky v pořadí

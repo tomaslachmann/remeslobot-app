@@ -73,6 +73,7 @@ final class EditedCardLines
             $stored->vatEstimated && $edit['vat_code'] === $stored->vatCode,
             $stored->sourceCostId,
             $stored->sourceReceiptLineId,
+            $stored->key,
         );
     }
 }

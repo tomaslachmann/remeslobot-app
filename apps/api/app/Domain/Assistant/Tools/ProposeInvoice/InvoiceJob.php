@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
@@ -13,7 +12,6 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
@@ -21,6 +19,8 @@ use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
+use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 
 /**
  * Komu faktura z volání `propose_invoice` (#1506) patří, zakázka, nebo člověk bez zakázky (ADR 0002, #1880), a její
@@ -49,8 +49,9 @@ final class InvoiceJob
         .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
         .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.';
 
-    /** Za odmítnutím faktury k zakázce s přijatou nabídkou se slevou (#2444). TODO(#746): změna textu pro model bez evalu. */
-    public const string DISCOUNTED = ' Nepřipravuj ji ani z nadiktovaných položek a řekni to řemeslníkovi.';
+    /** Faktura z nadiktovaných položek k zakázce s přijatou nabídkou se slevou ({@see self::undiscounted()}). TODO(#746): změna textu pro model bez evalu. */
+    public const string UNDISCOUNTED = ' Zákazník k téhle zakázce přijal nabídku se slevou (quote_id: %s). Tahle faktura je z položek, jak je řekl řemeslník, a slevu z nabídky nenese; '
+        .'řekni mu to. Má-li být faktura podle nabídky i se slevou, pošli propose_invoice s jejím quote_id a s lines null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
@@ -104,18 +105,19 @@ final class InvoiceJob
     }
 
     /**
-     * Odmítnutí faktury k zakázce, jejíž přijatá nabídka má slevu ({@see AcceptedQuoteLines::assertInvoiceable()}): platí
-     * pro každou cestu nástroje, i pro nadiktované položky. `null`, když zakázka takovou nabídku nemá.
+     * Věta za výsledek faktury z nadiktovaných položek k zakázce, jejíž přijatá nabídka má slevu, když koncept `$draft`
+     * žádnou slevu nenese (#2563): fakturu řemeslník řekl po svém, Bára ale má vědět a říct, že sleva z nabídky v ní
+     * není, a čím ji z nabídky převzít. Jinak nic.
      */
-    public static function discounted(string $jobId): ?ToolOutcome
+    public static function undiscounted(Document $draft): string
     {
-        try {
-            AcceptedQuoteLines::assertInvoiceable($jobId);
-
-            return null;
-        } catch (Rejection $rejection) {
-            return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().self::DISCOUNTED);
+        $jobId = $draft->job_id;
+        if ($jobId === null || $draft->refresh()->discounts() !== []) {
+            return '';
         }
+        $discounted = array_keys(array_filter(SentQuotes::acceptedOfJob($jobId), fn (QuoteRevision $revision): bool => $revision->discounts !== []));
+
+        return $discounted === [] ? '' : sprintf(self::UNDISCOUNTED, implode(', ', $discounted));
     }
 
     /** Zákazník faktury: zákazník zakázky, nebo člověk sám. */

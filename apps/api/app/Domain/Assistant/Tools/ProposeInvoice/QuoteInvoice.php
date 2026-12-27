@@ -14,13 +14,14 @@ use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 
 /**
  * Faktura z přijaté nabídky přes `propose_invoice` s `quote_id` (#1539, UC-7 story #47): jiný zdroj položek téhož
  * nástroje, ne jiná cesta. Zakázka faktury je zakázka nabídky a položky jsou položky verze, kterou zákazník přijal
- * ({@see AcceptedQuoteLines}), s cenami z verze; model je nepřepisuje, proto s `quote_id` nesmí poslat `lines`. Dál
+ * ({@see AcceptedQuoteLines}), s cenami i slevami z verze (#2563); model je nepřepisuje, proto s `quote_id` nesmí poslat `lines`. Dál
  * jde všechno jako u faktury z věty: čekající koncept zakázky se použije, položky zapíše `ReviseInvoiceDraft` a kartu
  * založí `InvoiceCards` (#1160). Vícepráce Bára přidá potom úpravou konceptu s `invoice_id` (úplný seznam, #1509).
  * Zakázka nebo zákazník poslaní spolu s `quote_id` musí nabídku určovat taky ({@see InvoiceDraftTarget::named()}).
@@ -46,12 +47,26 @@ final readonly class QuoteInvoice
     /** Věta do výsledku: odkud jsou položky. TODO(#746): změna textu pro model bez evalu. */
     public const string SENTENCE = ' Položky jsou z verze nabídky, kterou zákazník přijal, i s jejími cenami.';
 
+    /** Za {@see self::SENTENCE}, když přijatá verze má slevu (#2563): faktura ji nese jako nabídka. TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNTS = ' Faktura nese i slevu z nabídky: %s. Řádky slevy dopočítá nástroj, mezi položky je neposílej.';
+
     /** Bez položek, ale zakázka přijatou nabídku má: čím fakturu poslat a co už je vyfakturováno ({@see JobInvoiced::fact()}). TODO(#746): změna textu pro model bez evalu. */
     public const string ACCEPTED = InvoiceJob::NOT_PROPOSED.'nepřišly položky ani quote_id. Zákazník ale k zakázce přijal nabídku, quote_id: %s.%s '
         .'Má-li faktura být podle ní, pošli propose_invoice znovu s jejím quote_id a s lines null, položky i ceny se vezmou z ní; je-li jich víc a není jasné, kterou řemeslník myslí, zeptej se ho. Jinak pošli lines se všemi položkami.';
 
-    /** @param  non-empty-list<DraftLine>  $lines */
-    private function __construct(public Job $job, public array $lines) {}
+    /**
+     * @param  non-empty-list<DraftLine>  $lines
+     * @param  list<AppliedDiscount>  $discounts  slevy přijaté verze, jak je řemeslník řekl
+     */
+    private function __construct(public Job $job, public array $lines, public array $discounts) {}
+
+    /** Věta do výsledku: odkud jsou položky a jakou slevu faktura z nabídky nese. */
+    public function sentence(): string
+    {
+        $spoken = DraftLines::spokenDiscounts($this->discounts, $this->lines);
+
+        return self::SENTENCE.($spoken === [] ? '' : sprintf(self::DISCOUNTS, implode(', ', $spoken)));
+    }
 
     /** Zakázka a položky z `quote_id`, `null` bez něj, jinak výsledek pro model, proč nic nevzniklo. */
     public static function of(ToolCall $call, AssistantTurn $turn): self|ToolOutcome|null
@@ -62,11 +77,6 @@ final readonly class QuoteInvoice
         }
         $quoteId = QuoteJob::quoteIdOf($call);
         $quote = $quoteId === null ? null : Quote::query()->find($quoteId);
-        // Nabídka zakázky se slevou: zákaz dřív než rada „pošli lines“, která by vedla jen k dalšímu odmítnutí.
-        $discounted = $quote === null ? null : InvoiceJob::discounted($quote->job_id);
-        if ($discounted !== null) {
-            return $discounted;
-        }
         $invoiceId = $call->input['invoice_id'] ?? null;
         if (($call->input['lines'] ?? null) !== null || (is_string($invoiceId) && trim($invoiceId) !== '') || ($call->input['without_job'] ?? false) === true) {
             return ToolOutcome::error(self::EXCLUSIVE);
@@ -80,7 +90,7 @@ final readonly class QuoteInvoice
             return $mismatch;
         }
         try {
-            $lines = AcceptedQuoteLines::of($quote);
+            [$lines, $discounts] = AcceptedQuoteLines::of($quote);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage().self::USE_LINES);
         }
@@ -88,14 +98,14 @@ final readonly class QuoteInvoice
             // Tatáž kontrola jako úprava konceptu (`SaidInvoiceLines`), ať koncept nevznikne z položek, které neprojdou:
             // třeba firma od nabídky začala nebo přestala být plátcem (review #2032 L3).
             $prices = CompanyPrices::current([]);
-            DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+            DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::Cashless, $discounts);
         } catch (Rejection $rejection) {
             $line = $rejection->data['line'] ?? null;
 
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').$rejection->getMessage().self::NOT_TRANSFERABLE);
         }
 
-        return new self($job, $lines);
+        return new self($job, $lines, $discounts);
     }
 
     /** Co poslat, když volání nemá položky ani nabídku a čekající koncept není nebo je prázdný: přijaté nabídky zakázky, jinak položky. */

@@ -25,6 +25,9 @@ final class InvoiceDraftFacts
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string DRAFT = self::PREFIX.'%s. Úpravu téhle faktury pošli s jejím invoice_id, version a úplným seznamem položek.';
 
+    /** Za {@see self::DRAFT} u konceptu se slevou (#2563). TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNTS = ' Slevu (discounts) mezi položky neposílej: faktura si ji drží sama a po úpravě položek ji nástroj dopočítá znovu.';
+
     /** Odkud je přeúčtovaná položka z nákladu s dokladem (účtenkou), s dodavatelem nebo popisem. TODO(#746): změna textu pro model bez evalu. */
     public const string FROM_RECEIPT = 'položka z účtenky %s';
 
@@ -34,14 +37,18 @@ final class InvoiceDraftFacts
     /** Věta s konceptem `$draft`. */
     public static function of(Document $draft): string
     {
-        return sprintf(self::DRAFT, json_encode(self::data($draft), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $data = self::data($draft);
+
+        return sprintf(self::DRAFT, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)).(isset($data['discounts']) ? self::DISCOUNTS : '');
     }
 
     /**
      * Koncept `$draft` jako data: `invoice_id`, verze a položky; tentýž tvar ukazuje i čtení zakázky (#1465), aby Bára
      * koncept založený mimo rozhovor viděla a upravila.
      *
-     * @return array{invoice_id: string, version: int, lines: list<array<string, mixed>>}
+     * Koncept se slevou (#2563) nese i `discounts`: slevy slovy, jak je řemeslník řekl. Řádky slev mezi položkami nejsou.
+     *
+     * @return array{invoice_id: string, version: int, lines: list<array<string, mixed>>, discounts?: non-empty-list<string>}
      */
     public static function data(Document $draft): array
     {
@@ -59,7 +66,9 @@ final class InvoiceDraftFacts
             ...(isset($from[$index]) ? ['from' => $from[$index]] : []),
         ], $stored, array_keys($stored));
 
-        return ['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines];
+        $discounts = DraftLines::spokenDiscounts($draft->discounts(), $stored);
+
+        return ['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines, ...($discounts === [] ? [] : ['discounts' => $discounts])];
     }
 
     /**

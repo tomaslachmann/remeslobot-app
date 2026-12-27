@@ -9,6 +9,7 @@ use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
 use LogicException;
@@ -20,7 +21,7 @@ use LogicException;
  * otiskem ({@see digest()}). Položka faktury nese i zdroj přeúčtování (náklad a položku účtenky, #1464), takže ho
  * vystavení převezme a otisk ho váže.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null}
  */
 final readonly class DocumentContent
 {
@@ -75,7 +76,7 @@ final readonly class DocumentContent
             throw new Rejection(self::INCOMPLETE, sprintf(self::ESTIMATED, $named), ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
 
-        return self::ofPriced(self::priced($lines, $taxableDate, $payment->method), $taxableDate, $payment);
+        return self::ofPriced(self::priced($lines, $taxableDate, $payment->method, $draft->discounts()), $taxableDate, $payment);
     }
 
     /**
@@ -83,12 +84,13 @@ final readonly class DocumentContent
      * Volá ho vystavení ({@see fromDraft()}) i náhled karty (`InvoiceCardInput`), takže karta ukáže tutéž částku.
      *
      * @param  list<DraftLine>  $lines
+     * @param  list<AppliedDiscount>  $discounts  slevy konceptu ({@see Document::discounts()}); řádky slev z nich dopočítá ocenění
      *
-     * @throws Rejection odmítnutí položek a výpočtu ({@see DraftLines::priced()})
+     * @throws Rejection odmítnutí položek, slev a výpočtu ({@see DraftLines::priced()})
      */
-    public static function priced(array $lines, LocalDate $taxableDate, PaymentMethod $method): DraftLines
+    public static function priced(array $lines, LocalDate $taxableDate, PaymentMethod $method, array $discounts = []): DraftLines
     {
-        return DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $method);
+        return DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $method, $discounts);
     }
 
     /**

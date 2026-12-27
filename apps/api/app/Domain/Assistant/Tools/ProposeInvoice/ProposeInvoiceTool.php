@@ -34,6 +34,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -54,7 +55,7 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see CommandCards}). Úplný seznam položek je i tvar úpravy větou (#1509, UC-3): výsledek nese `invoice_id`, verzi
  * a položky s čísly ({@see InvoiceDraftFacts}); úpravu Bára pošle s nimi a koncept určí {@see InvoiceDraftTarget}
  * (vystavená faktura → dobropis, zastaralá verze → aktuální položky a otázka, nic se nezmění). Faktura z přijaté
- * nabídky (`quote_id`, #1539) je jen jiný zdroj zakázky a položek ({@see QuoteInvoice}), dál stejná cesta.
+ * nabídky (`quote_id`, #1539) je jen jiný zdroj zakázky, položek a slev ({@see QuoteInvoice}, #2563), dál stejná cesta.
  *
  * Lhůtu splatnosti, způsob platby a účet pošle model, nebo je doplní kód ({@see SaidPaymentTerms}, #1513); ověří se
  * spolu s položkami dřív, než se cokoli zapíše. U zákazníka s dohodami kód lhůtu ani způsob sám nedoplní a vrátí
@@ -75,6 +76,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /** Čím zrušit „jen náklad“ (#1466), za důvodem odmítnuté položky; bez zdroje by nákup šel přeúčtovat podruhé. TODO(#746): text pro model bez evalu. */
     public const string REOPEN_COST = ' Volbu zruší clarify_cost s cost_id a billing rebill; pak pošli propose_invoice znovu a u té položky zase cost_id a receipt_item. Bez cost_id ji neposílej, jinak by ji šlo přeúčtovat podruhé.';
+
+    /** Za úpravou, po které zmizela položka se slevou (#2563), stejně jako u nabídky. TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNT_GONE = ' Sleva na položku, která ve faktuře už není, zmizela s ní: %s. Řekni to řemeslníkovi.';
 
     /** Místo pro větu o čekající kartě, kterou k výsledku připíše jádro tahu (`WaitingStepNote`, do 200 znaků). */
     private const int WAITING_NOTE = 300;
@@ -188,11 +192,6 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($owner instanceof ToolOutcome || CompanyContext::run($company, fn () => ErasedCustomerDocuments::ownedBy($owner))) {
             return $owner instanceof ToolOutcome ? $owner : ToolOutcome::error(InvoiceJob::ERASED);
         }
-        // Zakázka s přijatou nabídkou se slevou: faktura se zatím nepřipraví žádnou cestou, ani z nadiktovaných položek.
-        $discounted = $owner instanceof Job ? CompanyContext::run($company, fn () => InvoiceJob::discounted($owner->id)) : null;
-        if ($discounted !== null) {
-            return $discounted;
-        }
         // Položky i podmínky se ověří dřív, než se cokoli zapíše.
         $said = $call->input['lines'] ?? null;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
@@ -221,8 +220,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $draft;
         }
         $before = CompanyContext::run($company, fn () => DraftLines::of($draft));
-        $replaced = $lines === null ? '' : $this->revise($draft, $before, $lines, $run);
-        $from = $quote === null ? '' : QuoteInvoice::SENTENCE;
+        $replaced = $lines === null ? '' : $this->revise($draft, $before, $lines, $quote?->discounts, $run);
+        // Odkud položky jsou a jakou slevu faktura nese; u nadiktovaných položek, že sleva z přijaté nabídky v ní není.
+        $from = $quote?->sentence() ?? ($replaced instanceof ToolOutcome ? '' : CompanyContext::run($company, fn () => InvoiceJob::undiscounted($draft)));
 
         return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from, $before, $replaced);
     }
@@ -275,19 +275,24 @@ final readonly class ProposeInvoiceTool implements TurnTool
      * ({@see ChangedLines}) a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis
      * neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
+     * Slevy `$discounts` (faktura z přijaté nabídky) nahradí slevy konceptu; `null` je nechá, jak jsou, a řádky slev se
+     * po úpravě položek dopočítají znovu. Sleva na položku, která v konceptu už není, zmizí s ní a věta to řekne.
+     *
      * @param  list<DraftLine>  $before  položky konceptu před zápisem
      * @param  non-empty-list<DraftLine>  $lines
+     * @param  list<AppliedDiscount>|null  $discounts
      */
-    private function revise(Document $draft, array $before, array $lines, ToolRun $run): string|ToolOutcome
+    private function revise(Document $draft, array $before, array $lines, ?array $discounts, ToolRun $run): string|ToolOutcome
     {
         // Zdroj položek, které v konceptu už jsou, drží server (#1464), ne opis modelu; stejně ho převezme úprava konceptu.
         // Bez toho by nezměněný seznam bez ID prošel do akce, posunul verzi a nahradil kartu s prázdnou změnou.
         /** @var non-empty-list<DraftLine> $lines */
         $lines = KeptSources::onto($before, $lines);
-        if (count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === []) {
+        $said = $discounts === null ? null : array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts);
+        if (count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === [] && ($said === null || $said == $draft->discounts)) {
             return '';
         }
-        $result = $this->actions->run($run->actor(), new ReviseInvoiceDraft($draft->id, $draft->version, $lines), "{$run->idempotencyKey}:lines");
+        $result = $this->actions->run($run->actor(), new ReviseInvoiceDraft($draft->id, $draft->version, $lines, $said), "{$run->idempotencyKey}:lines");
         if ($result->outcome === Outcome::Conflict) {
             return CompanyContext::run($run->turn->companyId, fn () => InvoiceDraftTarget::stale($draft->refresh()));
         }
@@ -300,7 +305,11 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason.($result->rejectionCode('') === 'cost_only' ? self::REOPEN_COST : ''));
         }
 
+        /** @var list<string> $dropped */
+        $dropped = $result->data['dropped_discounts'] ?? [];
+        $gone = $dropped === [] ? '' : sprintf(self::DISCOUNT_GONE, implode(', ', $dropped));
+
         // Fakta o nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.
-        return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines).PurchasePricedLines::sentence($lines));
+        return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines).$gone.PurchasePricedLines::sentence($lines));
     }
 }

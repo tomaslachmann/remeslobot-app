@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantMode;
@@ -11,6 +10,7 @@ use App\Domain\Assistant\Modes\Customer\InFlight\AnswersWaiting;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
@@ -434,24 +434,16 @@ it('druhá sleva po odeslané první: druhý řádek slevy z ceny po první, sta
         ->and($cards->firstWhere('id', '!==', $older->id)?->status)->toBe(ProposalStatus::Pending);
 });
 
-it('přijatá nabídka se slevou: položky se do faktury zatím nepřevezmou a je vidět proč', function () {
+it('přijatá nabídka se slevou: faktura převezme položky s klíči řádků a slevy, jak je řemeslník řekl (#2563)', function () {
     [$quote, $card] = discountVersionCard($this->company, $this->room);
     discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
     expect(Quotes::run($this->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     Quotes::setState($this->company, $quote, Quote::ACCEPTED);
 
-    $rejection = CompanyContext::run($this->company->id, function () use ($quote): ?Rejection {
-        try {
-            AcceptedQuoteLines::of(Quotes::load($this->company, $quote));
+    [$lines, $discounts] = CompanyContext::run($this->company->id, fn () => AcceptedQuoteLines::of(Quotes::load($this->company, $quote)));
 
-            return null;
-        } catch (Rejection $rejection) {
-            return $rejection;
-        }
-    });
-
-    expect($rejection?->reasonCode)->toBe(AcceptedQuoteLines::DISCOUNTED)
-        ->and($rejection?->getMessage())->toBe('K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla.');
+    expect(array_map(fn (DraftLine $line) => [$line->name, $line->unitPrice, $line->origin, $line->key], $lines))->toBe([['Pokládka vinylu', 35000, 'said', 1]])
+        ->and(array_map(fn (AppliedDiscount $discount) => $discount->data(), $discounts))->toBe(Quotes::revision($this->company, $quote)->discounts);
 });
 
 it('zápis verze ověří klíče řádků: klíč, který nabídka nemá, klíč smazané položky a týž klíč dvakrát odmítne', function (array $keys) {

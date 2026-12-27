@@ -56,7 +56,10 @@ return [
     ],
 
     'voice' => [
+        // Tajemství výkazu řeči, jde v hlavičce (#2446).
         'spend_secret' => env('VOICE_SPEND_SECRET'),
+        // Klíč podpisu požadavků telefonu, sám se neposílá (#255).
+        'request_secret' => env('VOICE_REQUEST_SECRET'),
     ],
 
     // Gateway (ADR 0034): interní adresa, na kterou API předává stream do aplikace řemeslníka

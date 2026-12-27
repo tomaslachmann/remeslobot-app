@@ -10,6 +10,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
@@ -56,7 +57,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea, PersonalInput
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích
@@ -110,6 +111,12 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     public function customerId(): string
     {
         return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
+    }
+
+    /** Odběratel z karty; na vystaveném dokladu zůstává ve snímku. */
+    public static function personalInput(): array
+    {
+        return ['expectedBuyer'];
     }
 
     /** @throws Rejection */

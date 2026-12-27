@@ -325,7 +325,7 @@ Zakladatel 14. 11. 2026, doslova: „Až budeme mít báru celou hotovou, poc m�
 
 **Odladění:** týden měření: konec řeči a skákání do řeči v češtině, ozvěna, čtení čísel. Útrata: Vonage minuty, mozek a hlas (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv a u invariantu odchozí zprávy v hovoru.
 
-**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami. Jestli LiveKit zůstává zálohou, není rozhodnuto.
+**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami. LiveKit zůstává zálohou (27. 12. 2026: „Ano, nechat jako zálohu“), nic se nestaví; práh 2 s platí a zpoždění se před pilotem změří znovu (#2498).
 
 **Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky z #18 jsou zapsané.
 

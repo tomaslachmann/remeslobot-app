@@ -42,7 +42,7 @@ Telefon:
 - Azure Vlasta jako hlas: nepoužije se, hlasem je Gemini.
 - Realtime jako ucho a náš tah parťáka jako mozek: zamítnuto 13. 11. 2026 kvůli latenci.
 
-Zálohy z dřívější navržené změny telefonu (původní znění). Jestli některá zůstává zálohou, není rozhodnuto:
+Zálohy z dřívější navržené změny telefonu zůstávají (zakladatel 27. 12. 2026: „Ano, nechat jako zálohu“) pro případ, že měření prahu 2 s (#2498) dopadne špatně; nic z nich se teď nestaví. Níže je původní znění z doby, kdy telefonii měl dělat Telnyx (dnes Vonage):
 
 - Self-host LiveKit s agents-js nad týmž Telnyxem a týmž kontraktem (záloha 1): turn detector češtinu neumí, SIP služba potřebuje Redis a veřejné UDP porty proti ADR 0035.
 - LiveKit Cloud (záloha 2, až s barge-inem): chytré přerušování běží jen jako cloudová inference a bez pinningu regionu jdou média mimo EU.

@@ -11,7 +11,7 @@ Zakladatel 13. 11. 2026 (#1006): „Realtime bude tady mozek, protože tah by p�
 ## Jak hovor běží
 
 - Laravel dodá na začátku hovoru prompt, scénář a definice nástrojů režimu `phone` v kanonickém formátu nezávislém na providerovi.
-- Nástroje z hovoru provádí Laravel pod branou nástrojů se skutečnými daty.
+- Nástroje z hovoru provádí Laravel pod branou nástrojů se skutečnými daty. Strop je 5 volání nástrojů na jednu promluvu volajícího (zakladatel 27. 12. 2026: „Na promluvu“).
 - Hovor se průběžně zapisuje do místnosti volajícího, a to jen to, co zaznělo.
 - Hovor je jeden tah `phone` bez volání modelu v Laravelu a nedrží místnost. Po denním stropu jde hovor bez mozku. Při samostatnosti `ask` a v režimu „mluvím jen já“ jde hovor jen se zápisem (zakladatel 14. 11. 2026: „Hovor jen se zápisem (Recommended)“): Bára se představí, vyslechne, zapíše vzkaz nebo poptávku a nic neslíbí; řemeslník odpoví později SMS.
 - Řízení hovoru (zavěsit, přepojit, vzkaz) jsou nástroje relace a provedou se po dohrání zkontrolované odpovědi.
@@ -58,4 +58,5 @@ Původní rozhodnutí: v telefonu přemýšlel náš tah parťáka a hlasová pl
 
 - Mozek hovoru je mimo Laravel a mimo port `App\Domain\Ai` (úzká výjimka v ADR 0041). Nová pravidla pro zápis a akce se dělají v bráně nástrojů v Laravelu.
 - Cíl latence z 2. 11. 2026 (medián 1,5 s od konce promluvy do první věty odpovědi, přemosťovací fráze do 0,5 s) PoC nesplnilo (`docs/research/09-hlas-telefon-spike.md`).
+- Práh pro zálohy je 2 s (zakladatel 27. 12. 2026: „Práh platí, změřit znovu“): po zkrácení odpovědí a nastavení modelu se zpoždění změří znovu (#2498) a podle výsledku se rozhodne o zálohách (ADR 0034).
 - `voice` do databáze nesahá; s Laravelem mluví jen kontraktem.

@@ -64,7 +64,7 @@ V režimu `phone` přemýšlí OpenAI Realtime ve službě `voice` (ADR 0034, 00
 - Laravel dodává prompt a nástroje v kanonickém formátu a s OpenAI dál nemluví;
 - brána nástrojů, data a akce zůstávají v Laravelu.
 
-Věta v `CLAUDE.md` o portu výjimku pro `voice` nezná a potřebuje doplnit; mění ji zakladatel.
+Výjimku jmenuje i věta o portu v `CLAUDE.md` (zakladatel 27. 12. 2026: „Ano, zapsat“).
 
 **Záznam volání.** Volání Realtime a soudce nejsou v `model_calls`. Stopou je deník `voice` a souhrn útraty v `/calls/{call_id}/end`.
 

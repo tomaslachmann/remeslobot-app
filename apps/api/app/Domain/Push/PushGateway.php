@@ -30,4 +30,7 @@ interface PushGateway extends Named
      * @return array<string, string|null>|null sloupce zařízení k zápisu
      */
     public function nextStop(array $device, ?NextStop $stop): ?array;
+
+    /** Jde další zastávka na token oznámení, takže smí jen za firmu, kde má člen přístup `notifications`? */
+    public function nextStopNeedsNotifications(): bool;
 }

@@ -256,6 +256,7 @@
         "app/Domain/Push/Categories/Approval/ApprovalPush.php": {"Proposals/Types/Approval": ["name"]},
         "app/Domain/Push/Categories/Notice/NoticePush.php": {"Proposals/Types/Notice": ["name"]},
         "app/Domain/Push/Categories/Question/QuestionPush.php": {"Proposals/Types/Question": ["name"]},
+        "app/Domain/Push/PushDevices.php": {"AccessGrants/Kinds/Notifications": ["name"]},
         "app/Domain/Quotes/Actions/RecordQuoteRender.php": {"Files/Subjects/Job": ["used"]},
         "app/Domain/Quotes/Messages/AcceptLink/QuoteAcceptLinkTemplate.php": {"Rooms/Outbound/TemplateAreas/Money": ["used"]},
         "app/Domain/Quotes/Messages/FollowUp/QuoteFollowUpTemplate.php": {"Rooms/Outbound/TemplateAreas/QuoteFollowUps": ["used"]},

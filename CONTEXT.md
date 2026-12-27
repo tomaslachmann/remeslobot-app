@@ -100,7 +100,7 @@ _Kód_: PaymentGateway
 _Avoid_: platební brána v textech pro řemeslníka
 
 **Zkušební období**:
-Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí. Firma, která do jeho konce nezaplatila, přejde do úsporného režimu a Bára to řemeslníkovi jednou řekne; když platba neprošla, až po lhůtách nezaplaceného předplatného. S vypnutými platbami jeho konec nic nezmění.
+Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí. Firma, která do jeho konce nezaplatila, přejde do úsporného režimu a Bára to řemeslníkovi jednou řekne; když platba neprošla, až po lhůtách nezaplaceného předplatného. Po platbě po ohlášeném konci jednou řekne, že přišla, a když firmu drží strop útraty, proč šetří dál. S vypnutými platbami jeho konec nic nezmění.
 _Kód_: Trial, EndTrial
 
 **Úsporný režim**:

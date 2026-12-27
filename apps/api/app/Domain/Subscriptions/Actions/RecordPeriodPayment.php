@@ -37,6 +37,7 @@ use Carbon\CarbonImmutable;
  * Platba novější než neprošlá platba ukončí její lhůty, starší jen když prodlouží zaplacené období; firmu, kterou kvůli ní převedl do úsporného režimu
  * {@see RestrictUnpaid}, vrátí mezi platící, když ji tam nedrží i jiný důvod (#320). Ostatní důvody z předplatného
  * (konec zkušebního období, #316) ukončí kterákoli platba. Jiný stav firmy nemění: zkušební firma zůstane zkušební a tvrdý strop útraty platí dál.
+ * Jestli má Bára po platbě něco říct, řekne `announce`: jen když o tom, co platba ukončila, předtím mluvila (#320, #2501).
  *
  * Je to fakt od poskytovatele, ne vůle z rozhovoru: zapisuje ho jen systém z webhooku s ověřeným
  * podpisem ({@see PaymentGateway}). Tutéž platbu doručenou znovu zastaví
@@ -89,7 +90,9 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
             'paid_period_end' => $end,
             'last_paid_at' => $paidAt->max($subscription->last_paid_at ?? $paidAt),
         ]);
-        $notified = $subscription->arrears_notified_at !== null;
+        // Co platba ukončí, Bára už ohlásila: neprošlou platbu, nebo úsporný režim z předplatného; bez věty do něj firma s aktivním členem nepřejde.
+        $reasons = app(ReducedModeReasons::class);
+        $told = $subscription->arrears_notified_at !== null || $reasons->subscriptionReasonsOf($company) !== [];
         $cleared = $this->clearArrears($subscription, $paidAt);
         $subscription->save();
         $context->record(PeriodPaid::class, $subscription->id, [
@@ -103,12 +106,12 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         ]);
 
         // Vrácená je jen firma, kterou v úsporném režimu nedrží jiný důvod (účet ke smazání).
-        $ended = array_diff(app(ReducedModeReasons::class)->fromSubscription(), $cleared ? [] : [ArrearsNotices::REASON]);
+        $ended = array_diff($reasons->fromSubscription(), $cleared ? [] : [ArrearsNotices::REASON]);
         $left = array_map(fn (string $reason): array => SwitchReducedMode::leave($reason, to: CompanyMode::Active)->handle($context), $ended);
         $restored = array_any($left, fn (array $result): bool => $result['switched'] === true && $result['mode'] !== CompanyMode::Reduced->value);
 
         // Jestli po platbě říct větu, se rozhodne jednou tady: opakovaný webhook to podle pozdějšího stavu nezmění.
-        $announce = $notified && $cleared && ($restored || app(SpendingCap::class)->state($company->id) === SpendingCapState::Hard);
+        $announce = $told && $cleared && ($restored || app(SpendingCap::class)->state($company->id) === SpendingCapState::Hard);
 
         return ['restored' => $restored, 'announce' => $announce, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }

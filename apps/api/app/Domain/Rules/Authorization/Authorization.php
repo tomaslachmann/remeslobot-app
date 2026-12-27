@@ -5,7 +5,8 @@ namespace App\Domain\Rules\Authorization;
 /**
  * Jedno místo, kde dohody rozhodují o úkonu Báry (ADR 0051; zakladatel 27. 12. 2026: „dohody jsou autorizace pro báru
  * na všechny tooly atd“). Dostane popis úkonu a vrátí rozhodnutí; model se nevolá. Samo žádné pravidlo nemá: zeptá se
- * modulů druhů ({@see Judge}) a složí, co řekly. Provedení je nejpřísnější z nich; co platí, když o úkonu žádný druh nemluví, říká
+ * modulů druhů ({@see Judge}) a složí, co řekly. Provedení je nejpřísnější z nich ({@see Execution::stricterThan()}), informování nejhlasitější
+ * ({@see Inform::louderThan()}; bez dohody o komunikaci se řemeslník o úkonu dozví); co platí, když o úkonu žádný druh nemluví, říká
  * {@see Decision::unvoiced()}.
  *
  * Nepatří sem tarif a kanál, pevné hranice a vůle zákazníka, třídy rizika, limity, plánování a fronta, životní cyklus
@@ -20,7 +21,7 @@ final readonly class Authorization
     public function decide(Act $act): Decision
     {
         $execution = null;
-        $inform = Inform::Alert;
+        $inform = null;
         $reasons = [];
         foreach ($this->judges as $judge) {
             $judgement = $judge->judge($act);
@@ -28,12 +29,12 @@ final readonly class Authorization
                 continue;
             }
             $says = $judgement->reason->says;
-            $execution = $execution === null || $says->stricterThan($execution) ? $says : $execution;
-            // O informování dnes mluví jediný druh; jak se složí víc hlasů, určí druh dohody o komunikaci (#2537).
-            $inform = $judgement->inform ?? $inform;
+            $execution = $says !== null && ($execution === null || $says->stricterThan($execution)) ? $says : $execution;
+            $informs = $judgement->inform;
+            $inform = $informs !== null && ($inform === null || $informs->louderThan($inform)) ? $informs : $inform;
             $reasons[] = $judgement->reason;
         }
 
-        return new Decision($execution ?? Decision::unvoiced($act)->execution, $inform, $reasons);
+        return new Decision($execution ?? Decision::unvoiced($act)->execution, $inform ?? Inform::Alert, $reasons);
     }
 }

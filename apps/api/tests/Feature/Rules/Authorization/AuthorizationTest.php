@@ -52,10 +52,10 @@ function authorizationDecide(Company $company, Act $act): Decision
     return CompanyContext::run($company->id, fn (): Decision => app(Authorization::class)->decide($act));
 }
 
-/** @return list<array{string, string, ?string}> co dohoda říká, její věta a člověk */
+/** @return list<array{?string, string, ?string}> co dohoda říká, její věta a člověk */
 function authorizationReasons(Decision $decision): array
 {
-    return array_map(fn (Reason $reason): array => [$reason->says->name, $reason->rule->sentence, $reason->personId], $decision->reasons);
+    return array_map(fn (Reason $reason): array => [$reason->says?->name, $reason->rule->sentence, $reason->personId], $decision->reasons);
 }
 
 beforeEach(function () {

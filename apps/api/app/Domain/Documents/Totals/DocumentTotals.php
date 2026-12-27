@@ -164,10 +164,12 @@ final class DocumentTotals
     /**
      * Rozdělení DPH skupiny rekapitulace na její položky. Každá položka dostane DPH ze své částky týmž vzorcem
      * jako skupina (`PriceBasis::vat()`). Rozdíl proti DPH rekapitulace vzniká jen zaokrouhlením po položkách;
-     * po haléři ho nesou položky s největší částkou v absolutní hodnotě, při shodě ta dřív v pořadí. Haléř dostane
+     * po haléři ho nesou nejdřív řádky s opačným znaménkem, než má součet skupiny (na nabídce a faktuře řádky slev,
+     * na dobropisu faktury se slevou kladný řádek slevy; #2563), takže položka ukáže DPH ze své částky, a mezi řádky
+     * téhož znaménka ty s největší částkou v absolutní hodnotě, při shodě ten dřív v pořadí. Haléř dostane
      * jen položka, které nezmění znaménko DPH proti její částce: položka se stejným znaménkem jako rozdíl, nebo
      * s nenulovou DPH, kterou haléř posune k nule. Nulová položka DPH nedostane. Součet je přesně `$vat`, výsledek
-     * je deterministický a dobropis je zrcadlem faktury.
+     * je deterministický a dobropis je zrcadlem faktury po řádcích, i když faktura nese slevu.
      *
      * TODO(#487): způsob rozdělení haléřů zkontroluje účetní spolu se zaokrouhlením.
      *
@@ -185,7 +187,9 @@ final class DocumentTotals
         }
         $step = $difference > 0 ? 1 : -1;
         $order = array_keys(array_filter($amounts, fn (int $amount, int $index) => ($amount !== 0 && ($amount <=> 0) === $step) || $shares[$index] !== 0, ARRAY_FILTER_USE_BOTH));
-        usort($order, fn (int $a, int $b) => bccomp(ltrim((string) $amounts[$b], '-'), ltrim((string) $amounts[$a], '-'), 0) ?: $a <=> $b);
+        $sign = ExactAmount::sum(array_values($amounts)) <=> 0;
+        $against = fn (int $index): int => $sign !== 0 && ($amounts[$index] <=> 0) === -$sign ? 0 : 1;
+        usort($order, fn (int $a, int $b) => $against($a) <=> $against($b) ?: bccomp(ltrim((string) $amounts[$b], '-'), ltrim((string) $amounts[$a], '-'), 0) ?: $a <=> $b);
         // Zaokrouhlení po položkách dá rozdíl nejvýš počtu položek, které haléř smějí nést.
         if (abs($difference) > count($order)) {
             throw new LogicException("Rozdíl {$difference} hal. DPH skupiny se na její položky nevejde.");

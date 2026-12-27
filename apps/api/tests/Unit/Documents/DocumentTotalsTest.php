@@ -326,6 +326,25 @@ it('ve smíšené skupině nese haléř sleva, má-li největší částku v abs
     expect(array_column($totals->lines, 'vat'))->toBe([210, 221, -430])->and($totals->vat)->toBe(1);
 });
 
+it('haléř z dělení DPH nese řádek slevy, ne položka, a dobropis je zrcadlem po řádcích (#2563)', function () {
+    // 466,86 + 381,83 − 219,47 Kč, 21 %: po řádcích 98,04 + 80,18 − 46,09 = 132,13, rekapitulace 629,22 × 21 % → 132,14.
+    // Haléř nese řádek s opačným znaménkem, než má součet skupiny: položky ukážou DPH ze své částky.
+    $invoice = totals([standard('1.000', 46686), standard('1.000', 38183), standard('1.000', -21947)]);
+    $credit = totals([standard('-1.000', 46686), standard('-1.000', 38183), standard('-1.000', -21947)]);
+
+    expect(array_column($invoice->lines, 'vat'))->toBe([9804, 8018, -4608])->and($invoice->vat)->toBe(13214)
+        ->and(array_column($credit->lines, 'vat'))->toBe([-9804, -8018, 4608])->and($credit->vat)->toBe(-13214)
+        ->and(array_column($credit->lines, 'base'))->toBe([-46686, -38183, 21947]);
+});
+
+it('dva haléře: první nese řádek slevy, druhý největší položka', function () {
+    // 3 × 0,12 Kč − 0,02 Kč, 21 %: po řádcích 3 × 0,03 − 0 = 0,09, rekapitulace 0,34 × 21 % → 0,07. První haléř dolů
+    // nese řádek slevy (záporný jako jeho částka), druhý první z největších položek.
+    $totals = totals([standard('1.000', 12), standard('1.000', 12), standard('1.000', 12), standard('1.000', -2)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe([2, 3, 3, -1])->and($totals->vat)->toBe(7);
+});
+
 it('haléř nezmění znaménko DPH proti částce položky', function (string $negative, string $positive, array $vats) {
     // 4 × 0,02 Kč (jedna záporně), 21 %: po položkách 0, rekapitulace 0,04 × 21 % → 0,01. Haléř nedostane
     // záporná položka s nulovou DPH, i když je první z největších; dobropis je zrcadlem.

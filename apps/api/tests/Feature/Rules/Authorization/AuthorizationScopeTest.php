@@ -142,6 +142,12 @@ it('povolení na zakázce platí jen pro úkon o ní: u nejistého rozsahu se ne
 
     expect(scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak, jobId: $this->job))->allowed())->toBeTrue()
         ->and([$uncertain->execution, $uncertain->reasons])->toBe([Execution::RequireApproval, []]);
+
+    // Povolení na zakázce nic nepodrží: s povolením firmy smí zpráva s nejistým rozsahem odejít.
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
+    $allowed = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak)->withUncertainScope());
+    expect($allowed->allowed())->toBeTrue()
+        ->and(scopeReasons($allowed))->toBe([['Allow', 'company', false, false]]);
 });
 
 it('povolení, které nepokrývá všechny lidi úkonu, o provedení nerozhodne: Bára se zeptá', function () {

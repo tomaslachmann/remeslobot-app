@@ -129,3 +129,14 @@ it('karta jmenuje každou dohodu, kvůli které se Bára ptá: křížící se �
         ->and(WriteCustomerScene::cardText($card))->toContain('se nejdřív zeptej.“ a „Ve věcech o')
         ->and(substr_count(WriteCustomerScene::cardText($card), 'se nejdřív zeptej.“'))->toBe(2);
 });
+
+it('karta nejmenuje „zeptej se“, které přebila konkrétnější dohoda', function () {
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']));
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', 'person', $this->novakova['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']));
+
+    TradesmanTurns::ask($this->scene, 'Připomeň Novákové nabídku.', [WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => JOB_SCOPE_TEXT, 'topic' => 'quote_follow_ups']), Reply::withText('Hotovo.')]);
+    WriteCustomerScene::drain();
+
+    [$card] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
+    expect(WriteCustomerScene::cardText($card))->toEndWith(sprintf(OwnTextCardNote::ASKED, '„Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.“'));
+});

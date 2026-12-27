@@ -18,6 +18,7 @@ use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Quotes\Discount\Discount;
 use App\Domain\Quotes\Discount\Discounts;
+use App\Domain\Quotes\QuoteNotSaved;
 use App\Support\Registry\Named;
 
 /**
@@ -118,7 +119,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     {
         $requested = array_filter(Discounts::fields(Discounts::REQUESTED), fn (string $field): bool => isset($payload[$field]));
         if ($requested !== [] && Discounts::of($payload, Discounts::REQUESTED) === null) {
-            throw new Rejection($code, 'Sleva je buď celé číslo v setinách procenta od 1 do 10000, nebo kladná částka v haléřích.');
+            throw QuoteNotSaved::because($code, 'Sleva je buď celé číslo v setinách procenta od 1 do 10000, nebo kladná částka v haléřích.');
         }
         foreach (['quote_id', 'quote_revision_id'] as $field) {
             if (array_key_exists($field, $payload)) {
@@ -209,7 +210,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             $payable = $option['payable'];
             PayloadFields::text($option, 'currency', $code);
             if ((! self::withoutDiscount($option) && Discounts::of($option) === null) || ! is_int($payable) || ! is_string($option['tax_note'])) {
-                throw new Rejection($code, 'Volba slevy má slevu od 0 do 10000 setin procenta nebo kladnou částku, celočíselnou částku po slevě a poznámku k dani.');
+                throw QuoteNotSaved::because($code, 'Volba slevy má slevu od 0 do 10000 setin procenta nebo kladnou částku, celočíselnou částku po slevě a poznámku k dani.');
             }
         }
     }

@@ -278,8 +278,9 @@ it('úprava větou drží slevu u položky podle klíče řádku, ne podle názv
 
     [$text, $error] = ($this->edit)($lines);
 
+    // Položka pokračuje klíčem: ani po přejmenování Bára nedostane, že zmizela.
     expect($error)->toBeFalse()
-        ->and($text)->not->toContain('Sleva na položku')
+        ->and($text)->not->toContain('Sleva na položku')->not->toContain('zmizely')
         ->and(($this->revision)())->toBe([1, $payable, $rows, 1]);
 })->with([
     'přejmenování' => [[['Dlažba', '20', 350, 1], ['Montáž', '10', 100, 2]], [['Dlažba', 35000], ['Sleva 10 % – Dlažba', -70000], ['Montáž', 10000]], 730000],
@@ -299,14 +300,58 @@ it('klíč řádku se nevrací: nová položka po smazané dostane další čís
         ->and(array_column(Quotes::lines($this->company, $this->quote), 'line_key'))->toBe([1, 3]);
 });
 
-it('úprava větou s klíči, které nesedí, nebo bez klíčů nezapíše nic', function (array $lines, string $reason) {
+it('nahradit všechny položky jedním voláním bez klíčů: u nabídky bez slevy na položku projde a Bára dostane, co zmizelo', function () {
+    $this->quote = ($this->newQuote)([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+
+    [$text, $error] = ($this->edit)([['Pokládka', '1', 9000]]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain(sprintf(DraftQuoteTool::REPLACED, 'Obklad, 20 m² × 350 Kč; Montáž, 10 ks × 100 Kč'))
+        ->and(($this->revision)())->toBe([1, 850000, [['Pokládka', 900000], ['Sleva 500 Kč', -50000]], 1])
+        ->and(array_column(Quotes::lines($this->company, $this->quote), 'line_key'))->toBe([3, null]);
+});
+
+it('položka přejmenovaná klíčem na název jiné, která z nabídky zmizela: zmizelou Bára dostane', function () {
+    // Klíč 1 (obklad) se teď jmenuje „Montáž“ a původní montáž (klíč 2) v seznamu není.
+    [$text, $error] = ($this->edit)([['Montáž', '20', 350, 1]]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain(sprintf(DraftQuoteTool::REPLACED, 'Montáž, 10 ks × 100 Kč'))
+        ->and(array_map(fn (array $line) => [$line['line_key'], $line['name']], Quotes::lines($this->company, $this->quote)))->toBe([[1, 'Montáž']]);
+});
+
+it('nahradit všechny položky u nabídky se slevou na položku: rada z odmítnutí vede ven', function () {
+    $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))]);
+
+    $rejected = ($this->edit)([['Pokládka', '1', 9000]]);
+    // Rada: nejdřív zrušit slevu na položku, pak úpravu poslat znovu.
+    [, $removeError] = ($this->discount)(['line_key' => 1, 'remove' => true], 'Tu slevu zruš.');
+    [, $error] = ($this->edit)([['Pokládka', '1', 9000]]);
+
+    expect($rejected)->toBe([DraftQuoteTool::KEYS_FOR_DISCOUNT, true])
+        ->and(DraftQuoteTool::KEYS_FOR_DISCOUNT)->toEndWith('Když v nabídce nemá zůstat žádná dosavadní položka, zruš nejdřív slevu na položku přes discount_quote (remove true s jejím line_key) a pak pošli úpravu znovu.')
+        ->and([$removeError, $error])->toBe([false, false])
+        ->and(($this->revision)())->toBe([1, 900000, [['Pokládka', 900000]], 0]);
+});
+
+it('zrušení jedné ze dvou stejných slev, které zákazník už má: Bára dostane, že o jednu přijde', function () {
+    $this->quote = ($this->newQuote)([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote), new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)], sent: true);
+
+    [$text, $error] = ($this->discount)(['remove' => true], 'Tu druhou slevu zruš.');
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith(sprintf(DiscountSentences::REMOVED, '7 500 Kč').sprintf(DiscountSentences::REMOVED_SENT, '500 Kč'))
+        ->and(($this->revision)())->toBe([2, 750000, [['Obklad', 35000], ['Montáž', 10000], ['Sleva 500 Kč', -50000]], 1]);
+});
+
+it('úprava větou s klíči, které nesedí, nebo bez klíčů u nabídky se slevou na položku nezapíše nic', function (array $lines, string $reason) {
     $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))]);
     $before = ($this->revision)();
 
     expect(($this->edit)($lines))->toBe([$reason, true])
         ->and(($this->revision)())->toBe($before);
 })->with([
-    'bez klíčů' => [[['Dlažba', '20', 350], ['Montáž', '10', 100]], DraftQuoteTool::KEYS_REQUIRED],
+    'bez klíčů' => [[['Dlažba', '20', 350], ['Montáž', '10', 100]], DraftQuoteTool::KEYS_FOR_DISCOUNT],
     'klíč, který nabídka nemá' => [[['Obklad', '20', 350, 1], ['Montáž', '10', 100, 5]], DraftQuoteTool::LINE_KEYS],
     'týž klíč u dvou položek' => [[['Obklad', '20', 350, 1], ['Montáž', '10', 100, 1]], DraftQuoteTool::LINE_KEYS],
 ]);

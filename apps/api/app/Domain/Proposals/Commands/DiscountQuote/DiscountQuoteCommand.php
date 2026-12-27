@@ -20,6 +20,7 @@ use App\Domain\Quotes\Discount\DiscountLines;
 use App\Domain\Quotes\Discount\Discounts;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteNotSaved;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
@@ -79,7 +80,7 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
         PayloadFields::id($input, 'quote_id', self::CODE);
         PayloadFields::id($input, 'quote_revision_id', self::CODE);
         if (Discounts::of($input) === null || ! is_int($input['payable'])) {
-            throw new Rejection(self::CODE, 'Sleva a částka po ní jsou celá čísla a sleva je právě jedna.');
+            throw QuoteNotSaved::because(self::CODE, 'Sleva a částka po ní jsou celá čísla a sleva je právě jedna.');
         }
     }
 

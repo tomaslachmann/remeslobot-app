@@ -63,6 +63,7 @@ final class QuoteRevision extends Model
     public static function write(Quote $quote, QuoteContent $content, ?self $current = null): self
     {
         [$lines, $totals, $discounts] = ($content->discounts === null ? $content->withDiscounts($current?->discounts() ?? []) : $content)->priced();
+        $lastKey = self::lastKey($quote, $current === null, $lines);
         $revision = $current;
         if ($revision === null || $revision->sent_at !== null) {
             $revision = new self(['quote_id' => $quote->id, 'revision_no' => ($current->revision_no ?? 0) + 1]);
@@ -81,7 +82,6 @@ final class QuoteRevision extends Model
 
         // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech. Nová položka dostane další klíč
         // řádku nabídky; číslo se nevrací, ani když položka zmizí. Řádek slevy klíč nemá.
-        $lastKey = self::lastKey($quote, $current === null, $lines);
         foreach ($lines as $position => $line) {
             $key = $line->origin === QuoteLine::DISCOUNT ? null : $line->key ?? ++$lastKey;
             DB::table('quote_lines')->insert([
@@ -112,23 +112,24 @@ final class QuoteRevision extends Model
     }
 
     /**
-     * Poslední přidělený klíč řádku nabídky po ověření klíčů, které položky nesou: každý nejvýš jednou a jen klíč, který
-     * nabídka už přidělila. První verze nové nabídky smí položky očíslovat sama (od 1, třeba kvůli slevě na položku
-     * zapsané hned při založení).
+     * Poslední přidělený klíč řádku nabídky po ověření klíčů, které položky nesou: každý nejvýš jednou a jen klíč
+     * položky některé verze téže nabídky (poslední, nebo odeslané, ze které se počítá sleva). Klíč položky, kterou už
+     * žádná verze nemá, se nevrací. První verze nové nabídky smí položky očíslovat sama. Volá se před přepsáním
+     * řádků neodeslané verze.
      *
      * @param  list<QuoteLine>  $lines
      *
-     * @throws Rejection když klíč nabídka nepřidělila nebo ho nesou dvě položky
+     * @throws Rejection když klíč žádná verze nabídky nemá nebo ho nesou dvě položky
      */
     private static function lastKey(Quote $quote, bool $first, array $lines): int
     {
         $given = array_values(array_filter(array_map(fn (QuoteLine $line): ?int => $line->key, $lines), is_int(...)));
-        $last = $first ? max([0, ...$given]) : $quote->last_line_key ?? 0;
-        if (count($given) !== count(array_unique($given)) || array_any($given, fn (int $key): bool => $key < 1 || $key > $last)) {
-            throw new Rejection(self::LINE_KEYS, 'Klíče řádků položek nesedí s nabídkou: každý smí být jen jednou a jen ten, který nabídka už přidělila.');
+        $known = $first ? $given : DB::table('quote_lines')->whereIn('revision_id', self::query()->where('quote_id', $quote->id)->select('id'))->whereNotNull('line_key')->distinct()->pluck('line_key')->all();
+        if (count($given) !== count(array_unique($given)) || array_any($given, fn (int $key): bool => $key < 1 || ! in_array($key, $known, true))) {
+            throw QuoteNotSaved::because(self::LINE_KEYS, 'Klíče řádků položek nesedí s nabídkou: každý smí být jen jednou a jen klíč položky, kterou nabídka má.');
         }
 
-        return $last;
+        return $first ? max([0, ...$given]) : $quote->last_line_key ?? 0;
     }
 
     /**

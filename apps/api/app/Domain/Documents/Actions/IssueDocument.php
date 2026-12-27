@@ -16,6 +16,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
@@ -129,6 +130,11 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         }
         if (app(DocumentTypes::class)->get($document->doc_type)->corrects() !== null) {
             throw new Rejection('corrective_document_not_supported', 'Doklad, který opravuje jiný doklad, takhle vystavit nejde.');
+        }
+
+        // Karta mohla vzniknout dřív, než zákazník přijal nabídku se slevou: faktura k takové zakázce se nevystaví (#2444).
+        if ($document->job_id !== null) {
+            AcceptedQuoteLines::assertInvoiceable($document->job_id);
         }
 
         $payment = PaymentTerms::resolve($this->paymentMethod, $this->dueDays, $this->bankAccountId);

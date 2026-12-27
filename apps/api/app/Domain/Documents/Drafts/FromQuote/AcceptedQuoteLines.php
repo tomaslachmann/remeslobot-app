@@ -35,7 +35,8 @@ final class AcceptedQuoteLines
 
     /**
      * K zakázce, jejíž přijatá nabídka má slevu, se faktura zatím nepřipraví vůbec: ani z položek nabídky, ani
-     * z nadiktovaných (zakladatel 27. 12. 2026: „Odmítat úplně“). Jediné místo toho pravidla.
+     * z nadiktovaných (zakladatel 27. 12. 2026: „Odmítat úplně“), a nepřiřadí se k ní ani se u ní nevystaví faktura
+     * připravená dřív (týž den: „Zablokovat, touto větou“). Jediné místo toho pravidla; větu čte i řemeslník na kartě.
      * TODO(#2444): zruší navazující PR, které slevu z nabídky přenese do faktury, dobropisu a protokolu.
      *
      * @throws Rejection {@see self::DISCOUNTED}
@@ -43,7 +44,7 @@ final class AcceptedQuoteLines
     public static function assertInvoiceable(string $jobId): void
     {
         if (array_any(SentQuotes::acceptedOfJob($jobId), fn (QuoteRevision $revision): bool => $revision->discounts !== [])) {
-            throw new Rejection(self::DISCOUNTED, 'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k takové zakázce zatím vystavit neumím, ani z nadiktovaných položek: sleva by v ní chyběla. Řekni to řemeslníkovi.');
+            throw new Rejection(self::DISCOUNTED, 'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla.');
         }
     }
 

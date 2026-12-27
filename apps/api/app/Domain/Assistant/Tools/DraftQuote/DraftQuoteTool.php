@@ -91,8 +91,8 @@ final readonly class DraftQuoteTool implements TurnTool
     /** Klíče řádků z volání nesedí na položky upravované nabídky (#2444). TODO(#746): změna textu pro model bez evalu. */
     public const string LINE_KEYS = 'Nabídka se nezměnila: line_key u položek nesedí. U každé položky, která v nabídce už je, pošli její line_key z výsledku draft_quote nebo z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines), každý nejvýš jednou; u nové položky null. Řádek slevy line_key nemá.';
 
-    /** Úprava nabídky z `quote_id`, která neřekla klíč u žádné položky: přečíslovala by všechny položky (#2444). TODO(#746): změna textu pro model bez evalu. */
-    public const string KEYS_REQUIRED = 'Nabídka se nezměnila: u úpravy nabídky pošli u každé položky, která v ní už je, její line_key z výsledku draft_quote nebo z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines), i když se jí mění název, cena nebo místo; u nové položky null. Položka, kterou v seznamu nepošleš, z nabídky zmizí i se svou slevou.';
+    /** Nabídka má slevu na položku a volání neřeklo, která položka je která (#2444). TODO(#746): změna textu pro model bez evalu. */
+    public const string KEYS_FOR_DISCOUNT = 'Nabídka se nezměnila: má slevu na položku a bez line_key nejde poznat, jestli ta položka v nabídce zůstává. Pošli úpravu znovu a u každé položky, která v nabídce už je, její line_key z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines); u nové položky null. Položka, kterou v seznamu nepošleš, zmizí i se svou slevou. Když v nabídce nemá zůstat žádná dosavadní položka, zruš nejdřív slevu na položku přes discount_quote (remove true s jejím line_key) a pak pošli úpravu znovu.';
 
     private const string LINE_KEY_DESCRIPTION = 'U položky, která v upravované nabídce už je, její line_key z výsledku draft_quote nebo z lines v záznamu nabídky (u nabídky s rozpracovanou úpravou z unsent_lines), i když se jí mění název, cena nebo místo; u nové položky a u nové nabídky null.';
 
@@ -107,7 +107,6 @@ final readonly class DraftQuoteTool implements TurnTool
         .'Novou nabídku: pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou otevřenou zakázku, jinak ti řekne, na co se zeptat. Zakázku kvůli nabídce nezakládej. '
         .'Úpravu (jiná cena, položka navíc nebo pryč): pošli quote_id nabídky z výsledku tohoto nástroje; bez quote_id se zapíše do rozpracovaného konceptu nabídky zakázky, a jen když žádný není, vznikne nová nabídka. '
         .'Seznam položek je vždy úplný a nahradí položky nabídky, takže pošli všechny položky, které v ní mají být, i ty dřívější. '
-        .'U úpravy s quote_id pošli u každé položky, která v nabídce už je, její line_key; bez něj se nabídka nezmění. '
         .'Řádky slev (v záznamu nabídky mají origin discount) mezi položky neposílej: slevu si nabídka drží sama a po úpravě ji nástroj dopočítá znovu; slevu měníš přes discount_quote. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
@@ -195,7 +194,7 @@ final readonly class DraftQuoteTool implements TurnTool
     }
 
     /**
-     * Příkaz zápisu, položky upravované verze a nové položky, nebo rada modelu: nabídka z `quote_id`, jinak zakázka a její
+     * Příkaz zápisu, položky upravované verze, které nepokračují klíčem, a nové položky bez klíče, nebo rada modelu: nabídka z `quote_id`, jinak zakázka a její
      * rozpracovaný koncept, položky a platnost.
      *
      * @return array{0: CreateQuote|EditQuote, 1: list<DraftLine>, 2: list<DraftLine>, 3: list<AppliedDiscount>, 4: list<QuoteLine>}|ToolOutcome
@@ -240,15 +239,19 @@ final readonly class DraftQuoteTool implements TurnTool
             return $keys;
         }
         $content = $priced->quoteContent($validUntil)->continuing($keys);
-        // Úprava nabídky, kterou model sám označil (`quote_id`), nese klíče: bez nich by se všechny položky přečíslovaly,
-        // slevy na položku by zmizely a klíče ze záznamu by přestaly platit. Úprava konceptu zakázky bez `quote_id` je
-        // nový obsah a položky jsou nové. Přijatou nabídku odmítne až příkaz svou radou ({@see self::CLOSED}).
-        if (self::quoteId($call) !== null && $quote?->state !== Quote::ACCEPTED && array_filter($keys, is_int(...)) === []) {
-            return ToolOutcome::error(self::KEYS_REQUIRED);
+        // Volání neřeklo klíč u žádné položky a některá sleva verze by tím zmizela: bez klíčů nejde poznat, jestli
+        // položka se slevou zůstává, takže se nezapíše nic. Nabídka bez slevy na položku se bez klíčů přepíše celá.
+        if (array_filter($keys, is_int(...)) === [] && array_any($stored->discounts ?? [], fn (AppliedDiscount $discount): bool => $discount->target->scope($content->lines) === [])) {
+            return ToolOutcome::error(self::KEYS_FOR_DISCOUNT);
         }
         $command = $quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content);
 
-        return [$command, $current === null ? [] : DraftLines::ofRevision($current), $priced->lines, $stored->discounts ?? [], $stored->lines ?? []];
+        // Položka, jejíž klíč v novém seznamu pokračuje, nezmizela, ani když má jiný název: do výčtu zmizelých nejde
+        // ona ani její pokračování.
+        $gone = array_values(array_filter($current === null ? [] : DraftLines::ofRevision($current), fn (int $index): bool => ! in_array($stored?->lines[$index]->key, $keys, true), ARRAY_FILTER_USE_KEY));
+        $added = array_values(array_filter($priced->lines, fn (int $index): bool => $keys[$index] === null, ARRAY_FILTER_USE_KEY));
+
+        return [$command, $gone, $added, $stored->discounts ?? [], $stored->lines ?? []];
     }
 
     /**

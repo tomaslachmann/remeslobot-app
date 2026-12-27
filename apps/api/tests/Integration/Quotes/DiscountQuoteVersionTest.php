@@ -30,6 +30,7 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteNotSaved;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -450,21 +451,26 @@ it('přijatá nabídka se slevou: položky se do faktury zatím nepřevezmou a j
     });
 
     expect($rejection?->reasonCode)->toBe(AcceptedQuoteLines::DISCOUNTED)
-        ->and($rejection?->getMessage())->toBe('K téhle zakázce zákazník přijal nabídku se slevou a fakturu k takové zakázce zatím vystavit neumím, ani z nadiktovaných položek: sleva by v ní chyběla. Řekni to řemeslníkovi.');
+        ->and($rejection?->getMessage())->toBe('K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla.');
 });
 
-it('zápis verze ověří klíče řádků: klíč, který nabídka nepřidělila, a týž klíč dvakrát odmítne', function (array $keys) {
+it('zápis verze ověří klíče řádků: klíč, který nabídka nemá, klíč smazané položky a týž klíč dvakrát odmítne', function (array $keys) {
     $quote = Quotes::create($this->company, '777999888');
     $line = fn (?int $key) => new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said', key: $key);
-    $content = new QuoteContent(array_map($line, $keys), 'net', (string) $this->company->today(), (string) $this->company->today()->plusDays(30));
+    $content = fn (array $keys) => new QuoteContent(array_map($line, $keys), 'net', (string) $this->company->today(), (string) $this->company->today()->plusDays(30));
+    // Položka s klíčem 2 přibyla a zase zmizela: nabídka má jen klíč 1, další nová dostane 3.
+    expect(CompanyActions::run($this->company, new EditQuote($quote, 1, $content([1, null])))->ok())->toBeTrue()
+        ->and(CompanyActions::run($this->company, new EditQuote($quote, 2, $content([1])))->ok())->toBeTrue();
 
-    $result = CompanyActions::run($this->company, new EditQuote($quote, 1, $content));
+    $result = CompanyActions::run($this->company, new EditQuote($quote, 3, $content($keys)));
 
-    expect([$result->ok(), $result->data['code'] ?? null])->toBe([false, QuoteRevision::LINE_KEYS])
-        ->and(Quotes::load($this->company, $quote)->last_line_key)->toBe(1)
+    // Řemeslník nedostane interní pojmy, technický důvod je v logu.
+    expect([$result->ok(), $result->data['code'] ?? null, $result->reason])->toBe([false, QuoteRevision::LINE_KEYS, QuoteNotSaved::SAID])
+        ->and(Quotes::load($this->company, $quote)->last_line_key)->toBe(2)
         ->and(array_column(Quotes::lines($this->company, $quote), 'line_key'))->toBe([1]);
 })->with([
     'klíč, který nabídka nepřidělila' => [[1, 99]],
+    'klíč smazané položky' => [[1, 2]],
     'týž klíč dvakrát' => [[1, 1]],
     'nula' => [[0]],
 ]);

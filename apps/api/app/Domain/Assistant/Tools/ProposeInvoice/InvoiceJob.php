@@ -49,6 +49,9 @@ final class InvoiceJob
         .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
         .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.';
 
+    /** Za odmítnutím faktury k zakázce s přijatou nabídkou se slevou (#2444). TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNTED = ' Nepřipravuj ji ani z nadiktovaných položek a řekni to řemeslníkovi.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
 
@@ -100,7 +103,6 @@ final class InvoiceJob
         };
     }
 
-    /** Zákazník faktury: zákazník zakázky, nebo člověk sám. */
     /**
      * Odmítnutí faktury k zakázce, jejíž přijatá nabídka má slevu ({@see AcceptedQuoteLines::assertInvoiceable()}): platí
      * pro každou cestu nástroje, i pro nadiktované položky. `null`, když zakázka takovou nabídku nemá.
@@ -112,10 +114,11 @@ final class InvoiceJob
 
             return null;
         } catch (Rejection $rejection) {
-            return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+            return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().self::DISCOUNTED);
         }
     }
 
+    /** Zákazník faktury: zákazník zakázky, nebo člověk sám. */
     public static function customerId(Job|Person $owner): string
     {
         return $owner instanceof Job ? $owner->customer_person_id : $owner->id;

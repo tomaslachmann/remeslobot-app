@@ -94,7 +94,8 @@ it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, c
     expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::otherProposals($this->scene))->toBe([])
-        ->and($phone->buzzed())->toHaveCount(0);
+        // Tah scény končí předáním řemeslníkovi (model v něm zákazníkovi neodpoví); zabzučí jen to, oznámení o termínu ne.
+        ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.']);
 })->with([
     '„o termínech mi nedávej vědět“' => ['log', 'appointments'],
     '„ničím mě neruš“' => ['quiet', null],

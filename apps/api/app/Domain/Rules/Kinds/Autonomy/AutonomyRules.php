@@ -39,7 +39,7 @@ use App\Support\Tenancy\CompanyContext;
  * Akci s podpisem ({@see RequiresSignature}) povolí jen dohoda, kterou řemeslník podepsal ({@see RuleInEffect::$signed},
  * #1617), a jen když podpis nahradit smí ({@see GrantReplacesSignature}; zakladatel 5. 11. 2026, #275; review #1804 S2).
  * Povolení z karty návrhu ({@see AreaGrants}, #488) zakládá dohody téhož druhu.
- * TODO(#194): parťák za uživatele (`Actor::assistantFor`) nesmí dostat víc, než smí uživatel sám.
+ * TODO(#596): parťák za uživatele (`Actor::assistantFor`) nesmí dostat víc, než smí uživatel sám.
  */
 final readonly class AutonomyRules implements AreaGrants, AreaPermissions
 {

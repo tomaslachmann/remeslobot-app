@@ -19,6 +19,7 @@ use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
@@ -27,6 +28,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 /**
@@ -167,6 +169,19 @@ final readonly class QuoteSentMessage
             ->whereNotNull('link_ref')->whereNotIn('status', OutboundStatus::dropped())->orderByDesc('created_at')->get(['company_id', 'link_kind', 'link_ref', 'claims']);
 
         return $messages->first(fn (RoomMessage $message): bool => $this->links->messageUrl($message->company_id, (string) $message->link_ref, $roomId) !== null);
+    }
+
+    /**
+     * Pustil řemeslník po okamžiku `$since` zastavenou zprávu o poslední odeslané verzi nabídky `$quoteId` („ano“ na otázku,
+     * jestli ji poslat; `confirmed_at`) a zákazník ji má, mohl dostat, nebo čeká na odeslání? První odeslání se nepočítá.
+     * Čte ve firmě volajícího.
+     */
+    public function releasedSince(string $quoteId, CarbonInterface $since): bool
+    {
+        $revision = SentQuotes::latest($quoteId);
+
+        return $revision !== null && RoomMessage::kept()->where('idempotency_key', self::key($revision->id))
+            ->whereRaw('confirmed_at > ?::timestamptz', [$since->format('Y-m-d H:i:s.uP')])->exists();
     }
 
     /** Klíč zprávy s odkazem na odeslanou verzi `$revisionId`: jedna zpráva na odeslání. */

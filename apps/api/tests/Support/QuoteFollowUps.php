@@ -119,9 +119,9 @@ final class QuoteFollowUps
     }
 
     /** Tah Hlídače nad zakázkou, ve kterém model pošle připomenutí nabídky `$quote`, pak chce udělat `$next` (bez něj mlčí); vrátí model. */
-    public static function thought(Company $company, string $job, string $quote, ?Reply $next = null): FakeModel
+    public static function thought(Company $company, string $job, string $quote, ?Reply $next = null, CueKind $kind = CueKind::Event): FakeModel
     {
-        CompanyActions::run($company, new RecordCue('job', $job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+        CompanyActions::run($company, new RecordCue('job', $job, $kind, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
         $call = Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => QuoteFollowUpTemplate::NAME, 'claims' => [['kind' => 'quote', 'id' => $quote]]], id: 'call_follow_up');
         $model = FakeModel::swap([$call, ...($next === null ? [] : [$next]), ReplyTurns::silent()]);
         app(AssistantTurns::class)->run($company->id, 'job', $job, AssistantMode::Watcher);

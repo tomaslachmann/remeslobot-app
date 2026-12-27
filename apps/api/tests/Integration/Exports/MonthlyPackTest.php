@@ -4,12 +4,8 @@ use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
-use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
-use App\Domain\Proposals\Subjects\Export\ExportSubject;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -24,7 +20,6 @@ use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Proposals;
 
@@ -165,15 +160,10 @@ it('neposlaný balík z doby před koncem měsíce nahradí balík za celý měs
     'ještě jde poslat' => ['2026-10-31 20:00Z'],
 ]);
 
-it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a oznámení řekne, že část už odešla', function () {
+it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a oznámení řekne, že nahrazuje odeslané', function () {
     $accountant = AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
-    $card = Proposals::raise($this->company, ApprovalType::NAME, [
-        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $accountant, 'email' => 'jana@ucto.cz']],
-    ], $export, subjectType: ExportSubject::NAME);
-    expect($card->ok())->toBeTrue((string) $card->reason);
-    CreditNotes::approveCard($this->company, Proposals::id($card), null);
-    expect(CompanyContext::run($this->company->id, fn () => SharePack::messageWith($export)))->not->toBeNull();
+    AccountantPacks::send($this->company, $accountant, $export);
 
     monthlyPackAt();
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready']]);
@@ -185,8 +175,18 @@ it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, je
     $new = CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('state', CompanyExport::PREPARING)->sole()->id);
     AccountantPacks::build($this->company, $new);
     $notice = fn (string $pack): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_id', $pack)->value('payload->text'));
-    expect($notice($new))->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Část podkladů za tenhle měsíc už účetní odešla dřív.')
+    expect($notice($new))->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.')
         ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
+});
+
+it('odeslaný balík z neúplného měsíce platí, i když vznikl novější neposlaný a nic nepřibylo', function () {
+    AccountantPacks::send($this->company, AccountantPacks::accountant($this->company), AccountantPacks::ready($this->company));
+    $this->travelTo(CarbonImmutable::parse('2026-10-25 10:00Z'));
+    AccountantPacks::pack($this->company, '2026-10-01');
+
+    monthlyPackAt();
+
+    expect(monthlyPacks($this->company))->toBe(array_fill(0, 2, ['accountant_pack', '2026-10-01', 'ready']));
 });
 
 it('balík jiného měsíce ani export všech dat měsíc nezabírá', function (?string $month, string $kind) {

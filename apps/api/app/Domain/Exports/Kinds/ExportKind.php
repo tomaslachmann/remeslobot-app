@@ -40,6 +40,13 @@ interface ExportKind extends Named
     /** Změnilo se od začátku přípravy to, co archiv `$export` nese, takže nesmí odejít jako platný? Volá se ve firmě exportu. */
     public function changed(CompanyExport $export): bool;
 
+    /**
+     * Starší měsíce, které mají co poslat a nikdo je ještě nedostal; prázdné u druhu bez období. Volá se ve firmě exportu.
+     *
+     * @return list<string> první dny měsíců od nejstaršího, `Y-m-d`
+     */
+    public function unsentBefore(CompanyExport $export): array;
+
     /** Oznámení o hotovém exportu, i s tím, že se do něj něco nedostalo ({@see CompanyExport::$missing}). */
     public function readyText(CompanyExport $export): string;
 

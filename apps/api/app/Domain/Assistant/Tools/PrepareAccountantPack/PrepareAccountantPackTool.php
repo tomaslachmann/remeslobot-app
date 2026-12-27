@@ -150,7 +150,7 @@ final readonly class PrepareAccountantPackTool implements TurnTool
                 return null;
             }
 
-            return implode(' ', [self::state($month, $pack->ready_at, $email), ...MonthPack::facts($pack, monthEnd: true)]);
+            return implode(' ', [self::state($month, $pack->ready_at, $email), ...MonthPack::facts($pack, withoutCard: true)]);
         });
     }
 

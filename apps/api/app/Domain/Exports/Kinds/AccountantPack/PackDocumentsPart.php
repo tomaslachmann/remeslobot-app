@@ -28,6 +28,9 @@ final readonly class PackDocumentsPart implements ExportPart
 {
     public const string TABLE = 'vydane-doklady.csv';
 
+    /** Den, podle kterého doklad patří do měsíce. */
+    private const string DAY = 'documents.taxable_date';
+
     private const string FOLDER = 'doklady';
 
     private const string SUPPLEMENT_FOLDER = 'doplnek';
@@ -67,7 +70,19 @@ final readonly class PackDocumentsPart implements ExportPart
      */
     public static function documents(LocalDate $month): Builder
     {
-        return PackItems::of(Document::query()->where('state', Document::ISSUED), $month, DocumentSubject::NAME, 'documents.taxable_date');
+        return PackItems::of(self::records(), $month, DocumentSubject::NAME, self::DAY);
+    }
+
+    /** @return list<string> starší měsíce s dokladem, které účetní neodešly ({@see PackItems::unsentMonths()}) */
+    public static function unsentMonths(LocalDate $month): array
+    {
+        return PackItems::unsentMonths(self::records(), $month, self::DAY);
+    }
+
+    /** @return Builder<Document> */
+    private static function records(): Builder
+    {
+        return Document::query()->where('state', Document::ISSUED);
     }
 
     public function write(Actor $system, ExportArchive $archive): void

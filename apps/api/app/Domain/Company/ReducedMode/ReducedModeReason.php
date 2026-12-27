@@ -10,7 +10,7 @@ use App\Support\Registry\Named;
  */
 interface ReducedModeReason extends Named
 {
-    /** Vstup z tohoto důvodu vyžaduje zapnuté platby předplatného. */
+    /** Důvod z předplatného: vstup vyžaduje zapnuté platby a přijatá platba ho ukončí. */
     public function fromSubscription(): bool;
 
     /**

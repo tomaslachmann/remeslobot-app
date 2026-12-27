@@ -7,6 +7,7 @@ use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
+use App\Domain\Subscriptions\Arrears\Notices\NoticeOccasion;
 use Closure;
 
 /** Platba přišla a úsporný režim skončil; ne, když platí dál z jiného důvodu. */
@@ -21,9 +22,14 @@ final readonly class RestoredNotice implements ArrearsNotice
         return self::NAME;
     }
 
+    public function occasion(): NoticeOccasion
+    {
+        return NoticeOccasion::Paid;
+    }
+
     public function sentence(Company $company, ?Arrears $arrears): ?Closure
     {
-        if ($arrears !== null || $this->reducedMode->for($company->id)) {
+        if ($this->reducedMode->for($company->id)) {
             return null;
         }
 

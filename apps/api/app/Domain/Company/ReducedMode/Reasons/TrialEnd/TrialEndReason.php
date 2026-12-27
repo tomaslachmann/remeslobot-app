@@ -4,7 +4,7 @@ namespace App\Domain\Company\ReducedMode\Reasons\TrialEnd;
 
 use App\Domain\Company\ReducedMode\ReducedModeReason;
 
-/** Skončilo zkušební období bez předplatného (CONTEXT: Zkušební období). Nastavuje #316. */
+/** Skončilo zkušební období bez předplatného (CONTEXT: Zkušební období). Nastavuje {@see EndTrial} (#316). */
 final class TrialEndReason implements ReducedModeReason
 {
     public const string NAME = 'trial_end';

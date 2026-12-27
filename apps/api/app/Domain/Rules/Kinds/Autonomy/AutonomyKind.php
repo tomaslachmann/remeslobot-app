@@ -23,7 +23,7 @@ use LogicException;
 /**
  * Samostatnost (ADR 0044, #1446, druh vynucený kódem): kolik smí parťák sám v oblasti (`appointments`, `money`,
  * `invoice_facts`, `messages`, `message_receipts`, `accountant_pack`, `quote_follow_ups`, `papers`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
- * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Povolení z dohod čte brána ({@see AutonomyRules}).
+ * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Co dohoda říká o úkonu, čte rozhodnutí dohod ({@see AutonomyJudge}).
  *
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
  * platí pro všechny. Oblast se ukládá jako `topic`, protože `EXCLUDE` (`rule_version_topic()`) drží na rozsahu jednu
@@ -32,9 +32,9 @@ use LogicException;
  * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
  * ptá podle zákazníka, ne podle zakázky.
  *
- * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy. Rozlišuje je oznámení
+ * `alone` povolí úkon stejně jako `do_and_tell`: podržení termínu z brány dá řemeslníkovi vědět vždy. Rozlišuje je oznámení
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i šablonou (#56): při `alone`
- * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
+ * oznámení nedostane, jinak ano ({@see AutonomyJudge}).
  */
 final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
@@ -48,7 +48,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     public const array LEVELS = [self::ASK, self::DO_AND_TELL, self::ALONE];
 
-    /** Jediná definice úrovně bez dohody: brána ({@see AutonomyRules}) i karta ukončení dohody ({@see self::withoutAgreement()}). */
+    /** Úroveň bez dohody pro přehled ({@see AutonomyRules}) i kartu ukončení dohody ({@see self::withoutAgreement()}); rozhodnutí o úkonu bez dohody říká `Decision::withoutAgreement()`. */
     public const string WITHOUT_AGREEMENT = self::ASK;
 
     /** Oblast, jejíž dohoda pouští zprávy, které Bára píše vlastními slovy (#2023). */

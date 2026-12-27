@@ -7026,7 +7026,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["AuthenticationException"];
-            404: components["responses"]["ModelNotFoundException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Odmítnutí s kódem (`code`). */
             422: {
                 headers: {

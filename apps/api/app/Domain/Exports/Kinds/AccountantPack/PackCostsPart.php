@@ -22,7 +22,7 @@ use Symfony\Component\Mime\MimeTypes;
  * Náklady balíku podle data nákupu (rozhodnutí 23. 11. 2026, #505: „Ano, tabulka a fotky“): tabulka a fotky účtenek.
  * Řádek říká jméno souboru své fotky, nebo „bez dokladu“. Zrušený náklad (#1544) v balíku není. Náklad s nejasným
  * datem nákupu patří do měsíce, kdy byl zapsaný (den v pásmu firmy,
- * rozhodnutí 22. 12. 2026: „Podle dne zápisu“); v poznámce má „chybí datum“. Účtenka zapsaná až po balíku svého měsíce
+ * rozhodnutí 22. 12. 2026: „Podle dne zápisu“); v poznámce má „chybí datum“. Účtenka zapsaná až po odeslaném balíku svého měsíce
  * jde do dalšího jako doplněk (rozhodnutí 22. 12. 2026: „Ano, doplněk“).
  */
 final readonly class PackCostsPart implements ExportPart
@@ -31,6 +31,9 @@ final readonly class PackCostsPart implements ExportPart
 
     /** Druh záznamu v obsahu exportu. */
     private const string ITEM = 'cost';
+
+    /** Den, podle kterého náklad patří do měsíce; parametr je pásmo firmy. */
+    private const string DAY = 'coalesce(costs.purchased_on, (costs.created_at at time zone ?::text)::date)';
 
     private const string FOLDER = 'uctenky';
 
@@ -63,8 +66,19 @@ final readonly class PackCostsPart implements ExportPart
      */
     public static function costs(LocalDate $month): Builder
     {
-        return PackItems::of(Cost::query()->whereNull('cancelled_at'), $month, self::ITEM,
-            'coalesce(costs.purchased_on, (costs.created_at at time zone ?::text)::date)', [Company::current()->timezone->name]);
+        return PackItems::of(self::records(), $month, self::ITEM, self::DAY, [Company::current()->timezone->name]);
+    }
+
+    /** @return list<string> starší měsíce s nákladem, které účetní neodešly ({@see PackItems::unsentMonths()}) */
+    public static function unsentMonths(LocalDate $month): array
+    {
+        return PackItems::unsentMonths(self::records(), $month, self::DAY, [Company::current()->timezone->name]);
+    }
+
+    /** @return Builder<Cost> */
+    private static function records(): Builder
+    {
+        return Cost::query()->whereNull('cancelled_at');
     }
 
     public function write(Actor $system, ExportArchive $archive): void

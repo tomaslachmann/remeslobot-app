@@ -11,6 +11,7 @@ use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Exports\Messages\PackLink;
+use App\Domain\Exports\Messages\UnsentMonths;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -93,15 +94,25 @@ final readonly class AccountantPack implements ExportKind
                 ->whereNotIn('item_id', $documents->select('documents.id')->toBase())->whereNotIn('item_id', $costs->select('costs.id')->toBase())->exists();
     }
 
+    public function unsentBefore(CompanyExport $export): array
+    {
+        $month = self::monthOf($export);
+        $months = array_unique([...PackDocumentsPart::unsentMonths($month), ...PackCostsPart::unsentMonths($month)]);
+        sort($months);
+
+        return $months;
+    }
+
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
-        [$early, $sentBefore] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export)]);
+        [$early, $sentBefore, $unsent] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export), UnsentMonths::before($export)]);
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
-            .($sentBefore ? ' Část podkladů za tenhle měsíc už účetní odešla dřív.' : '')
+            .($sentBefore ? ' '.PackClaim::SENT_BEFORE : '')
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
-            .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '');
+            .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '')
+            .($unsent === null ? '' : ' '.$unsent);
     }
 
     public function failedText(CompanyExport $export): string

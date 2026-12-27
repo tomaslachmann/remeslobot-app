@@ -50,7 +50,8 @@ use Tests\Support\Rules;
  * | v balíku něco chybí | výsledek řekne u kterého záznamu a co, na kartě i s dohodou |
  * | běžící měsíc | karta, výsledek i e-mail řeknou, že balík vznikl před koncem měsíce |
  * | takový balík po konci měsíce, neposlaný | sestaví se nový |
- * | takový balík už odešel | něco přibylo: sestaví se nový a výsledek řekne, že část už odešla; nic nepřibylo: „už odešly“ |
+ * | takový balík už odešel | něco přibylo: sestaví se nový a výsledek řekne, že nahrazuje odeslané; nic nepřibylo: „už odešly“ |
+ * | starší měsíc účetní neodešel | karta nebo výsledek ho připomene; na pokyn se pošle, prošlý se napřed připraví znovu |
  * | „nikdy sama nepiš“ až po odeslání podle dohody | e-mail ve frontě neodejde |
  * | účetní není, je jich víc, nemá e-mail, nepřeje si zprávy; měsíc bez dokladů, budoucí, neplatný | karta nevznikne, Bára ví, na co se zeptat |
  * | režim zákazníka | nástroj nemá (`ToolCatalogTest`) |
@@ -258,7 +259,7 @@ it('odeslaný balík z běžícího měsíce řekne, že je z doby před koncem 
 
     expect(($this->prepare)(['month' => '2026-11']))->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'listopad 2026'), false]);
     AccountantPacks::build($this->company, ($this->exports)()[1]->id);
-    expect(($this->prepare)(['month' => '2026-11'])[0])->toStartWith('Podklady za listopad 2026 jsou připravené')->toEndWith(MonthPack::SENT_BEFORE);
+    expect(($this->prepare)(['month' => '2026-11'])[0])->toStartWith('Podklady za listopad 2026 jsou připravené')->toEndWith(PackClaim::SENT_BEFORE);
 });
 
 it('balík, jehož e-mail řemeslník vrátil, účetní neodešel: Bára ho dál nabídne', function () {
@@ -287,7 +288,7 @@ it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posí
         ->and($text)->toEndWith('Co v podkladech není úplné: náklad '.SpokenAmount::of(20005, 'CZK').', Parkovné, 2. října: chybí datum, fotka; část podkladů se nepodařilo připravit, která to je, říká seznam v balíku.');
 })->with(['bez dohody' => [false], 's dohodou' => [true]]);
 
-it('balík za běžící měsíc to řekne; když po odeslání něco přibylo, místo „už odešly“ se sestaví nový a řekne, že část už odešla', function (string $later) {
+it('balík za běžící měsíc to řekne; když po odeslání něco přibylo, místo „už odešly“ se sestaví nový a řekne, že nahrazuje odeslané', function (string $later) {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company, '2026-11-01');
     ($this->agree)('do_and_tell');
@@ -307,7 +308,7 @@ it('balík za běžící měsíc to řekne; když po odeslání něco přibylo, 
     AccountantPacks::build($this->company, ($this->exports)()[1]->id);
 
     $early = $later < '2026-12-01';
-    expect(($this->say)($november))->toBe([implode(' ', [CardByAgreement::REPORTED, ...($early ? [PackClaim::BEFORE_MONTH_END] : []), MonthPack::SENT_BEFORE]), false])
+    expect(($this->say)($november))->toBe([implode(' ', [CardByAgreement::REPORTED, ...($early ? [PackClaim::BEFORE_MONTH_END] : []), PackClaim::SENT_BEFORE]), false])
         ->and(($this->emails)())->toHaveCount(2)
         ->and(array_map(fn ($email) => str_contains($email->text, 'Připravené jsou ještě před koncem měsíce, takže v nich nemusí být všechno.'), app(FakeEmailSender::class)->sent()))->toBe([true, $early]);
 })->with(['po konci měsíce' => ['2026-12-01'], 'ještě v tom měsíci' => ['2026-11-25']]);
@@ -328,6 +329,23 @@ it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta s
         ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
         ->and(($this->exports)())->toHaveCount(2);
 });
+
+it('starší měsíc, který neodešel, Bára připomene u novějšího a prošlý na pokyn připraví znovu', function (bool $alone) {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('do_and_tell');
+    $this->day = '2026-12-01';
+    ($this->at)($this->minute);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    $unsent = 'Podklady za říjen 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
+
+    expect(($this->prepare)(['month' => '2026-11'])[0])->toEndWith($unsent);
+    [$text] = ($this->say)(['month' => '2026-11']);
+    // Na kartě to už stojí; bez ní to řekne výsledek. Pokaždé jednou.
+    expect(substr_count($text, $unsent))->toBe(1)
+        ->and(($this->cards)()[0]->payload['text'])->toEndWith($unsent)
+        ->and(($this->say)())->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false]);
+})->with(['bez dohody' => [false], 's dohodou' => [true]]);
 
 it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
     $accountant = AccountantPacks::accountant($this->company);

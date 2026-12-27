@@ -8,9 +8,9 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 
 /**
- * Oznámení nad exportem dat firmy (#71): data jsou připravená, nebo se je připravit nepodařilo. Export patří firmě
- * a oznámení vidí každý její uživatel (každý je vlastník). Zákazníka nemá a podnět pro myšlení z oznámení nevzniká:
- * řemeslník si o export řekl sám.
+ * Návrhy nad exportem dat firmy (#71): oznámení, že data jsou připravená nebo se je připravit nepodařilo, a nabídka
+ * měsíčního balíku účetní (#2442). Export patří firmě a vidí je každý její uživatel (každý je vlastník). Zákazníka nemá
+ * a podnět pro myšlení z nich nevzniká: není nad čím přemýšlet.
  */
 final readonly class ExportSubject implements ProposalSubject
 {

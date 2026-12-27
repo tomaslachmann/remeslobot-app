@@ -14,6 +14,6 @@ enum CueDropReason: string
     case CollisionUnresolved = 'collision_unresolved';
     /** Podnět dne návratu z nepřítomnosti, která byla ukončena nebo na kterou navazuje další (#1610). */
     case AbsenceNotEnding = 'absence_not_ending';
-    /** Přišel čas nabídnout balík pro účetní: řemeslníka osloví kód kartou, myšlení není potřeba (#2442). */
-    case PackOffered = 'pack_offered';
+    /** Balík pro účetní už není co nabízet: odešel, měl kartu, nebo ho nahradil novější (#2442). */
+    case PackSettled = 'pack_settled';
 }

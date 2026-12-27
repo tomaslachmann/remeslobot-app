@@ -64,7 +64,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\UnsentAnswer\UnsentAnswerGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
-use App\Domain\Assistant\Modes\Watcher\Cues\PackOffer\DuePackOffers;
 use App\Domain\Assistant\Modes\Watcher\Cues\PackOffer\PackOfferCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
@@ -76,6 +75,7 @@ use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Rejections\DisableRejectedAgreement;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Thinking\ThinkingLog;
+use App\Domain\Assistant\Tools\OfferAccountantPack\OfferAccountantPackTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
@@ -127,7 +127,6 @@ final class WatcherServiceProvider extends ServiceProvider
         // jiná stráž rozhoduje jen o podnětu z činu, který řemeslník právě udělal (karta #2480, úkon v aplikaci #2497), takže ani kód po jejím verdiktu mu sám od sebe nic nepošle (#2472). `CollisionRetryGuard` hned po ní: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
-        // `PackOfferGuard` také před úsporným režimem a stropy: model nevolá (#2442).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah
         // (#1218), ale stropy ho posoudí dřív. Jeho odklad zapíše `batched_at`, a před stropy by je obešel (review #1375 k2, S1).
         // Totéž platí pro `UnsentAnswerGuard` (#1819).
@@ -146,17 +145,17 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);
         // Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára k subjektu karty dostává ve složce.
         $this->app->bind(CitedAgreements::class, DossierAgreements::class);
-        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class, ProposeCollisionResolutionTool::class], AssistantServiceProvider::TOOLS);
+        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class, ProposeCollisionResolutionTool::class, OfferAccountantPackTool::class], AssistantServiceProvider::TOOLS);
         $this->app->tag([HeldSide::class, OfferedSide::class], self::COLLISION_SIDES);
         CollisionSides::bind($this->app, self::COLLISION_SIDES);
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        // Balík pro účetní, který vznikl sám, se nabídne první pracovní den ráno (#2442).
+        // Balík pro účetní, který vznikl sám, se první pracovní den ráno stane podnětem k nabídce (#2442).
         $this->app->bind(PackOffers::class, PackOfferCues::class);
         $this->app->bind(DuePackOffer::class, PackOffer::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, DuePackOffers::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
         $this->app->tag([ThinkingErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }

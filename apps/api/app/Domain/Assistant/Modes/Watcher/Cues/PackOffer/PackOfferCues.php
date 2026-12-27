@@ -21,9 +21,13 @@ use RuntimeException;
  * (Doporučeno)“): hotový balík založí nad firmou podnět `timer` na čas ranní porady prvního pracovního dne měsíce po
  * měsíci balíku, v pásmu firmy. Balík hotový až potom se nabídne hned.
  *
- * Myšlení nebudí, není nad čím: stráž {@see Guards\PackOffer\PackOfferGuard} zralý podnět zahodí s vlastním důvodem
- * a řemeslníka osloví kód ({@see DuePackOffers}), stejně jako u závěrečné kontroly srážky (`CollisionRetries`). Noc a jeden
- * podnět na balík (`source_ref`) hlídá společná fronta podnětů.
+ * Podnět budí myšlení nad firmou, obvykle společně s ranní poradou: jestli balík nabídnout, posoudí Bára podle dohod („balík
+ * mi nepřipomínej“ je věta, kterou kód nečte, ADR 0041) a nabídne ho nástrojem `offer_accountant_pack`. Co už není co
+ * nabízet, zahodí stráž {@see Guards\PackOffer\PackOfferGuard}. Noc a jeden podnět na balík (`source_ref`) hlídá společná
+ * fronta podnětů.
+ *
+ * TODO(#2442): v úsporném režimu myšlení neběží, podnět zahodí společná stráž a Bára o balíku mlčí. Oznámení od kódu by volný
+ *   zákaz obešlo; přijde, až bude zákaz strukturovaná dohoda, kterou kód umí přečíst (zakladatel 27. 12. 2026: „Strukturovaný zákaz“).
  */
 final readonly class PackOfferCues implements PackOffers
 {

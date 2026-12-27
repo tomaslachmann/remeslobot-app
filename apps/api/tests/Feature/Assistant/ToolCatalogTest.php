@@ -89,6 +89,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
  * Zákazníkovi píše Hlídač šablonou z kódu `send_customer_template` (#227), tu má jen on, a vlastním textem po kontrole tvrzení `write_customer` (#1281), ten má i řemeslník (#1997).
  * Úsudek nad „Poslat znovu?“, když zákazník mezitím napsal, `resend_message` a `withdraw_message` (#199) má jen Hlídač.
+ * Měsíční balík účetní nabídne řemeslníkovi k poslání jen Hlídač `offer_accountant_pack` (#2442); bez jeho souhlasu se nic neodešle.
  * Řešení srážky dvou zákazníků navrhne řemeslníkovi jen Hlídač `propose_collision_resolution` (#352, D1); bez jeho souhlasu se nic nestane.
  * Svou kartu z myšlení vezme Hlídač zpátky přes `withdraw_own_proposal` (#1171), řemeslník v rozhovoru přes `withdraw_proposal`.
  * Stav zakázky z odpovědi řemeslníka na otázku myšlení změní jen Hlídač `change_job_status_on_answer` (#1914); v rozhovoru `change_job_status`.
@@ -288,6 +289,7 @@ const MODE_TOOLS = [
         'list_records',
         'notify_tradesman',
         'offer_access',
+        'offer_accountant_pack',
         'propose_collision_resolution',
         'propose_rule',
         'record_payment_on_answer',

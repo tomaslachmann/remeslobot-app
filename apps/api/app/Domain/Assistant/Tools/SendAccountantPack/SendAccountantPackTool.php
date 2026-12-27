@@ -27,6 +27,7 @@ use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -194,7 +195,9 @@ final readonly class SendAccountantPackTool implements TurnTool
 
             return new ToolOutcome('');
         }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        // Nad balíkem už čeká karta (třeba měsíční nabídka, #2442): zůstane, nebo ji na jejím místě nahradí nová, druhá vedle ní nevznikne.
+        $waiting = MonthPack::waiting($run, $pack)->first();
+        $subject = $waiting === null ? app(TurnSubjects::class)->proposalSubjectOf($run->turn) : new SubjectRef($waiting->subject_type, $waiting->subject_id);
         $input = ['export_id' => $pack->id, 'person_id' => $accountant->id, 'email' => $email];
         $command->validate($input, $subject);
 

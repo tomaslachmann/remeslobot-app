@@ -14,6 +14,8 @@ use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Export\ExportSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -125,6 +127,33 @@ it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde 
     Turns::drainEvents();
 
     expect(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
+it('měsíční nabídka nad balíkem už čeká: druhá karta nevznikne a nové podklady ji nahradí', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    $input = ['export_id' => $export, 'person_id' => $accountant, 'email' => 'jana@ucto.cz'];
+    expect(Proposals::raise($this->company, ApprovalType::NAME, ['command' => ['type' => SendAccountantPackCommand::NAME, 'input' => $input]], $export, subjectType: ExportSubject::NAME)->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    [$text, $error] = ($this->say)();
+    expect($error)->toBeFalse()->and($text)->toContain('Řemeslníka se ptáš: „'.PACK_CARD.'“')
+        ->and(($this->statuses)())->toBe([ProposalStatus::Pending]);
+
+    expect(($this->prepare)(['rebuild' => true])[0])->toEndWith(PrepareAccountantPackTool::REPLACED)
+        ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn]);
+});
+
+it('karta v rozhovoru kolegy zůstane jeho: vznikne vlastní', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    $input = ['export_id' => $export, 'person_id' => $accountant, 'email' => 'jana@ucto.cz'];
+    expect(Proposals::raise($this->company, ApprovalType::NAME, ['command' => ['type' => SendAccountantPackCommand::NAME, 'input' => $input]], Proposals::tradesman($this->company), subjectType: 'conversation')->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    ($this->say)();
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Pending, ProposalStatus::Pending]);
 });
 
 it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu vyřídí dohoda', function () {

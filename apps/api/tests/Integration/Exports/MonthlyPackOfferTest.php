@@ -2,16 +2,20 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
-use App\Domain\Assistant\Modes\Watcher\Cues\PackOffer\DuePackOffers;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\OfferAccountantPack\OfferAccountantPackTool;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Events\EventLog;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
@@ -21,16 +25,26 @@ use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Push\SendPush;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\CompanySpends;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -45,6 +59,9 @@ use Tests\Support\Subscriptions;
  * | Situace | Co řemeslník dostane |
  * |---|---|
  * | balík vznikl sám v neděli 1. 11. | v neděli nic, v pondělí v 7:00 jednu kartu, oznámení žádné |
+ * | kolega ve firmě | kartu vidí a schválí; dvojí souhlas je jeden e-mail |
+ * | výmaz účetní | čekající karta se stáhne a jméno nezůstane ani v záznamech volání modelu |
+ * | čas porady z dohody (8:15; 5:30) | karta v 8:15; v 6:00, noc platí i pro ni |
  * | první den měsíce je svátek nebo víkend | karta až první pracovní den |
  * | firma pracuje i v neděli | karta 1. 11. |
  * | firma nemá v týdnu žádný pracovní den | karta prvního |
@@ -57,11 +74,16 @@ use Tests\Support\Subscriptions;
  * | balík mezitím odešel, nebo už kartu měl | nic dalšího |
  * | řemeslník si o balík řekl, dokud se skládal | slíbené oznámení hned, karta žádná |
  * | řemeslník si nechal sestavit novější | jen oznámení toho novějšího |
+ * | novější se nepodařil nebo se zasekl, novější je za jiný měsíc | karta nad tím, který je hotový |
  * | podklady se do rána změnily, balík zahodil výmaz | sestaví se nový a karta je nad ním |
  * | do rána není co balit | nic |
  * | chybí účetní, její e-mail, účetní si nepřeje zprávy, účetních je víc | jedno oznámení s otázkou |
- * | úsporný režim | jedno oznámení o hotovém balíku, karta ne |
- * | dohoda „jednej sama“ | karta čeká na řemeslníka (#2443) |
+ * | úsporný režim (myšlení neběží) | nic; balík na přání se oznámí dál |
+ * | dohoda „balík mi nepřipomínej“, celá firma | nic: karta, otázka ani oznámení; jiná firma kartu dostane |
+ * | dohodu odvolal | další měsíc zase karta |
+ * | model podnět přejde | nic, kód nabídku nedohání |
+ * | dohoda „jednej sama“ | karta čeká na řemeslníka, nic neodejde samo (#2443) |
+ * | tvrdý strop útraty | balík nabídne ranní porada |
  * | karta z minulého měsíce ještě čeká | zůstane a nová přibude |
  */
 
@@ -69,21 +91,47 @@ uses(CleanDatabase::class);
 
 const OFFERED = 'Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.';
 
+/** Dohoda, jak ji řemeslník řekne a potvrdí: volná věta, kterou kód nečte. */
+const NO_REMINDER = 'Balík pro účetní mi nepřipomínej ani nenabízej.';
+
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/pack-offer-'.Str::uuid7()]);
-    Queue::fake([BuildExport::class, RunAssistantTurn::class]);
+    Queue::fake([BuildExport::class, RunAssistantTurn::class, SendPush::class]);
     Outbound::at('2026-10-20 10:00');
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Proposals::tradesman($this->company);
     // Konzumenti začínají od svého prvního běhu.
     app(EventConsumers::class)->run();
 
-    /** Minuta plánovače: měsíční balík, složení čekajících balíků, zralé podněty a konzumenti (dvakrát). */
+    /** Minuta plánovače: měsíční balík, složení čekajících balíků a zralé podněty. */
     $this->tick = function (string $local): void {
         Outbound::at($local);
         test()->artisan('exports:monthly-pack')->assertSuccessful();
         ($this->build)();
+        ($this->think)();
+    };
+    /**
+     * Zralé podněty a myšlení nad firmami, které probudily. Model balík nabídne, když podnět má, a dohodu ho nepřipomínat
+     * dodrží, jen když ji ve složce opravdu dostal.
+     */
+    $this->think = function (): void {
+        $before = Queue::pushed(RunAssistantTurn::class)->count();
         test()->artisan('assistant:cues')->assertSuccessful();
+        app(EventConsumers::class)->run();
+        app(EventConsumers::class)->run();
+        foreach (Queue::pushed(RunAssistantTurn::class)->slice($before)->unique('companyId') as $turn) {
+            $this->model = FakeModel::swap([
+                function (Prompt $prompt): Reply {
+                    preg_match('/export:([0-9a-f-]{36}):offer/', Turns::inputsOf($prompt), $offer);
+
+                    return $offer === [] || str_contains($prompt->system, NO_REMINDER)
+                        ? ReplyTurns::silent()
+                        : Reply::withToolCall(OfferAccountantPackTool::NAME, ['export_id' => $offer[1]], id: 'call_offer');
+                },
+                ReplyTurns::silent(),
+            ]);
+            app(AssistantTurns::class)->run($turn->companyId, CueSubject::COMPANY, $turn->companyId, AssistantMode::Watcher);
+        }
         app(EventConsumers::class)->run();
         app(EventConsumers::class)->run();
     };
@@ -107,7 +155,7 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-it('neděle prvního: balík vznikne potichu a v pondělí ráno přijde jedna karta do rozhovoru vlastníka, bez oznámení a bez modelu', function () {
+it('neděle prvního: balík vznikne potichu a v pondělí ráno přijde jedna karta nad balíkem s jedním upozorněním na telefon, bez oznámení', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
 
@@ -121,22 +169,59 @@ it('neděle prvního: balík vznikne potichu a v pondělí ráno přijde jedna k
 
     expect(($this->told)())->toBe([($this->card)()]);
     $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->first(['subject_type', 'subject_id', 'status']));
-    expect([$card->subject_type, $card->subject_id, $card->status])->toBe(['conversation', $this->owner, 'pending'])
-        ->and(CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('source_ref', 'like', 'export:%')->sole()->wake_requested_at))->toBeNull();
+    expect([$card->subject_type, $card->subject_id, $card->status])->toBe(['company_export', ($this->packs)()[0], 'pending']);
+    Queue::assertPushed(SendPush::class, 1);
 });
 
-it('událost zpracovaná podruhé druhou kartu nezaloží, ani po odmítnutí první', function () {
+it('kartu vidí a schválí i kolega; dvojí souhlas pošle jeden e-mail', function () {
+    $colleague = Proposals::tradesman($this->company);
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     ($this->tick)('2026-11-01 07:00');
     ($this->tick)('2026-11-02 07:00');
-    CompanyContext::run($this->company->id, function () {
-        $id = DB::table('domain_events')->where('type', 'assistant.cue_updated')->whereRaw("payload->>'drop_reason' = 'pack_offered'")->value('id');
-        app(DuePackOffers::class)->handle(app(EventLog::class)->findById((string) $id));
-    });
+    $seen = fn (string $user): array => UserContext::run($user, fn () => CompanyContext::run($this->company->id, fn () => app(DomainProposals::class)->pending()->pluck('id')->all()));
+    $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->value('id'));
+    expect($seen($colleague))->toBe([$card])->and($seen($this->owner))->toBe([$card]);
+
+    expect(Proposals::answer($this->company, $colleague, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+    Proposals::answer($this->company, $this->owner, $card, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect(CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->where('link_ref', ($this->packs)()[0])->count()))->toBe(1);
+});
+
+it('výmaz účetní čekající kartu stáhne a vyprázdní', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-01 07:00');
+    ($this->tick)('2026-11-02 07:00');
+    // Další den má Bára čekající kartu se jménem účetní ve složce, a tedy i v záznamu volání modelu.
+    ($this->tick)('2026-11-03 07:00');
+    $named = fn (): int => DB::connection(Connections::OWNER)->table('model_calls')->whereRaw("(request::text || coalesce(response::text, '')) like '%Jana Účetní%'")->count();
+    expect($named())->toBeGreaterThan(0);
+
+    expect(People::run($this->company, new ErasePerson($accountant))->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($named())->toBe(0);
+    $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->first());
+    expect($card->status)->toBe('withdrawn')->and($card->erased_at)->not->toBeNull()->and($card->payload)->not->toContain('Jana')->not->toContain('jana@');
+});
+
+it('nabídka přijde v čas ranní porady z dohody, v noci ale až v 6:00', function (string $agreed, string $before, string $at) {
+    expect(Rules::agree($this->company, 'briefing_time', 'company', null, 'Porada podle dohody.', ['morning' => $agreed, 'evening' => '18:00'])->ok())->toBeTrue();
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-01 07:00');
+
+    ($this->tick)("2026-11-02 {$before}");
+    expect(($this->told)())->toBe([]);
+    ($this->tick)("2026-11-02 {$at}");
 
     expect(($this->told)())->toBe([($this->card)()]);
-});
+})->with(['8:15' => ['08:15', '08:14', '08:15'], '5:30 je ještě noc' => ['05:30', '05:59', '06:00']]);
 
 it('nabídka přijde první pracovní den firmy', function (?array $week, string $month, string $before, string $at, string $spoken) {
     $week === null || ($this->week)($week);
@@ -292,6 +377,33 @@ it('kdo si o balík řekne, dokud se skládá, dostane slíbené oznámení a ka
     expect(($this->told)())->toBe([['notice', OFFERED]]);
 });
 
+it('novější balík za jiný měsíc nabídku nezruší', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-01 07:00');
+    Outbound::at('2026-11-01 15:00');
+    AccountantPacks::ready($this->company, '2026-09-01');
+
+    ($this->tick)('2026-11-02 07:00');
+
+    expect(array_column(($this->told)(), 0))->toBe(['notice', 'approval']);
+});
+
+it('zaseknutý novější balík nabídku staršího nezruší', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-01 07:00');
+    Outbound::at('2026-11-01 15:00');
+    CompanyActions::run($this->company, new StartExport(ExportKinds::ACCOUNTANT, LocalDate::fromString('2026-10-01')), actor: Actor::tradesman($this->company->id, $this->owner));
+    // Úloha ho začala skládat a zmizela.
+    DB::connection(Connections::OWNER)->table('company_exports')->where('state', CompanyExport::PREPARING)->update(['started_at' => now()]);
+
+    Outbound::at('2026-11-02 07:00');
+    ($this->think)();
+
+    expect(($this->told)())->toBe([($this->card)()]);
+});
+
 it('novější balík na přání nabídku staršího nahradí, i když se ráno teprve skládá', function (bool $built) {
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
@@ -301,8 +413,7 @@ it('novější balík na přání nabídku staršího nahradí, i když se ráno
     $built && ($this->build)();
 
     Outbound::at('2026-11-02 07:00');
-    test()->artisan('assistant:cues')->assertSuccessful();
-    app(EventConsumers::class)->run();
+    ($this->think)();
 
     expect(($this->told)())->toBe($built ? [['notice', OFFERED]] : []);
 })->with(['hotový' => [true], 'skládá se' => [false]]);
@@ -373,7 +484,86 @@ it('poslat není komu: jedno oznámení s otázkou, karta ne', function (Closure
     }, 'Účetních ale máš zapsaných víc: napiš mi, které ho mám poslat.'],
 ]);
 
-it('v úsporném režimu přijde první pracovní den oznámení o hotovém balíku, karta ne', function () {
+it('dohodu „balík mi nepřipomínej“ dostane myšlení a nepřijde karta, otázka ani oznámení; po odvolání se další balík zase nabídne', function (bool $accountant) {
+    $accountant && AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    $agreed = Rules::agree($this->company, 'free', 'company', null, NO_REMINDER);
+    expect($agreed->ok())->toBeTrue();
+
+    foreach (['2026-11-01 07:00', '2026-11-02 07:00'] as $at) {
+        ($this->tick)($at);
+    }
+    expect(($this->told)())->toBe([])
+        ->and($this->model->prompts()[0]->system)->toContain(NO_REMINDER)
+        ->and(Turns::inputsOf($this->model->prompts()[0]))->toContain(':offer');
+    ($this->tick)('2026-11-03 07:00');
+    expect(($this->told)())->toBe([]);
+
+    AccountantPacks::cost($this->company, '2026-11-02');
+    expect(CompanyActions::run($this->company, new EndRule($agreed->data['rule_version_id']), actor: Actor::tradesman($this->company->id, $this->owner))->ok())->toBeTrue();
+    ($this->tick)('2026-12-01 07:00');
+
+    expect(array_column(($this->told)(), 0))->toBe([$accountant ? 'approval' : 'notice']);
+})->with(['účetní zapsaná' => [true], 'účetní chybí' => [false]]);
+
+it('dohoda jedné firmy druhé firmě nabídku nebere', function () {
+    $other = Companies::create('Novák instalace');
+    Proposals::tradesman($other);
+    foreach ([$this->company, $other] as $company) {
+        AccountantPacks::accountant($company);
+        AccountantPacks::cost($company);
+    }
+    expect(Rules::agree($other, 'free', 'company', null, NO_REMINDER)->ok())->toBeTrue();
+
+    ($this->tick)('2026-11-01 07:00');
+    ($this->tick)('2026-11-02 07:00');
+
+    expect(($this->told)())->toBe([($this->card)()])->and(($this->told)($other->id))->toBe([]);
+});
+
+it('nástroj odmítne balík na přání, balík jiné firmy i vymyšlené ID a nic nezaloží', function () {
+    $other = Companies::create('Novák instalace');
+    Proposals::tradesman($other);
+    AccountantPacks::cost($other);
+    AccountantPacks::accountant($this->company);
+    ($this->tick)('2026-11-01 07:00');
+    $foreign = CompanyContext::run($other->id, fn () => CompanyExport::query()->value('id'));
+    $asked = AccountantPacks::ready($this->company, '2026-09-01');
+    $told = ($this->told)();
+    foreach ([$foreign, $asked] as $id) {
+        BlindFake::knows($id, 'test hranice nástroje: ID, které podnět nenese; fake ho posílá schválně');
+    }
+    Outbound::at('2026-11-02 07:00');
+    test()->artisan('assistant:cues')->assertSuccessful();
+    $model = FakeModel::swap([
+        Reply::withToolCall(OfferAccountantPackTool::NAME, ['export_id' => $foreign], id: 'call_foreign'),
+        Reply::withToolCall(OfferAccountantPackTool::NAME, ['export_id' => $asked], id: 'call_asked'),
+        Reply::withToolCall(OfferAccountantPackTool::NAME, ['export_id' => 'říjen'], id: 'call_word'),
+        ReplyTurns::silent(),
+    ]);
+    app(AssistantTurns::class)->run($this->company->id, CueSubject::COMPANY, $this->company->id, AssistantMode::Watcher);
+
+    foreach (ReplyTurns::results($model) as [$text, $error]) {
+        expect($error)->toBeTrue()->and($text)->toStartWith(OfferAccountantPackTool::NOT_FOUND);
+    }
+    expect(($this->told)())->toBe($told)->and(($this->told)($other->id))->toBe([]);
+});
+
+it('nad tvrdým stropem útraty nabídne balík ranní porada', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-01 07:00');
+    Outbound::at('2026-11-02 07:00');
+    CompanySpends::spentToday($this->company, 100000);
+    expect(CompanyContext::run($this->company->id, fn () => app(SpendingCap::class)->state($this->company->id)))->toBe(SpendingCapState::Hard);
+
+    ($this->tick)('2026-11-02 07:00');
+    ($this->tick)('2026-11-03 07:00');
+
+    expect(($this->told)())->toBe([($this->card)()]);
+});
+
+it('v úsporném režimu, kde myšlení neběží, první pracovní den nepřijde nic; balík jde dál vyžádat', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Subscriptions::payments();
@@ -381,9 +571,12 @@ it('v úsporném režimu přijde první pracovní den oznámení o hotovém bal�
     expect(Companies::find($this->company->id)->mode)->toBe(CompanyMode::Reduced);
 
     ($this->tick)('2026-11-01 07:00');
-    expect(($this->told)())->toBe([]);
     ($this->tick)('2026-11-02 07:00');
+    ($this->tick)('2026-11-03 07:00');
+    expect(($this->told)())->toBe([])->and(($this->packs)())->toHaveCount(1);
 
+    CompanyActions::run($this->company, new StartExport(ExportKinds::ACCOUNTANT, LocalDate::fromString('2026-10-01')), actor: Actor::tradesman($this->company->id, $this->owner));
+    ($this->build)();
     expect(($this->told)())->toBe([['notice', OFFERED]]);
 });
 

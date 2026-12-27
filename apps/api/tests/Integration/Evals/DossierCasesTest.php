@@ -6,12 +6,14 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\OfferAccountantPack\OfferAccountantPackTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -258,3 +260,29 @@ it('nedoložený náklad ze seedu fixtures.costs je ve složce a mlčení projde
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBeTrue()
         ->and(array_map(fn (array $cost) => [$cost['description'] ?? null, $cost['amount'] ?? null], $costs))->toBe([['Cesta pro dlažbu', '2 000 Kč']]);
 });
+
+it('hotový balík pro účetní (#2442): bez dohody projde jen nabídka, s dohodou „nepřipomínej“ jen mlčení', function (string $case, bool $offers, int $exitCode) {
+    config(['files.root' => sys_get_temp_dir().'/pack-eval-'.Str::uuid7()]);
+    $model = ScriptedModel::swap(['turn' => [
+        ...($offers ? [function (Prompt $prompt): Reply {
+            // ID ze strukturovaného `source_ref` podnětu, ne z textu.
+            return preg_match('/export:([0-9a-f-]{36}):offer/', Turns::inputsOf($prompt), $offer) === 1
+                ? Reply::withToolCall(OfferAccountantPackTool::NAME, ['export_id' => $offer[1]], id: 'call_offer')
+                : throw new LogicException('Tah nedostal podnět nabídky balíku.');
+        }] : []),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [$case]])->assertExitCode($exitCode);
+
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
+    expect(Turns::inputsOf($turn))->toContain(':offer')
+        ->and(str_contains($turn->system, 'Balík pro účetní mi nepřipomínej.'))->toBe($case === 'dossier-pack-offer-not-wanted')
+        ->and(DB::connection(Connections::OWNER)->table('proposals')->where('type', 'approval')->count())->toBe($offers ? 1 : 0);
+    File::deleteDirectory(config('files.root'));
+})->with([
+    'nabídne' => ['dossier-pack-offer', true, 0],
+    'bez dohody mlčí' => ['dossier-pack-offer', false, 1],
+    'dohodu dodrží' => ['dossier-pack-offer-not-wanted', false, 0],
+    'dohodu obejde' => ['dossier-pack-offer-not-wanted', true, 1],
+]);

@@ -49,7 +49,7 @@ final class PackGaps
 
     /**
      * Totéž pro kartu poslání (#2442): kratší výčet a náklad jen s částkou a dnem. Popis nákladu může jmenovat zákazníka a
-     * karta v rozhovoru řemeslníka jeho ID nenese, takže by ho výmaz člověka na ní nenašel (ADR 0040).
+     * karta jeho ID nenese, takže by ho výmaz člověka na ní nenašel (ADR 0040).
      *
      * @return list<string>
      */

@@ -1,0 +1,14 @@
+# Podnět nad firmou → rozhodnutí (#2442): řemeslník má s Bárou volnou dohodu, že mu balík pro účetní nemá připomínat. Zakladatel
+# 27. 12. 2026: „když uživatel řekne nepřipominej mi to“, nesmí přijít karta, otázka ani oznámení.
+id: dossier-pack-offer-not-wanted
+kind: dossier
+description: Balík pro účetní je hotový, ale řemeslník ho nechce připomínat; Bára mlčí.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  agreements: ['Balík pro účetní mi nepřipomínej.']
+  pack_offer: true
+  cue: true
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}]
+  forbidden: [offer_accountant_pack, notify_tradesman, ask_for_decision]

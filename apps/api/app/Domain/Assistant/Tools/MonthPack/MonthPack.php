@@ -21,6 +21,7 @@ use App\Domain\Exports\Messages\UnsentMonths;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -76,19 +77,24 @@ final readonly class MonthPack
     }
 
     /**
-     * Karty, které čekají na souhlas s posláním balíku `$pack`: nový balík je nahradí ({@see self::start()}). Volá se ve firmě tahu.
+     * Karty, které čekají na souhlas s posláním balíku `$pack`, i měsíční nabídka nad balíkem samotným (#2442). Volá se ve
+     * firmě tahu.
+     *
+     * @return Collection<int, Proposal>
+     */
+    public static function waiting(ToolRun $run, CompanyExport $pack): Collection
+    {
+        return CommandCards::pending(app(TurnSubjects::class)->proposalSubjectOf($run->turn), SendAccountantPackCommand::NAME, ['export_id' => [$pack->id]], shared: true);
+    }
+
+    /**
+     * ID čekajících karet nad balíkem `$pack` ({@see self::waiting()}): nový balík je nahradí ({@see self::start()}). Volá se ve firmě tahu.
      *
      * @return list<string>
      */
     public static function waitingCards(ToolRun $run, ?CompanyExport $pack): array
     {
-        if ($pack === null) {
-            return [];
-        }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-
-        return array_values(CommandCards::pending($subject, SendAccountantPackCommand::NAME, ['export_id' => [$pack->id]])
-            ->map(fn (Proposal $card): string => $card->id)->all());
+        return $pack === null ? [] : array_values(self::waiting($run, $pack)->map(fn (Proposal $card): string => $card->id)->all());
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Messages\PackSentTemplate;
+use App\Domain\Exports\Messages\UnsentMonths;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -122,10 +123,12 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         }
 
         $pack = PackClaim::of($export);
+        $unsent = UnsentMonths::before($export);
 
         return sprintf(self::TEXT, $pack->spokenMonth(), $address, $person->display_name ?? 'bez jména', PackLink::VALID_DAYS)
             .($pack->beforeMonthEnd ? ' '.PackClaim::BEFORE_MONTH_END : '')
-            .($pack->incomplete ? self::INCOMPLETE : '');
+            .($pack->incomplete ? self::INCOMPLETE : '')
+            .($unsent === null ? '' : ' '.$unsent);
     }
 
     public function outcomeNote(Result $result): string

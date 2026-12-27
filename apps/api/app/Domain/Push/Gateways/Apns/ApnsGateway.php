@@ -42,6 +42,15 @@ final readonly class ApnsGateway implements PushGateway
         return self::post($token, 'alert', self::headers($message), self::payload($message));
     }
 
+    /**
+     * Živá aktivita má vlastní tokeny i vypínač v systému. TODO(#327): start token poslat až po výslovném povolení
+     * v aplikaci, spuštění ze serveru nese viditelné upozornění s adresou.
+     */
+    public function nextStopNeedsNotifications(): bool
+    {
+        return false;
+    }
+
     public function nextStop(array $device, ?NextStop $stop): ?array
     {
         return LiveActivity::sync($device, $stop, fn (string $token, string $event, ?NextStop $stop) => self::post($token, 'liveactivity', ['apns-expiration' => (string) self::expiresAt($stop)], self::activity($event, $stop)));

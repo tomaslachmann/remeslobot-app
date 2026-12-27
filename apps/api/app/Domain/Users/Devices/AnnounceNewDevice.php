@@ -22,7 +22,8 @@ use RuntimeException;
 /**
  * Oznámení o novém zařízení (#515, zakladatel 5. 11. 2026 v #275: „Oznámit a nechat zrušit“): uživatel
  * dostane do svého rozhovoru v každé své firmě oznámení (návrh `notice` nad jeho rozhovorem, vidí ho jen on)
- * a jednou za přihlášení push na ostatní zařízení přes port {@see PushDevices}; nové zařízení push nedostane.
+ * a jednou za přihlášení push na ostatní zařízení přes port {@see PushDevices} za první firmu, ve které má oznámení
+ * povolená; nové zařízení push nedostane.
  * Text nese platformu zařízení z přihlášení a její název z `lang/cs/devices.php`. Běží z fronty po commitu přihlášení. Klíč
  * idempotence je přihlášení (token), takže opakování jobu druhé oznámení nezaloží a push se stejným
  * `collapseKey` nese stejný obsah.
@@ -42,7 +43,7 @@ final class AnnounceNewDevice implements ShouldQueue
     public function handle(Proposals $proposals, PushCategories $categories, PushDevices $devices, NewDeviceEmail $email): void
     {
         $text = $this->text();
-        $first = null;
+        $notices = [];
         $raised = false;
         foreach (UserContext::run($this->userId, fn () => OwnMemberships::active()) as $membership) {
             $companyId = $membership['company_id'];
@@ -54,17 +55,24 @@ final class AnnounceNewDevice implements ShouldQueue
                 throw new RuntimeException("Oznámení o novém zařízení nejde založit: {$result->reason}");
             }
             $raised = $raised || ! $result->replayed;
-            $first ??= $this->open($proposals, $companyId, $proposalId);
+            $notice = $this->open($proposals, $companyId, $proposalId);
+            if ($notice !== null) {
+                $notices[$companyId] = $notice;
+            }
         }
         if ($raised) {
             $email->send($this->userId, OwnDevices::platformName($this->platform));
         }
-        if ($first !== null) {
-            $category = $categories->get(NoticeType::NAME);
-            $devices->send($this->userId, new PushMessage(
-                (string) __('devices.new_device.title'), $category->text($first), 'new-device:'.$this->tokenId, NoticeType::NAME,
-                $category->actions($first), ['proposal_id' => $first->proposal->id, 'requires_signature' => '0'],
+        $category = $categories->get(NoticeType::NAME);
+        // TODO(#304): bez povolených oznámení nejde ani tohle bezpečnostní; o výjimce rozhodne zakladatel v návrhu dohod.
+        foreach ($notices as $companyId => $notice) {
+            $sent = $devices->send($companyId, $this->userId, new PushMessage(
+                (string) __('devices.new_device.title'), $category->text($notice), 'new-device:'.$this->tokenId, NoticeType::NAME,
+                $category->actions($notice), ['proposal_id' => $notice->proposal->id, 'requires_signature' => '0'],
             ), except: $this->deviceId);
+            if ($sent !== []) {
+                break;
+            }
         }
     }
 

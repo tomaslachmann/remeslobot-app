@@ -2,8 +2,11 @@
 
 namespace App\Domain\Documents\Customer;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -22,6 +25,21 @@ final class DocumentCustomer
     public static function of(Document $document): string
     {
         return self::ofMany([$document])[$document->id];
+    }
+
+    /**
+     * Zamkne zákazníka dokladu `$document` a jeho zakázku sdíleně pro zápis volného textu do dokladu; vymazaného odmítne
+     * `person_erased` (#1570). Volá se před zámkem dokladu, jako u výmazu (člověk, zakázka, doklad).
+     *
+     * @throws Rejection
+     */
+    public static function shareForText(Document $document): void
+    {
+        if ($document->job_id !== null) {
+            JobCustomer::shareForText($document->job_id);
+        } else {
+            UnmergedPerson::refuseErased(UnmergedPerson::shareCurrent((string) $document->person_id));
+        }
     }
 
     /**

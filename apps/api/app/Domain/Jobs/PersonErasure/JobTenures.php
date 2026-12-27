@@ -99,6 +99,17 @@ final readonly class JobTenures
     }
 
     /**
+     * Patřila zakázka `$jobId` vymazávanému, když vzniklo `$writtenId` (událost, řádek nebo karta; uuid7)? `$tenures` řekne,
+     * jestli se u jeho současné zakázky počítá i doba předchozích zákazníků ({@see self::ofPersons()}).
+     *
+     * @param  list<JobTenure>  $tenures
+     */
+    public static function covers(array $tenures, string $jobId, string $writtenId): bool
+    {
+        return array_any($tenures, fn (JobTenure $tenure): bool => in_array($jobId, $tenure->jobIds, true) && $tenure->period->covers($writtenId));
+    }
+
+    /**
      * Zúží dotaz na řádky, které vznikly u zakázek z `$tenures` v jejich období; `$job` je sloupec s ID zakázky. ID řádku
      * je uuid7; `$written` je jiný výraz pro ID toho, s čím text vznikl (karta). Bez jediného období nevybere nic.
      *

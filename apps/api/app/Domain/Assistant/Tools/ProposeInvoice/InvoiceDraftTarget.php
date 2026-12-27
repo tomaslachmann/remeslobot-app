@@ -8,7 +8,6 @@ use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Customer\DocumentCustomer;
-use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
@@ -56,10 +55,6 @@ final class InvoiceDraftTarget
         }
         if ($document->state !== Document::DRAFT) {
             return ToolOutcome::error(self::ISSUED);
-        }
-        // Koncept vymazaného zákazníka (#297) už vystavit nejde: Bára nedostane jeho položky ani radu poslat ho znovu.
-        if (ErasedCustomerDocuments::includes($document)) {
-            return ToolOutcome::error(InvoiceJob::ERASED);
         }
         if (($call->input['lines'] ?? null) === null) {
             return $document;

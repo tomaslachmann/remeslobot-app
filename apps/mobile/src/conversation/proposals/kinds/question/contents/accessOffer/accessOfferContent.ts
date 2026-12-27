@@ -12,12 +12,13 @@ const ALLOW = 'allow';
  * Nabídka přístupu (#1634, #1635): věta Báry, co z přístupu bude, a pod ní, co s ním uvidí a co ne (obojí ze serveru).
  * „Teď ne“ zapíše server jako odmítnutí na dva týdny. „Povolit“ nejdřív požádá o oprávnění systém telefonu (modul druhu
  * v `accessKinds`) a na server ho pošle až po souhlasu; zamítnutí systémem přístup neudělí a karta řekne, že ho jde povolit
- * v nastavení telefonu. Druh, který tohle sestavení aplikace povolit neumí (oznámení, přesměrování, chybějící nativní
+ * v nastavení telefonu. Druh, který tohle sestavení aplikace povolit neumí (přesměrování, chybějící nativní
  * modul), „Povolit“ nenabídne, i kdyby ho server poslal.
  */
 export const accessOfferContent: QuestionContent<'access_offer'> = (payload, _references, _reader, assistant) => {
-  const denied = texts.denied(assistant);
-  const kind = accessKindOf(payload.access)?.permission;
+  const module = accessKindOf(payload.access);
+  const denied = (module?.denied ?? texts.denied)(assistant);
+  const kind = module?.permission;
   const canAllow = kind?.available() === true;
 
   return {

@@ -162,7 +162,7 @@ final readonly class PhotoItemsCard
             }
             $index = $item->origin === PriceListItemOrigin::Photo ? array_search($now, $before, true) : false;
             $new = $index === false ? null : $items[$index] ?? null;
-            if ($new === null || ! $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $new['name'], $new['unit'], $new['unit_price'], $new['vat_code']), "{$run->idempotencyKey}:reprice:{$item->id}")->ok()) {
+            if ($new === null || ! $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $new['name'], $new['unit'], $new['unit_price'], $new['vat_code'], PriceListItemOrigin::Photo), "{$run->idempotencyKey}:reprice:{$item->id}")->ok()) {
                 $kept[] = ['name' => $item->name, 'unit_price' => $item->spokenUnitPrice()];
             }
         }

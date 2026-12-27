@@ -114,7 +114,8 @@ final class InvocationInput
 
     /**
      * Redakce při výmazu člověka (#1570): ve vstupech záznamů typu `$type` u vlastníka běžící akce nahradí pole
-     * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají. Záznam se pozná
+     * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají; důvod zmizí jen u akce
+     * se značkou {@see PersonalReason}. Záznam se pozná
      * podle ID věci, které nese: ve vstupu (`$byInput`, vlastnost akce => ID) nebo ve výsledku (`$byResult`, klíč
      * výsledku => ID); stačí jedna shoda. Pole uvnitř vložené akce se píše s tečkou (`change.personId`). Platí pro každý
      * výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se porovnávají malými písmeny (ID od modelu, jako
@@ -159,17 +160,20 @@ final class InvocationInput
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
 
+        [$forgotten, $holdsReason] = is_a($type, PersonalReason::class, true) ? ['reason = null, ', ' or reason is not null'] : ['', ''];
+
         // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`. Výsledek provedeného příkazu se rediguje
         // vždy zároveň se vstupem; sám redigovaný vstup má jen neprovedený příkaz a ten ve výsledku údaje nenese.
         DB::update(
-            "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
-                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).") and {$within}",
+            "update {$owner->invocationTable} set {$forgotten}input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
+                where {$owner->column} = ? and command_type = ? and (not (input @> cast(? as jsonb)){$holdsReason}) and (".implode(' or ', $which).") and {$within}",
             [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids, ...$bounds],
         );
     }
 
     /**
      * Uloží u právě neprovedeného příkazu vstup podle {@see self::afterRefusal()} a výsledek vrátí; volá jen `Actions::run`.
+     * Důvod, který cituje obsah ({@see PersonalReason}), se u vymazaného neuloží, volající ho ale dostane.
      * Zákazníka akce tu zamkne sdíleně: souběžný výmaz počká a příkaz najde, nebo se čeká na něj a text se neuloží.
      */
     public static function forgetRefused(Actor $actor, Action $action, Result $result): Result
@@ -178,10 +182,15 @@ final class InvocationInput
             return $result;
         }
         $input = InvocationLog::input($action);
-        $kept = self::afterRefusal($action, $input, $result->data['code'] ?? null, lock: true);
-        if ($kept !== $input) {
+        $code = $result->data['code'] ?? null;
+        $kept = self::afterRefusal($action, $input, $code, lock: true);
+        $changes = [
+            ...($kept === $input ? [] : ['input' => $kept]),
+            ...($action instanceof PersonalReason && self::ofErased($action, $code, lock: true) ? ['reason' => null] : []),
+        ];
+        if ($changes !== []) {
             $owner = Owner::of($actor);
-            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $result->invocationId)->update(['input' => $kept]);
+            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $result->invocationId)->update($changes);
         }
 
         return $result;
@@ -202,15 +211,10 @@ final class InvocationInput
         if ($action instanceof ForgetsRefusedInput) {
             return '{}';
         }
-        $refusedErased = $code === UnmergedPerson::ERASED;
-        if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
+        if ($code === UnmergedPerson::ERASED && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';
         }
-        if (! $action instanceof PersonalInput) {
-            return $input;
-        }
-        $gone = $action instanceof ConcernsCustomer ? self::customerGone($action, $lock) : $code === MissingAggregate::CODE;
-        if (! $refusedErased && ! $gone) {
+        if (! $action instanceof PersonalInput || ! self::ofErased($action, $code, $lock)) {
             return $input;
         }
         /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */
@@ -220,6 +224,13 @@ final class InvocationInput
         }
 
         return Jsonb::encode($kept);
+    }
+
+    /** Týká se neprovedený příkaz vymazaného? Pravidlo popisuje {@see self::afterRefusal()}. */
+    private static function ofErased(Action $action, mixed $code, bool $lock): bool
+    {
+        return $code === UnmergedPerson::ERASED
+            || ($action instanceof ConcernsCustomer ? self::customerGone($action, $lock) : $code === MissingAggregate::CODE);
     }
 
     /** Je zákazník akce vymazaný, nebo ho zjistit nejde, protože věc akce ve firmě není? Akce nad místností bez člověka ne. */

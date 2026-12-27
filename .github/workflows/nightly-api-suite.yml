@@ -1,0 +1,53 @@
+# Celá sada testů API nad main jednou za noc (#2532). CI na PR a po sloučení pouští jen změněné
+# testové soubory, takže rozbitý test jiné oblasti by jinak nic neukázalo. Kroky se neopisují:
+# volá se ci.yml, kde mimo PR a push běží celá sada (spolu s ostatními joby CI). Časové limity
+# mají joby v ci.yml.
+name: Nightly API suite
+
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-api-suite
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  report:
+    needs: suite
+    # `always()`, ne `!cancelled()`: job přes časový limit končí `cancelled` a musí se ohlásit
+    # (za cenu, že se ohlásí i ručně zrušený běh).
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # failures.json z jobu api; když spadlo něco jiného, artefakt není a krok nic nestáhne.
+      - uses: actions/download-artifact@v4
+        if: needs.suite.result != 'success'
+        # Tiket musí vzniknout i bez přehledu.
+        continue-on-error: true
+        with:
+          pattern: test-failures-${{ github.run_attempt }}
+          merge-multiple: true
+          path: nightly-results
+      - name: Tiket s výsledkem
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUITE_RESULT: ${{ needs.suite.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/nightly/main.ts nightly-results

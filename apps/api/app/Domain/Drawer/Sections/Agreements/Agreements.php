@@ -53,7 +53,7 @@ final readonly class Agreements
         );
     }
 
-    /** Údaj na dlaždici přihrádky: kolik dohod teď platí (TODO(#295): zatím všech druhů). */
+    /** Údaj na dlaždici přihrádky: kolik dohod všech druhů teď platí. */
     public function count(): int
     {
         return $this->rules->count();

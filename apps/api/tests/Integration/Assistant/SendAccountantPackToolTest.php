@@ -337,7 +337,7 @@ it('starší měsíc, který neodešel, Bára připomene u novějšího a prošl
     $this->day = '2026-12-01';
     ($this->at)($this->minute);
     AccountantPacks::ready($this->company, '2026-11-01');
-    $unsent = 'Podklady za říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+    $unsent = 'Podklady za říjen 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
 
     expect(($this->prepare)(['month' => '2026-11'])[0])->toEndWith($unsent);
     [$text] = ($this->say)(['month' => '2026-11']);

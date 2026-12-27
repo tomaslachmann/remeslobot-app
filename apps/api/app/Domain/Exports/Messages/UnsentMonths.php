@@ -14,7 +14,7 @@ use Illuminate\Support\Arr;
  */
 final class UnsentMonths
 {
-    private const string TEXT = 'Podklady za %s účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+    private const string TEXT = 'Podklady za %s jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
 
     /** Věta o měsících starších než balík `$export`, které mají co poslat; `null`, když žádný není. Volá se ve firmě exportu. */
     public static function before(CompanyExport $export): ?string

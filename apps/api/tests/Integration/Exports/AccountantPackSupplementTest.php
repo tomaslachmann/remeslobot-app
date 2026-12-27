@@ -194,8 +194,8 @@ it('starší měsíc, který účetní neodešel, připomene oznámení i karta,
         'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $this->accountant, 'email' => 'jana@ucto.cz']],
     ], $export, subjectType: ExportSubject::NAME)));
     $notice = fn (string $export): string => CompanyContext::run($this->company->id, fn () => app(ExportKinds::class)->get(ExportKinds::ACCOUNTANT)->readyText(CompanyExport::query()->findOrFail($export)));
-    $both = ' Podklady za září 2026 a listopad 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
-    $september = ' Podklady za září 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.';
+    $both = ' Podklady za září 2026 a listopad 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
+    $september = ' Podklady za září 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
 
     $waiting = $card($december);
     expect($notice($december))->toBe('Balík pro účetní za prosinec 2026 je připravený. Když mi řekneš, pošlu ho účetní.'.$both)
@@ -220,7 +220,7 @@ it('starší měsíc jen s fakturou se připomene, se zrušeným nákladem ne', 
     $november = AccountantPacks::ready($this->company, '2026-11-01');
 
     expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($november))))
-        ->toBe('Podklady za říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.');
+        ->toBe('Podklady za říjen 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.');
 });
 
 it('starší měsíce se připomenou od nejstaršího a každý jednou, i měsíc jen s nákladem bez data nákupu', function () {
@@ -236,7 +236,7 @@ it('starší měsíce se připomenou od nejstaršího a každý jednou, i měsí
     $november = AccountantPacks::ready($this->company, '2026-11-01');
 
     expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($november))))
-        ->toBe('Podklady za srpen 2026, září 2026 a říjen 2026 účetní ještě neodešly. Když mi řekneš, nachystám je k odeslání.');
+        ->toBe('Podklady za srpen 2026, září 2026 a říjen 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.');
 });
 
 it('výmaz účetní: listopad nová nemá, takže se místo doplňku připomene celý', function () {

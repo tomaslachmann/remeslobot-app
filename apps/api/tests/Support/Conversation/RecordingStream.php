@@ -31,7 +31,7 @@ final class RecordingStream implements ConversationStream
 
     /**
      * Zprávy streamu jako `typ:obsah` (`text_delta:…`, `thinking_delta:…`, `done:end_turn`, `text_retracted:`, `entry_added:3`,
-     * `proposal_raised`).
+     * `proposal_raised`, `entries_erased`).
      *
      * @return list<string>
      */
@@ -55,8 +55,8 @@ final class RecordingStream implements ConversationStream
         if ($message['type'] === 'entry_added') {
             return 'entry_added:'.$message['seq'];
         }
-        if ($message['type'] === 'proposal_raised') {
-            return 'proposal_raised';
+        if (in_array($message['type'], ['proposal_raised', 'entries_erased'], true)) {
+            return $message['type'];
         }
         $event = $message['event'];
 

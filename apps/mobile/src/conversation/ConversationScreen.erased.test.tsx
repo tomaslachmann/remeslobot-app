@@ -269,3 +269,33 @@ it('pozdní odpověď smazaného tahu se dořekne a koule zmlkne', async () => {
   expect(textsOf(screen)).toContain('mlčí');
   expect(textsOf(screen)).not.toContain('mluví');
 });
+
+it('výmaz potvrzený na jiném telefonu: po zprávě ze streamu se rozhovor i návrhy načtou znovu a text zmizí', async () => {
+  const { world, emit, record, shown, screen, server } = await live();
+  await record();
+  await elapse(10_000);
+  expect(shown()).toContain(NAME);
+  const reads = (path: string) => server.requests.filter((request) => request.path.endsWith(path)).length;
+  const before = [reads('/day'), reads('/proposals')];
+  world.erase();
+
+  await emit({ type: 'entries_erased' });
+  await elapse(1_000);
+
+  expect(places(screen)).toHaveLength(1);
+  expect(shown()).not.toContain(NAME);
+  expect([reads('/day'), reads('/proposals')]).toEqual(before.map((count) => count + 1));
+});
+
+it('koncept smazaného tahu, který telefon jiného člena ještě ukazuje, po zprávě ze streamu zmizí', async () => {
+  const { world, event, emit, shown } = await live();
+  await event('text_delta', { text: SENTENCE });
+  await elapse(10_000);
+  expect(shown()).toContain(NAME);
+  world.stored = [erased(2, TURN)];
+
+  await emit({ type: 'entries_erased' });
+  await elapse(1_000);
+
+  expect(shown()).not.toContain(NAME);
+});

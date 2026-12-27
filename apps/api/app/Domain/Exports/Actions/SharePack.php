@@ -21,6 +21,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,7 +59,10 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
         if (self::sent($export->id)) {
             return ['export_id' => $export->id, 'shared' => false];
         }
-        self::assertAvailable($export);
+        // Prošlý balík s novějším hotovým se odmítne jako zastaralý: připravovat další není potřeba.
+        if (! self::superseded($export)) {
+            self::assertAvailable($export);
+        }
         if (self::outdated($export)) {
             throw new Rejection(self::OUTDATED, 'Balík mezitím zastaral.');
         }
@@ -84,8 +88,8 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
      * Balík, který už neplatí a místo něj se sestaví nový; jediná definice pro přípravu, poslání, souhlas s kartou i měsíční
      * příkaz. Volá se ve firmě exportu.
      *
-     * - Neposlaný: jeho měsíc mezitím skončil, nebo se podklady od přípravy změnily ({@see ExportKind::changed()}; UC-3 story
-     *   #72: „balík se složí znovu, stará karta propadne“).
+     * - Neposlaný: za týž měsíc je hotový novější, jeho měsíc mezitím skončil, nebo se podklady od přípravy změnily
+     *   ({@see ExportKind::changed()}; UC-3 story #72: „balík se složí znovu, stará karta propadne“).
      * - Odeslaný z doby před koncem měsíce: jen když se podklady změnily (zakladatel 25. 12. 2026: „Připravit nový, když něco
      *   přibylo (Doporučeno)“). Změněný balík neodejde, takže změna od přípravy je tu i změna od odeslání.
      * - Odeslaný po konci měsíce platí dál: co přibylo, nese další balík jako doplněk.
@@ -99,7 +103,14 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
         }
         $monthEnded = Company::current()->today()->firstOfMonth()->compare(LocalDate::fromString((string) $export->month)) > 0;
 
-        return (! $sent && $early && $monthEnded) || app(ExportKinds::class)->get($export->kind)->changed($export);
+        return (! $sent && (self::superseded($export) || ($early && $monthEnded))) || app(ExportKinds::class)->get($export->kind)->changed($export);
+    }
+
+    /** Je za týž měsíc hotový novější balík? */
+    private static function superseded(CompanyExport $export): bool
+    {
+        return CompanyExport::query()->where('kind', $export->kind)->where('month', $export->month)->where('state', CompanyExport::READY)
+            ->whereRaw('(created_at, id) > (?, ?)', [$export->created_at, $export->id])->exists();
     }
 
     /** Odešel balík už e-mailem, nebo odchází? Zpráva, která nedošla nebo ji řemeslník vrátil, se nepočítá. */
@@ -115,13 +126,20 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     }
 
     /**
-     * Zprávy s balíkem, které účetní zůstaly.
+     * Zprávy s balíkem, které účetní zůstaly. Balík dnes odchází jen e-mailem; až půjde předat jinak, patří to sem taky.
+     * Zprávy vymazané účetní nejsou, balík se pak bere jako neposlaný: nová účetní nic nemá.
      *
      * @return Builder<RoomMessage>
      */
     private static function messages(): Builder
     {
         return RoomMessage::kept()->where('link_kind', PackLink::NAME);
+    }
+
+    /** ID všech balíků, které účetní odešly nebo odcházejí ({@see self::sent()}), jako poddotaz. Volá se ve firmě exportu. */
+    public static function sentPacks(): QueryBuilder
+    {
+        return self::messages()->select('link_ref')->toBase();
     }
 
     /** Dostala účetní za týž měsíc už dřívější balík ({@see self::messageWith()})? Volá se ve firmě exportu. */

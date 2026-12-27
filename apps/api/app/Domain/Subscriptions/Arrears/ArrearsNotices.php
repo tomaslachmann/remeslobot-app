@@ -13,14 +13,15 @@ use App\Domain\Conversation\MemberEntries;
 use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
 use App\Domain\Subscriptions\Actions\RecordPeriodPayment;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
+use App\Domain\Subscriptions\Arrears\Notices\NoticeOccasion;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use RuntimeException;
 
 /**
- * Co Bára řekne o nezaplaceném předplatném každému aktivnímu členovi firmy do rozhovoru (#320, příběh 150);
- * věty jsou moduly v registru {@see ArrearsNoticeKinds}. Každou nejvýš jednou na člena a lhůty, po platbě jednu na platbu.
+ * Co Bára řekne o nezaplaceném předplatném (#320, příběh 150) a o konci zkušebního období (#316) každému aktivnímu členovi firmy do rozhovoru;
+ * věty jsou moduly v registru {@see ArrearsNoticeKinds}. Každou nejvýš jednou na člena a lhůty nebo konec zkušebního období, po platbě jednu na platbu.
  *
  * TODO(#322): se skutečným poskytovatelem říct i kde zaplatit; dnes odkaz na zaplacení neexistuje. Lhůty
  * ({@see Arrears}) zároveň přidat do nástroje `get_account_overview`: na „do kdy mám zaplatit?“ má Bára zatím jen
@@ -56,7 +57,7 @@ final readonly class ArrearsNotices
                 $starting = $started->data['notified'] === true;
             }
             $arrears = Arrears::of(Subscription::query()->sole(), Company::current()->timezone);
-            if ($arrears !== null && ! $this->tell($arrears, $arrears->key()) && $starting) {
+            if ($arrears !== null && ! $this->tell(NoticeOccasion::Unpaid, $arrears->key(), $arrears) && $starting) {
                 throw new RuntimeException("Upozornění na neprošlou platbu nedostal nikdo z firmy {$companyId}; lhůty nezačaly.");
             }
         });
@@ -68,18 +69,24 @@ final readonly class ArrearsNotices
      */
     public function paid(string $companyId, string $paymentKey): void
     {
-        CompanyContext::run($companyId, fn () => $this->tell(null, $paymentKey));
+        CompanyContext::run($companyId, fn () => $this->tell(NoticeOccasion::Paid, $paymentKey));
     }
 
-    /** Řekne větu, která teď platí; vrátí, jestli ji má aspoň jeden člen. */
-    private function tell(?Arrears $arrears, string $key): bool
+    /** Věta po převodu firmy kvůli jednomu konci zkušebního období `$trialKey`; volá se v transakci převodu. Souběžný běh ji nezdvojí. */
+    public function trialEnded(string $companyId, string $trialKey): void
+    {
+        CompanyContext::run($companyId, fn () => $this->tell(NoticeOccasion::TrialEnded, $trialKey));
+    }
+
+    /** Řekne větu, která k příležitosti teď platí; vrátí, jestli ji má aspoň jeden člen. */
+    private function tell(NoticeOccasion $occasion, string $key, ?Arrears $arrears = null): bool
     {
         $company = Company::current();
         $told = false;
         foreach ($this->kinds->all() as $notice) {
-            $sentence = $notice->sentence($company, $arrears);
+            $sentence = $notice->occasion() === $occasion ? $notice->sentence($company, $arrears) : null;
             if ($sentence !== null) {
-                $slot = $arrears === null ? 'paid' : $notice->name();
+                $slot = $occasion === NoticeOccasion::Paid ? 'paid' : $notice->name();
                 $told = $this->entries->append(
                     "subscription_notice:{$slot}:{$company->id}:{$key}", TextAssistantKind::NAME,
                     fn (string $userId) => ['text' => $sentence(Membership::addressOf($userId) ?? TradesmanAddress::Informal)],

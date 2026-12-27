@@ -9,6 +9,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -46,10 +47,32 @@ final class PaymentQuestions implements CustomerPaymentQuestions
         return self::aboutPayment(RoomSubject::in($roomId))->where('outcome', SettlementOutcome::Answered);
     }
 
+    /** Volbu pozná podle textu, který jí dal kód ({@see PaymentChoices::PAID}). */
+    public function lastConfirmedPaid(string $roomId, string $documentId): bool
+    {
+        $last = $this->answeredIn($roomId)->orderByDesc('answered_at')->orderByDesc('id')->first();
+        $onCard = $last === null ? null : data_get($last->payload, self::FIELD.'.invoice.document_id');
+
+        return ($last?->answer['option'] ?? null) === PaymentChoices::PAID && is_string($onCard) && Str::lower($onCard) === Str::lower($documentId);
+    }
+
+    /** Volbu pozná stejně jako {@see self::lastConfirmedPaid()}. */
+    public function heldRemindersAt(string $documentId): ?CarbonImmutable
+    {
+        $last = self::aboutInvoice($documentId)->where('outcome', SettlementOutcome::Answered)->orderByDesc('answered_at')->orderByDesc('id')->first();
+
+        return ($last?->answer['option'] ?? null) === PaymentChoices::HOLD ? $last->answered_at : null;
+    }
+
     public function waitingOn(string $documentId): Builder
     {
-        return self::aboutPayment(Proposal::query())->where('status', ProposalStatus::Pending)
-            ->where('payload->'.self::FIELD.'->invoice->document_id', Str::lower($documentId));
+        return self::aboutInvoice($documentId)->where('status', ProposalStatus::Pending);
+    }
+
+    /** @return Builder<Proposal> */
+    private static function aboutInvoice(string $documentId): Builder
+    {
+        return self::aboutPayment(Proposal::query())->where('payload->'.self::FIELD.'->invoice->document_id', Str::lower($documentId));
     }
 
     /**

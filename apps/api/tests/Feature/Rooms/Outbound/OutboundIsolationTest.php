@@ -4,9 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\QueryException;
-use Illuminate\Support\Str;
-use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -40,13 +37,6 @@ it('firma B nevidí odchozí zprávy ani nastavení tichých hodin firmy A', fun
         ->and(CompanyActions::count($a, 'rule_versions'))->toBe(1);
 });
 
-it('nastavení tichých hodin s firmou B nejde zapsat za firmu A', function () {
-    [$a, $b] = Companies::two();
-
-    expect(fn () => CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id])))
-        ->toThrow(QueryException::class);
-});
-
 it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezmění a neplatné okno je odmítnutí', function () {
     $a = Companies::create('Hájek podlahy');
     $week = [1 => [['09:00', '17:00']]];
@@ -73,8 +63,7 @@ it('okno je dohoda firmy: změna platnou dohodu nahradí, stejné okno nic nezm�
         ->and($changed->data['rule_version_id'])->not->toBe($first->data['rule_version_id'])
         ->and(array_column(array_column($events, 'payload'), 'supersedes_id'))->toBe([null, $first->data['rule_version_id']])
         ->and(array_column(array_column($events, 'payload'), 'kind'))->toBe(['initiation_window', 'initiation_window'])
-        ->and(CompanyActions::events($a, 'outbound.'))->toBe([])
-        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(0);
+        ->and(CompanyActions::events($a, 'outbound.'))->toBe([]);
 });
 
 it('události odchozí zprávy nenesou text ani adresáta', function () {

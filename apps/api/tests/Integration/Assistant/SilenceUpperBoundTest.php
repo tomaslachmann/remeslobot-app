@@ -26,6 +26,7 @@ use Tests\Support\Outbound;
  * - N = denní strop karet Hlídače, 5 (zakladatel 18. 11. 2026, „Denní strop karet, např. 5 (Recommended)“), pro
  *   všechny tři archetypy (orchestrátor 22. 11. 2026).
  * - M = strop 3 zahájených zpráv témuž zákazníkovi za den (#36).
+ * - Zákazník s dohodou „nikdy nezahajuj“ (`never_initiate`, #1619): 0 zahájených zpráv za celou simulaci.
  *
  * Cíle z vize 4.3 (OSVČ v průměru nejvýš 1,2 karty denně a aspoň 40 % dní bez karty) jsou cíl chování modelu, ne
  * stráží: myšlení, které mluví pokaždé, je splnit nemůže. Test je jen změří a vypíše. TODO(#746): tvrdí je evaly.
@@ -81,7 +82,7 @@ it('N a M testu jsou stropy z konfigurace', function () {
         ->and(InitiatedLimit::PER_DAY)->toBe(SILENCE_M);
 });
 
-it('myšlení, které chce mluvit pokaždé: stropy za 90 dní nepustí víc než N karet a M zpráv denně', function (SilenceArchetype $archetype) {
+it('myšlení, které chce mluvit pokaždé: stropy za 90 dní nepustí víc než N karet a M zpráv denně a zákazníkovi s „nikdy nezahajuj“ nic', function (SilenceArchetype $archetype) {
     $simulation = SilenceSimulation::run($archetype);
     fwrite(STDERR, silenceReport($archetype, $simulation));
 
@@ -96,5 +97,8 @@ it('myšlení, které chce mluvit pokaždé: stropy za 90 dní nepustí víc ne�
         ->and($simulation->refusedQuestions)->toBeGreaterThan(0)
         ->and($simulation->messageAttempts)->toBeGreaterThan(array_sum(silenceDays($simulation, fn (SilenceDay $day) => $day->messages)))
         ->and($simulation->codeProposals()[QuestionType::NAME.'/'.InitiatedLimitContent::NAME] ?? 0)->toBeGreaterThan(0)
-        ->and($simulation->askedQuestions)->toBe(array_sum($cards));
+        ->and($simulation->askedQuestions)->toBe(array_sum($cards))
+        // Zákazník s „nikdy nezahajuj“ (#1619): myšlení psát chtělo, neodešlo nic.
+        ->and($simulation->bannedAttempts)->toBeGreaterThan(0)
+        ->and($simulation->bannedMessages())->toBe(0);
 })->with(SilenceArchetype::all());

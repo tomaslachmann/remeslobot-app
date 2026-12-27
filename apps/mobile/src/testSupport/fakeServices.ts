@@ -2,6 +2,7 @@ import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { BiometricLock } from '@/biometrics/BiometricLock';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { ConversationListener } from '@/conversation/stream/conversationSocket';
+import { PushToken } from '@/device/push/PushToken';
 import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
 import type { Services } from '@/services/createServices';
 import { SigningFailure, type DeviceSigner } from '@/signature/deviceSigner';
@@ -43,6 +44,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     publicKey: () => signing.current.publicKey(),
     sign: (message, reason) => signing.current.sign(message, reason),
   };
+  // Telefon bez povolených oznámení; test tokenu si podstrčí vlastní `PushToken`.
+  const pushToken = new PushToken({ token: async () => null, onToken: () => () => undefined }, store);
   const services: Services = {
     ...deps,
     // Telefon bez biometriky; test odemykání si podstrčí vlastní `BiometricLock`.
@@ -51,7 +54,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     newUuid,
     sha256Hex,
     signer,
-    signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, newUuid),
+    signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, pushToken, newUuid),
+    pushToken,
     // Aplikace bez služby hlasu; test čtení nahlas si podstrčí vlastní `speech`.
     speech: { url: null, prepare: async () => Promise.reject(new Error('bez zvuku')) },
     pdfViewer: { show: (fileName, bytes) => pdfs.show(fileName, bytes) },

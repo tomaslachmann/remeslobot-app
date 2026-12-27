@@ -26,7 +26,7 @@ vi.mock('@/account/accessGrants/kinds/accessKinds', () => {
     },
   };
 
-  return { accessKindOf: (name: string) => (name === 'calendar' ? { permission: calendar } : undefined) };
+  return { accessKindOf: (name: string) => (name === 'calendar' ? { permission: calendar } : name === 'notifications' ? { permission: calendar, denied: () => 'Karty uvidíš jen v aplikaci.' } : undefined) };
 });
 
 beforeEach(() => {
@@ -159,12 +159,22 @@ it('sestavení bez nativního modulu Povolit nenabídne a nic nespadne', async (
   expect(buttonNamed(card, 'Povolit')).toBeUndefined();
 });
 
-it('druh, který telefon z karty nepovolí (oznámení), nabízí jen Teď ne, i když server pošle Povolit', async () => {
-  const card = await show(offer('notifications'));
+it('druh, který telefon z karty nepovolí (přesměrování hovorů), nabízí jen Teď ne, i když server pošle Povolit', async () => {
+  const card = await show(offer('call_forwarding'));
 
   expect(textsOf(card)).toEqual(['Termíny pak domluvím jen do volna.', SEES, 'Teď ne']);
 });
 
 it('po zamítnutí systémem mluví karta o parťákovi jeho jménem (#457)', () => {
   expect(faceOf(offer(), null, tomasAssistant)?.failureAction?.message).toBe('Telefon oprávnění nedal, takže Tomášovi přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.');
+});
+
+it('odmítnutá oznámení mají na kartě vlastní vysvětlení s cestou do nastavení a nic nepošlou', async () => {
+  phone.outcome = 'denied';
+  const { answer, target: server } = target();
+  await expect(choiceOf('Povolit', offer('notifications')).send(server, 'key-1' as never)).rejects.toThrow('Karty uvidíš jen v aplikaci.');
+  expect(answer).not.toHaveBeenCalled();
+
+  const card = await show(offer('notifications'), { ...idle, failure: 'Karty uvidíš jen v aplikaci.' });
+  expect(buttonNamed(card, 'Otevřít nastavení')).toBeDefined();
 });

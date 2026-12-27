@@ -10,6 +10,16 @@ const GOOGLE_PODS = ['AppCheckCore', 'GoogleUtilities', 'RecaptchaInterop'].map(
 const APPLE_ENTITLEMENT = 'com.apple.developer.applesignin';
 
 /**
+ * Oznámení (#304) zapisují do iOS sestavení schopnost Push Notifications. Bezplatný tým Applu ji nepodepíše, stejně jako
+ * Sign in with Apple, proto ji `EXPO_PUBLIC_PUSH=off` vynechá a aplikace pak oznámení nenabídne (viz `notificationsAccess`).
+ * Plugin je tu vypsaný i při vypnutí: nevypsaný by prebuild použil s výchozím nastavením a schopnost zapsal.
+ */
+const push = process.env.EXPO_PUBLIC_PUSH !== 'off';
+
+/** Android bere push token z Firebase: cesta k `google-services.json`. Bez něj sestavení projde, ale telefon token nedá. */
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+
+/**
  * Přihlášení přes Google zapne jen iOS ID klienta (`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`); bez něj
  * je Google v aplikaci vypnutý (viz `googleMethod`). Plugin knihovny bez URL schématu sestavení
  * odmítne, proto bez ID doplní modulární hlavičky podů `expo-build-properties` (`ios.extraPods`).
@@ -35,7 +45,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: config.name ?? 'Remeslobot',
     slug: config.slug ?? 'remeslobot',
     ios: { ...config.ios, usesAppleSignIn: appleSignIn },
-    plugins: [...(config.plugins ?? []), google],
+    ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
+    plugins: [...(config.plugins ?? []), google, ['expo-notifications', { enableRemoteNotifications: push }]],
   };
 
   return appleSignIn ? expo : withoutAppleSignIn(expo);

@@ -20,12 +20,11 @@ const calendar: ProposalOf<'question'> = {
   answer_options: [{ option: 'allow' }, { option: 'not_now' }],
 };
 
-/** Oznámení se z karty povolit nedají: server „Povolit“ nenabídne. */
+/** Oznámení (#304): „Povolit“ je jen v sestavení aplikace s nativním modulem oznámení. */
 const notifications: ProposalOf<'question'> = {
   ...calendar,
   id: 'p-access-notifications',
-  payload: { kind: 'access_offer', access: 'notifications', text: 'Dám ti vědět, když se někdo ozve.', sees: 'Bára ti tak pošle upozornění do telefonu. Z telefonu nic nevidí.' },
-  answer_options: [{ option: 'not_now' }],
+  payload: { kind: 'access_offer', access: 'notifications', text: 'Dám ti vědět, když se někdo ozve.', sees: 'Budu ti posílat upozornění do telefonu. Bez nich uvidíš karty jen v aplikaci. Z telefonu nic nevidím.' },
 };
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
@@ -48,7 +47,7 @@ export const Kinds: Story = {
       <StorySection title="Kalendář" layout="column">
         <Shown proposal={calendar} />
       </StorySection>
-      <StorySection title="Oznámení · jen Teď ne" layout="column">
+      <StorySection title="Oznámení" layout="column">
         <Shown proposal={notifications} />
       </StorySection>
     </StoryPage>

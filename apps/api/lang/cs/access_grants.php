@@ -10,7 +10,7 @@ return [
     'kinds' => [
         'notifications' => [
             'to' => 'k oznámením',
-            'sees' => 'Budu ti posílat upozornění do telefonu. Z telefonu nic nevidím.',
+            'sees' => 'Budu ti posílat upozornění do telefonu. Bez nich uvidíš karty jen v aplikaci. Z telefonu nic nevidím.',
         ],
         'calendar' => [
             'to' => 'ke kalendáři',

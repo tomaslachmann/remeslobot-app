@@ -19,6 +19,7 @@ use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\RoomMessage;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 /**
@@ -44,6 +45,9 @@ final readonly class QuoteFollowUpOffer implements AskedOffer, LinkedOffer
     public const string UPDATING = 'Nabídku %s řemeslník upravuje a novou verzi ještě neposlal, starou připomenout nejde; nic neodešlo. Kdy novou poslat, rozhodne řemeslník; když na ni zákazník čeká dlouho, připomeň mu ji.';
 
     public const string NO_LINK = 'Zákazník k nabídce %s nedostal odkaz, nebo už neplatí, takže připomenutí poslat nejde; nic neodešlo. Napiš mu vlastními slovy (write_customer), nebo se zeptej řemeslníka.';
+
+    /** Důvod pro řemeslníka u schválené karty, kterou předběhla původní nabídka; schválil zakladatel 27. 12. 2026 (#2522). */
+    public const string OVERTAKEN = 'Neodešla, protože zákazník tutéž nabídku mezitím dostal nebo mu právě odchází.';
 
     /** Kolik čekajících nabídek subjektu se při ověření prohlédne; stejný řád jako část složky. */
     private const int LIMIT = 50;
@@ -115,6 +119,12 @@ final readonly class QuoteFollowUpOffer implements AskedOffer, LinkedOffer
         $revision = QuoteSentAttachment::revisionOf($message);
 
         return $revision === null ? null : QuoteRevision::query()->find($revision, ['id', 'quote_id'])?->quote_id;
+    }
+
+    /** Původní nabídka, kterou řemeslník pustil až po vzniku karty. Nová verze ne: u té přestaly platit údaje na kartě. */
+    public function supersededSince(array $ids, CarbonInterface $since): ?string
+    {
+        return $this->sent->releasedSince(Str::lower($ids['quote'] ?? ''), $since) ? self::OVERTAKEN : null;
     }
 
     public function jobId(array $ids): ?string

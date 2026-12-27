@@ -262,7 +262,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
     /**
      * Při schválení karty: tvrzení se ověří znovu nad ohniskem karty ({@see self::cardFocus()}) a šablona musí vyjít přesně
      * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde. Když zákazník mezitím
-     * totéž dostal, řekne to důvod nabídky ({@see HeldOffer::supersededSince()}).
+     * totéž dostal, řekne to důvod nabídky ({@see AskedOffer::supersededSince()}).
      * Platná zpráva, kterou nabídka teď drží ({@see HeldOffer}), neodejde s jejím důvodem.
      */
     public function refusal(string $companyId, string $proposalId, array $reply): ?string
@@ -295,7 +295,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
      * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak důvod pro řemeslníka: zákazník mezitím
-     * totéž dostal ({@see HeldOffer::supersededSince()}), nebo {@see self::CHANGED} (zmizelý tah, subjekt, šablona mimo
+     * totéž dostal ({@see AskedOffer::supersededSince()}), nebo {@see self::CHANGED} (zmizelý tah, subjekt, šablona mimo
      * katalog, tvrzení neplatí, jiný text).
      *
      * @param  array<string, mixed>  $reply
@@ -313,7 +313,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
             }
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
-            $superseded = $offer instanceof HeldOffer ? $offer->supersededSince($ids, $card->created_at) : null;
+            $superseded = $offer instanceof AskedOffer ? $offer->supersededSince($ids, $card->created_at) : null;
             if ($superseded !== null) {
                 return $superseded;
             }

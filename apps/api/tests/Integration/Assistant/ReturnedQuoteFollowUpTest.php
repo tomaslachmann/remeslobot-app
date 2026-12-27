@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
@@ -7,18 +8,21 @@ use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -51,10 +55,12 @@ use Tests\Support\Rooms;
  * | řemeslník nabídku znovu upraví, takže „ano“ nic nepošle | otázka nedrží, platí dosavadní „řemeslník ji upravuje“ |
  * | jiná nabídka téhož zákazníka | připomene se |
  * | nabídku připomíná tah nad jiným zákazníkem | cizí nabídka, o otázce se nic nedozví |
- * | řemeslník řekne „připomeň mu to“ | jeho pokyn platí, zpráva odejde |
- * | karta s připomenutím vznikla těsně před otázkou, napřed „ano“ na otázku | odejde jen původní nabídka; karta nic nepošle, a když ji neotevře, po odeslání se stáhne |
- * | totéž, napřed schválí kartu | odejde obojí, obojí si řekl |
- * | totéž, otázka je na odpověď s cenou | odpověď připomenutí nenahrazuje, karta platí dál |
+ * | řemeslník řekne „připomeň mu to“, i po „ne“ na otázku | jeho pokyn platí, zpráva odejde |
+ * | karta s připomenutím vznikla těsně před otázkou, napřed „ano“ na otázku | odejde jen původní nabídka; karta nic nepošle a řekne proč, a když ji neotevře, po odeslání se stáhne |
+ * | totéž, ale původní nabídku ještě před odesláním vrátí | karta zase platí |
+ * | karta vznikla těsně před otázkou, napřed schválí kartu | odejde obojí, obojí si řekl |
+ * | po vzniku karty odejde nová verze | karta řekne dosavadní „Údaj ve schválené zprávě už neplatí.“ |
+ * | karta vznikla těsně před otázkou na odpověď s cenou | odpověď připomenutí nenahrazuje, karta platí dál |
  */
 
 uses(CleanDatabase::class);
@@ -194,6 +200,12 @@ function returnedQuoteAsks(Proposal $question): array
     return [[ProposeDecision::PENDING.' '.sprintf(CardInResult::ON_CARD, $question->payload['text']), true]];
 }
 
+/** Co karta říká po schválení. */
+function returnedQuoteSpokenCard(object $test, Proposal $card): ?string
+{
+    return CompanyContext::run($test->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($card->id)));
+}
+
 it('myšlení nabídku nepřipomene a dozví se, na co se řemeslníka ptá', function (CueKind $kind, bool $received, bool $asks) {
     $quote = returnedQuoteHalted($this, $received);
     if ($asks) {
@@ -272,8 +284,11 @@ it('myšlení nad jiným zákazníkem se o otázce k cizí nabídce nic nedozví
 });
 
 // Zásada zakladatele 27. 12. 2026: výslovný pokyn je autorizace.
-it('řemeslník řekne „připomeň mu to“: zpráva odejde, i když otázka čeká', function () {
+it('řemeslník řekne „připomeň mu to“: zpráva odejde, ať otázka čeká, nebo na ni předtím řekl „ne“', function (bool $declined) {
     $question = returnedQuoteQuestion($this, returnedQuoteHalted($this));
+    if ($declined) {
+        ($this->answer)($question->id, 'decline');
+    }
 
     TradesmanTurns::ask($this->scene, 'Připomeň Novákovi tu nabídku.', [
         WriteCustomerScene::write($this->scene, ['name' => 'Jan Novák', 'text' => 'Dobrý den, pane Nováku, podíval jste se prosím na naši nabídku?']),
@@ -283,27 +298,64 @@ it('řemeslník řekne „připomeň mu to“: zpráva odejde, i když otázka �
     Outbound::dispatch('2026-11-23 10:20');
 
     expect(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Withdrawn], [null, OutboundStatus::Sent]])
-        ->and(array_column(($this->waiting)(), 'id'))->toBe([$question->id]);
-});
+        ->and(array_column(($this->waiting)(), 'id'))->toBe($declined ? [] : [$question->id]);
+})->with(['otázka čeká' => [false], 'předtím řekl „ne“' => [true]]);
 
-it('karta s připomenutím vznikla těsně před otázkou a na otázku řekne „ano“: odejde jen původní nabídka', function (bool $approved) {
-    $quote = returnedQuoteHalted($this);
-    [$card, $question] = returnedQuoteRace($this, $quote);
+// Zakladatel 27. 12. 2026: „Ano, nová věta (Recommended)“.
+it('karta vznikla těsně před otázkou, napřed „ano“ na otázku: odejde jen původní nabídka a schválená karta řekne proč', function (bool $sent) {
+    [$card, $question] = returnedQuoteRace($this, returnedQuoteHalted($this));
     Outbound::at('2026-11-23 10:15');
     ($this->answer)($question->id, 'approve');
-    // Dokud je zpráva ve frontě, jde vrátit, a karta proto čeká.
-    $queued = Proposals::load($this->company, $card->id)->status;
-    if ($approved) {
-        ($this->answer)($card->id, 'approve');
+    if ($sent) {
+        Outbound::dispatch('2026-11-23 10:20');
     }
+
+    ($this->answer)($card->id, 'approve');
+    Outbound::dispatch('2026-11-23 10:30');
+
+    expect(returnedQuoteSpokenCard($this, $card))->toBe('Schváleno, ale nešlo to: Neodešla, protože zákazník tutéž nabídku mezitím dostal nebo mu právě odchází.')
+        ->and(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Sent]]);
+})->with(['nabídka čeká na odeslání' => [false], 'nabídka odešla' => [true]]);
+
+it('totéž, ale kartu neotevře: stáhne se, až nabídka odejde; dokud ji jde vrátit, karta čeká', function () {
+    [$card, $question] = returnedQuoteRace($this, returnedQuoteHalted($this));
+    Outbound::at('2026-11-23 10:15');
+    ($this->answer)($question->id, 'approve');
+    $queued = Proposals::load($this->company, $card->id)->status;
+
     Outbound::dispatch('2026-11-23 10:20');
     Turns::drainEvents();
-    $after = Proposals::load($this->company, $card->id);
 
     expect($queued)->toBe(ProposalStatus::Pending)
-        ->and([$after->status, $after->outcome])->toBe($approved ? [ProposalStatus::Answered, SettlementOutcome::Failed] : [ProposalStatus::Withdrawn, SettlementOutcome::Withdrawn])
+        ->and(Proposals::load($this->company, $card->id)->status)->toBe(ProposalStatus::Withdrawn)
         ->and(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Sent]]);
-})->with(['kartu taky schválí' => [true], 'kartu neotevře' => [false]]);
+});
+
+it('totéž, ale původní nabídku řemeslník před odesláním vrátí: karta zase platí a po schválení odejde', function () {
+    [$card, $question] = returnedQuoteRace($this, returnedQuoteHalted($this));
+    Outbound::at('2026-11-23 10:15');
+    ($this->answer)($question->id, 'approve');
+    $queued = array_values(array_filter(Outbound::outgoing($this->company, $this->room), fn (RoomMessage $message): bool => $message->status === OutboundStatus::Queued))[0];
+    expect(app(Actions::class)->run(Outbound::tradesman($this->company), new UndoMessage($queued->id))->ok())->toBeTrue();
+
+    ($this->answer)($card->id, 'approve');
+    Outbound::dispatch('2026-11-23 10:30');
+
+    expect(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Undone], [QuoteFollowUpTemplate::NAME, OutboundStatus::Sent]]);
+});
+
+it('po vzniku karty odejde nová verze: tutéž nabídku zákazník nedostal, karta řekne dosavadní důvod', function () {
+    $quote = returnedQuoteReceived($this);
+    returnedQuoteAsk($this);
+    returnedQuoteThought($this, $quote);
+    [$card] = ($this->waiting)();
+    Outbound::at('2026-11-20 11:10');
+    QuoteFollowUps::secondRevision($this->company, $this->job, $this->novak, $quote);
+
+    ($this->answer)($card->id, 'approve');
+
+    expect(returnedQuoteSpokenCard($this, $card))->toBe('Schváleno, ale nešlo to: '.TemplateDraft::CHANGED);
+});
 
 it('totéž, napřed schválí kartu: odejde připomenutí a po „ano“ i původní nabídka, obojí si řekl', function () {
     [$card, $question] = returnedQuoteRace($this, returnedQuoteHalted($this));

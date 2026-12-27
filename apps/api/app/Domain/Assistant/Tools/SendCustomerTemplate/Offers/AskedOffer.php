@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\RoomMessage;
+use Carbon\CarbonInterface;
 
 /**
  * Nabídka šablony o záznamu, na jehož zastavenou zprávu se Bára řemeslníka může ptát (vrácená změna, ADR 0050: storno
@@ -25,4 +26,13 @@ interface AskedOffer extends TemplateOffer
      * platit; jinak `null`. Jestli opravdu neplatí, rozhodne stejné pravidlo jako při schválení. Čte ve firmě volajícího.
      */
     public function sentAbout(RoomMessage $message): ?string;
+
+    /**
+     * Proč neplatí karta, která vznikla v okamžiku `$since`, když zákazník po něm k témuž záznamu z `$ids` dostal zprávu
+     * téhož účelu nebo taková na odeslání čeká (schválením by odešlo totéž podruhé, #2479); jinak `null`. Důvod čte
+     * řemeslník u schválené karty. Čte ve firmě volajícího.
+     *
+     * @param  array<string, string>  $ids
+     */
+    public function supersededSince(array $ids, CarbonInterface $since): ?string;
 }

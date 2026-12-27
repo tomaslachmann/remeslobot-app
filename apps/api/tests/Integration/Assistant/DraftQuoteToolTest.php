@@ -16,7 +16,11 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
+use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rules\Defaults\DefaultAgreements;
@@ -265,6 +269,25 @@ it('plátce: volná položka bez sazby má odhad a Bára dostane, u kterých pol
     expect($error)->toBeFalse()
         ->and($text)->toEndWith(DraftQuoteTool::DRAFTED.sprintf(DraftQuoteTool::ESTIMATED, '1'))
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_column(QuoteRevision::query()->firstOrFail()->lines(), 'vat_estimated')))->toBe([true, false]);
+});
+
+it('výsledek nese klíče řádků a odhad sazby se hlásí pořadím položky, i když je před ní řádek slevy', function () {
+    PriceList::vatPayer($this->scene->company, true);
+    $company = $this->scene->company;
+    [[$text]] = ($this->call)(['lines' => [[...$this->lines[0], 'vat_code' => 'reduced'], $this->lines[1]]]);
+    $quote = ($this->body)($text)['quote_id'];
+    BlindFake::knows($quote, 'quote_id z výsledku draft_quote v dřívějším tahu');
+    // Sleva na první položku: její řádek je mezi dlažbou a prací.
+    $content = CompanyContext::run($company->id, fn () => QuoteRevision::query()->firstOrFail()->content()->withDiscount(new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))));
+    expect(CompanyActions::run($company, new EditQuote($quote, 1, $content))->ok())->toBeTrue();
+
+    [[$edited, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null, 'lines' => [[...$this->lines[0], 'vat_code' => 'reduced', 'line_key' => 1], [...$this->lines[1], 'line_key' => 2]]]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->body)($text)['lines'])->toBe([['line_key' => 1, 'name' => 'Dlažba'], ['line_key' => 2, 'name' => 'Práce']])
+        ->and(($this->body)($edited)['lines'])->toBe([['line_key' => 1, 'name' => 'Dlažba'], ['line_key' => 2, 'name' => 'Práce']])
+        ->and($edited)->toContain(sprintf(DraftQuoteTool::ESTIMATED, '2'))
+        ->and(CompanyContext::run($company->id, fn () => array_column(QuoteRevision::query()->firstOrFail()->lines(), 'name')))->toBe(['Dlažba', 'Sleva 10 % – Dlažba', 'Práce']);
 });
 
 it('platnost neznámá a dohoda o ní není: nic se nezapíše, Bára se zeptá a nabídne dohodu', function (Closure $before) {

@@ -43,6 +43,8 @@ use Tests\Support\Companies;
  * | dvě slevy z celé nabídky za sebou (neplátce): 500 Kč a 10 % | −500, −650 | 5 850 |
  * | 10 % na obklad a 5 % z celé nabídky | −700; −315 (21 %), −50 (12 %) | 6 935 + 1 370,85 = 8 305,85 |
  * | 300 Kč s DPH na montáž a 10 % z celé nabídky | −267,86; −700 (21 %), −73,21 (12 %) | 6 958,93 + 1 402,07 = 8 361 |
+ * | plátce jen v přenesené daňové povinnosti (7 000), 500 Kč | −500 („Sleva 500 Kč“, bez „s DPH“) | 6 500 + 0 = 6 500 |
+ * | sleva v korunách s DPH, přes 1 000 kombinací cen, množství, sazeb a částek, samotná i za slevou na položku | zákazník zaplatí míň aspoň o řečenou částku a nejvýš o haléř na sazbu navíc |
  * | sleva větší než cena, sleva pod haléř | nezapíše se nic |
  * | položka slevy v nabídce není | sleva zmizí s ní |
  *
@@ -162,6 +164,48 @@ it('sleva, která nevyjde, se nezapíše vůbec', function (array $lines, array 
     'větší než cena po slevě na položku' => [DISCOUNT_LINES_NON_PAYER, [itemDiscount(new PercentDiscount(5000), 1), wholeDiscount(new AmountDiscount(350001))], Discount::OVER_PRICE, 'Sleva 3 500,01 Kč je větší než cena 3 500 Kč, ze které se odečítá.'],
     'procenta pod haléř' => [[['Hmoždinka', '1.000', 40, 'non_payer', null]], [wholeDiscount(new PercentDiscount(100))], DiscountLines::NOTHING, 'Sleva 1 % nevyjde ani na haléř.'],
 ]);
+
+it('plátce jen v přenesené daňové povinnosti: DPH v nabídce není, takže řádek slevy nemá „s DPH“', function () {
+    [$rows, $totals] = discountLinesPriced([['Obklad', '20.000', 35000, 'reverse_charge_92e', null]], [wholeDiscount(new AmountDiscount(50000))]);
+
+    expect($rows)->toBe([['Sleva 500 Kč', -50000, null]])
+        ->and($totals)->toBe([650000, 0, 650000]);
+});
+
+it('sleva v korunách s DPH: zákazník zaplatí míň aspoň o řečenou částku a nejvýš o haléř na sazbu navíc', function (string $basis) {
+    // Bez hotovostního zaokrouhlení (to je až za tím a je v korunách). Částky schválně nedělitelné sazbou.
+    $worst = CompanyContext::run(Companies::create('Hájek podlahy')->id, function () use ($basis): array {
+        $worst = [0, 0];
+        foreach ([[33333, 12345], [35000, 10000], [9999, 77777], [121, 113], [100001, 3]] as [$first, $second]) {
+            foreach ([['3.000', '0.750'], ['1.000', '7.000'], ['20.000', '10.000']] as [$many, $few]) {
+                // Přenesená daňová povinnost ceny s daní nemá.
+                $mixed = $basis === 'net' ? [[['reverse_charge_92e', null], ['standard', 'standard']]] : [];
+                foreach ([[['standard', 'standard'], ['standard', 'reduced']], [['standard', 'standard'], ['standard', 'standard']], ...$mixed] as [$one, $other]) {
+                    $content = new QuoteContent([new QuoteLine('A', $many, Unit::Piece, $first, $one[0], $one[1], 'said', key: 1), new QuoteLine('B', $few, Unit::Piece, $second, $other[0], $other[1], 'said', key: 2)], $basis, '2026-11-05', '2026-12-05');
+                    // Samotná sleva i sleva za dřívější slevou na položku: platí proti ceně, která před ní byla.
+                    foreach ([$content, $content->withDiscount(itemDiscount(new PercentDiscount(1500), 1))] as $earlier) {
+                        $before = $earlier->totals()->payable;
+                        $given = count($earlier->discounts ?? []);
+                        foreach ([1, 99, 100, 333, 9999, 12345, 50000] as $said) {
+                            if ($said >= $before) {
+                                continue;
+                            }
+                            [$rows, $totals] = $earlier->withDiscount(wholeDiscount(new AmountDiscount($said)))->priced();
+                            $over = $before - $totals->payable - $said;
+                            $rates = count(array_filter($rows, fn (QuoteLine $row) => $row->origin === QuoteLine::DISCOUNT)) - $given;
+                            $worst = [min($worst[0], $over), max($worst[1], $over - $rates)];
+                        }
+                    }
+                }
+            }
+        }
+
+        return $worst;
+    });
+
+    // [nejmenší rozdíl proti řečené slevě, největší překročení haléře na sazbu]: nikdy míň, nikdy o víc.
+    expect($worst)->toBe([0, 0]);
+})->with(['ceny bez daně' => ['net'], 'ceny s daní' => ['gross']]);
 
 it('sleva drží položku jejím klíčem řádku, ne názvem ani místem', function (array $lines, int $key, array $names, int $payable) {
     $discount = itemDiscount(new PercentDiscount(1000), $key);

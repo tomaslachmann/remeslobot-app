@@ -18,6 +18,9 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -62,6 +65,7 @@ use Tests\Support\Quotes;
  * | jméno, kterému odpovídá víc lidí | nic se nezaloží; Bára dostane kandidáty a radu, ne nesoulad (review #2032 L4) |
  * | zákazník sloučený do jiného člověka, staré `person_id` | vede na výsledného, koncept vznikne |
  * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
+ * | přijatá nabídka se slevou (#2444) | nic se nezaloží; Bára dostane, že fakturu k ní zatím neumí, a že ji nemá připravit ani z nadiktovaných položek |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
  * | totéž, když už na zakázce faktura je | záznam vedle nabídky nese, kolik je vyfakturováno a kolik faktur; bez faktury to pole nemá |
@@ -141,6 +145,17 @@ it('čekající koncept zakázky se použije a položky nabídky nahradí jeho p
     expect($error)->toBeFalse()
         ->and(($this->drafts)())->toBe([[$this->job, ($this->quoteLines)()]])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::DRAFT)->pluck('id')->all()))->toBe([$draft]);
+});
+
+it('přijatá nabídka se slevou: nic se nezaloží a Bára nedostane radu poslat položky bez slevy', function () {
+    $quote = ($this->quote)($this->job, content: new QuoteContent([
+        new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said'),
+    ], 'net', '2026-11-05', null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]));
+
+    [$text, $error] = ($this->call)(['quote_id' => $quote]);
+
+    ($this->nothing)([$text, $error], InvoiceJob::NOT_PROPOSED.'Přijatá nabídka má slevu a fakturu k nabídce se slevou zatím vystavit neumím: slevu do faktury zapsat nejde.'.QuoteInvoice::DISCOUNT_BLOCKS);
+    expect($text)->not->toContain(QuoteInvoice::USE_LINES);
 });
 
 it('nabídka odeslaná, ale nepřijatá: nic se nezaloží a Bára dostane, že fakturu jde poslat s položkami', function () {

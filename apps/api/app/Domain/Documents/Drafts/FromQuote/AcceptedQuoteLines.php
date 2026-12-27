@@ -56,7 +56,7 @@ final class AcceptedQuoteLines
         // TODO(#2444): fakturu, dobropis k ní a předávací protokol z nabídky s řádkem slevy doplní navazující PR; do té
         // doby by faktura slevu ztratila, nebo by dobropis vrátil víc, než zákazník zaplatil.
         if (array_any($rows, fn (array $row): bool => $row['origin'] === QuoteLine::DISCOUNT)) {
-            throw new Rejection(self::DISCOUNTED, 'Přijatá nabídka má slevu a fakturu z nabídky se slevou zatím vystavit neumím, položky z ní se proto nepřevezmou.');
+            throw new Rejection(self::DISCOUNTED, 'Přijatá nabídka má slevu a fakturu k nabídce se slevou zatím vystavit neumím: slevu do faktury zapsat nejde.');
         }
         // Odeslaná verze má aspoň jednu položku (CHECK `quote_lines_required`).
         /** @var non-empty-list<DraftLine> $lines */

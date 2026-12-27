@@ -449,7 +449,7 @@ it('přijatá nabídka se slevou: položky se do faktury zatím nepřevezmou a j
     });
 
     expect($rejection?->reasonCode)->toBe(AcceptedQuoteLines::DISCOUNTED)
-        ->and($rejection?->getMessage())->toBe('Přijatá nabídka má slevu a fakturu z nabídky se slevou zatím vystavit neumím, položky z ní se proto nepřevezmou.');
+        ->and($rejection?->getMessage())->toBe('Přijatá nabídka má slevu a fakturu k nabídce se slevou zatím vystavit neumím: slevu do faktury zapsat nejde.');
 });
 
 it('příkaz slevy odmítne částku, která nesedí s novou verzí', function () {

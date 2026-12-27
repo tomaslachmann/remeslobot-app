@@ -101,9 +101,9 @@ it('neplátce: nová verze s řádkem slevy a karta k odeslání; portál i PDF 
 
     ($this->send)();
     $token = app(PortalLinks::class)->issue(Rules::tradesman($this->company), $this->scene->jobId, Jobs::load($this->company, $this->scene->jobId)->customer_person_id);
-    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Pokládka vinylu', '20 m²', '7 000 Kč', 'Sleva 500 Kč', '-500 Kč', 'Celkem k úhradě 6 500 Kč']);
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Pokládka vinylu', '20 m²', '7 000 Kč', 'Sleva 500 Kč', '1 paušál', "\u{2212}500 Kč", 'Celkem k úhradě 6 500 Kč']);
     $printed = CompanyContext::run($this->company->id, fn () => PrintedQuote::of(Quotes::revision($this->company, $this->quote)));
-    expect(json_encode($printed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Sleva 500 Kč')->toContain("7\u{a0}000")->toContain("6\u{a0}500");
+    expect(json_encode($printed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Sleva 500 Kč')->toContain("7\u{a0}000")->toContain("6\u{a0}500")->toContain("\u{2212}500");
 });
 
 it('plátce: sleva v korunách je z ceny s DPH, bez DPH jen když to řekl', function (?string $vat, array $revision, array $rows, string $spoken, string $after) {
@@ -117,7 +117,6 @@ it('plátce: sleva v korunách je z ceny s DPH, bez DPH jen když to řekl', fun
         ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], array_slice(Quotes::lines($this->company, $this->quote), 2)))->toBe($rows);
 })->with([
     'neřekl' => [null, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH (21 %)', -36497, 'standard'], ['Sleva 500 Kč s DPH (12 %)', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
-    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH (21 %)', -36497, 'standard'], ['Sleva 500 Kč s DPH (12 %)', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
     'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899063, false], [['Sleva 500 Kč bez DPH (21 %)', -43750, 'standard'], ['Sleva 500 Kč bez DPH (12 %)', -6250, 'reduced']], '500 Kč bez DPH', '8 990,63 Kč s DPH'],
 ]);
 

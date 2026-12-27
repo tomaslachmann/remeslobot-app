@@ -24,7 +24,7 @@ final class SaidDiscount
 
     private const string VAT_DESCRIPTION = 'Jen u discount_amount: without_vat, jen když výslovně řekl, že je sleva bez DPH. Jinak null: sleva v korunách je z ceny s DPH, o tolik míň zákazník zaplatí.';
 
-    private const string LINE_DESCRIPTION = 'null u slevy z celé nabídky. U slevy jen na jednu položku její line_key z lines v záznamu nabídky; název položky sem nepiš.';
+    private const string LINE_DESCRIPTION = 'null u slevy z celé nabídky. U slevy jen na jednu položku její line_key: z lines v záznamu nabídky (u nabídky s rozpracovanou úpravou z unsent_lines) nebo z výsledku draft_quote; název položky sem nepiš.';
 
     private const string REMOVE_DESCRIPTION = 'true, jen když chce slevu zrušit: z celé nabídky (line_key null), nebo z položky (line_key); discount_percent i discount_amount pak pošli null. Jinak false.';
 
@@ -56,7 +56,7 @@ final class SaidDiscount
 
         return [
             ...$properties,
-            'amount_vat' => ['type' => ['string', 'null'], 'enum' => [Discount::WITH_VAT, Discount::WITHOUT_VAT, null], 'description' => self::VAT_DESCRIPTION],
+            'amount_vat' => ['type' => ['string', 'null'], 'enum' => [Discount::WITHOUT_VAT, null], 'description' => self::VAT_DESCRIPTION],
             'line_key' => ['type' => ['integer', 'null'], 'description' => self::LINE_DESCRIPTION],
             'remove' => ['type' => 'boolean', 'description' => self::REMOVE_DESCRIPTION],
         ];
@@ -89,7 +89,7 @@ final class SaidDiscount
         }
         $said = $call->input['amount_vat'] ?? null;
 
-        return $discount->meanings()[$taxed && is_string($said) ? $said : Discount::WITH_VAT] ?? $discount;
+        return $discount->meanings()[$taxed && $said === Discount::WITHOUT_VAT ? Discount::WITHOUT_VAT : Discount::WITH_VAT] ?? $discount;
     }
 
     /** Na co sleva je: celá nabídka, nebo položka s klíčem řádku `line_key`. Položku z věty nečte nikdo. */

@@ -68,7 +68,7 @@ final readonly class DraftQuoteTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string DRAFTED = 'Koncept nabídky je uložený, zákazníkovi nic neodešlo. Řekni řemeslníkovi částku z payable_said tak, jak je; sama nic nepočítej. '
-        .'Až budeš tuhle nabídku upravovat, pošli její quote_id.';
+        .'Až budeš tuhle nabídku upravovat, pošli její quote_id a u položek, které v ní už jsou, jejich line_key z lines.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. '.SaidInvoiceLines::ASK_RATE.' Až ji řekne, pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
@@ -89,12 +89,12 @@ final readonly class DraftQuoteTool implements TurnTool
     private const array DISCOUNT_CODES = [Discount::OVER_PRICE, DiscountLines::NOTHING];
 
     /** Klíče řádků z volání nesedí na položky upravované nabídky (#2444). TODO(#746): změna textu pro model bez evalu. */
-    public const string LINE_KEYS = 'Nabídka se nezměnila: line_key u položek nesedí. U každé položky, která v nabídce už je, pošli její line_key z lines v záznamu nabídky (get_record), každý nejvýš jednou; u nové položky null. Řádek slevy line_key nemá.';
+    public const string LINE_KEYS = 'Nabídka se nezměnila: line_key u položek nesedí. U každé položky, která v nabídce už je, pošli její line_key z výsledku draft_quote nebo z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines), každý nejvýš jednou; u nové položky null. Řádek slevy line_key nemá.';
 
     /** Nabídka má slevu na položku a volání neřeklo, která položka je která (#2444). TODO(#746): změna textu pro model bez evalu. */
-    public const string KEYS_FOR_DISCOUNT = 'Nabídka se nezměnila: má slevu na položku a bez line_key nejde poznat, jestli ta položka v nabídce zůstává. Pošli úpravu znovu a u každé položky, která v nabídce už je, její line_key z lines v záznamu nabídky (get_record); u nové položky null. Položka, kterou v seznamu nepošleš, zmizí i se svou slevou.';
+    public const string KEYS_FOR_DISCOUNT = 'Nabídka se nezměnila: má slevu na položku a bez line_key nejde poznat, jestli ta položka v nabídce zůstává. Pošli úpravu znovu a u každé položky, která v nabídce už je, její line_key z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines); u nové položky null. Položka, kterou v seznamu nepošleš, zmizí i se svou slevou.';
 
-    private const string LINE_KEY_DESCRIPTION = 'U položky, která v upravované nabídce už je, její line_key z lines v záznamu nabídky, i když se jí mění název, cena nebo místo; u nové položky a u nové nabídky null.';
+    private const string LINE_KEY_DESCRIPTION = 'U položky, která v upravované nabídce už je, její line_key z výsledku draft_quote nebo z lines v záznamu nabídky (u nabídky s rozpracovanou úpravou z unsent_lines), i když se jí mění název, cena nebo místo; u nové položky a u nové nabídky null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     /** Karty nabídky, které nová verze předběhne, a co o jejich stažení řekne model. */
@@ -302,6 +302,8 @@ final readonly class DraftQuoteTool implements TurnTool
             'valid_until' => $revision->valid_until,
             'payable_said' => $revision->spokenPayable(),
             'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
+            // Klíče řádků zapsané verze: s nimi jde nabídku dál upravovat a dát slevu na položku bez dalšího čtení (#2444).
+            'lines' => array_map(fn (array $line): array => ['line_key' => $line['line_key'] ?? null, 'name' => $line['name'] ?? null], $revision->items()),
         ]);
         $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', $estimated));
 

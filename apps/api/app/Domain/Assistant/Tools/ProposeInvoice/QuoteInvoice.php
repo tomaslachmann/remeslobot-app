@@ -40,6 +40,15 @@ final readonly class QuoteInvoice
     /** Za odmítnutím z {@see AcceptedQuoteLines}. TODO(#746): změna textu pro model bez evalu. */
     public const string USE_LINES = ' Když chce řemeslník fakturu i tak, pošli položky v lines, jak je řekne.';
 
+    /**
+     * Za odmítnutím nabídky se slevou (#2444): do navazující práce se k ní faktura nepřipraví ani z nadiktovaných položek,
+     * byla by bez slevy. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string DISCOUNT_BLOCKS = ' Řekni to řemeslníkovi. Fakturu k téhle nabídce nepřipravuj ani z položek v lines: sleva by v ní chyběla.';
+
+    /** Co následuje za odmítnutím z {@see AcceptedQuoteLines} místo {@see self::USE_LINES}, podle kódu odmítnutí. */
+    private const array AFTER = [AcceptedQuoteLines::DISCOUNTED => self::DISCOUNT_BLOCKS];
+
     /** Za odmítnutím položek nabídky kontrolou konceptu (review #2032 L3). TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_TRANSFERABLE = ' Položky přijaté nabídky se do faktury převzít nedají, s tímhle quote_id to znovu nezkoušej.'.self::USE_LINES;
 
@@ -77,7 +86,7 @@ final readonly class QuoteInvoice
         try {
             $lines = AcceptedQuoteLines::of($quote);
         } catch (Rejection $rejection) {
-            return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage().self::USE_LINES);
+            return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage().(self::AFTER[$rejection->reasonCode] ?? self::USE_LINES));
         }
         try {
             // Tatáž kontrola jako úprava konceptu (`SaidInvoiceLines`), ať koncept nevznikne z položek, které neprojdou:

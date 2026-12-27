@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 
@@ -34,7 +35,8 @@ final class HandoverSources
         $lines = [];
         $byRevision = $revisions === [] ? [] : QuoteRevision::linesOf($revisions);
         foreach ($revisions as $revision) {
-            foreach ($byRevision[$revision] ?? [] as $line) {
+            // Řádek slevy (#2444) není práce, kterou řemeslník předává.
+            foreach (array_filter($byRevision[$revision] ?? [], fn (array $line): bool => ($line['origin'] ?? null) !== QuoteLine::DISCOUNT) as $line) {
                 $lines[] = ['name' => $line['name'] ?? null, 'quantity' => $line['quantity'] ?? null, 'unit' => $line['unit'] ?? null];
             }
         }

@@ -142,9 +142,12 @@ it('úprava po odeslání je neodeslaná změna nad verzí, kterou zákazník vi
 
     $read = ($this->read)($this->sent);
 
+    // Položky rozpracované úpravy i s klíči řádků jsou vedle: sleva na položku a další úprava jdou do ní (#2444).
     expect($read['has_unsent_changes'])->toBeTrue()
         ->and($read['revision_no'])->toBe(1)
-        ->and($read['lines'][0]['name'])->toBe('Pokládka vinylu');
+        ->and($read['lines'][0]['name'])->toBe('Pokládka vinylu')
+        ->and(array_map(fn (array $line) => [$line['line_key'], $line['name'], $line['origin']], $read['unsent_lines']))->toBe([[2, 'Nový vinyl', 'said']])
+        ->and(($this->read)($this->draft))->not->toHaveKey('unsent_lines');
 });
 
 it('filtruje stav, zakázku a zákazníka a hledá názvem zakázky i jménem zákazníka', function () {

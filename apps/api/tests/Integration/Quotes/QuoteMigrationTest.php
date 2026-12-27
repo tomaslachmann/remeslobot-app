@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
+use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -14,14 +17,18 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Database\OwnerMigration;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
 
 uses(CleanDatabase::class);
@@ -121,6 +128,63 @@ it('migrace slevy jako řádku: neodeslaná verze dostane ceny před slevou a ř
         // Klíč řádku dosavadních položek je jejich pořadí ve verzi; řádek slevy klíč nemá.
         ->and(array_column(Quotes::lines($company, $draft), 'line_key'))->toBe([1, 2, null, null])
         ->and(array_column(Quotes::lines($company, $sent), 'line_key'))->toBe([1, 2]);
+});
+
+it('migrace slevy jako řádku: sazba, ve které sleva nic nesnížila, řádek slevy nemá, a koncept, který nejde spočítat, nasazení neshodí', function () {
+    $company = Companies::create('Hájek');
+    $owner = DB::connection(Connections::OWNER);
+    $legacy = function (string $phone) use ($company, $owner): string {
+        $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, People::create($company, 'Jan Novák', $phone)), new QuoteContent([
+            new QuoteLine('Obklad', '20.000', Unit::SquareMetre, 31500, 'standard', 'standard', 'said'),
+            new QuoteLine('Doprava', '1.000', Unit::Piece, 50000, 'standard', 'reduced', 'said'),
+        ], 'net', '2026-11-05', '2026-12-05')))->data['quote_id'];
+        $owner->table('quote_lines')->where('revision_id', $owner->table('quote_revisions')->where('quote_id', $quote)->value('id'))->where('name', 'Obklad')->update(['price_before_discount' => 35000]);
+
+        return $quote;
+    };
+    $one = $legacy('777123456');
+    $broken = $legacy('777123457');
+    // Množství, se kterým cena řádku přeteče: takový koncept spočítat nejde.
+    $owner->table('quote_lines')->where('revision_id', $owner->table('quote_revisions')->where('quote_id', $broken)->value('id'))->where('name', 'Obklad')->update(['price_before_discount' => 9007199254740991]);
+    $before = Quotes::revision($company, $one)->totals;
+    $row = fn (array $line) => [$line['name'], $line['unit_price'], $line['price_before_discount'], $line['vat_code']];
+
+    OwnerMigration::down(QUOTE_DISCOUNT_LINES_MIGRATION);
+    OwnerMigration::up(QUOTE_DISCOUNT_LINES_MIGRATION);
+
+    $converted = Quotes::revision($company, $one);
+    expect(array_map($row, Quotes::lines($company, $one)))->toBe([['Obklad', 35000, null, 'standard'], ['Doprava', 50000, null, 'reduced'], ['Sleva 700 Kč bez DPH', -70000, null, 'standard']])
+        ->and([$converted->totals['base'], $converted->totals['vat'], $converted->totals['payable']])->toBe([$before['base'], $before['vat'], $before['payable']])
+        ->and(Quotes::load($company, $one)->version)->toBe(2)
+        // Nespočitatelný koncept zůstal, jak byl, i s verzí.
+        ->and(array_map($row, Quotes::lines($company, $broken)))->toBe([['Obklad', 31500, 9007199254740991, 'standard'], ['Doprava', 50000, null, 'reduced']])
+        ->and(Quotes::load($company, $broken)->version)->toBe(1);
+});
+
+it('migrace slevy jako řádku: karta „Poslat nabídku?“ nad převedeným konceptem je zastaralá a sleva se z ní nezapíše podruhé', function () {
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    ['token' => $token, 'company' => $id] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($id);
+    // Před #2444: sleva 10 % snížila cenu položky na 315 Kč, cena před slevou je ve sloupci; karta má v náhledu 315 Kč.
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, People::create($company, 'Jan Novák', '777123456')), new QuoteContent([
+        new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 31500, 'non_payer', null, 'said'),
+    ], 'net', (string) $company->today(), (string) $company->today()->plusDays(30))))->data['quote_id'];
+    DB::connection(Connections::OWNER)->table('quote_lines')->update(['price_before_discount' => 35000]);
+    $preview = CompanyContext::run($company->id, fn (): array => app(QuoteSentCardPreview::class)->of(Quote::query()->findOrFail($quote), 'sms'));
+    $card = Proposals::approval($company, Proposals::room($company), ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...$preview]]], text: null);
+
+    OwnerMigration::down(QUOTE_DISCOUNT_LINES_MIGRATION);
+    OwnerMigration::up(QUOTE_DISCOUNT_LINES_MIGRATION);
+
+    // Řemeslník na staré kartě přepíše množství 20 → 21; telefon pošle cenu ze starého náhledu (po slevě).
+    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '21.000', 'unit' => 'square_metre', 'unit_price' => 31500, 'vat_code' => null]];
+    $this->withToken($token)->putJson("/api/companies/{$company->id}/proposals/{$card}/lines", ['expected_version' => 1, 'lines' => $lines], IdempotencyKey::header(null))
+        ->assertStatus(409)->assertJsonPath('code', 'conflict');
+
+    // Bez posunuté verze by úprava prošla a sleva by se z 315 Kč odečetla znovu: 5 915 Kč místo 6 650 Kč.
+    expect(Quotes::load($company, $quote)->version)->toBe(2)
+        ->and(array_map(fn (array $line) => [$line['name'], $line['quantity'], $line['unit_price']], Quotes::lines($company, $quote)))->toBe([['Pokládka vinylu', '20.000', 35000], ['Sleva 700 Kč', '1.000', -70000]])
+        ->and(Quotes::revision($company, $quote)->totals['payable'])->toBe(630000);
 });
 
 it('migrace klíčů řádků: položky na témže místě ve verzích téže nabídky mají týž klíč a nové klíče pokračují za nejvyšším', function () {

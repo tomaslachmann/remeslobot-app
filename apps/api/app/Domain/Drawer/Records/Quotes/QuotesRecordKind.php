@@ -158,17 +158,30 @@ final readonly class QuotesRecordKind implements CarriesMoney, KeptFromReading, 
             'taxable_date' => $revision->taxable_date,
             ...SpokenAmount::payableField($revision->totals, $revision->currency),
             'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
-            'lines' => array_map(fn (array $line) => [
-                'line_key' => $line['line_key'],
-                'name' => $line['name'],
-                'quantity' => $line['quantity'],
-                'unit' => $line['unit'],
-                'unit_price' => is_int($line['unit_price']) ? SpokenAmount::of($line['unit_price'], $revision->currency) : null,
-                'vat_code' => $line['vat_code'],
-                'vat_rate' => is_int($line['vat_rate_bp']) ? SpokenPercent::of($line['vat_rate_bp']) : null,
-                'origin' => $line['origin'],
-            ], $revision->lines()),
+            'lines' => self::lines($revision),
+            // Rozpracovaná úprava může mít jiné položky než verze, kterou má zákazník: klíče řádků pro slevu na položku
+            // a pro další úpravu jsou tady (#2444).
+            ...($facts->unsentChanges ? ['unsent_lines' => self::lines($quote->latestRevision())] : []),
         ];
+    }
+
+    /**
+     * Řádky verze pro záznam: položky s klíčem řádku (`line_key`) a řádky slev (`origin` discount, bez klíče).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function lines(QuoteRevision $revision): array
+    {
+        return array_map(fn (array $line) => [
+            'line_key' => $line['line_key'],
+            'name' => $line['name'],
+            'quantity' => $line['quantity'],
+            'unit' => $line['unit'],
+            'unit_price' => is_int($line['unit_price']) ? SpokenAmount::of($line['unit_price'], $revision->currency) : null,
+            'vat_code' => $line['vat_code'],
+            'vat_rate' => is_int($line['vat_rate_bp']) ? SpokenPercent::of($line['vat_rate_bp']) : null,
+            'origin' => $line['origin'],
+        ], $revision->lines());
     }
 
     public function rowOf(Model $record): RecordRow

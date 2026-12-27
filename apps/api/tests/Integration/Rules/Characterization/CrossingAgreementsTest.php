@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use Illuminate\Support\Str;
@@ -33,7 +34,7 @@ use Tests\Support\Rules;
  * | 12: se zákazem na zakázce | nic neodejde, Bára dostane větu zákazu a k ní všechny čtyři dohody; kontrola neběží, karta nevznikne (do etapy 2 jen větu zákazu) | `deny`; důvody jmenují všechny čtyři dohody (HOTOVO) | 2 (#2537) |
  * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
- * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
+ * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“; od etapy 2 ji karta jmenuje jako důvod | `require_approval` (DRŽÍ) | 2 (#2537) |
  * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
  */
 
@@ -100,7 +101,7 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
 })->with([
     'Novákovi nabídky „dej vědět“' => ['do_and_tell', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
     'Novákovi nabídky „sama“' => ['alone', [CROSSING_TEXT], []],
-    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]],
+    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, '„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“')]]],
 ])->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): zákaz drží i výslovně povolenou užší oblast. Že to řemeslníkovi nikdo neřekne, je chyba #2548.

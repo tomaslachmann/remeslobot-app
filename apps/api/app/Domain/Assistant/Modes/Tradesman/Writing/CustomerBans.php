@@ -51,7 +51,7 @@ final readonly class CustomerBans
      * Zákaz platí jen u jedné ze zakázek zákazníka a zpráva zakázku nenese (ADR 0051, scénář 14): `%1$s` je věta dohody,
      * `%2$s` pro koho platí (zakázka).
      */
-    public const string WHICH_JOB = 'Nic neodešlo: u jedné ze zakázek tohohle zákazníka platí dohoda „%1$s“ (platí pro: %2$s), podle které o ní sama nepíšeš, a z volání se nepozná, které zakázky se zpráva týká. Zeptej se řemeslníka, které zakázky se týká, a pak ji pošli znovu s job_id té zakázky.';
+    public const string WHICH_JOB = 'Nic neodešlo: u jedné ze zakázek tohohle zákazníka platí dohoda „%1$s“ (platí pro: %2$s), podle které o ní sama nepíšeš, a z volání se nepozná, které zakázky se zpráva týká. Zeptej se řemeslníka, které zakázky se týká, a pak ji pošli znovu s job_id té zakázky; řemeslník ji pak uvidí se zněním a potvrdí.';
 
     /** Čí zákaz to je, když zpráva šla jeho kontaktní osobě. */
     public const string OWNER = ' Ten zákazník: %s, person_id: %s.';

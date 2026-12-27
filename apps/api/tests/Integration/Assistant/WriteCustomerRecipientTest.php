@@ -138,7 +138,7 @@ it('kandidáti: jedna shoda podle části jména i dvě stejná jména nejsou ji
     expect($results[0][0])->toContain($chosen['person'])->toContain(TradesmanWriting::AFTER_CANDIDATES)
         ->and($results[1][0])->toStartWith(CustomerCard::PENDING)
         ->and(array_column($cards, 'subject_id'))->toBe([$chosen['room']])
-        ->and(WriteCustomerScene::cardText($cards[0]))->toBe("Komu: {$label}. Napsala bych takhle. Můžu to poslat?");
+        ->and(WriteCustomerScene::cardText($cards[0]))->toBe("Komu: {$label}. Napsala bych takhle. Můžu to poslat?".WriteCustomerScene::ASKED);
 })->with([
     'část jména s jedinou shodou' => ['Nováková', '777', 'Jana Nováková, +420 777 555 444'],
     'dvě Jany Novákové' => ['Jana Nováková', '602', 'Jana Nováková, +420 602 555 666'],

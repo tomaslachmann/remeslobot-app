@@ -75,6 +75,14 @@ interface CustomerWriting extends Named
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
 
     /**
+     * Co karta se zněním řekne řemeslníkovi za svou větou: kvůli kterým dohodám se Bára ptá, a když zakázku zprávy
+     * navrhla ona, i kterou myslí (`OwnTextCardNote`). Prázdné, když se kvůli dohodě neptá.
+     *
+     * @param  Target  $target
+     */
+    public function cardNote(ToolCall $call, ToolRun $run, array $target, ?string $topic): string;
+
+    /**
      * Drží zprávu příjemci `$target` okno zpráv nebo denní strop? Pak z ní vznikne karta jako u {@see needsApproval()}. Ptá se až po
      * kontrole, protože záleží na původu ({@see origin()}). Čte ve firmě tahu.
      *

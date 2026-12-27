@@ -147,7 +147,7 @@ it('karta ukáže přesně adresu, na kterou zpráva po schválení odejde', fun
 
     [$card, $text] = wcrouteCard($this->scene, $channel, $opening);
 
-    expect($text)->toBe("Komu: Jana Nováková, {$shown}. Napsala bych takhle. Můžu to poslat?")
+    expect($text)->toBe("Komu: Jana Nováková, {$shown}. Napsala bych takhle. Můžu to poslat?".WriteCustomerScene::ASKED)
         ->and(wcrouteApprove($this->scene, $card))->toBe([$address]);
 })->with([
     'píše SMS, přání nemá' => [function (Company $company): string {
@@ -205,7 +205,7 @@ it('výloha adresu nemá: karta ukáže jen jméno, ne číslo, na které zpráv
 
     [$card, $text] = wcrouteCard($this->scene, null, false);
 
-    expect($text)->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?')
+    expect($text)->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?'.WriteCustomerScene::ASKED)
         ->and(wcrouteApprove($this->scene, $card))->toBe([])
         ->and(array_column(Turns::outbound($this->scene->company, $room), 'channel'))->each->toBe('storefront');
 });
@@ -234,7 +234,7 @@ it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` 
     WriteCustomerScene::drain();
     [$card] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
 
-    expect(WriteCustomerScene::cardText($card))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
+    expect(WriteCustomerScene::cardText($card))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?'.WriteCustomerScene::ASKED)
         ->and(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
         ->and(wcrouteRecipient($this->scene, (string) $card['id']))->toBe(['person' => 'Jana Nováková', 'address' => WCROUTE_PHONE])
         ->and(wcrouteApprove($this->scene, (string) $card['id']))->toBe([WCROUTE_PHONE]);
@@ -251,7 +251,7 @@ it('Jana po vzniku karty napíše z druhého čísla: věta karty zůstane, `rec
     WriteCustomerScene::drain();
     [$same] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $row) => $row['id'] === $card));
 
-    expect($text)->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
+    expect($text)->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?'.WriteCustomerScene::ASKED)
         ->and(WriteCustomerScene::cardText($same))->toBe($text)
         ->and(wcrouteRecipient($this->scene, $card))->toBe(['person' => 'Jana Nováková', 'address' => WCROUTE_SECOND_PHONE])
         ->and(wcrouteApprove($this->scene, $card))->toBe([WCROUTE_SECOND_PHONE]);

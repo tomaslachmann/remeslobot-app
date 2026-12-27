@@ -159,11 +159,13 @@ final readonly class CustomerCard
      *
      * `$jobId` je zakázka, o které zpráva mluví ({@see OwnTextReply::jobId()}, #137).
      *
+     * `$note` jde za větu karty: kvůli kterým dohodám se Bára ptá a kterou zakázku navrhla (`OwnTextCardNote`).
+     *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      *
      * @param  list<array<string, mixed>>  $claims
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, string $note = ''): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
@@ -174,7 +176,7 @@ final readonly class CustomerCard
         [$recipientId, $recipient] = $this->addressee($run->turn, $room, $personId, $command);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found), $paper),
+            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found), $paper).$note,
             $command,
         );
         $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));

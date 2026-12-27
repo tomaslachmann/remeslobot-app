@@ -12,6 +12,7 @@ use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\Reason;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 
 /**
@@ -56,6 +57,24 @@ final readonly class OwnTextAgreement
 
             return $target['job_id'] === null ? $act->withUncertainScope() : $act;
         });
+    }
+
+    /**
+     * Dohody na otevřených zakázkách zákazníka (i na té navržené), které by zprávu cíli `$target` podržely, kdyby se nevědělo, které
+     * zakázky se týká ({@see Reason::$scopeUncertain}); prázdné u zprávy bez zakázky. Zakázku, kterou navrhla Bára
+     * (tah řemeslníka), pak řemeslník potvrzuje na kartě: špatně zvolená zakázka by zákaz té druhé obešla (zakladatel
+     * 27. 12. 2026: „Potvrdit na kartě (Recommended)“).
+     *
+     * @param  array{room_id: string, person_id: ?string, job_id: ?string}  $target
+     * @return list<Reason>
+     */
+    public function elsewhere(ToolRun $run, array $target, ?string $topic): array
+    {
+        if ($target['job_id'] === null) {
+            return [];
+        }
+
+        return array_values(array_filter($this->decision($run, [...$target, 'job_id' => null], $topic)->reasons, fn (Reason $reason): bool => $reason->scopeUncertain && ! $reason->overruled));
     }
 
     /**

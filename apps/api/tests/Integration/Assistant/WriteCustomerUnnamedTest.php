@@ -128,7 +128,7 @@ it('„napiš tomu zákazníkovi z Korunní“: Bára ho najde přes zakázku ve
         ->and(array_column($cards, 'type'))->toBe(['approval'])
         ->and($cards[0]['subject_type'])->toBe('room')
         ->and($cards[0]['subject_id'])->toBe($target['room'])
-        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: +420 731 000 333. Napsala bych takhle. Můžu to poslat?')
+        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: +420 731 000 333. Napsala bych takhle. Můžu to poslat?'.WriteCustomerScene::ASKED)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 
     Proposals::answer($this->scene->company, $this->scene->workerId, (string) $cards[0]['id'], ['decision' => 'approve']);

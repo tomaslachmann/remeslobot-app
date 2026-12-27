@@ -147,7 +147,7 @@ function wcfCardBody(array $card): string
     return json_decode((string) $card['payload'], true, flags: JSON_THROW_ON_ERROR)['command']['input']['reply']['text'];
 }
 
-it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho ano a karta označí místo, i když Bára pak jen odpoví', function (string $at, Closure $agreement, array $input, bool $instructed) {
+it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho ano a karta označí místo, i když Bára pak jen odpoví', function (string $at, Closure $agreement, array $input, bool $instructed, string $asked = '') {
     Outbound::at($at);
     $agreement($this);
 
@@ -165,12 +165,12 @@ it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho 
         ->and(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([])
         ->and($cards)->toHaveCount(1)
-        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: Karel Dvořák, +420 777 555 111. Napsala bych takhle, jen si nejsem jistá tímhle: „v 7:00“. Můžu to i tak poslat?')
+        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: Karel Dvořák, +420 777 555 111. Napsala bych takhle, jen si nejsem jistá tímhle: „v 7:00“. Můžu to i tak poslat?'.$asked)
         ->and(wcfCardBody($cards[0]))->toBe(WCF_TEXT);
 })->with([
     've 21:00, dohoda „sama“' => ['2026-11-09 21:00', fn () => null, [], true],
     'v okně zpráv na jeho pokyn' => ['2026-11-09 11:00', fn () => null, [], true],
-    'dohoda „zeptej se“' => ['2026-11-09 11:00', fn (object $test) => Rules::id(Rules::agree($test->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $test->default)), [], true],
+    'dohoda „zeptej se“' => ['2026-11-09 11:00', fn (object $test) => Rules::id(Rules::agree($test->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $test->default)), [], true, WriteCustomerScene::ASKED],
     'chce znění vidět' => ['2026-11-09 11:00', fn () => null, [TradesmanWriting::SHOW_FIRST => true], true],
     'kontrola v jeho slovech pokyn nenašla' => ['2026-11-09 11:00', fn () => null, [], false],
 ]);

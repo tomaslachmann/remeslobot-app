@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
@@ -110,6 +111,12 @@ final readonly class WatcherWriting implements CustomerWriting
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
         return app(OwnTextAgreement::class)->needsApproval($run, $target, $topic);
+    }
+
+    /** Zakázku zprávy z myšlení dává kód (subjekt tahu, záznam), řemeslník ji nepotvrzuje. */
+    public function cardNote(ToolCall $call, ToolRun $run, array $target, ?string $topic): string
+    {
+        return app(OwnTextCardNote::class)->of($run, $target, $topic, jobProposed: false);
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

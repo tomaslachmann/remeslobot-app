@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
@@ -104,7 +105,8 @@ final readonly class TradesmanWriting implements CustomerWriting
     /**
      * Zakázka, o které zpráva je, když to řemeslník řekl (ADR 0051, scénář 14): bez ní se zpráva může týkat kterékoli
      * otevřené zakázky zákazníka a drží ji i zákaz jen na jedné z nich ({@see CustomerBans::WHICH_JOB}). Kód ověří, že je
-     * to zakázka příjemce; dohody pak platí podle ní. TODO(#746): nové pole a texty pro model bez evalu.
+     * to zakázka příjemce; dohody pak platí podle ní. Zakázku ale Bára jen navrhuje: když by zprávu bez ní podržela
+     * dohoda jiné zakázky zákazníka, jde na kartu a řemeslník ji potvrdí ({@see needsApproval()}). TODO(#746): nové pole a texty pro model bez evalu.
      */
     public const string JOB = 'job_id';
 
@@ -222,13 +224,22 @@ final readonly class TradesmanWriting implements CustomerWriting
      * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva po kartě, kterou Bára
      * témuž příjemci vzala zpátky dřív, než o ní mohl rozhodnout ({@see TradesmanStops::withdrawnUnseen()}),
      * a každá zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí ({@see OwnTextAgreement::needsApproval()}).
+     * Zpráva se zakázkou, kterou navrhla Bára, jde na kartu i tehdy, když by ji bez zakázky podržela dohoda jiné zakázky
+     * zákazníka ({@see OwnTextAgreement::elsewhere()}): řemeslník zakázku potvrdí.
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || $this->stops->withdrawnUnseen($run, $target['room_id'], $target['person_id'])
-            || app(OwnTextAgreement::class)->needsApproval($run, $target, $topic);
+            || app(OwnTextAgreement::class)->needsApproval($run, $target, $topic)
+            || app(OwnTextAgreement::class)->elsewhere($run, $target, $topic) !== [];
+    }
+
+    /** Zakázku zprávy tu navrhla Bára ({@see self::JOB}): karta ji řekne, když ji řemeslník potvrzuje. */
+    public function cardNote(ToolCall $call, ToolRun $run, array $target, ?string $topic): string
+    {
+        return app(OwnTextCardNote::class)->of($run, $target, $topic, jobProposed: true);
     }
 
     /**

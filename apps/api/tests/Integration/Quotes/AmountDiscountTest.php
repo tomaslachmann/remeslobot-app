@@ -88,6 +88,9 @@ it('částku, kterou ceny za jednotku nedovolí, nahradí blízká, která vyjde
     // 23 m²: 7 549,98 (326 a pár haléřů) proti chtěným 7 550.
     'neplátce, 23 m²' => [[['23.000', 35000, 'non_payer', null]], new AmountDiscount(50000), new AmountDiscount(50002), 754998],
     // 10 kusů umí jen násobky 10 haléřů, 5 haléřů je přesně mezi: vyhraje levnější cena.
+    // Nejbližší sleva může být i menší než řečená.
+    'neplátce, 3 × 350 − 100' => [[['3.000', 35000, 'non_payer', null]], new AmountDiscount(10000), new AmountDiscount(9999), 95001],
+    'plátce, 20 × 350 − 500' => [[['20.000', 35000, 'standard', 'standard']], new AmountDiscount(50000), new AmountDiscount(49997), 797003],
     // 7 a 5 kusů: 11 haléřů by vyšlo jen se zdražením jedné položky (7 × 3 − 5 × 2), 10 a 12 bez něj.
     'přesně by to vyšlo jen se zdražením položky' => [[['7.000', 35000, 'non_payer', null], ['5.000', 10000, 'non_payer', null]], new AmountDiscount(11), new AmountDiscount(12), 294988],
     'přesně by to vyšlo jen s cenou pod nulou' => [[['7.000', 35000, 'non_payer', null], ['5.000', 10000, 'non_payer', null]], new AmountDiscount(294989), new AmountDiscount(294990), 10],

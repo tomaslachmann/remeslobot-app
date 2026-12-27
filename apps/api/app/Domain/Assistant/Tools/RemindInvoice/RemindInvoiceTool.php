@@ -199,7 +199,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
             // Kontakt z kontejneru až při volání: registr nástrojů žije celý běh workeru.
             $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
             if ($room === null) {
-                return new ToolOutcome(TradesmanWriting::UNREACHABLE);
+                return self::nothingSent(TradesmanWriting::UNREACHABLE);
             }
             try {
                 $draft = $this->reminder->draft($company, $room, $document->id);
@@ -208,7 +208,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
             }
             $waiting = $this->reminder->waiting($company, $document->id);
             if ($waiting !== null) {
-                return CardInResult::waiting((new ToolOutcome(ProposeDecision::PENDING))->waitingCard($waiting->id), $waiting);
+                return CardInResult::waiting(self::nothingSent(ProposeDecision::PENDING)->waitingCard($waiting->id), $waiting);
             }
             $question = app(CustomerCard::class)->sentence($company, [$person->cardLabel()]);
 
@@ -220,6 +220,12 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
                 'card' => SendCustomerTemplateTool::card($room, $question, $draft['text'], $draft['template'], $draft['ids']),
             ];
         });
+    }
+
+    /** Nic neodešlo a není to chyba: ani s povolenou oblastí není co oznamovat ({@see ToolNotice::byAgreement()}), řekne to Bára v odpovědi. */
+    private static function nothingSent(string $text): ToolOutcome
+    {
+        return new ToolOutcome($text, notice: ToolNotice::byAgreement());
     }
 
     /** Drží zprávu z vlastní iniciativy okno zpráv nebo denní strop? */

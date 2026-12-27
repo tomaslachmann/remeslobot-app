@@ -89,8 +89,7 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
     /**
      * Karta s připomínkou faktury `$documentId` ke schválení (zakladatel 23. 12. 2026: „Připravit další připomínku na
      * kartu“). Připraví ji kód, ne myšlení: faktura, šablona i částka jsou dané a o odeslání rozhodne řemeslník na kartě.
-     * Karta s připomínkou téže faktury, která už čeká (i ve sloučené místnosti) a jejíž text pořád platí, stačí, stejně jako
-     * čekající otázka po stornu platby, jestli zastavenou připomínku poslat (#2479); kartu se
+     * Karta s připomínkou téže faktury, která už čeká (i ve sloučené místnosti) a jejíž text pořád platí, stačí; kartu se
      * starou částkou stáhne změna faktury, takže vznikne nová.
      *
      * @throws Rejection když připomínka vzniknout nemůže

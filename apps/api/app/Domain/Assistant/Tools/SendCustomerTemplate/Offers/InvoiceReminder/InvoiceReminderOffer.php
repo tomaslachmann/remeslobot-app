@@ -14,6 +14,7 @@ use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use Carbon\CarbonInterface;
 
 /**
  * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b; {@see InvoiceReminderTemplate}). Kdy ji
@@ -103,6 +104,11 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     public function waitingQuestion(array $ids): ?Proposal
     {
         return $this->returned->waitingOn($ids['invoice'] ?? '');
+    }
+
+    public function sentSince(array $ids, CarbonInterface $since): bool
+    {
+        return app(DocumentReminders::class)->since($ids['invoice'] ?? '', $since);
     }
 
     public function messageKey(array $ids, string $key): string

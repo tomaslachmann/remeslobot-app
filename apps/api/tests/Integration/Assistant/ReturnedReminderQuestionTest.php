@@ -8,10 +8,12 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
+use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -26,6 +28,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -55,11 +58,14 @@ use Tests\Support\Rooms;
  * | pak řekne „ano“ / „ne“ | odejde jednou zastavená / Bára smí připravit novou |
  * | jiná faktura téhož zákazníka | připomínka vznikne |
  * | řemeslník řekne „připomeň mu to“ | jeho ano patří téhle otázce; druhá karta nevznikne a odejde jedna |
- * | na otázku k platbě řekne „Nezaplatil, připomeň“ | totéž |
+ * | totéž s povolenou oblastí | totéž; Bára ví, na co se ptá, chyba nástroje to není |
+ * | na otázku k platbě řekne „Nezaplatil, připomeň“ | zastavená odejde hned a otázka se stáhne, i když po ní vznikla novější neodeslaná; „ano“ na ni nic nepošle |
  * | na otázku k platbě řekne „Zatím nepřipomínat“ | myšlení počká dál |
+ * | totéž, ale připomínku zastavila už dřív otázka k platbě (pak „Zaplatil“ a storno) | „ano“ by nic neposlalo, tak nedrží: myšlení připraví novou kartu |
+ * | řemeslník neodpoví a Bára po dni nabídne zrušení | myšlení počká dál |
  * | přijde další platba, takže „ano“ už nic nepošle | připomínku zbytku nedrží; „ano“ na starou otázku nic nepošle |
  * | otázka je na odpověď se zůstatkem, ne na připomínku | myšlení počká, na pokyn řemeslníka karta vznikne |
- * | karta s připomínkou vznikla těsně před otázkou a řemeslník ji schválí | odejde jedna, „ano“ na otázku nic nepošle |
+ * | karta s připomínkou (první i další) vznikla těsně před otázkou a řemeslník schválí obojí, v libovolném pořadí | odejde jedna, to druhé nic nepošle |
  * Bez čekající otázky: starší připomínka puštěná až po novější se počítá jako pozdější, takže se novější nenabídne.
  */
 
@@ -113,6 +119,33 @@ function returnedReminderQueued(object $test, string $template = InvoiceReminder
     ($test->answer)(($test->waiting)()[0]->id, ['decision' => 'approve', 'morning' => true]);
 }
 
+/** První připomínka faktury odešla 20. 11. */
+function returnedReminderFirstSent(object $test): void
+{
+    Outbound::at('2026-11-20 09:00');
+    InvoiceReminders::thought($test->company, $test->job, $test->invoice);
+    ($test->answer)(($test->waiting)()[0]->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-20 09:05');
+}
+
+/** I u faktury `$invoice` čeká otázka po stornu, založená 24. 11. mezi 9:10 a 9:40. */
+function returnedReminderOtherQuestion(object $test, string $invoice): void
+{
+    BlindFake::knows($invoice, 'z přípravy testu');
+    Outbound::at('2026-11-24 09:10');
+    $waiting = array_column(($test->waiting)(), 'id');
+    returnedReminderThought($test, invoice: $invoice);
+    $card = array_values(array_filter(($test->waiting)(), fn (Proposal $card): bool => ! in_array($card->id, $waiting, true)))[0];
+    ($test->answer)($card->id, ['decision' => 'approve']);
+    $paid = CompanyActions::run($test->company, new RecordManualPayment($invoice), actor: $test->tradesman);
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 09:20');
+    InvoiceReminders::consume();
+    ($test->reverse)((string) $paid->data['payment_id']);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:40');
+}
+
 /** Připomínku zastaví zapsaná platba a po jejím stornu se Bára ptá, jestli ji poslat; vrátí otázku, je 24. 11. 9:00. */
 function returnedReminderQuestion(object $test, string $template = InvoiceReminderTemplate::NAME): Proposal
 {
@@ -162,10 +195,7 @@ function returnedReminderTemplates(object $test): array
 
 it('myšlení další připomínku téže faktury nezačne a dozví se, na co se řemeslníka ptá', function (CueKind $kind, string $template, bool $granted) {
     if ($template === InvoiceNextReminderTemplate::NAME) {
-        Outbound::at('2026-11-20 09:00');
-        InvoiceReminders::thought($this->company, $this->job, $this->invoice);
-        ($this->answer)(($this->waiting)()[0]->id, ['decision' => 'approve']);
-        Outbound::dispatch('2026-11-20 09:05');
+        returnedReminderFirstSent($this);
     }
     $question = returnedReminderQuestion($this, $template);
     $before = ($this->statuses)();
@@ -214,15 +244,12 @@ it('připomínka jiné faktury téhož zákazníka vznikne normálně', function
         ->and($waiting[1]->payload['command']['input']['reply']['text'])->toContain('2026000002');
 });
 
-it('řemeslník řekne „připomeň“: jeho ano patří čekající otázce, druhá karta nevznikne a zákazník dostane jednu zprávu', function (bool $inConversation) {
+it('řemeslník řekne „připomeň“: jeho ano patří čekající otázce, druhá karta nevznikne a zákazník dostane jednu zprávu', function (bool $granted) {
     $question = returnedReminderQuestion($this);
-    if ($inConversation) {
-        expect(returnedReminderAsked($this))->toBe([returnedReminderAsks($question), false]);
-    } else {
-        $payment = InvoiceReminders::question($this->company, $this->room, $this->invoice);
-        InvoiceReminders::consume();
-        ($this->answer)($payment, ['option' => PaymentChoices::REMIND]);
+    if ($granted) {
+        GrantedAreas::install(granted: true);
     }
+    expect(returnedReminderAsked($this))->toBe([returnedReminderAsks($question), false]);
     $waiting = array_column(($this->waiting)(), 'id');
     Outbound::at('2026-11-24 09:01');
 
@@ -231,7 +258,94 @@ it('řemeslník řekne „připomeň“: jeho ano patří čekající otázce, d
 
     expect($waiting)->toBe([$question->id])
         ->and(($this->statuses)())->toBe([OutboundStatus::Sent]);
-})->with(['v rozhovoru' => [true], '„Nezaplatil, připomeň“' => [false]]);
+})->with(['na kartu' => [false], 's povolenou oblastí' => [true]]);
+
+// Zásada zakladatele 27. 12. 2026: výslovný pokyn je souhlas, podruhé se neptáme.
+it('„Nezaplatil, připomeň“ pošle zastavenou připomínku hned a otázku stáhne; pozdní „ano“ už nic nepošle', function (bool $late) {
+    $question = returnedReminderQuestion($this);
+    $other = InvoiceReminders::issued($this->company, $this->job);
+    returnedReminderOtherQuestion($this, $other);
+    $waiting = array_column(($this->waiting)(), 'id');
+    $payment = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:41');
+    expect(Proposals::answer($this->company, $this->scene->workerId, $payment, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
+    if ($late) {
+        // Odpověděl na obojí dřív, než se první odpověď vyřídila.
+        expect(Proposals::answer($this->company, $this->scene->workerId, $question->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    }
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 09:50');
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 10:00');
+
+    expect($waiting)->toHaveCount(2)
+        ->and(array_column(($this->waiting)(), 'id'))->toBe([$waiting[1]])
+        ->and(Proposals::load($this->company, $question->id)->status)->toBe($late ? ProposalStatus::Answered : ProposalStatus::Withdrawn)
+        ->and(Proposals::answer($this->company, $this->scene->workerId, $question->id, ['decision' => 'approve'])->ok())->toBeFalse()
+        ->and(($this->statuses)())->toBe([OutboundStatus::Sent, OutboundStatus::Withdrawn]);
+})->with(['na otázku neodpověděl' => [false], 'odpověděl na obojí naráz' => [true]]);
+
+it('„Nezaplatil, připomeň“ pustí připomínku, na kterou se Bára ptá, i když po ní vznikla novější a taky neodešla', function () {
+    returnedReminderQueued($this);
+    $first = ($this->pay)(500000);
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 08:00');
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 08:10');
+    returnedReminderThought($this);
+    ($this->answer)(($this->waiting)()[0]->id, ['decision' => 'approve']);
+    $second = ($this->pay)(100000);
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 08:30');
+    InvoiceReminders::consume();
+    ($this->reverse)($first);
+    ($this->reverse)($second);
+    $payment = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:00');
+
+    ($this->answer)($payment, ['option' => PaymentChoices::REMIND]);
+    Outbound::dispatch('2026-11-24 09:10');
+
+    expect(($this->statuses)())->toBe([OutboundStatus::Sent, OutboundStatus::Withdrawn])
+        ->and(($this->waiting)())->toBe([]);
+});
+
+it('Bára po dni nabídne zrušení: otázka pořád čeká a připomínku drží', function () {
+    $question = returnedReminderQuestion($this);
+    Outbound::at('2026-11-25 10:00');
+    Proposals::followUp();
+    InvoiceReminders::consume();
+
+    expect(Proposals::load($this->company, $question->id)->status)->toBe(ProposalStatus::CancelOffered)
+        ->and(ReplyTurns::results(returnedReminderThought($this)))->toBe([[returnedReminderAsks($question), true]])
+        ->and(($this->waiting)())->toBe([]);
+});
+
+it('připomínku zastavila otázka k platbě a storno „Zaplatil“ ji vrátilo: po „Zatím nepřipomínat“ by „ano“ nic neposlalo, a tak nedrží', function () {
+    returnedReminderQueued($this);
+    $paid = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 08:00');
+    InvoiceReminders::consume();
+    ($this->answer)($paid, ['option' => PaymentChoices::PAID]);
+    ($this->reverse)(CompanyContext::run($this->company->id, fn (): string => (string) DB::table('payments')->whereNull('reversed_at')->sole()->id));
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:00');
+    [$question] = ($this->waiting)();
+    $before = ReplyTurns::results(returnedReminderThought($this));
+    $hold = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 09:05');
+    ($this->answer)($hold, ['option' => PaymentChoices::HOLD]);
+    Outbound::at('2026-11-24 09:10');
+
+    returnedReminderThought($this);
+
+    expect($before)->toBe([[returnedReminderAsks($question), true]])
+        ->and(returnedReminderTemplates($this))->toBe([null, InvoiceReminderTemplate::NAME]);
+});
 
 it('„Zatím nepřipomínat“ na otázku k platbě otázku po stornu neruší: myšlení dál počká', function () {
     $question = returnedReminderQuestion($this);
@@ -272,34 +386,70 @@ it('otázka na odpověď se zůstatkem: myšlení počká, na pokyn řemeslníka
 
     $thought = ReplyTurns::results(returnedReminderThought($this));
     $before = count(($this->waiting)());
+    // Jiné faktury se odpověď netýká.
+    $other = InvoiceReminders::issued($this->company, $this->job);
+    BlindFake::knows($other, 'z přípravy testu');
+    returnedReminderThought($this, invoice: $other);
+    $templates = returnedReminderTemplates($this);
     returnedReminderAsked($this);
 
     expect($question->payload['text'])->toContain($sentence)
         ->and($thought)->toBe([[returnedReminderAsks($question), true]])
         ->and($before)->toBe(1)
-        ->and(returnedReminderTemplates($this))->toBe([null, InvoiceReminderTemplate::NAME]);
+        ->and($templates)->toBe([null, InvoiceReminderTemplate::NAME])
+        ->and(returnedReminderTemplates($this))->toBe([...$templates, InvoiceReminderTemplate::NAME]);
 });
 
-it('karta s připomínkou vznikla těsně před otázkou: řemeslník ji schválit smí a „ano“ na otázku pak nic nepošle', function () {
-    returnedReminderQueued($this);
+it('karta s připomínkou vznikla těsně před otázkou: řemeslník ji schválit smí, a ať schválí obojí v jakémkoli pořadí, odejde jedna', function (string $template, bool $cardFirst) {
+    if ($template === InvoiceNextReminderTemplate::NAME) {
+        returnedReminderFirstSent($this);
+    }
+    $sent = ($this->statuses)();
+    returnedReminderQueued($this, $template);
     $payment = ($this->pay)();
     InvoiceReminders::consume();
     Outbound::dispatch('2026-11-24 08:00');
     InvoiceReminders::consume();
     ($this->reverse)($payment);
     Outbound::at('2026-11-24 09:00');
-    returnedReminderThought($this);
+    returnedReminderThought($this, $template);
     InvoiceReminders::consume();
     [$card, $question] = ($this->waiting)();
+    [$one, $two] = $cardFirst ? [$card, $question] : [$question, $card];
 
-    ($this->answer)($card->id, ['decision' => 'approve']);
+    Outbound::at('2026-11-24 09:05');
+    ($this->answer)($one->id, ['decision' => 'approve']);
     Outbound::dispatch('2026-11-24 09:10');
-    ($this->answer)($question->id, ['decision' => 'approve']);
+    ($this->answer)($two->id, ['decision' => 'approve']);
     Outbound::dispatch('2026-11-24 09:20');
 
-    expect(($this->statuses)())->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent])
-        ->and(CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($question->id))))
-        ->toBe('Schváleno, ale nešlo to: Neodešla, protože k téže faktuře mezitím odešla nebo čeká na odeslání jiná připomínka.');
+    expect(($this->statuses)())->toBe([...$sent, ...($cardFirst ? [OutboundStatus::Withdrawn, OutboundStatus::Sent] : [OutboundStatus::Sent])])
+        ->and(CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($two->id))))
+        ->toBe('Schváleno, ale nešlo to: '.($cardFirst ? InvoiceStillOpenRecheck::FOLLOWED : TemplateDraft::CHANGED));
+})->with(['první' => InvoiceReminderTemplate::NAME, 'další' => InvoiceNextReminderTemplate::NAME])->with(['napřed kartu' => true, 'napřed otázku' => false]);
+
+it('karta zastarala, protože připomínka mezitím odešla po otázce: na „připomeň“ vznikne nová a po „ano“ odejde', function () {
+    returnedReminderFirstSent($this);
+    returnedReminderQueued($this, InvoiceNextReminderTemplate::NAME);
+    $payment = ($this->pay)();
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 08:00');
+    InvoiceReminders::consume();
+    ($this->reverse)($payment);
+    Outbound::at('2026-11-24 09:00');
+    returnedReminderThought($this, InvoiceNextReminderTemplate::NAME);
+    InvoiceReminders::consume();
+    [$card, $question] = ($this->waiting)();
+    Outbound::at('2026-11-24 09:05');
+    ($this->answer)($question->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:10');
+
+    returnedReminderAsked($this);
+    $new = array_values(array_filter(($this->waiting)(), fn (Proposal $waiting): bool => $waiting->id !== $card->id));
+    ($this->answer)($new[0]->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:20');
+
+    expect(($this->statuses)())->toBe([OutboundStatus::Sent, OutboundStatus::Sent, OutboundStatus::Sent]);
 });
 
 // Review #2453 kolo 2, L2: rozhoduje, kdy připomínka odešla, ne kdy vznikla.

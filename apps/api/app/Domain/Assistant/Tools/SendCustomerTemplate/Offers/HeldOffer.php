@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Proposals\Proposal;
+use Carbon\CarbonInterface;
 
 /**
  * Nabídka šablony, kterou může něco dočasně podržet, i když její tvrzení platí (#1522: připomínka platby čeká, až
@@ -29,4 +30,12 @@ interface HeldOffer extends TemplateOffer
      * @param  array<string, string>  $ids
      */
     public function waitingQuestion(array $ids): ?Proposal;
+
+    /**
+     * Dostal zákazník po okamžiku `$since` k témuž záznamu z `$ids` zprávu téhož účelu, nebo na odeslání čeká? Karta, která
+     * vznikla před ní, už neplatí: řemeslník by jejím schválením poslal totéž podruhé (#2479). Čte ve firmě volajícího.
+     *
+     * @param  array<string, string>  $ids
+     */
+    public function sentSince(array $ids, CarbonInterface $since): bool;
 }

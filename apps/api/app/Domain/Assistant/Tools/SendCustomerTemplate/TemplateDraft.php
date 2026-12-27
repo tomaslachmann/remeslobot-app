@@ -269,7 +269,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
      * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak `null` (zmizelý tah, subjekt, šablona mimo
-     * katalog, tvrzení neplatí nebo jiný text).
+     * katalog, tvrzení neplatí, jiný text, nebo zákazník mezitím totéž dostal, {@see HeldOffer::sentSince()}).
      *
      * @param  array<string, mixed>  $reply
      * @return array{offer: TemplateOffer, ids: array<string, string>, focus: Focus, valid_until: CarbonImmutable|null}|null
@@ -279,12 +279,16 @@ final readonly class TemplateDraft implements ApprovedTemplates
         return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): ?array {
             $template = $reply['template'] ?? null;
             $offer = is_string($template) ? $this->offers->find($template) : null;
-            $focus = $this->cardFocus($companyId, $proposalId);
-            if ($offer === null || $focus === null) {
+            $card = Proposal::query()->find($proposalId, ['id', 'turn_id', 'subject_type', 'subject_id', 'created_at']);
+            $focus = $this->cardFocus($companyId, $card);
+            if ($offer === null || $card?->created_at === null || $focus === null) {
                 return null;
             }
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
+            if ($offer instanceof HeldOffer && $offer->sentSince($ids, $card->created_at)) {
+                return null;
+            }
             $draft = $this->compose($companyId, $offer, $ids, $focus);
             if (is_string($draft) || $draft['text'] !== ($reply['text'] ?? null) || $draft['link']?->ref !== data_get($reply, 'link.ref')) {
                 return null;
@@ -295,15 +299,14 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Ohnisko, nad kterým karta `$proposalId` vznikla: subjekt tahu, který ji založil (karta stojí nad místností, i když tah
+     * Ohnisko, nad kterým karta `$card` vznikla: subjekt tahu, který ji založil (karta stojí nad místností, i když tah
      * běžel nad zakázkou). Karta bez tahu, kterou založil kód (#1522), a karta z rozhovoru s řemeslníkem, jehož subjekt
      * složku nemá (#53), stojí na subjektu karty. `null`, když karta, tah nebo subjekt zmizel.
      *
      * @return Focus|null
      */
-    private function cardFocus(string $companyId, string $proposalId): ?array
+    private function cardFocus(string $companyId, ?Proposal $card): ?array
     {
-        $card = Proposal::query()->find($proposalId, ['id', 'turn_id', 'subject_type', 'subject_id']);
         $origin = $card?->turn_id === null ? $card : TurnRecord::query()->find($card->turn_id);
 
         if ($origin instanceof TurnRecord && app(DossierSubjects::class)->find($origin->subject_type) === null) {

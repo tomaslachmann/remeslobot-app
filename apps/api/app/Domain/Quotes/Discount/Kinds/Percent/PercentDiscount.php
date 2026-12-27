@@ -3,13 +3,14 @@
 namespace App\Domain\Quotes\Discount\Kinds\Percent;
 
 use App\Domain\Documents\PriceBases\PriceBasis;
-use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Totals\RecapRow;
 use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Quotes\Discount\Discount;
 
 /**
- * Sleva v procentech, v setinách procenta. Cílem je procento z každé položky, ne částka: haléře, které
- * nejde rozdělit, se nedohánějí ({@see self::target()}).
+ * Sleva v procentech, v setinách procenta. Počítá se ze součtu řádků, jak je zadává základ ceny (half-up na haléř):
+ * procento z ceny bez DPH je totéž procento z ceny s DPH, takže na DPH nezáleží.
  */
 final readonly class PercentDiscount implements Discount
 {
@@ -31,29 +32,24 @@ final readonly class PercentDiscount implements Discount
         return $this->basisPoints;
     }
 
-    public function share(ComputedTotals $whole): array
+    public function price(int $entered, RecapRow $row): int
     {
-        return [PriceBasis::WHOLE_BP - $this->basisPoints, PriceBasis::WHOLE_BP];
+        return $entered;
     }
 
-    public function price(ComputedTotals $totals): int
+    public function reduction(int $price): int
     {
-        return $totals->payable;
-    }
-
-    public function target(ComputedTotals $whole): ?int
-    {
-        return null;
-    }
-
-    public function reached(ComputedTotals $whole, ComputedTotals $after): self
-    {
-        return $this;
+        return ExactAmount::mulDiv($price, $this->basisPoints, PriceBasis::WHOLE_BP);
     }
 
     public function meanings(): array
     {
         return [self::WITH_VAT => $this];
+    }
+
+    public function meaning(): string
+    {
+        return self::WITH_VAT;
     }
 
     public function half(): ?self
@@ -64,5 +60,10 @@ final readonly class PercentDiscount implements Discount
     public function spoken(): string
     {
         return SpokenPercent::of($this->basisPoints);
+    }
+
+    public function label(bool $taxed): string
+    {
+        return $this->spoken();
     }
 }

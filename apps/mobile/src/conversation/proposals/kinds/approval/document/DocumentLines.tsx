@@ -12,7 +12,7 @@ const texts = proposalTexts.document;
 /** Část celého náhledu nad rámec položek (odběratel, platba, upozornění): nadpis a popisky s hodnotami. */
 export type DocumentSection = { readonly title: string; readonly figures: readonly DocumentFigure[] };
 
-/** Úprava položky ťuknutím (#1510): která se právě upravuje a pole, které se pod ní ukáže. Bez něj jsou položky jen k čtení. */
+/** Úprava položky ťuknutím (#1510): která se právě upravuje (pořadí mezi řádky karty) a pole, které se pod ní ukáže. Bez něj jsou položky jen k čtení. */
 export type LineEdit = {
   readonly onPress: (index: number) => void;
   readonly hint: string;
@@ -31,14 +31,15 @@ type Props = {
 /** Položky a rekapitulace DPH jako řádky seznamu; podržení kteréhokoli otevře celý náhled. */
 function figureRows({ lines, recap }: DocumentFigures, onHold: () => void, lineEdit: LineEdit | undefined) {
   return [
-    ...lines.flatMap(({ name, quantity, vat, estimated, total }, index) => [
+    ...lines.flatMap(({ name, quantity, vat, estimated, discount, total }, index) => [
       <ListRow
         key={`line-${index}`}
         title={name}
-        subtitle={[quantity, ...(vat === undefined ? [] : [vat]), ...(estimated ? [texts.estimated] : [])].join(' · ')}
+        subtitle={[...(quantity === undefined ? [] : [quantity]), ...(vat === undefined ? [] : [vat]), ...(estimated ? [texts.estimated] : [])].join(' · ')}
         trailing={{ kind: 'price', price: total }}
         onLongPress={onHold}
-        {...(lineEdit ? { onPress: () => lineEdit.onPress(index), hint: lineEdit.hint, disabled: lineEdit.disabled } : {})}
+        // Řádek slevy tvoří server (#2444): je vidět, ale ťuknutím se neupravuje.
+        {...(lineEdit && !discount ? { onPress: () => lineEdit.onPress(index), hint: lineEdit.hint, disabled: lineEdit.disabled } : {})}
       />,
       ...(lineEdit?.editing === index ? [lineEdit.editor] : []),
     ]),

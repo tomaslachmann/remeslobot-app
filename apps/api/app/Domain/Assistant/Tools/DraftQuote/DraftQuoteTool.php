@@ -30,6 +30,10 @@ use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\DiscountLines;
+use App\Domain\Quotes\Discount\Targets\DiscountTarget;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
@@ -74,6 +78,15 @@ final readonly class DraftQuoteTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string REPLACED = ' Koncept měl i položky, které v novém seznamu nejsou, a ty z něj zmizely: %s. Seznam položek nahrazuje celý koncept; jestli mají platit i ty, řekni to řemeslníkovi a pošli draft_quote znovu se všemi položkami najednou.';
 
+    /** Slevy na položku, která v novém seznamu není (#2444). TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNTS_GONE = ' Sleva na položku, která v nabídce už není, zmizela s ní: %s. Řekni to řemeslníkovi.';
+
+    /** Za odmítnutím, protože sleva nabídky by po úpravě nevyšla (#2444). TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNT_BLOCKS = ' Nabídka má slevu, která po téhle úpravě nevyjde. Řekni to řemeslníkovi a zeptej se, jestli má sleva zmizet, nebo být jiná; slevu změníš nebo zrušíš přes discount_quote a pak pošli úpravu znovu.';
+
+    /** Kódy odmítnutí, za která patří {@see self::DISCOUNT_BLOCKS}. */
+    private const array DISCOUNT_CODES = [Discount::OVER_PRICE, DiscountTarget::AMBIGUOUS, DiscountLines::NOTHING, DiscountLines::COMBINED];
+
     /** TODO(#746): změna textu pro model bez evalu. */
     /** Karty nabídky, které nová verze předběhne, a co o jejich stažení řekne model. */
     public const array STALE_CARDS = [
@@ -85,6 +98,7 @@ final readonly class DraftQuoteTool implements TurnTool
         .'Novou nabídku: pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou otevřenou zakázku, jinak ti řekne, na co se zeptat. Zakázku kvůli nabídce nezakládej. '
         .'Úpravu (jiná cena, položka navíc nebo pryč): pošli quote_id nabídky z výsledku tohoto nástroje; bez quote_id se zapíše do rozpracovaného konceptu nabídky zakázky, a jen když žádný není, vznikne nová nabídka. '
         .'Seznam položek je vždy úplný a nahradí položky nabídky, takže pošli všechny položky, které v ní mají být, i ty dřívější. '
+        .'Řádky slev (v záznamu nabídky mají origin discount) mezi položky neposílej: slevu si nabídka drží sama a po úpravě ji nástroj dopočítá znovu; slevu měníš přes discount_quote. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
@@ -159,9 +173,10 @@ final readonly class DraftQuoteTool implements TurnTool
         if ($prepared instanceof ToolOutcome) {
             return $prepared;
         }
-        [$command, $before, $lines] = $prepared;
+        [$command, $before, $lines, $discounts] = $prepared;
         $result = $this->actions->run($run->actor(), $command, $key);
         $replaced = $result->ok() && $before !== [] ? ReplacedLines::sentence($before, $lines, self::REPLACED) : '';
+        $replaced .= $result->ok() ? CompanyContext::run($company, fn (): string => self::discountsGone($discounts, $result)) : '';
         // Nová verze předběhla čekající karty nabídky (#1531, #1541): stáhnou se, ať řemeslník neschvaluje starou.
         $version = $result->data['version'] ?? null;
         $stale = $result->ok() && $command instanceof EditQuote && is_int($version) ? $this->quoteCards->withdrawStale($run, $command->quoteId, $version, self::STALE_CARDS) : '';
@@ -173,7 +188,8 @@ final readonly class DraftQuoteTool implements TurnTool
      * Příkaz zápisu, položky upravované verze a nové položky, nebo rada modelu: nabídka z `quote_id`, jinak zakázka a její
      * rozpracovaný koncept, položky a platnost.
      *
-     * @return array{0: CreateQuote|EditQuote, 1: list<DraftLine>, 2: list<DraftLine>}|ToolOutcome
+     * @return array{0: CreateQuote|EditQuote, 1: list<DraftLine>, 2: list<DraftLine>, 3: list<AppliedDiscount>}|ToolOutcome položky a slevy
+     *                                                                                                                       jsou z verze před úpravou
      */
     private function prepare(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
@@ -207,18 +223,35 @@ final readonly class DraftQuoteTool implements TurnTool
         $content = $priced->quoteContent($validUntil);
         $command = $quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content);
 
-        return [$command, $current === null ? [] : DraftLines::ofRevision($current), $priced->lines];
+        return [$command, $current === null ? [] : DraftLines::ofRevision($current), $priced->lines, $current?->discounts() ?? []];
+    }
+
+    /**
+     * Věta o slevách, které verze před úpravou měla a zapsaná verze nemá: sleva na položku, která v seznamu není.
+     *
+     * @param  list<AppliedDiscount>  $before
+     */
+    private static function discountsGone(array $before, Result $result): string
+    {
+        $revisionId = $result->data['revision_id'] ?? null;
+        $kept = QuoteRevision::query()->whereKey(is_string($revisionId) ? $revisionId : '')->first()?->discounts() ?? [];
+        $gone = array_filter($before, fn (AppliedDiscount $discount): bool => ! in_array($discount, $kept, false));
+
+        return $gone === [] ? '' : sprintf(self::DISCOUNTS_GONE, implode('; ', array_map(fn (AppliedDiscount $discount): string => $discount->spoken(), $gone)));
     }
 
     /** Výsledek zápisu pro model: nabídka, verze a součty z uložené verze, nebo důvod odmítnutí. */
     private function outcome(Result $result, bool $intoDraft, string $replaced): ToolOutcome
     {
         if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, ($result->data['code'] ?? null) === 'quote_closed' ? self::CLOSED : QuoteJob::NOT_DRAFTED.(string) $result->reason);
+            $code = $result->data['code'] ?? null;
+
+            return ToolOutcome::fromAction($result, $code === 'quote_closed' ? self::CLOSED : QuoteJob::NOT_DRAFTED.(string) $result->reason.(in_array($code, self::DISCOUNT_CODES, true) ? self::DISCOUNT_BLOCKS : ''));
         }
         $revisionId = $result->data['revision_id'] ?? null;
         $revision = QuoteRevision::query()->whereKey(is_string($revisionId) ? $revisionId : '')->firstOrFail();
-        $estimated = array_column(array_filter($revision->lines(), fn (array $line) => ($line['vat_estimated'] ?? false) === true), 'position');
+        // Pořadí mezi položkami, jak je model poslal: řádky slev mezi ně nepatří.
+        $estimated = array_map(fn (int $index): int => $index + 1, array_keys(array_filter($revision->items(), fn (array $line) => ($line['vat_estimated'] ?? false) === true)));
         $listed = SourcedResult::of(self::NAME, [
             'quote_id' => $revision->quote_id,
             'version' => $result->data['version'] ?? null,
@@ -227,7 +260,7 @@ final readonly class DraftQuoteTool implements TurnTool
             'payable_said' => $revision->spokenPayable(),
             'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
         ]);
-        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(fn (mixed $position) => is_int($position) ? (string) $position : '', $estimated)));
+        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', $estimated));
 
         return new ToolOutcome($listed->text."\n\n".self::DRAFTED.($intoDraft ? self::INTO_DRAFT : '').$vat.$replaced, actionInvocationId: $result->invocationId);
     }

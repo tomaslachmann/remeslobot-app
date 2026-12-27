@@ -5,8 +5,15 @@ use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
+use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +48,7 @@ use Tests\Support\Quotes;
  * | zastaralá verze nebo přijatá nabídka a k tomu neplatná sazba | 409, nebo `quote_closed`: konečný stav a konflikt mají přednost před odmítnutím položky |
  * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
  * | platnost mezitím uplynula (nabídku by nešlo poslat) | 200 jako u faktury: položky zapsané, karta jen stažená s důvody, nová nevznikne, odpověď nese `blockers`; opakování se stejným klíčem tentýž výsledek |
+ * | nabídka se slevou (#2444) | telefon posílá jen položky; slevy zůstanou, řádky slev se dopočítají znovu, sleva na položku jde za přejmenovanou položkou; úprava, po které je sleva větší než cena, se nezapíše |
  * | karta cizí firmy | 404, nic se nezmění |
  */
 
@@ -226,6 +234,39 @@ it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpově
         ->and($again->json())->toBe($response->json())
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(1)
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EditQuote::class)->where('outcome', 'ok')->count()))->toBe(1);
+});
+
+it('nabídka se slevou: úprava položky slevu nechá, řádek slevy se dopočítá znovu a jde za přejmenovanou položkou (#2444)', function () {
+    $job = Quotes::load($this->company, $this->quote)->job_id;
+    $content = Quotes::content()->withDiscounts([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem('Pokládka vinylu')), new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    $this->quote = (string) CompanyActions::run($this->company, new CreateQuote($job, $content))->data['quote_id'];
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
+    $old = ($this->card)();
+    $shown = Proposals::load($this->company, $old)->payload['command']['input']['preview']['lines'];
+
+    // Telefon posílá jen položky, řádky slev ne.
+    $response = quoteCardLinesRequest($this, $old, 1, [['name' => 'Vinyl Premium', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => 40000, 'vat_code' => null]])->assertOk();
+    $preview = Proposals::load($this->company, (string) $response->json('proposal_id'))->payload['command']['input']['preview'];
+
+    // 8 000 − 10 % (800) − 500 Kč.
+    expect(array_map(fn (array $line) => [$line['name'], $line['discount'] ?? false], $shown))->toBe([['Pokládka vinylu', false], ['Sleva 10 % – Pokládka vinylu', true], ['Sleva 500 Kč', true]])
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['origin']], Quotes::lines($this->company, $this->quote)))->toBe([['Vinyl Premium', 40000, 'said'], ['Sleva 10 % – Vinyl Premium', -80000, 'discount'], ['Sleva 500 Kč', -50000, 'discount']])
+        ->and($preview['payable'])->toBe(670000)
+        ->and(array_map(fn (array $line) => [$line['name'], $line['total'], $line['discount'] ?? false], $preview['lines']))->toBe([['Vinyl Premium', 800000, false], ['Sleva 10 % – Vinyl Premium', -80000, true], ['Sleva 500 Kč', -50000, true]]);
+});
+
+it('nabídka se slevou: úprava, po které je sleva větší než cena, se nezapíše (#2444)', function () {
+    $job = Quotes::load($this->company, $this->quote)->job_id;
+    $this->quote = (string) CompanyActions::run($this->company, new CreateQuote($job, Quotes::content()->withDiscounts([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)])))->data['quote_id'];
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
+    $old = ($this->card)();
+
+    $response = quoteCardLinesRequest($this, $old, 1, ($this->lines)(2000))->assertStatus(422);
+
+    expect($response->json('code'))->toBe(Discount::OVER_PRICE)
+        ->and($response->json('message'))->toBe('Sleva 500 Kč je větší než cena 400 Kč, ze které se odečítá.')
+        ->and(quoteCardLinesStored($this))->toBe([[35000, 'said'], [-50000, 'discount']])
+        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('karta cizí firmy: 404 a nic se nezmění', function () {

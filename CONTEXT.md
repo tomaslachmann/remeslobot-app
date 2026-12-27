@@ -428,6 +428,11 @@ Jeden řádek nabídky nebo dokladu: popis, množství, jednotka, cena, sazba DP
 _Kód_: LineItem
 _Avoid_: řádek, produkt
 
+**Sleva z nabídky**:
+Sleva, kterou řemeslník dá z celé nabídky nebo z jedné její položky, v procentech nebo v korunách. Je to vždycky samostatný řádek se zápornou částkou: z celé nabídky na konci položek, z jedné položky hned pod ní; ceny položek se kvůli slevě nemění (zakladatel 27. 12. 2026, nahrazuje „snížit ceny položek“ ze 17. 12. 2026). Řádek se jmenuje „Sleva 500 Kč“, „Sleva 10 %“, u plátce „Sleva 500 Kč s DPH“ a u položky „Sleva 10 % – Obklad“; u nabídky s víc sazbami DPH je řádek na každou sazbu. Koruny u plátce jsou z ceny s DPH, bez DPH jen když to řemeslník řekne. Nabídka si pamatuje, co řemeslník řekl, a řádky slev dopočítá kód při každé úpravě: koruny zůstanou, procenta se přepočtou, sleva na položku zmizí s položkou. Sleva větší než cena, ze které se odečítá, ani sleva, u které není jasné, z čeho se počítá (procenta z celé nabídky vedle slevy na položku), se nezapíše a parťák se zeptá. Řádek slevy není položka: řemeslník ho neupravuje, slevu mění nebo ruší větou.
+_Kód_: AppliedDiscount, DiscountLines
+_Avoid_: rabat, zlevněná položka, snížená cena položky
+
 **Ceník**:
 Řemeslníkem potvrzené ceny s jednotkou, ze kterých parťák smí počítat. Cenu, která v ceníku potvrzená není, parťák zákazníkovi nikdy neřekne.
 _Kód_: PriceList

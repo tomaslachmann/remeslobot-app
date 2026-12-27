@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantMode;
@@ -10,9 +11,6 @@ use App\Domain\Assistant\Modes\Customer\InFlight\AnswersWaiting;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Company\Company;
-use App\Domain\Dictation\Preview\CompanyPrices;
-use App\Domain\Documents\Drafts\DraftLine;
-use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
@@ -57,21 +55,21 @@ use Tests\Support\Rooms;
 
 /*
  * Sleva do nabídky jako nová verze (#1537, story #47 UC-5): řemeslník na kartě předání slevy ťukne na volbu a Bára
- * z odeslané verze zapíše novou verzi se sníženými cenami položek (zakladatel 17. 12. 2026: „Snížit ceny položek
- * (Doporučeno)“) a navrhne mu kartu „Poslat nabídku?“ s podpisem. Nabídka z `Quotes::content()` je 20 m² po 350 Kč,
+ * z odeslané verze zapíše novou verzi s řádkem slevy na konci položek (zakladatel 27. 12. 2026, #2444: sleva je vždycky
+ * řádek dokladu; nahrazuje „Snížit ceny položek“ ze 17. 12. 2026) a navrhne mu kartu „Poslat nabídku?“ s podpisem. Nabídka z `Quotes::content()` je 20 m² po 350 Kč,
  * 7 000 Kč (neplátce, převodem, platnost do 5. 12.).
  *
  * | Situace | Výsledek |
  * |---|---|
- * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; slevu zákazník dostane nabídkou z té karty, navazující tah nevznikne (#1819, živé přehrání #2336 K4c a K4d) |
+ * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky s týmiž cenami a za nimi řádek „Sleva 5 %“ se zápornou částkou, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; slevu zákazník dostane nabídkou z té karty, navazující tah nevznikne (#1819, živé přehrání #2336 K4c a K4d) |
  * | kartu k odeslání řemeslník odmítl | navazující tah nevznikne ani potom |
  * | karta k odeslání čeká | drží každou další zprávu témuž zákazníkovi (review #2361 S1); po odmítnutí už ne |
  * | ťuknutí je zapsané, příkaz ještě neběžel | odpověď se už předává, další zpráva čeká (L2) |
  * | zákazník se po ťuknutí ozve | jeho tah ví jen, že řemeslník odpověděl na slevu a zpráva neodešla (S2) |
  * | myšlení po ťuknutí | nečeká na navazující tah, který nevznikne (L3); po „Bez slevy“ čeká |
  * | z provedení vznikla karta, která zákazníkovi zprávu nenese | odpověď předá navazující tah |
- * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř a cena zůstane mezi 0 a původní cenou (položka za 0 Kč ani levná položka nezdraží); jinak zůstane a volba ukazuje tutéž částku jako verze |
- * | množství s desetinami (2,5 m², 0,5 h) | volba i verze vyjdou stejně, rozdíl nese položka, u které vyjde |
+ * | dvě sazby DPH | řádek slevy pro každou sazbu, sleva se mezi ně dělí podle jejich podílu na ceně |
+ * | haléře, množství s desetinami, položka za 0 Kč | ceny položek se nemění, sleva je zaokrouhlená jednou z celé ceny a volba ukazuje tutéž částku jako verze |
  * | zákazník nabídku mezi kartou a ťuknutím odmítl | verze se slevou vznikne a karta k odeslání taky: sleva je odpověď na odmítnutí |
  * | souhlas s kartou s podpisem | odejde verze se slevou |
  * | bez slevy, vlastní slova | nabídka se nemění, karta k odeslání nevznikne |
@@ -79,8 +77,8 @@ use Tests\Support\Rooms;
  * | nad verzí z volby je koncept | koncept se nepřepíše, karta k odeslání nevznikne, odpověď zákazníkovi nejde |
  * | platnost uplynula / nabídka přijatá mezi kartou a ťuknutím | verze nevznikne, karta předání `failed` s důvodem, zákazníkovi nic |
  * | přehrání příkazu po zápisu | druhé `ok`, jedna verze, jedna karta k odeslání |
- * | druhá sleva po odeslané první | další verze ze zlevněných cen; čekající starší karta k odeslání téže nabídky se stáhne |
- * | přijatá zlevněná nabídka | položky jdou do faktury i do další úpravy nabídky se sníženými cenami |
+ * | druhá sleva po odeslané první | další verze s druhým řádkem slevy z ceny po první; čekající starší karta k odeslání téže nabídky se stáhne |
+ * | přijatá nabídka se slevou | faktura se z ní zatím nevystaví (navazující PR k #2444): položky se nepřevezmou a Bára dostane důvod |
  */
 
 uses(CleanDatabase::class);
@@ -132,19 +130,20 @@ function discountVersionSendCards(Company $company): Collection
     return discountVersionProposals($company, 'approval')->filter(fn (Proposal $card) => data_get($card->payload, 'command.type') === SendQuoteCommand::NAME)->values();
 }
 
-it('ťuknutí na volbu se slevou: nová verze se sníženou cenou položky a karta „Poslat nabídku?“ s podpisem', function () {
+it('ťuknutí na volbu se slevou: nová verze s řádkem slevy a karta „Poslat nabídku?“ s podpisem', function () {
     [$quote, $card] = discountVersionCard($this->company, $this->room);
 
     discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
 
     $revision = Quotes::revision($this->company, $quote);
-    $lines = array_map(fn (array $line) => [$line['name'], $line['quantity'], $line['unit'], $line['unit_price'], $line['vat_mode']], Quotes::lines($this->company, $quote));
+    $lines = array_map(fn (array $line) => [$line['name'], $line['quantity'], $line['unit'], $line['unit_price'], $line['vat_mode'], $line['origin']], Quotes::lines($this->company, $quote));
     $send = discountVersionSendCards($this->company)->sole();
     expect($revision->revision_no)->toBe(2)
         ->and($revision->sent_at)->toBeNull()
         ->and($revision->totals['payable'])->toBe(665000)
         ->and($revision->valid_until)->toBe('2026-12-05')
-        ->and($lines)->toBe([['Pokládka vinylu', '20.000', 'square_metre', 33250, 'non_payer']])
+        ->and($lines)->toBe([['Pokládka vinylu', '20.000', 'square_metre', 35000, 'non_payer', 'said'], ['Sleva 5 %', '1.000', 'lump_sum', -35000, 'non_payer', 'discount']])
+        ->and($revision->discounts)->toEqual([['discount_bp' => 500, 'vat' => 'with_vat', 'target' => 'quote']])
         ->and(Quotes::load($this->company, $quote)->state)->toBe(Quote::SENT)
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($send->subject_type)->toBe('conversation')
@@ -293,7 +292,7 @@ it('souhlas s kartou s podpisem odešle verzi se slevou', function () {
         ->and(CompanyContext::run($this->company->id, fn () => app(AnswerRelay::class)->state(Proposals::load($this->company, $card))))->toBe(AnswerRelay::SENT);
 });
 
-it('nová verze vyjde přesně na částku z volby: DPH po sazbách, ceny s daní, hotovost, rozdíl zaokrouhlení', function (QuoteContent $content, string $option, int $payable, array $prices) {
+it('nová verze vyjde přesně na částku z volby: řádek slevy po sazbách, ceny s daní, hotovost, haléře', function (QuoteContent $content, string $option, int $payable, array $prices) {
     [$quote, $card] = discountVersionCard($this->company, $this->room, $content);
 
     discountVersionAnswer($this->company, $card, ['option' => $option]);
@@ -303,18 +302,22 @@ it('nová verze vyjde přesně na částku z volby: DPH po sazbách, ceny s dan�
     expect($revision->revision_no)->toBe(2)
         ->and($revision->totals['payable'])->toBe($payable)
         ->and(array_column($lines, 'unit_price'))->toBe($prices)
-        ->and(array_column($lines, 'quantity'))->toBe(array_map(fn (QuoteLine $line) => number_format((float) $line->quantity, 3, '.', ''), $content->lines))
+        ->and(array_column(array_slice($lines, 0, count($content->lines)), 'quantity'))->toBe(array_map(fn (QuoteLine $line) => number_format((float) $line->quantity, 3, '.', ''), $content->lines))
         ->and(discountVersionSendCards($this->company))->toHaveCount(1);
 })->with([
-    'plátce, 21 % a 12 %' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35000, 'standard', 'standard'], ['Lišty', '10.000', 10000, 'standard', 'reduced']]), 'Po slevě 10 %: 8 631 Kč s DPH', 863100, [31500, 9000]],
-    'plátce, ceny s daní' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35000, 'standard', 'standard'], ['Lišty', '10.000', 10000, 'standard', 'reduced']], 'gross'), 'Po slevě 5 %: 7 600 Kč s DPH', 760000, [33250, 9500]],
-    'plátce hotově, dvě sazby' => [fn () => discountVersionContent([['Pokládka vinylu', '3.000', 33333, 'standard', 'standard'], ['Lišty', '1.000', 10001, 'standard', 'reduced']], payment: PaymentMethod::Cash), 'Po slevě 5 %: 1 256 Kč s DPH', 125600, [31666, 9501]],
-    'hotově se zaokrouhlí na koruny, rozdíl 20 m² nenese' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35050, 'non_payer', null]], payment: PaymentMethod::Cash), 'Po slevě 5 %: 6 660 Kč', 666000, [33298]],
-    'tři položky po 333,33 Kč' => [fn () => discountVersionContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), 'Po slevě 5 %: 949,98 Kč', 94998, [31666, 31666, 31666]],
-    'rozdíl haléře nese první položka, u které vyjde' => [fn () => discountVersionContent([['Montáž', '3.000', 33333, 'non_payer', null], ['Doprava', '1.000', 10001, 'non_payer', null]]), 'Po slevě 5 %: 1 045 Kč', 104500, [31666, 9502]],
-    'položka za 0 Kč rozdíl nenese' => [fn () => discountVersionContent([['Doprava', '1.000', 0, 'non_payer', null], ['Pokládka vinylu', '20.000', 35011, 'non_payer', null]]), 'Po slevě 5 %: 6 652 Kč', 665200, [0, 33260]],
-    'levná položka nezdraží' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35011, 'non_payer', null], ['Hmoždinka', '1.000', 100, 'non_payer', null]]), 'Po slevě 5 %: 6 652,95 Kč', 665295, [33260, 95]],
-    'množství s desetinami' => [fn () => discountVersionContent([['Pokládka vinylu', '2.500', 35011, 'non_payer', null], ['Práce', '0.500', 45033, 'non_payer', null]]), 'Po slevě 5 %: 1 045,43 Kč', 104543, [33260, 42786]],
+    // Ceny položek zůstávají, za nimi řádky slev: 10 % ze 7 000 a z 1 000 Kč bez DPH.
+    'plátce, 21 % a 12 %' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35000, 'standard', 'standard'], ['Lišty', '10.000', 10000, 'standard', 'reduced']]), 'Po slevě 10 %: 8 631 Kč s DPH', 863100, [35000, 10000, -70000, -10000]],
+    'plátce, ceny s daní' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35000, 'standard', 'standard'], ['Lišty', '10.000', 10000, 'standard', 'reduced']], 'gross'), 'Po slevě 5 %: 7 600 Kč s DPH', 760000, [35000, 10000, -35000, -5000]],
+    // 5 % z 1 100 Kč je 55 Kč: 49,9995 a 5,0005 Kč, haléř navíc dostane větší zbytek. 949,99 + 95,01 + DPH 199,50 + 11,40 = 1 255,90 Kč.
+    'plátce hotově, dvě sazby' => [fn () => discountVersionContent([['Pokládka vinylu', '3.000', 33333, 'standard', 'standard'], ['Lišty', '1.000', 10001, 'standard', 'reduced']], payment: PaymentMethod::Cash), 'Po slevě 5 %: 1 256 Kč s DPH', 125600, [33333, 10001, -5000, -500]],
+    'hotově se zaokrouhlí na koruny' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35050, 'non_payer', null]], payment: PaymentMethod::Cash), 'Po slevě 5 %: 6 660 Kč', 666000, [35050, -35050]],
+    // 5 % z 999,99 Kč je 49,9995 Kč, tedy 50 Kč.
+    'tři položky po 333,33 Kč' => [fn () => discountVersionContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), 'Po slevě 5 %: 949,99 Kč', 94999, [33333, 33333, 33333, -5000]],
+    'dvě položky, jeden řádek slevy' => [fn () => discountVersionContent([['Montáž', '3.000', 33333, 'non_payer', null], ['Doprava', '1.000', 10001, 'non_payer', null]]), 'Po slevě 5 %: 1 045 Kč', 104500, [33333, 10001, -5500]],
+    'položka za 0 Kč' => [fn () => discountVersionContent([['Doprava', '1.000', 0, 'non_payer', null], ['Pokládka vinylu', '20.000', 35011, 'non_payer', null]]), 'Po slevě 5 %: 6 652,09 Kč', 665209, [0, 35011, -35011]],
+    'levná položka' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35011, 'non_payer', null], ['Hmoždinka', '1.000', 100, 'non_payer', null]]), 'Po slevě 5 %: 6 653,04 Kč', 665304, [35011, 100, -35016]],
+    // 875,28 + 225,17 = 1 100,45 Kč; 5 % je 55,0225 Kč, tedy 55,02 Kč.
+    'množství s desetinami' => [fn () => discountVersionContent([['Pokládka vinylu', '2.500', 35011, 'non_payer', null], ['Práce', '0.500', 45033, 'non_payer', null]]), 'Po slevě 5 %: 1 045,43 Kč', 104543, [35011, 45033, -5502]],
 ]);
 
 it('bez slevy nebo vlastními slovy se nabídka nemění a karta k odeslání nevznikne', function (array $answer, int $relayed) {
@@ -403,7 +406,7 @@ it('přehrání příkazu po zápisu verze: druhé ok, jedna verze a jedna karta
         ->and(discountVersionSendCards($this->company))->toHaveCount(1);
 });
 
-it('druhá sleva po odeslané první: verze ze zlevněných cen, starší čekající karta k odeslání se stáhne', function () {
+it('druhá sleva po odeslané první: druhý řádek slevy z ceny po první, starší čekající karta k odeslání se stáhne', function () {
     [$quote, $card] = discountVersionCard($this->company, $this->room);
     discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
     $older = discountVersionSendCards($this->company)->sole();
@@ -422,32 +425,31 @@ it('druhá sleva po odeslané první: verze ze zlevněných cen, starší čekaj
     $cards = discountVersionSendCards($this->company);
     expect($revision->revision_no)->toBe(3)
         ->and($revision->totals['payable'])->toBe(598500)
-        ->and(array_column(Quotes::lines($this->company, $quote), 'unit_price'))->toBe([29925])
+        ->and(array_column(Quotes::lines($this->company, $quote), 'unit_price'))->toBe([35000, -35000, -66500])
         ->and(Proposals::load($this->company, $older->id)->status)->toBe(ProposalStatus::Withdrawn)
         ->and($cards)->toHaveCount(2)
         // Čas testu stojí, karty mají stejný okamžik vzniku: novou pozná podle ID.
         ->and($cards->firstWhere('id', '!==', $older->id)?->status)->toBe(ProposalStatus::Pending);
 });
 
-it('přijatá zlevněná nabídka: faktura i další úprava nabídky vezmou snížené ceny', function () {
+it('přijatá nabídka se slevou: položky se do faktury zatím nepřevezmou a je vidět proč', function () {
     [$quote, $card] = discountVersionCard($this->company, $this->room);
     discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
     expect(Quotes::run($this->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     Quotes::setState($this->company, $quote, Quote::ACCEPTED);
 
-    // Faktura z přijaté nabídky (#1539) i nástroj `draft_quote` oceňují položky přes `DraftLines::priced()`.
-    $priced = CompanyContext::run($this->company->id, function () use ($quote) {
-        $prices = CompanyPrices::current([]);
+    $rejection = CompanyContext::run($this->company->id, function () use ($quote): ?Rejection {
+        try {
+            AcceptedQuoteLines::of(Quotes::load($this->company, $quote));
 
-        return DraftLines::priced(AcceptedQuoteLines::of(Quotes::load($this->company, $quote)), $prices, $prices->taxableDate, PaymentMethod::Cashless);
+            return null;
+        } catch (Rejection $rejection) {
+            return $rejection;
+        }
     });
-    Quotes::setState($this->company, $quote, Quote::SENT);
-    $edited = CompanyActions::run($this->company, new EditQuote($quote, 4, $priced->quoteContent('2026-12-05')));
 
-    expect($priced->totals->payable)->toBe(665000)
-        ->and(array_map(fn (DraftLine $line) => $line->unitPrice, $priced->lines))->toBe([33250])
-        ->and($edited->ok())->toBeTrue()
-        ->and(Quotes::revision($this->company, $quote)->totals['payable'])->toBe(665000);
+    expect($rejection?->reasonCode)->toBe(AcceptedQuoteLines::DISCOUNTED)
+        ->and($rejection?->getMessage())->toBe('Přijatá nabídka má slevu a fakturu z nabídky se slevou zatím vystavit neumím, položky z ní se proto nepřevezmou.');
 });
 
 it('příkaz slevy odmítne částku, která nesedí s novou verzí', function () {

@@ -3,16 +3,16 @@
 namespace App\Domain\Quotes\Discount\Kinds\Amount;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\RecapRow;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Quotes\Discount\Discount;
 
 /**
  * Sleva v korunách („dej mu pětistovku dolů“, #2444), v haléřích. O tolik klesne částka, kterou zákazník zaplatí, tedy
- * u plátce včetně DPH; s `$beforeVat` klesne o tolik základ daně a DPH se dopočítá z něj. Ceny všech položek klesnou ve
- * stejném poměru jako u procent (zakladatel 17. 12. 2026: „Snížit ceny položek (Doporučeno)“).
+ * u plátce včetně DPH (zakladatel 27. 12. 2026: „Z ceny s DPH (Recommended)“); s `$beforeVat` klesne o tolik základ
+ * daně a DPH se dopočítá z něj, jen když to řemeslník výslovně řekl.
  *
- * Uložená hodnota (volba na kartě, žádost zákazníka) je vždy z částky k zaplacení: tu zákazník v nabídce vidí.
+ * Uložená hodnota na kartě a v žádosti zákazníka je vždy z částky k zaplacení: tu zákazník v nabídce vidí.
  */
 final readonly class AmountDiscount implements Discount
 {
@@ -34,36 +34,28 @@ final readonly class AmountDiscount implements Discount
         return $this->amount;
     }
 
-    public function share(ComputedTotals $whole): array
+    public function price(int $entered, RecapRow $row): int
     {
-        $price = $this->price($whole);
+        return $this->beforeVat ? $row->base : $row->total;
+    }
+
+    public function reduction(int $price): int
+    {
         if ($this->amount > $price) {
-            throw new Rejection(self::OVER_PRICE, sprintf('Sleva %s je větší než cena nabídky %s.', $this->spoken(), SpokenAmount::of($price, 'CZK')));
+            throw new Rejection(self::OVER_PRICE, sprintf('Sleva %s je větší než cena %s, ze které se odečítá.', $this->spoken(), SpokenAmount::of($price, 'CZK')));
         }
 
-        return [$price - $this->amount, $price];
-    }
-
-    public function price(ComputedTotals $totals): int
-    {
-        return $this->beforeVat ? $totals->base : $totals->payable;
-    }
-
-    public function target(ComputedTotals $whole): int
-    {
-        return $this->price($whole) - $this->amount;
-    }
-
-    public function reached(ComputedTotals $whole, ComputedTotals $after): ?self
-    {
-        $amount = $this->price($whole) - $this->price($after);
-
-        return $amount < 1 ? null : new self($amount, $this->beforeVat);
+        return $this->amount;
     }
 
     public function meanings(): array
     {
         return [self::WITH_VAT => new self($this->amount), self::WITHOUT_VAT => new self($this->amount, beforeVat: true)];
+    }
+
+    public function meaning(): string
+    {
+        return $this->beforeVat ? self::WITHOUT_VAT : self::WITH_VAT;
     }
 
     public function half(): ?self
@@ -76,5 +68,10 @@ final readonly class AmountDiscount implements Discount
     public function spoken(): string
     {
         return SpokenAmount::of($this->amount, 'CZK').($this->beforeVat ? ' bez DPH' : '');
+    }
+
+    public function label(bool $taxed): string
+    {
+        return $this->spoken().($taxed && ! $this->beforeVat ? ' s DPH' : '');
     }
 }

@@ -3,14 +3,21 @@ import { amountOf, decimalOf, percentOf } from '@/text/figures';
 
 const texts = proposalTexts.document;
 
-/** Položka dokladu, jak ji karta ukáže: název, „24 m² × 350 Kč“, sazba, příznak odhadu sazby a částka položky. */
+/**
+ * Položka dokladu, jak ji karta ukáže: název, „24 m² × 350 Kč“, sazba, příznak odhadu sazby a částka položky.
+ * Řádek slevy (`discount`, #2444) tvoří server: má jen název, sazbu a zápornou částku a upravit ho nejde.
+ */
 export type DocumentLine = {
   readonly name: string;
-  readonly quantity: string;
+  readonly quantity?: string;
   readonly vat?: string;
   readonly estimated: boolean;
+  readonly discount: boolean;
   readonly total: string;
 };
+
+/** Položky bez řádků slev: jen ty jde upravit a jen ty se počítají jako položky. */
+export const itemsOf = (lines: readonly DocumentLine[]): readonly DocumentLine[] => lines.filter(({ discount }) => !discount);
 
 /** Řádek rekapitulace DPH: sazba, základ a daň. */
 export type DocumentRecap = { readonly vat: string; readonly base: string; readonly tax: string };
@@ -47,11 +54,18 @@ function quantityOf(quantity: string, unit: unknown): string {
   return label === undefined ? quantity : `${quantity} ${label}`;
 }
 
-function lineOf(untaxed: boolean, { name, quantity, unit, unit_price: unitPrice, vat_rate_bp: rate, vat_estimated: estimated, total }: Json): DocumentLine | undefined {
+function lineOf(untaxed: boolean, { name, quantity, unit, unit_price: unitPrice, vat_rate_bp: rate, vat_estimated: estimated, total, discount }: Json): DocumentLine | undefined {
   const amount = typeof quantity === 'string' ? decimalOf(quantity) : undefined;
   if (typeof name !== 'string' || amount === undefined || !isAmount(unitPrice) || !isAmount(rate) || !isAmount(total)) return undefined;
 
-  return { name, quantity: texts.line(quantityOf(amount, unit), amountOf(unitPrice)), ...(untaxed ? {} : { vat: texts.vat(percentOf(rate)) }), estimated: estimated === true, total: amountOf(total) };
+  return {
+    name,
+    ...(discount === true ? {} : { quantity: texts.line(quantityOf(amount, unit), amountOf(unitPrice)) }),
+    ...(untaxed ? {} : { vat: texts.vat(percentOf(rate)) }),
+    estimated: estimated === true,
+    discount: discount === true,
+    total: amountOf(total),
+  };
 }
 
 function recapOf({ vat_rate_bp: rate, base, vat }: Json): DocumentRecap | undefined {

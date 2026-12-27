@@ -147,6 +147,41 @@ it('položku karty nabídky jde přepsat jako na faktuře: odejdou všechny polo
   ]);
 });
 
+/** Nabídka se slevou 10 % na pokládku (#2444): řádek slevy poslal server hned pod položku. */
+const discountedQuote = () =>
+  withPreview(quoteProposal(), (preview) => {
+    const [first, ...rest] = preview.lines as ProposalAnswer[];
+
+    return { ...preview, lines: [first, { name: 'Sleva 10 % – Pokládka vinylu', quantity: '1.000', unit: 'lump_sum', unit_price: -70000, vat_code: 'standard', vat_rate_bp: 2100, vat_estimated: false, total: -84700, discount: true }, ...rest] };
+  });
+
+it('řádek slevy karta ukáže s částkou se znaménkem minus, ale upravit ho nejde a mezi položky se nepočítá (#2444)', async () => {
+  const card = await showEditable(discountedQuote(), vi.fn<Revise>(async () => true));
+  const shown = shownOf(card);
+
+  expect(shown).toEqual(expect.arrayContaining(['Sleva 10 % – Pokládka vinylu', 'DPH 21 %', '−847 Kč']));
+  expect(shown).not.toContain('1 paušál × −700 Kč · DPH 21 %');
+  expect(shown.indexOf('Pokládka vinylu')).toBeLessThan(shown.indexOf('Sleva 10 % – Pokládka vinylu'));
+  expect(shown.indexOf('Sleva 10 % – Pokládka vinylu')).toBeLessThan(shown.indexOf('Doprava'));
+  expect(rowOf(card, 'Sleva 10 %')?.props.onPress).toBeUndefined();
+  expect(rowOf(card, 'Pokládka vinylu')?.props.onPress).toBeDefined();
+  expect(labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel)))).toContain('Ke schválení: Nabídka pro Jana Nováková, +420 777 000 111, 2 položky, cena 9 075 Kč');
+});
+
+it('úprava položky pod řádkem slevy pošle jen položky, řádek slevy ne (#2444)', async () => {
+  const revise = vi.fn<Revise>(async () => true);
+  const card = await showEditable(discountedQuote(), revise);
+
+  await tap(rowOf(card, 'Doprava'));
+  await act(async () => priceField(card)?.props.onChangeText('600'));
+  await tap(buttonNamed(card, 'Uložit'));
+
+  expect(revise).toHaveBeenCalledWith(expect.objectContaining({ id: 'p-quote' }), 1, [
+    { name: 'Pokládka vinylu', quantity: '20.0000', unit: 'square_metre', unit_price: 35000, vat_code: 'standard' },
+    { name: 'Doprava', quantity: '1.0000', unit: 'lump_sum', unit_price: 60000, vat_code: 'standard' },
+  ]);
+});
+
 it('karta opětovného poslání položky upravit nedovolí: položka není k ťuknutí a pole nemá', async () => {
   const card = await showEditable(resendDocumentProposal(), vi.fn<Revise>(async () => true));
 

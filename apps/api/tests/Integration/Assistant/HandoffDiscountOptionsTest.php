@@ -171,9 +171,9 @@ it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřek
     expect($card['answer_options'])->toBe($options);
 })->with([
     'chce 20 %' => [2000, ['Po slevě 20 %: 5 600 Kč', 'Po slevě 10 %: 6 300 Kč', 'Bez slevy: 7 000 Kč']],
-    'chce 12,5 %' => [1250, ['Po slevě 12,5 %: 6 125 Kč', 'Po slevě 6,25 %: 6 562,60 Kč', 'Bez slevy: 7 000 Kč']],
+    'chce 12,5 %' => [1250, ['Po slevě 12,5 %: 6 125 Kč', 'Po slevě 6,25 %: 6 562,50 Kč', 'Bez slevy: 7 000 Kč']],
     'částku neřekl' => [null, ['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč']],
-    'polovina z nejmenší slevy je nula' => [1, ['Po slevě 0,01 %: 6 999,40 Kč', 'Bez slevy: 7 000 Kč']],
+    'polovina z nejmenší slevy je nula' => [1, ['Po slevě 0,01 %: 6 999,30 Kč', 'Bez slevy: 7 000 Kč']],
 ]);
 
 // #2444: zákazník chce slevu v korunách.
@@ -189,7 +189,7 @@ it('sleva v korunách: řemeslník vidí přesnou žádost a volby s částkou, 
 })->with([
     'neplátce, 500 Kč' => [fn () => Quotes::content(), 500, ['Po slevě 500 Kč: 6 500 Kč', 'Po slevě 250 Kč: 6 750 Kč', 'Bez slevy: 7 000 Kč']],
     'plátce, 500 Kč z ceny s DPH' => [fn () => discountOptionsPayer('net'), 500, ['Po slevě 500 Kč: 9 090 Kč s DPH', 'Po slevě 250 Kč: 9 340 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
-    'částka na haléř nevyjde: volba ukáže tu, která vyjde' => [fn () => Quotes::content(), 333.33, ['Po slevě 333,40 Kč: 6 666,60 Kč', 'Po slevě 166,60 Kč: 6 833,40 Kč', 'Bez slevy: 7 000 Kč']],
+    'částka s haléři: sleva je řádek, vyjde přesně' => [fn () => Quotes::content(), 333.33, ['Po slevě 333,33 Kč: 6 666,67 Kč', 'Po slevě 166,66 Kč: 6 833,34 Kč', 'Bez slevy: 7 000 Kč']],
 ]);
 
 it('sleva v korunách větší než cena: žádost je na kartě a řemeslník odpoví vlastními slovy', function () {
@@ -214,7 +214,8 @@ it('ťuknutí na volbu v korunách: nová verze nabídky na haléř podle volby 
 
     $revision = Quotes::revision($company, $this->quote);
     expect([$revision->revision_no, $revision->totals['payable'], $revision->sent_at])->toBe([2, 909000, null])
-        ->and(array_column(Quotes::lines($company, $this->quote), 'price_before_discount'))->toBe([35000, 10000])
+        // Ceny položek zůstávají; 500 Kč s DPH se mezi sazby dělí podle ceny s DPH: 364,97 Kč ve 21 % a 52,13 Kč ve 12 %.
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], Quotes::lines($company, $this->quote)))->toBe([['Pokládka vinylu', 35000, 'standard'], ['Lišty', 10000, 'reduced'], ['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']])
         ->and(CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', SendQuoteCommand::NAME)->count()))->toBe(1);
 });
 
@@ -225,10 +226,10 @@ it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bez
     expect($card['answer_options'])->toBe($options);
 })->with([
     'hotově' => [PaymentMethod::Cash, ['Po slevě 5 %: 6 660 Kč', 'Po slevě 2,5 %: 6 835 Kč', 'Bez slevy: 7 010 Kč']],
-    'převodem' => [PaymentMethod::Cashless, ['Po slevě 5 %: 6 659,60 Kč', 'Po slevě 2,5 %: 6 834,80 Kč', 'Bez slevy: 7 010 Kč']],
+    'převodem' => [PaymentMethod::Cashless, ['Po slevě 5 %: 6 659,50 Kč', 'Po slevě 2,5 %: 6 834,75 Kč', 'Bez slevy: 7 010 Kč']],
 ]);
 
-it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny s daní i bez ní, sleva po položkách', function (Closure $content, array $options) {
+it('volby počítá výpočet dokladu: DPH po sazbách, ceny s daní i bez ní, sleva jednou z celé ceny', function (Closure $content, array $options) {
     [, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content()));
 
     expect($card['answer_options'])->toBe($options);
@@ -237,7 +238,7 @@ it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny 
     'plátce, 21 % a 12 %, hotově' => [fn () => discountOptionsPayer('net', PaymentMethod::Cash), ['Po slevě 10 %: 8 631 Kč s DPH', 'Po slevě 5 %: 9 111 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
     'plátce, ceny s daní' => [fn () => discountOptionsPayer('gross'), ['Po slevě 10 %: 7 200 Kč s DPH', 'Po slevě 5 %: 7 600 Kč s DPH', 'Bez slevy: 8 000 Kč s DPH']],
     'přenesená daňová povinnost: daň odvede zákazník' => [fn () => discountOptionsContent([['Pokládka vinylu', '20.000', 35000, 'reverse_charge_92e', null]]), ['Po slevě 10 %: 6 300 Kč bez DPH', 'Po slevě 5 %: 6 650 Kč bez DPH', 'Bez slevy: 7 000 Kč bez DPH']],
-    'tři položky po 333,33 Kč: sleva se zaokrouhlí u každé' => [fn () => discountOptionsContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), ['Po slevě 10 %: 900 Kč', 'Po slevě 5 %: 949,98 Kč', 'Bez slevy: 999,99 Kč']],
+    'tři položky po 333,33 Kč: sleva se zaokrouhlí jednou' => [fn () => discountOptionsContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), ['Po slevě 10 %: 899,99 Kč', 'Po slevě 5 %: 949,99 Kč', 'Bez slevy: 999,99 Kč']],
 ]);
 
 it('volby jsou z poslední odeslané verze: koncept nad ní je nemění, odeslaná druhá verze ano', function (bool $send, array $options) {
@@ -254,7 +255,7 @@ it('volby jsou z poslední odeslané verze: koncept nad ní je nemění, odeslan
     'odeslaná verze 2' => [true, ['Po slevě 10 %: 9 000 Kč', 'Po slevě 5 %: 9 500 Kč', 'Bez slevy: 10 000 Kč']],
 ]);
 
-it('volby jsou ze sazeb snímku verze: změna tabulky sazeb po odeslání je nezmění', function () {
+it('tabulka sazeb se po odeslání změnila zpětně: volby nejsou, nová verze by na jejich částku nevyšla', function () {
     $company = Companies::create('Hájek podlahy');
     $id = discountOptionsQuote($company, ReplyTurns::room($company), discountOptionsPayer('net'));
     // Zápis vlastníka do sdílené tabulky sazeb úklid nečistí: transakce s rollbackem a čtení týmž spojením.
@@ -272,7 +273,7 @@ it('volby jsou ze sazeb snímku verze: změna tabulky sazeb po odeslání je nez
     }
 
     expect($changed)->toBe(2300)
-        ->and(array_column($fields[HandoffContent::DISCOUNT_OPTIONS] ?? [], 'payable'))->toBe([863100, 911050, 959000]);
+        ->and(array_column($fields[HandoffContent::DISCOUNT_OPTIONS] ?? [], 'payable'))->toBe([]);
 });
 
 it('čeká karta se slevou a odejde nová verze nabídky: řemeslník dostane novou kartu s novými částkami', function () {

@@ -1,11 +1,16 @@
 <?php
 
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
@@ -22,6 +27,8 @@ uses(CleanDatabase::class);
 const QUOTES_MIGRATION = '2026_12_28_000000_create_quotes';
 
 const QUOTE_LINE_ITEM_MIGRATION = '2026_12_29_000000_add_price_list_item_to_quote_lines';
+
+const QUOTE_DISCOUNT_LINES_MIGRATION = '2027_02_27_090000_quote_discount_lines';
 
 it('migrace nabídky se nasadí nad existující firmou a zakázkou bez změny jejich dat', function () {
     $company = Companies::create('Hájek');
@@ -56,6 +63,66 @@ it('odkaz položky nabídky na ceník jde vrátit a znovu nasadit', function () 
 
 it('výčty v CHECKech nabídky se shodují s kódem', function () {
     expect(CheckConstraints::values('quotes_state_check'))->toBe(Quote::STATES)
-        ->and(CheckConstraints::values('quote_lines_origin_check'))->toBe(QuoteLine::ORIGINS)
+        // Řádek slevy (#2444) je původ navíc: mezi původy položek, které smí přijít zvenčí, není.
+        ->and(CheckConstraints::values('quote_lines_origin_check'))->toBe([...QuoteLine::ORIGINS, QuoteLine::DISCOUNT])
         ->and(CheckConstraints::values('quote_lines_unit_check'))->toEqualCanonicalizing(Unit::values());
+});
+
+/**
+ * Nabídka plátce (20 × 350 Kč ve 21 %, 10 × 100 Kč ve 12 %; 9 590 Kč s DPH) se slevou 500 Kč s DPH zapsanou po staru do
+ * cen položek (#2484 před 27. 12. 2026): ceny 331,75 a 94,79 Kč, cena před slevou ve sloupci `price_before_discount`.
+ */
+function legacyDiscountedQuote(object $company, bool $sent): string
+{
+    $content = new QuoteContent([
+        new QuoteLine('Obklad', '20.000', Unit::SquareMetre, 33175, 'standard', 'standard', 'said'),
+        new QuoteLine('Montáž', '10.000', Unit::Piece, 9479, 'standard', 'reduced', 'said'),
+    ], 'net', '2026-11-05', '2026-12-05');
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, People::create($company, 'Jan Novák', $sent ? '777123456' : '777123457')), $content))->data['quote_id'];
+    $owner = DB::connection(Connections::OWNER);
+    $revision = $owner->table('quote_revisions')->where('quote_id', $quote)->value('id');
+    $owner->table('quote_lines')->where('revision_id', $revision)->where('name', 'Obklad')->update(['price_before_discount' => 35000]);
+    $owner->table('quote_lines')->where('revision_id', $revision)->where('name', 'Montáž')->update(['price_before_discount' => 10000]);
+    if ($sent) {
+        expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    }
+
+    return $quote;
+}
+
+it('migrace slevy jako řádku: neodeslaná verze dostane ceny před slevou a řádky slevy, částka se nezmění; odeslaná zůstane', function () {
+    $company = Companies::create('Hájek');
+    $draft = legacyDiscountedQuote($company, sent: false);
+    $sent = legacyDiscountedQuote($company, sent: true);
+    $before = [Quotes::revision($company, $draft)->totals, Quotes::revision($company, $sent)->totals];
+
+    OwnerMigration::down(QUOTE_DISCOUNT_LINES_MIGRATION);
+    OwnerMigration::up(QUOTE_DISCOUNT_LINES_MIGRATION);
+
+    $row = fn (array $line) => [$line['name'], $line['unit_price'], $line['price_before_discount'], $line['vat_code'], $line['origin']];
+    $converted = Quotes::revision($company, $draft);
+    // Sleva zůstává v tom, v čem byla v cenách položek: 365 + 52,10 Kč bez DPH; s DPH je to dál 500 Kč.
+    expect(array_map($row, Quotes::lines($company, $draft)))->toBe([
+        ['Obklad', 35000, null, 'standard', 'said'],
+        ['Montáž', 10000, null, 'reduced', 'said'],
+        ['Sleva 417,10 Kč bez DPH', -36500, null, 'standard', 'discount'],
+        ['Sleva 417,10 Kč bez DPH', -5210, null, 'reduced', 'discount'],
+    ])
+        ->and([$converted->totals['base'], $converted->totals['vat'], $converted->totals['payable']])->toBe([758290, 150710, 909000])
+        ->and([$before[0]['base'], $before[0]['vat'], $before[0]['payable']])->toBe([758290, 150710, 909000])
+        ->and(count($converted->totals['lines']))->toBe(4)
+        ->and($converted->discounts)->toEqual([['discount_amount' => 41710, 'vat' => 'without_vat', 'target' => 'quote']])
+        // Odeslaná verze je neměnná: zůstane se sníženými cenami a bez řádků slevy.
+        ->and(array_map($row, Quotes::lines($company, $sent)))->toBe([['Obklad', 33175, 35000, 'standard', 'said'], ['Montáž', 9479, 10000, 'reduced', 'said']])
+        ->and(Quotes::revision($company, $sent)->totals)->toEqual($before[1])
+        ->and(Quotes::revision($company, $sent)->discounts)->toBe([]);
+});
+
+it('migraci slevy jako řádku nejde vrátit, dokud nabídky řádky slev mají', function () {
+    $company = Companies::create('Hájek');
+    $content = Quotes::content()->withDiscounts([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    CompanyActions::run($company, new CreateQuote(Jobs::create($company, People::create($company, 'Jan Novák', '777123456')), $content));
+
+    expect(fn () => OwnerMigration::down(QUOTE_DISCOUNT_LINES_MIGRATION))->toThrow(RuntimeException::class, 'Nabídky mají řádky slev');
+    expect(Schema::connection(Connections::OWNER)->hasColumn('quote_revisions', 'discounts'))->toBeTrue();
 });

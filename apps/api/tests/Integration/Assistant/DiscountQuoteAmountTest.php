@@ -33,14 +33,15 @@ use Tests\Support\Rules;
 
 /*
  * Sleva z nabídky v korunách řečená větou (`discount_quote`, #2444): táž cesta jako procenta
- * ({@see DiscountQuoteToolTest}), jiný je jen druh slevy. Výpočet na haléř drží `AmountDiscountTest`.
+ * ({@see DiscountQuoteToolTest}), jiný je jen druh slevy. Sleva je řádek nabídky (zakladatel 27. 12. 2026); výpočet na
+ * haléř drží `DiscountLinesTest`, slevu na položku, zrušení a úpravy nabídky se slevou `DiscountQuoteRowsTest`.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | neplátce, „dej mu pětistovku dolů“ | nová verze a karta k odeslání, zákazník ji po odeslání vidí v portálu i v PDF |
- * | plátce a neřekl, jestli s DPH | nezapíše se nic, Bára dostane obě částky; s `amount_vat` se zapíše |
- * | víc cen, ze kterých jde počítat | jako u procent; u plátce k tomu obě částky podle DPH |
- * | částka na haléř nevyjde | nezapíše se nic, Bára dostane blízkou, která vyjde; ta projde |
+ * | neplátce, „dej mu pětistovku dolů“ | nová verze s řádkem „Sleva 500 Kč“ a karta k odeslání; zákazník řádek po odeslání vidí v portálu i v PDF |
+ * | plátce a neřekl, jestli s DPH | sleva je z ceny s DPH, na nic se neptá (zakladatel 27. 12. 2026: „Z ceny s DPH“); výslovně bez DPH ze základu |
+ * | víc cen, ze kterých jde počítat | jako u procent: nezapíše se nic a Bára dostane částky ze všech |
+ * | částka s haléři | vyjde přesně, nic se nenabízí místo ní |
  * | větší než cena, nula, záporná, tři desetinná místa, obojí nebo nic | nezapíše se nic a Bára dostane důvod |
  */
 
@@ -83,45 +84,52 @@ afterEach(fn () => Turns::repairInserts());
 /** @return array<string, mixed> */
 function discountAmountInput(string $quote, mixed $amount, ?string $vat, ?string $from, mixed $percent, string $said): array
 {
-    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => $amount, 'amount_vat' => $vat, 'said' => $said, 'from' => $from];
+    return ['quote_id' => $quote, 'discount_percent' => $percent, 'discount_amount' => $amount, 'amount_vat' => $vat, 'line' => null, 'remove' => false, 'said' => $said, 'from' => $from];
 }
 
 /** Plátce: 7 000 Kč ve 21 % a 1 000 Kč ve 12 %, s DPH 9 590 Kč. */
 const DISCOUNT_AMOUNT_PAYER = [['20.000', 35000, 'standard', 'standard'], ['10.000', 10000, 'standard', 'reduced']];
 
-it('neplátce: nová verze o pětistovku levnější a karta k odeslání; portál i PDF ukážou snížené ceny', function () {
+it('neplátce: nová verze s řádkem slevy a karta k odeslání; portál i PDF ukážou položku za původní cenu a pod ní slevu', function () {
     [$text, $error] = ($this->discount)(500);
 
     expect($error)->toBeFalse()
         ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, '500 Kč', '7 000 Kč', '6 500 Kč'))
         ->and(($this->revision)())->toBe([2, 650000, 650000, false])
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['origin']], Quotes::lines($this->company, $this->quote)))->toBe([['Pokládka vinylu', 35000, 'said'], ['Sleva 500 Kč', -50000, 'discount']])
         ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('payload->command->type', SendQuoteCommand::NAME)->sole()->follows_id))->toBeNull();
 
     ($this->send)();
     $token = app(PortalLinks::class)->issue(Rules::tradesman($this->company), $this->scene->jobId, Jobs::load($this->company, $this->scene->jobId)->customer_person_id);
-    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Pokládka vinylu', '20 m²', '6 500 Kč', 'Celkem k úhradě 6 500 Kč']);
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Pokládka vinylu', '20 m²', '7 000 Kč', 'Sleva 500 Kč', '-500 Kč', 'Celkem k úhradě 6 500 Kč']);
     $printed = CompanyContext::run($this->company->id, fn () => PrintedQuote::of(Quotes::revision($this->company, $this->quote)));
-    expect(json_encode($printed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('325')->toContain("6\u{a0}500")->not->toContain("7\u{a0}000");
+    expect(json_encode($printed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Sleva 500 Kč')->toContain("7\u{a0}000")->toContain("6\u{a0}500");
 });
 
-it('plátce a neřekl, jestli s DPH: nic se nezapíše, vybere řemeslník', function (string $vat, array $revision, string $spoken, string $after) {
+it('plátce: sleva v korunách je z ceny s DPH, bez DPH jen když to řekl', function (?string $vat, array $revision, array $rows, string $spoken, string $after) {
     $this->quote = ($this->newQuote)(DISCOUNT_AMOUNT_PAYER);
 
-    $unclear = ($this->discount)(500);
-    $between = ($this->revision)();
     [$text, $error] = ($this->discount)(500, $vat);
 
-    expect($unclear)->toBe([sprintf(DiscountQuoteTool::WHICH_VAT, sprintf(DiscountQuoteTool::READINGS['with_vat'], '9 590 Kč s DPH', '9 090 Kč s DPH').sprintf(DiscountQuoteTool::READINGS['without_vat'], '9 590 Kč s DPH', '8 990,64 Kč s DPH')), true])
-        ->and($between)->toBe([1, 800000, 959000, true])
-        ->and($error)->toBeFalse()
+    expect($error)->toBeFalse()
         ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, $spoken, '9 590 Kč s DPH', $after))
-        ->and(($this->revision)())->toBe($revision);
+        ->and(($this->revision)())->toBe($revision)
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price'], $line['vat_code']], array_slice(Quotes::lines($this->company, $this->quote), 2)))->toBe($rows);
 })->with([
-    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], '500 Kč', '9 090 Kč s DPH'],
-    'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899064, false], '500 Kč bez DPH', '8 990,64 Kč s DPH'],
+    'neřekl' => [null, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
+    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], [['Sleva 500 Kč s DPH', -36497, 'standard'], ['Sleva 500 Kč s DPH', -5213, 'reduced']], '500 Kč', '9 090 Kč s DPH'],
+    'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899063, false], [['Sleva 500 Kč bez DPH', -43750, 'standard'], ['Sleva 500 Kč bez DPH', -6250, 'reduced']], '500 Kč bez DPH', '8 990,63 Kč s DPH'],
 ]);
 
-it('zákazník slevu už dostal: zeptá se s částkami ze všech cen, u neplátce bez otázky na DPH', function () {
+it('neplátce a model poslal „bez DPH“: sleva je prostě v korunách', function () {
+    [$text, $error] = ($this->discount)(500, Discount::WITHOUT_VAT);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, '500 Kč', '7 000 Kč', '6 500 Kč'))
+        ->and(array_column(Quotes::lines($this->company, $this->quote), 'name'))->toBe(['Pokládka vinylu', 'Sleva 500 Kč']);
+});
+
+it('zákazník slevu už dostal: zeptá se s částkami ze všech cen a druhá sleva stojí vedle první', function () {
     ($this->discount)(500);
     ($this->send)();
 
@@ -130,47 +138,43 @@ it('zákazník slevu už dostal: zeptá se s částkami ze všech cen, u neplát
 
     expect($unclear)->toBe([sprintf(DiscountQuoteTool::WHICH, sprintf(DiscountQuoteTool::BASES['original'], '7 000 Kč', '6 000 Kč').sprintf(DiscountQuoteTool::BASES['sent'], '6 500 Kč', '5 500 Kč')), true])
         ->and($error)->toBeFalse()
-        ->and(($this->revision)())->toBe([3, 550000, 550000, false]);
+        ->and(($this->revision)())->toBe([3, 550000, 550000, false])
+        ->and(array_map(fn (array $line) => [$line['name'], $line['unit_price']], Quotes::lines($this->company, $this->quote)))->toBe([['Pokládka vinylu', 35000], ['Sleva 500 Kč', -50000], ['Sleva 1 000 Kč', -100000]]);
 });
 
-it('zákazník slevu už dostal a u plátce není jasná ani daň: zeptá se na obojí najednou', function () {
+it('zákazník slevu už dostal a nová je větší než cena, kterou má teď: Bára to u té ceny řekne', function () {
     $this->quote = ($this->newQuote)([['1.000', 100000, 'standard', 'standard']]);
-    ($this->discount)(110, Discount::WITH_VAT);
+    ($this->discount)(110);
     ($this->send)();
 
-    // Z ceny před slevou 1 210 − 1 100 = 110 Kč, ze základu nic nezbude; z dnešních 1 100 Kč zbude nula, ze základu nejde.
-    [$text, $error] = ($this->discount)(1100, text: 'Dej mu jedenáct set.');
+    // Z ceny před slevou 1 210 − 1 150 = 60 Kč; z dnešních 1 100 Kč to nejde.
+    [$text, $error] = ($this->discount)(1150, text: 'Dej mu jedenáct set padesát.');
 
     expect($error)->toBeTrue()
-        ->and($text)->toBe(sprintf(DiscountQuoteTool::WHICH, sprintf(DiscountQuoteTool::BASES['original'], '1 210 Kč s DPH', 'with_vat 110 Kč s DPH, without_vat míň než nula, z téhle ceny to nejde').sprintf(DiscountQuoteTool::BASES['sent'], '1 100 Kč s DPH', 'with_vat 0 Kč, without_vat míň než nula, z téhle ceny to nejde').DiscountQuoteTool::AND_VAT))
+        ->and($text)->toBe(sprintf(DiscountQuoteTool::WHICH, sprintf(DiscountQuoteTool::BASES['original'], '1 210 Kč s DPH', '60 Kč s DPH').sprintf(DiscountQuoteTool::BASES['sent'], '1 100 Kč s DPH', 'míň než nula, z téhle ceny to nejde')))
         ->and(($this->revision)()[0])->toBe(2);
 });
 
-it('částka na haléř nevyjde: nic se nezapíše a Bára dostane blízkou, která projde', function () {
+it('částka s haléři vyjde přesně, i kde by ji ceny za jednotku nedaly', function () {
     $this->quote = ($this->newQuote)([['23.000', 35000, 'non_payer', null]]);
 
-    $inexact = ($this->discount)(500);
-    $between = ($this->revision)();
-    [$text, $error] = ($this->discount)(500.02, text: 'Jo, takhle může být.');
+    [$text, $error] = ($this->discount)(500);
 
-    expect($inexact)->toBe([sprintf(DiscountQuoteTool::INEXACT, '500 Kč', '500,02 Kč', '8 050 Kč', '7 549,98 Kč', '500.02'), true])
-        ->and($between[0])->toBe(1)
-        ->and($error)->toBeFalse()
-        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, '500,02 Kč', '8 050 Kč', '7 549,98 Kč'))
-        ->and(($this->revision)())->toBe([2, 754998, 754998, false]);
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, '500 Kč', '8 050 Kč', '7 550 Kč'))
+        ->and(($this->revision)())->toBe([2, 755000, 755000, false]);
 });
 
 it('když slevu zapsat nejde, nezapíše se nic a Bára dostane důvod', function (array $input, string $said) {
     expect(($this->discount)(...$input))->toBe([$said, true])
         ->and(($this->revision)())->toBe([1, 700000, 700000, true]);
 })->with([
-    'větší než cena' => [['amount' => 7000.01], DiscountQuoteTool::NOT_WRITTEN.'Sleva 7 000,01 Kč je větší než cena nabídky 7 000 Kč.'],
+    'větší než cena' => [['amount' => 7000.01], DiscountQuoteTool::NOT_WRITTEN.'Sleva 7 000,01 Kč je větší než cena 7 000 Kč, ze které se odečítá.'],
     'nula' => [['amount' => 0], SaidDiscount::NO_AMOUNT],
     'záporná' => [['amount' => -500], SaidDiscount::NO_AMOUNT],
     'tři desetinná místa' => [['amount' => 500.125], SaidDiscount::NO_AMOUNT],
     'procenta i koruny' => [['amount' => 500, 'percent' => 10], SaidDiscount::ONE_KIND],
     'nic' => [['amount' => null], SaidDiscount::ONE_KIND],
-    'menší, než ceny za jednotku umí' => [['amount' => 0.01], sprintf(DiscountQuoteTool::IMPOSSIBLE, '0,01 Kč')],
 ]);
 
 it('obnovený tah řekne totéž a nic nezdvojí', function () {

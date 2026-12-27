@@ -3,8 +3,12 @@
 namespace App\Domain\Quotes;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
+use ValueError;
 
 /**
  * Verze nabídky: kompletní snapshot obsahu, součtů a sazeb. Odeslanou verzi a její položky zamyká
@@ -27,6 +33,7 @@ use Illuminate\Support\Str;
  * @property string|null $valid_until
  * @property string $payment_method
  * @property array<string, mixed> $totals
+ * @property list<array<string, mixed>> $discounts slevy, jak je řemeslník řekl ({@see AppliedDiscount::data()})
  * @property Carbon|null $sent_at
  */
 final class QuoteRevision extends Model
@@ -37,25 +44,21 @@ final class QuoteRevision extends Model
 
     protected function casts(): array
     {
-        return ['revision_no' => 'integer', 'totals' => 'array', 'sent_at' => 'immutable_datetime'];
+        return ['revision_no' => 'integer', 'totals' => 'array', 'discounts' => 'array', 'sent_at' => 'immutable_datetime'];
     }
 
     /**
-     * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel.
-     * Položka, kterou úprava nechala s cenou po slevě, si nechá i cenu před slevou, i když `$current` už odešel: podle ní
-     * se pozná, že v ceně sleva je a z čeho se počítala.
+     * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel. Řádky slev dopočítá
+     * z toho, co řemeslník řekl ({@see QuoteContent::priced()}), a slevy uloží s verzí; obsah, který slevy neurčuje,
+     * nechá slevy verze `$current`, takže po úpravě položek koruny zůstanou a procenta se přepočtou.
      * Volající drží zámek kořene agregátu ({@see Quote::forChange()}).
      *
      * @throws Rejection
      */
     public static function write(Quote $quote, QuoteContent $content, ?self $current = null): self
     {
-        $totals = $content->totals();
+        [$lines, $totals, $discounts] = ($content->discounts === null ? $content->withDiscounts($current?->discounts() ?? []) : $content)->priced();
         $revision = $current;
-        $beforeDiscount = [];
-        foreach ($current?->lines() ?? [] as ['name' => $name, 'unit' => $unit, 'unit_price' => $price, 'price_before_discount' => $before]) {
-            $beforeDiscount[json_encode([$name, $unit, $price], JSON_THROW_ON_ERROR)] = $before;
-        }
         if ($revision === null || $revision->sent_at !== null) {
             $revision = new self(['quote_id' => $quote->id, 'revision_no' => ($current->revision_no ?? 0) + 1]);
         } else {
@@ -68,12 +71,11 @@ final class QuoteRevision extends Model
             'valid_until' => $content->validUntil,
             'payment_method' => $content->paymentMethod->value,
             'totals' => $totals->toArray(),
+            'discounts' => array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts),
         ])->save();
 
-        // Pořadí položek je pořadí výpočtu: sazba položky je na stejném indexu v součtech. Index se počítá,
-        // ne bere z klíčů pole, takže sedí i u pole, které za běhu není seznam.
-        $position = 0;
-        foreach ($content->lines as $line) {
+        // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech.
+        foreach ($lines as $position => $line) {
             DB::table('quote_lines')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $quote->company_id,
@@ -90,12 +92,70 @@ final class QuoteRevision extends Model
                 'origin' => $line->origin,
                 'price_list_item_id' => $line->priceListItemId,
                 'vat_estimated' => $line->vatEstimated,
-                'price_before_discount' => $line->priceBeforeDiscount ?? $beforeDiscount[json_encode([$line->name, $line->unit->value, $line->unitPrice], JSON_THROW_ON_ERROR)] ?? null,
             ]);
-            $position++;
         }
 
         return $revision;
+    }
+
+    /**
+     * Slevy verze, jak je řemeslník řekl; co z uloženého nejde přečíst, mezi nimi není.
+     *
+     * @return list<AppliedDiscount>
+     */
+    public function discounts(): array
+    {
+        return array_values(array_filter(array_map(AppliedDiscount::from(...), $this->discounts)));
+    }
+
+    /**
+     * Položky verze bez řádků slev, v pořadí.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function items(): array
+    {
+        return array_values(array_filter($this->lines(), fn (array $row): bool => ($row['origin'] ?? null) !== QuoteLine::DISCOUNT));
+    }
+
+    /**
+     * Obsah verze: položky, podmínky a slevy, jak je verze nese. S `$restored` mají položky, kterým cenu snížila
+     * sleva zapsaná před #2444 (`quote_lines.price_before_discount`; takové verze už nevznikají, zůstaly jen odeslané),
+     * cenu před ní.
+     *
+     * @throws Rejection když verze nemá tvar, který jde přečíst
+     */
+    public function content(bool $restored = false): QuoteContent
+    {
+        try {
+            $lines = array_map(fn (array $row): QuoteLine => new QuoteLine(
+                self::text($row, 'name'),
+                self::text($row, 'quantity'),
+                Unit::from(self::text($row, 'unit')),
+                $restored && is_int($row['price_before_discount'] ?? null) ? $row['price_before_discount'] : (is_int($row['unit_price'] ?? null) ? $row['unit_price'] : throw new InvalidArgumentException('Cena položky nabídky není celé číslo.')),
+                self::text($row, 'vat_mode'),
+                is_string($row['vat_code'] ?? null) ? $row['vat_code'] : null,
+                self::text($row, 'origin'),
+                is_string($row['price_list_item_id'] ?? null) ? $row['price_list_item_id'] : null,
+                ($row['vat_estimated'] ?? false) === true,
+            ), $this->items());
+        } catch (InvalidArgumentException|ValueError) {
+            throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');
+        }
+
+        return new QuoteContent($lines, $this->price_basis, $this->taxable_date, $this->valid_until, PaymentMethod::from($this->payment_method), $this->discounts());
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function text(array $row, string $column): string
+    {
+        $value = $row[$column] ?? null;
+
+        return is_string($value) ? $value : throw new InvalidArgumentException("Sloupec {$column} položky nabídky není text.");
     }
 
     /** Poslední den platnosti verze; `null` = verze platnost nemá. */

@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Messages\Reminder;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -59,13 +60,26 @@ final readonly class DocumentReminders
         return [...OutboundStatus::left(), OutboundStatus::Queued];
     }
 
-    /** Vznikla po připomínce `$reminder` k téže faktuře jiná, která odešla, mohla odejít, nebo čeká na odeslání? */
+    /**
+     * Odešla po vzniku připomínky `$reminder`, která neodešla, k téže faktuře jiná, mohla odejít, nebo na odeslání čeká
+     * ({@see self::since()})?
+     */
     public function followed(RoomMessage $reminder): bool
     {
         $documentId = ReminderMessageKey::documentId((string) $reminder->idempotency_key);
 
-        return $documentId !== null && self::messages([$documentId], self::leftOrWaiting())
-            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$reminder->id])->exists();
+        return $documentId !== null && $reminder->created_at !== null && $this->since($documentId, $reminder->created_at);
+    }
+
+    /**
+     * Odešla po okamžiku `$since` k faktuře `$documentId` připomínka, mohla odejít, nebo na odeslání čeká? Rozhoduje poslední
+     * pokus ({@see RoomMessage::dueAt()}), ne vznik: starší připomínka mohla odejít až po něm, když ji řemeslník pustil
+     * později (#2479).
+     */
+    public function since(string $documentId, CarbonInterface $since): bool
+    {
+        return self::messages([ReminderMessageKey::keyed($documentId)], self::leftOrWaiting())
+            ->whereRaw('greatest(created_at, dispatch_after, held_until) > ?::timestamptz', [$since->format('Y-m-d H:i:s.uP')])->exists();
     }
 
     /**

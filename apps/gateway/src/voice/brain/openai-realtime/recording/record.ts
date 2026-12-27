@@ -20,9 +20,12 @@ export async function record(url: string, apiKey: string, file: string, report: 
   } finally {
     session.close();
   }
-  const recording = session.lines.map((line) => `${JSON.stringify(line)}\n`).join('');
-  if (looksLikeKey(recording, apiKey)) return [...problems, 'V nahrávce zůstalo něco podobného klíči, soubor se nezapsal'];
-  writeFileSync(file, recording);
+  const recording = session.lines.map((line) => `${JSON.stringify(line)}\n`);
+  const suspicious = session.lines.flatMap(({ step }, index) => looksLikeKey(recording[index]!, apiKey) ? [`krok ${step}, řádek ${index + 1}`] : []);
+  if (suspicious.length > 0) {
+    return [...problems, `V nahrávce zůstalo něco podobného klíči, soubor se nezapsal (${suspicious.join('; ')})`];
+  }
+  writeFileSync(file, recording.join(''));
   report(`Událostí: ${session.lines.length}`);
   for (const { name, required, seen } of coverage(session.lines)) {
     report(`${seen ? 'ano' : 'NE '}  ${name}${required ? '' : ' (nepovinné)'}`);

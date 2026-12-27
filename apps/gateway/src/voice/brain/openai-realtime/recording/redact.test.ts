@@ -47,6 +47,10 @@ it.each([
   ['2001:db8::beef: odmítnuto', `${removed}: odmítnuto`],
   ['z ::1', `z ${removed}`],
   ['user-friendly user_id', 'user-friendly user_id'],
+  ['zítřek-pozítří', 'zítřek-pozítří'],
+  ['balíček-dárek', 'balíček-dárek'],
+  ['balíček-dárek'.normalize('NFD'), 'balíček-dárek'.normalize('NFD')],
+  ['klíč:sk-abc123, ek_abc123', `klíč:${removed}, ${removed}`],
 ])('okraje textu: %s', (text, expected) => {
   expect(redact({ type: 'x', text }, KEY)).toEqual({ type: 'x', text: expected });
 });
@@ -72,4 +76,6 @@ it('pojistka pozná klíč bez ohledu na velikost písmen i předponu, kterou č
   expect(looksLikeKey('x_sk-abc', KEY)).toBe(true);
   expect(looksLikeKey('1EK_abc', KEY)).toBe(true);
   expect(looksLikeKey('task_id, risk-free', KEY)).toBe(false);
+  expect(looksLikeKey('balíček- a zítřek-pozítří', KEY)).toBe(false);
+  expect(looksLikeKey('balíček-'.normalize('NFD'), KEY)).toBe(false);
 });

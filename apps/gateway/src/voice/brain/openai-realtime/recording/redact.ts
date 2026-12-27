@@ -35,7 +35,8 @@ const textDeltas: ReadonlySet<unknown> = new Set([
 ]);
 
 /** Údaje uvnitř povoleného textu, třeba v chybové zprávě: klíče a id účtu, relace nebo požadavku podle předpony. */
-const credentials = /\b[se]k[-_][\w*.-]*\w/gi;
+// Hranice slova přes `\p{L}\p{M}`: `\b` a `\w` nezná česká písmena a zkomolily by třeba `zítřek-pozítří`.
+const credentials = /(?<![\p{L}\p{M}\w])[se]k[-_][\w*.-]*\w/giu;
 /** Za `user-` musí být číslice nebo velké písmeno, jinak by zmizela i běžná slova (`user-friendly`). */
 const identifiers = /\b(?:(?:org|proj|sess|conv|req|grp)[-_]|user[-_](?=[\w-]*[\dA-Z]))[\w-]*\w/g;
 const ipv4 = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
@@ -75,7 +76,7 @@ export function redact(event: Record<string, unknown>, apiKey: string): Record<s
   return object(event, false);
 }
 
-/** Poslední pojistka nad hotovou nahrávkou, schválně širší než čištění: zbylo v ní něco podobného klíči? */
-export function looksLikeKey(recording: string, apiKey: string): boolean {
-  return recording.toLowerCase().includes(apiKey.toLowerCase()) || /(?<![a-z])[se]k[-_]/i.test(recording);
+/** Poslední pojistka nad hotovým řádkem nahrávky, schválně širší než čištění: zbylo v něm něco podobného klíči? */
+export function looksLikeKey(line: string, apiKey: string): boolean {
+  return line.toLowerCase().includes(apiKey.toLowerCase()) || /(?<![\p{L}\p{M}])[se]k[-_]/iu.test(line);
 }

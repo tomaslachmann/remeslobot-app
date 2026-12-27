@@ -209,6 +209,16 @@ it('když po čištění zbude něco podobného klíči, soubor nevznikne a obsa
   const problems = await record(server.url, KEY, join(directory, 'events.jsonl'), (line) => output.push(line));
 
   expect(readdirSync(directory)).toEqual([]);
-  expect(problems.at(-1)).toBe('V nahrávce zůstalo něco podobného klíči, soubor se nezapsal');
+  expect(problems.at(-1)).toBe('V nahrávce zůstalo něco podobného klíči, soubor se nezapsal (krok configure, řádek 3)');
   expect(problems.join() + output.join()).not.toContain('Tajne');
+});
+
+it('české slovo na -ek se spojovníkem nahrávku nezahodí', async () => {
+  const { problems, text } = await recorded((command, reply) => {
+    if (command.type === 'conversation.item.create') reply('conversation.item.done', { item: { content: [{ text: 'balíček- na zítřek-pozítří' }] } });
+    return false;
+  });
+
+  expect(problems).toEqual([]);
+  expect(text).toContain('balíček- na zítřek-pozítří');
 });

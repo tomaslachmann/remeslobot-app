@@ -188,7 +188,7 @@ it('sleva v korunách: řemeslník vidí přesnou žádost a volby s částkou, 
         ->and($payload)->not->toHaveKey('requested_discount_amount');
 })->with([
     'neplátce, 500 Kč' => [fn () => Quotes::content(), 500, ['Po slevě 500 Kč: 6 500 Kč', 'Po slevě 250 Kč: 6 750 Kč', 'Bez slevy: 7 000 Kč']],
-    'plátce, 500 Kč z ceny s DPH' => [fn () => discountOptionsPayer('net'), 500, ['Po slevě 500 Kč: 9 090 Kč s DPH', 'Po slevě 250,07 Kč: 9 339,93 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
+    'plátce, 500 Kč z ceny s DPH' => [fn () => discountOptionsPayer('net'), 500, ['Po slevě 500 Kč: 9 090 Kč s DPH', 'Po slevě 250 Kč: 9 340 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
     'částka na haléř nevyjde: volba ukáže tu, která vyjde' => [fn () => Quotes::content(), 333.33, ['Po slevě 333,40 Kč: 6 666,60 Kč', 'Po slevě 166,60 Kč: 6 833,40 Kč', 'Bez slevy: 7 000 Kč']],
 ]);
 

@@ -11,6 +11,15 @@ use App\Domain\Documents\Totals\ComputedTotals;
  */
 interface Discount
 {
+    /** Kód odmítnutí: sleva je větší než cena, ze které se odečítá. */
+    public const string OVER_PRICE = 'discount_over_price';
+
+    /** Význam slevy: z ceny s DPH. */
+    public const string WITH_VAT = 'with_vat';
+
+    /** Význam slevy: ze základu daně. */
+    public const string WITHOUT_VAT = 'without_vat';
+
     /** Pole, pod kterým slevu nesou volby na kartě a vstup příkazu; žádost zákazníka má před ním `requested_`. */
     public static function field(): string;
 
@@ -25,15 +34,25 @@ interface Discount
      *
      * @return array{int, int}
      *
-     * @throws Rejection když je sleva větší než cena
+     * @throws Rejection {@see self::OVER_PRICE}
      */
     public function share(ComputedTotals $whole): array;
 
-    /** O kolik haléřů má být cena po slevě vyšší, než je `$after`; 0 = sleva vyšla přesně. */
-    public function missing(ComputedTotals $whole, ComputedTotals $after): int;
+    /** Cena, ze které se sleva odečítá, v součtech verze. */
+    public function price(ComputedTotals $totals): int;
+
+    /** Kolik má {@see self::price()} po slevě přesně vyjít; `null`, když haléře ze zaokrouhlení položek druh nedohání. */
+    public function target(ComputedTotals $whole): ?int;
 
     /** Táž sleva, jak doopravdy vyšla v `$after`; `null`, když z ní nic nezbylo. */
     public function reached(ComputedTotals $whole, ComputedTotals $after): ?self;
+
+    /**
+     * Co všechno mohl myslet, kdo slevu řekl a nedodal, jestli je z ceny s DPH: klíč je význam, víc jich je jen u částky.
+     *
+     * @return non-empty-array<self::WITH_VAT|self::WITHOUT_VAT, self>
+     */
+    public function meanings(): array;
 
     /** Poloviční sleva pro volby na kartě; `null`, když vyjde nula. */
     public function half(): ?self;

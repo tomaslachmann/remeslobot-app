@@ -14,6 +14,7 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\Discount;
 use App\Domain\Quotes\Pdf\PrintedQuote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -116,8 +117,8 @@ it('plátce a neřekl, jestli s DPH: nic se nezapíše, vybere řemeslník', fun
         ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, $spoken, '9 590 Kč s DPH', $after))
         ->and(($this->revision)())->toBe($revision);
 })->with([
-    's DPH' => [SaidDiscount::WITH_VAT, [2, 758290, 909000, false], '500 Kč', '9 090 Kč s DPH'],
-    'bez DPH' => [SaidDiscount::WITHOUT_VAT, [2, 750000, 899064, false], '500 Kč bez DPH', '8 990,64 Kč s DPH'],
+    's DPH' => [Discount::WITH_VAT, [2, 758290, 909000, false], '500 Kč', '9 090 Kč s DPH'],
+    'bez DPH' => [Discount::WITHOUT_VAT, [2, 750000, 899064, false], '500 Kč bez DPH', '8 990,64 Kč s DPH'],
 ]);
 
 it('zákazník slevu už dostal: zeptá se s částkami ze všech cen, u neplátce bez otázky na DPH', function () {
@@ -134,7 +135,7 @@ it('zákazník slevu už dostal: zeptá se s částkami ze všech cen, u neplát
 
 it('zákazník slevu už dostal a u plátce není jasná ani daň: zeptá se na obojí najednou', function () {
     $this->quote = ($this->newQuote)([['1.000', 100000, 'standard', 'standard']]);
-    ($this->discount)(110, SaidDiscount::WITH_VAT);
+    ($this->discount)(110, Discount::WITH_VAT);
     ($this->send)();
 
     // Z ceny před slevou 1 210 − 1 100 = 110 Kč, ze základu nic nezbude; z dnešních 1 100 Kč zbude nula, ze základu nejde.

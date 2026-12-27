@@ -221,7 +221,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
      */
     private static function withoutDiscount(array $option): bool
     {
-        return array_intersect_key($option, array_flip(Discounts::fields())) === ['discount_bp' => 0];
+        return array_intersect_key($option, array_flip(Discounts::fields())) === Discounts::NONE;
     }
 
     /**

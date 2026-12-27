@@ -11,7 +11,6 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
-use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Units\Unit;
 use App\Support\Time\LocalDate;
@@ -30,7 +29,7 @@ use ValueError;
  * u které to jde na haléř přesně a cena za jednotku zůstane mezi 0 a původní cenou ({@see self::carrying()}): žádná
  * položka po slevě nezdraží a položka za 0 Kč cenu nedostane. Když to nejde u žádné (každá má množství, jehož násobkem
  * rozdíl není, nebo by zdražila), rozdíl zůstane a sleva se od přesného procenta liší o ty haléře. Sleva v korunách má
- * vyjít přesně, proto se rozdíl ještě dožene cenou jedné položky ({@see self::settled()}); když to nejde, blízkou
+ * vyjít přesně, proto se rozdíl ještě rozdělí mezi ceny položek ({@see self::settled()}); když to nejde, blízkou
  * slevu, která přesně vyjde, řekne {@see self::reachable()}. Rekapitulaci, DPH i zaokrouhlení hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi jeho
  * kontrolami a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže nulová sleva
  * dá přesně součty, které zákazník dostal.
@@ -40,13 +39,20 @@ use ValueError;
  */
 final class DiscountedTotals
 {
-    /** Nejvýš tolik kroků k ceně jedné položky, při které sleva vyjde přesně; každý krok rozdíl zmenší asi na pětinu (DPH). */
-    private const int STEPS = 8;
-
     /** @throws Rejection když verzi nejde spočítat (položka, sazba, částka mimo rozsah) nebo je sleva větší než cena */
     public static function of(QuoteRevision $revision, Discount $discount, bool $beforeDiscount = false): ComputedTotals
     {
         return self::computed($revision, $discount, $beforeDiscount)[1];
+    }
+
+    /**
+     * Součty verze bez nové slevy; s `$beforeDiscount` i bez té, kterou už nese.
+     *
+     * @throws Rejection jako {@see self::of()}
+     */
+    public static function undiscounted(QuoteRevision $revision, bool $beforeDiscount = false): ComputedTotals
+    {
+        return self::readable(fn (): ComputedTotals => self::original($revision, $beforeDiscount)[1]);
     }
 
     /**
@@ -66,17 +72,17 @@ final class DiscountedTotals
     /**
      * Sleva, kterou z verze jde odečíst na haléř přesně: chtěná, a když s ní to nejde, blízká. Ceny za jednotku jsou
      * v haléřích, takže ne každá částka vyjde (20 m² umí jen násobky 20 haléřů, u jedné sazby DPH některé částky nejsou
-     * vůbec). Hledá se posunem ceny jediné položky, takže na haléře bližší může existovat. `null`, když nevyjde nic.
+     * vůbec). `null`, když je nejblíž cena beze slevy: sleva o haléř z tisíce kusů.
      *
      * @throws Rejection jako {@see self::of()}
      */
     public static function reachable(QuoteRevision $revision, Discount $discount, bool $beforeDiscount = false): ?Discount
     {
-        $whole = self::of($revision, new PercentDiscount(0), $beforeDiscount);
+        $whole = self::undiscounted($revision, $beforeDiscount);
         // Blízká sleva má jiný poměr, takže se ověří stejným výpočtem jako ta chtěná.
         foreach (range(1, 3) as $ignored) {
             $after = self::of($revision, $discount, $beforeDiscount);
-            if ($discount->missing($whole, $after) === 0) {
+            if (in_array($discount->target($whole), [null, $discount->price($after)], true)) {
                 return $discount;
             }
             $discount = $discount->reached($whole, $after);
@@ -113,14 +119,47 @@ final class DiscountedTotals
      */
     private static function computed(QuoteRevision $revision, Discount $discount, bool $beforeDiscount): array
     {
-        $rows = self::rows($revision, $beforeDiscount);
-        try {
-            $rates = self::snapshotRates($rows, LocalDate::fromString($revision->taxable_date));
-            $original = array_map(self::line(...), $rows);
-            $whole = self::totals($revision, $rates, $original);
+        return self::readable(function () use ($revision, $discount, $beforeDiscount): array {
+            [$original, $whole, $rates] = self::original($revision, $beforeDiscount);
             $lines = self::discounted($original, $discount->share($whole));
+            $totals = self::totals($revision, $rates, $lines);
+            $target = $discount->target($whole);
 
-            return self::settled($lines, $original, fn (array $lines): ComputedTotals => self::totals($revision, $rates, $lines), fn (ComputedTotals $after): int => $discount->missing($whole, $after));
+            return $target === null || $discount->price($totals) === $target ? [$lines, $totals] : self::settled($revision, $rates, $original, $lines, $discount, $target);
+        });
+    }
+
+    /**
+     * Položky verze před slevou, jejich součty a sazby.
+     *
+     * @return array{list<QuoteLine>, ComputedTotals, VatRateSchedule}
+     *
+     * @throws Rejection|InvalidArgumentException|ValueError
+     */
+    private static function original(QuoteRevision $revision, bool $beforeDiscount): array
+    {
+        $rows = self::rows($revision, $beforeDiscount);
+        $rates = self::snapshotRates($rows, LocalDate::fromString($revision->taxable_date));
+        $lines = array_map(self::line(...), $rows);
+
+        return [$lines, self::totals($revision, $rates, $lines), $rates];
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $compute
+     *
+     * @param-immediately-invoked-callable $compute
+     *
+     * @return T
+     *
+     * @throws Rejection když verze nemá tvar, který jde spočítat
+     */
+    private static function readable(Closure $compute): mixed
+    {
+        try {
+            return $compute();
         } catch (InvalidArgumentException|ValueError) {
             throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');
         }
@@ -139,46 +178,32 @@ final class DiscountedTotals
     }
 
     /**
-     * Dožene haléře, o které slevu míjí zaokrouhlení cen za jednotku a DPH: posune cenu jedné položky, první, u které
-     * sleva vyjde přesně. Když u žádné, vrátí nejbližší nalezený výsledek, při stejném rozdílu ten levnější pro zákazníka.
+     * Dožene haléře, o které slevu míjí zaokrouhlení cen za jednotku a DPH, cenami položek ({@see ExactPrices}). Vrátí první
+     * rozdělení, se kterým vyjde přesně `$target`; když žádné není, nejbližší, při stejném rozdílu to levnější pro zákazníka.
      *
-     * @param  list<QuoteLine>  $lines
      * @param  list<QuoteLine>  $original  položky před slevou
-     * @param  Closure(list<QuoteLine>): ComputedTotals  $compute
-     * @param  Closure(ComputedTotals): int  $missing
-     *
-     * @param-immediately-invoked-callable $compute
-     *
+     * @param  list<QuoteLine>  $lines  položky po slevě
      * @return array{list<QuoteLine>, ComputedTotals}
      *
-     * @throws Rejection
+     * @throws Rejection|InvalidArgumentException|ValueError
      */
-    private static function settled(array $lines, array $original, Closure $compute, Closure $missing): array
+    private static function settled(QuoteRevision $revision, VatRateSchedule $rates, array $original, array $lines, Discount $discount, int $target): array
     {
-        $totals = $compute($lines);
-        $best = [$lines, $totals];
-        $off = $missing($totals);
-        $rank = fn (int $off): int => abs($off) * 2 - ($off > 0 ? 1 : 0);
-        foreach ($off === 0 ? [] : array_keys($lines) as $index) {
-            $thousandths = self::thousandths($lines[$index]);
-            $price = $lines[$index]->unitPrice;
-            $left = $missing($totals);
-            $tried = [$price];
-            for ($step = 0; $step < self::STEPS && $thousandths > 0; $step++) {
-                $price += ExactAmount::mulDiv($left, 1000, $thousandths) ?: ($left <=> 0);
-                if ($price < 0 || $price > $original[$index]->unitPrice || in_array($price, $tried, true)) {
-                    break;
-                }
-                $tried[] = $price;
-                $moved = array_values(array_replace($lines, [$index => self::priced($lines[$index], $price, $original[$index]->unitPrice)]));
-                $after = $compute($moved);
-                $left = $missing($after);
-                if ($rank($left) < $rank($off)) {
-                    [$best, $off] = [[$moved, $after], $left];
-                }
-                if ($left === 0) {
-                    return $best;
-                }
+        $best = [$lines, self::totals($revision, $rates, $lines)];
+        $rank = fn (ComputedTotals $totals): int => abs($target - $discount->price($totals)) * 2 - ($discount->price($totals) < $target ? 1 : 0);
+        $weights = [];
+        $prices = [];
+        foreach ($lines as $index => $line) {
+            // O kolik pohne cenou nabídky položka téže sazby za milion haléřů: DPH tak zná dál jen `DocumentTotals`.
+            $weight = $weights["{$line->vatMode}|{$line->vatCode}"] ??= $discount->price(self::totals($revision, $rates, [new QuoteLine($line->name, '1', $line->unit, ExactPrices::WEIGHT_UNIT, $line->vatMode, $line->vatCode, $line->origin)]));
+            $prices[] = ['price' => $line->unitPrice, 'max' => $original[$index]->unitPrice, 'thousandths' => self::thousandths($line), 'weight' => $weight];
+        }
+        foreach (ExactPrices::candidates($prices, $target - $discount->price($best[1])) as $candidate) {
+            $moved = array_map(fn (QuoteLine $line, int $price, QuoteLine $before): QuoteLine => self::priced($line, $price, $before->unitPrice), $lines, $candidate, $original);
+            $totals = self::totals($revision, $rates, $moved);
+            $best = $rank($totals) < $rank($best[1]) ? [$moved, $totals] : $best;
+            if ($discount->price($totals) === $target) {
+                break;
             }
         }
 

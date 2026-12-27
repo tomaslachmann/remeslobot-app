@@ -8,12 +8,12 @@ use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Quotes\Discount\Discount;
 
 /**
- * Sleva v procentech, v setinách procenta; 0 je „bez slevy“. Cílem je procento z každé položky, ne částka: haléře, které
- * nejde rozdělit, se nedohánějí ({@see self::missing()}).
+ * Sleva v procentech, v setinách procenta. Cílem je procento z každé položky, ne částka: haléře, které
+ * nejde rozdělit, se nedohánějí ({@see self::target()}).
  */
 final readonly class PercentDiscount implements Discount
 {
-    /** @param  int<0, 10000>  $basisPoints */
+    /** @param  int<1, 10000>  $basisPoints */
     public function __construct(private int $basisPoints) {}
 
     public static function field(): string
@@ -36,14 +36,24 @@ final readonly class PercentDiscount implements Discount
         return [PriceBasis::WHOLE_BP - $this->basisPoints, PriceBasis::WHOLE_BP];
     }
 
-    public function missing(ComputedTotals $whole, ComputedTotals $after): int
+    public function price(ComputedTotals $totals): int
     {
-        return 0;
+        return $totals->payable;
+    }
+
+    public function target(ComputedTotals $whole): ?int
+    {
+        return null;
     }
 
     public function reached(ComputedTotals $whole, ComputedTotals $after): self
     {
         return $this;
+    }
+
+    public function meanings(): array
+    {
+        return [self::WITH_VAT => $this];
     }
 
     public function half(): ?self

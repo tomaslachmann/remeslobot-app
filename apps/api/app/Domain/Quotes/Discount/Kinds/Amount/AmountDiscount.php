@@ -16,9 +16,6 @@ use App\Domain\Quotes\Discount\Discount;
  */
 final readonly class AmountDiscount implements Discount
 {
-    /** Sleva je větší než cena, ze které se odečítá. */
-    public const string OVER_PRICE = 'discount_over_price';
-
     /** @param  int  $amount  haléře, aspoň 1 */
     public function __construct(private int $amount, private bool $beforeVat = false) {}
 
@@ -47,9 +44,14 @@ final readonly class AmountDiscount implements Discount
         return [$price - $this->amount, $price];
     }
 
-    public function missing(ComputedTotals $whole, ComputedTotals $after): int
+    public function price(ComputedTotals $totals): int
     {
-        return $this->price($whole) - $this->amount - $this->price($after);
+        return $this->beforeVat ? $totals->base : $totals->payable;
+    }
+
+    public function target(ComputedTotals $whole): int
+    {
+        return $this->price($whole) - $this->amount;
     }
 
     public function reached(ComputedTotals $whole, ComputedTotals $after): ?self
@@ -57,6 +59,11 @@ final readonly class AmountDiscount implements Discount
         $amount = $this->price($whole) - $this->price($after);
 
         return $amount < 1 ? null : new self($amount, $this->beforeVat);
+    }
+
+    public function meanings(): array
+    {
+        return [self::WITH_VAT => new self($this->amount), self::WITHOUT_VAT => new self($this->amount, beforeVat: true)];
     }
 
     public function half(): ?self
@@ -69,11 +76,5 @@ final readonly class AmountDiscount implements Discount
     public function spoken(): string
     {
         return SpokenAmount::of($this->amount, 'CZK').($this->beforeVat ? ' bez DPH' : '');
-    }
-
-    /** Částka, ze které se sleva odečítá. */
-    private function price(ComputedTotals $totals): int
-    {
-        return $this->beforeVat ? $totals->base : $totals->payable;
     }
 }

@@ -82,7 +82,7 @@ final readonly class DiscountTopic implements HandoffTopic
     private static function options(QuoteRevision $revision, Discount $requested): array
     {
         try {
-            $whole = DiscountedTotals::of($revision, new PercentDiscount(0));
+            $whole = DiscountedTotals::undiscounted($revision);
             $note = TaxNote::of($whole->toArray());
             if ($note === null || $whole->payable !== ($revision->totals['payable'] ?? null)) {
                 Log::warning('Volby slevy nesedí se součty verze nabídky, řemeslník odpoví vlastními slovy.', ['revision_id' => $revision->id]);
@@ -95,7 +95,7 @@ final readonly class DiscountTopic implements HandoffTopic
                 $options[] = [...Discounts::data($discount), 'payable' => DiscountedTotals::of($revision, $discount)->payable];
             }
 
-            return array_map(fn (array $option): array => [...$option, 'currency' => $revision->currency, 'tax_note' => ltrim($note)], [...$options, [...Discounts::data(new PercentDiscount(0)), 'payable' => $whole->payable]]);
+            return array_map(fn (array $option): array => [...$option, 'currency' => $revision->currency, 'tax_note' => ltrim($note)], [...$options, [...Discounts::NONE, 'payable' => $whole->payable]]);
         } catch (Rejection $rejection) {
             Log::warning('Volby slevy z nabídky nejde spočítat.', ['revision_id' => $revision->id, 'code' => $rejection->reasonCode]);
 

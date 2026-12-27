@@ -109,7 +109,7 @@ function aroNoQuote(mixed $test): array
 /** Volání `ask_tradesman` na slevu `$discount` z nabídky `$quote`; `null` = Bára ji neřekla. */
 function aroAsk(?string $quote, ?int $discount = 1000): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => $quote], id: 'call_ask');
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount ?? 0, 'quote_id' => $quote], id: 'call_ask');
 }
 
 /**

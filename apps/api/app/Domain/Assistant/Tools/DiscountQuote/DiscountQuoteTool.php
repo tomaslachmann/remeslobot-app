@@ -30,8 +30,6 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Discount\Discount;
 use App\Domain\Quotes\Discount\DiscountedTotals;
-use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
-use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -116,8 +114,8 @@ final readonly class DiscountQuoteTool implements TurnTool
 
     /** Sleva, částka před ní a po ní podle `amount_vat`. */
     public const array READINGS = [
-        SaidDiscount::WITH_VAT => ' with_vat: když je sleva s DPH, místo %s vyjde %s.',
-        SaidDiscount::WITHOUT_VAT => ' without_vat: když je sleva bez DPH, místo %s vyjde %s.',
+        Discount::WITH_VAT => ' with_vat: když je sleva s DPH, místo %s vyjde %s.',
+        Discount::WITHOUT_VAT => ' without_vat: když je sleva bez DPH, místo %s vyjde %s.',
     ];
 
     /** Chtěná sleva, blízká, která vyjde, částka před ní a po ní a blízká sleva jako číslo do `discount_amount`. */
@@ -160,7 +158,7 @@ final readonly class DiscountQuoteTool implements TurnTool
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'from' => ['type' => ['string', 'null'], 'enum' => [self::FROM_ORIGINAL, self::FROM_SENT, self::FROM_UNSENT, null], 'description' => self::FROM_DESCRIPTION],
             ],
-            'required' => ['quote_id', 'discount_percent', 'discount_amount', 'amount_vat', 'said', 'from'],
+            'required' => ['quote_id', ...array_keys(SaidDiscount::properties()), 'said', 'from'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -268,7 +266,7 @@ final readonly class DiscountQuoteTool implements TurnTool
     private static function before(QuoteRevision $revision, bool $beforeDiscount): ?ComputedTotals
     {
         try {
-            return DiscountedTotals::of($revision, new PercentDiscount(0), $beforeDiscount);
+            return DiscountedTotals::undiscounted($revision, $beforeDiscount);
         } catch (Rejection) {
             return null;
         }
@@ -313,7 +311,7 @@ final readonly class DiscountQuoteTool implements TurnTool
         $vat = count($readings) > 1;
         foreach ($bases as $from => [$revision, $beforeDiscount]) {
             $after = array_map(fn (string $reading): string => ($vat ? "{$reading} " : '').self::spoken($revision, $readings[$reading], $beforeDiscount), array_keys($readings));
-            $said .= sprintf(self::BASES[$from], self::spoken($revision, new PercentDiscount(0), $beforeDiscount), implode(', ', $after));
+            $said .= sprintf(self::BASES[$from], self::spoken($revision, null, $beforeDiscount), implode(', ', $after));
         }
 
         return ToolOutcome::error(sprintf(self::WHICH, $said.(isset($bases[self::FROM_UNSENT]) ? self::EDITS_LOST : '').($vat ? self::AND_VAT : '')));
@@ -328,7 +326,7 @@ final readonly class DiscountQuoteTool implements TurnTool
     {
         $said = '';
         foreach ($readings as $reading => $discount) {
-            $said .= sprintf(self::READINGS[$reading], self::spoken($revision, new PercentDiscount(0), $beforeDiscount), self::spoken($revision, $discount, $beforeDiscount));
+            $said .= sprintf(self::READINGS[$reading], self::spoken($revision, null, $beforeDiscount), self::spoken($revision, $discount, $beforeDiscount));
         }
 
         return ToolOutcome::error(sprintf(self::WHICH_VAT, $said));
@@ -339,16 +337,18 @@ final readonly class DiscountQuoteTool implements TurnTool
     {
         return ToolOutcome::error($reachable === null
             ? sprintf(self::IMPOSSIBLE, $discount->spoken())
-            : sprintf(self::INEXACT, $discount->spoken(), $reachable->spoken(), self::spoken($revision, new PercentDiscount(0), $beforeDiscount), self::spoken($revision, $reachable, $beforeDiscount), MoneyInput::number($reachable->value())));
+            : sprintf(self::INEXACT, $discount->spoken(), $reachable->spoken(), self::spoken($revision, null, $beforeDiscount), self::spoken($revision, $reachable, $beforeDiscount), MoneyInput::number($reachable->value())));
     }
 
-    /** Částka verze po slevě k vyslovení, nebo proč ji říct nejde. */
-    private static function spoken(QuoteRevision $revision, Discount $discount, bool $beforeDiscount): string
+    /** Částka verze po slevě (bez `$discount` před ní) k vyslovení, nebo proč ji říct nejde. */
+    private static function spoken(QuoteRevision $revision, ?Discount $discount, bool $beforeDiscount): string
     {
         try {
-            return SpokenAmount::payable(DiscountedTotals::of($revision, $discount, $beforeDiscount)->toArray(), $revision->currency) ?? self::UNPRICED;
+            $totals = $discount === null ? DiscountedTotals::undiscounted($revision, $beforeDiscount) : DiscountedTotals::of($revision, $discount, $beforeDiscount);
+
+            return SpokenAmount::payable($totals->toArray(), $revision->currency) ?? self::UNPRICED;
         } catch (Rejection $rejection) {
-            return $rejection->reasonCode === AmountDiscount::OVER_PRICE ? self::BELOW_ZERO : self::UNPRICED;
+            return $rejection->reasonCode === Discount::OVER_PRICE ? self::BELOW_ZERO : self::UNPRICED;
         }
     }
 

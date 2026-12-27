@@ -14,6 +14,9 @@ final class Discounts
     /** Předpona polí se slevou, kterou zákazník chce. */
     public const string REQUESTED = 'requested_';
 
+    /** „Bez slevy“ v uložené volbě na kartě: sleva to není, {@see self::of()} pro ni vrátí `null`. */
+    public const array NONE = ['discount_bp' => 0];
+
     /** @var list<class-string<Discount>> */
     private const array KINDS = [PercentDiscount::class, AmountDiscount::class];
 

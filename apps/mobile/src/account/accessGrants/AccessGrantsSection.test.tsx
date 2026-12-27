@@ -30,12 +30,17 @@ const phone = vi.hoisted(() => ({
   contacts: vi.fn(async () => ({ granted: true })),
   notifications: vi.fn(async () => ({ granted: true })),
   /** Co telefon odpoví na stav oznámení bez dotazu. */
-  permission: { granted: true, status: 'granted' },
+  permission: { granted: true, status: 'granted', canAskAgain: true },
+  permissionReads: 0,
   pushToken: vi.fn(async () => ({ type: 'ios', data: 'apns-1' })),
 }));
 vi.mock('expo-calendar', () => ({ requestCalendarPermissions: phone.calendar }));
 vi.mock('expo-contacts', () => ({ requestPermissionsAsync: phone.contacts }));
-vi.mock('expo-notifications', () => ({ requestPermissionsAsync: phone.notifications, getPermissionsAsync: async () => phone.permission, getDevicePushTokenAsync: phone.pushToken }));
+vi.mock('expo-notifications', () => ({ requestPermissionsAsync: phone.notifications, getPermissionsAsync: async () => {
+  phone.permissionReads++;
+
+  return phone.permission;
+}, getDevicePushTokenAsync: phone.pushToken }));
 
 beforeEach(() => {
   resetNativeSystem();
@@ -43,7 +48,8 @@ beforeEach(() => {
   phone.contacts.mockReset();
   phone.notifications.mockReset().mockResolvedValue({ granted: true });
   phone.pushToken.mockClear();
-  phone.permission = { granted: true, status: 'granted' };
+  phone.permissionReads = 0;
+  phone.permission = { granted: true, status: 'granted', canAskAgain: true };
   installNativeProbe(() => true);
 });
 afterEach(async () => {
@@ -419,30 +425,46 @@ it('povolení platí, i když telefon token nedá', async () => {
   expect(writes(server)).toHaveLength(1);
 });
 
-it('vypnutí oznámení otevře nastavení telefonu a na serveru nic neodebere: zastaví je jen telefon', async () => {
-  const settings = vi.spyOn(Linking, 'openSettings');
-  const { screen, server } = await open(() => notifications('granted'));
-  await press(switchNamed(screen, 'Oznámení'));
+it('vypnutí oznámení řekne, co přestane, a odebere přístup na serveru', async () => {
+  let revoked = false;
+  const { screen, server } = await open(
+    () => notifications(revoked ? 'revoked' : 'granted'),
+    () => {
+      revoked = true;
 
-  expect(settings).toHaveBeenCalledOnce();
-  expect(buttonNamed(screen, 'Vypnout')).toBeUndefined();
+      return { status: 200, body: { kind: 'notifications', state: 'revoked', snoozed_until: null } };
+    },
+  );
+  await press(switchNamed(screen, 'Oznámení'));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Oznámení?', 'Bára ti přestane posílat upozornění do telefonu. Karty uvidíš jen v aplikaci.']));
   expect(writes(server)).toEqual([]);
+
+  await press(buttonNamed(screen, 'Vypnout'));
+  expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['DELETE', `${GRANTS}/notifications`]]);
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Z telefonu nic nevidí.', 'Karty uvidíš jen v aplikaci.', IN_PHONE_SETTINGS]));
+});
+
+it('sestavení bez modulu oznámení se telefonu na jejich stav neptá', async () => {
+  installNativeProbe(() => false);
+  await open(() => notifications('granted'));
+
+  expect(phone.permissionReads).toBe(0);
 });
 
 it('oznámení vypnutá v telefonu Účet ohlásí s cestou do nastavení; povolená neříkají nic navíc', async () => {
-  phone.permission = { granted: false, status: 'denied' };
+  phone.permission = { granted: false, status: 'denied', canAskAgain: false };
   const off = await open(() => notifications('granted'));
   expect(textsOf(off.screen)).toContain('Oznámení jsou v telefonu vypnutá, karty uvidíš jen v aplikaci. Zapni je v nastavení telefonu.');
   expect(buttonNamed(off.screen, 'Otevřít nastavení')).toBeDefined();
 
-  phone.permission = { granted: true, status: 'granted' };
+  phone.permission = { granted: true, status: 'granted', canAskAgain: true };
   const on = await open(() => notifications('granted'));
   expect(buttonNamed(on.screen, 'Otevřít nastavení')).toBeUndefined();
 });
 
 it('telefon, který se na oznámení ještě neptal, je povolí odsud a hlášení zmizí', async () => {
-  phone.permission = { granted: false, status: 'undetermined' };
-  phone.notifications.mockImplementationOnce(async () => (phone.permission = { granted: true, status: 'granted' }));
+  phone.permission = { granted: false, status: 'undetermined', canAskAgain: true };
+  phone.notifications.mockImplementationOnce(async () => (phone.permission = { granted: true, status: 'granted', canAskAgain: true }));
   const { screen } = await open(() => notifications('granted'));
   expect(textsOf(screen)).toContain('Tenhle telefon oznámení ještě nepovolil.');
 

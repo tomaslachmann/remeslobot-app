@@ -1,5 +1,6 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withEntitlementsPlist } from 'expo/config-plugins';
+import { cardsChannel } from './src/access/kinds/notifications/cardsChannel.ts';
 
 /**
  * Pody GoogleSignIn (AppCheckCore přes GoogleUtilities a RecaptchaInterop) potřebují modulární
@@ -46,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: config.slug ?? 'remeslobot',
     ios: { ...config.ios, usesAppleSignIn: appleSignIn },
     ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
-    plugins: [...(config.plugins ?? []), google, ['expo-notifications', { enableRemoteNotifications: push }]],
+    plugins: [...(config.plugins ?? []), google, ['expo-notifications', { enableRemoteNotifications: push, defaultChannel: cardsChannel.id }]],
   };
 
   return appleSignIn ? expo : withoutAppleSignIn(expo);

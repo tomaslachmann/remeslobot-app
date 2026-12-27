@@ -2,12 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /* Napojení na `expo-notifications` (#304): nativní token zařízení, událost o něm a sestavení bez oznámení. */
 
-const native = vi.hoisted(() => ({ status: 'granted', listener: null as ((token: { data: string }) => void) | null, removed: 0, tokenReads: 0 }));
+const native = vi.hoisted(() => ({ os: 'ios', status: 'granted', canAskAgain: true, listener: null as ((token: { data: string }) => void) | null, removed: 0, tokenReads: 0, calls: [] as unknown[] }));
+const permission = async () => ({ granted: native.status === 'granted', status: native.status, canAskAgain: native.canAskAgain });
+vi.mock('react-native', () => ({ Platform: { get OS() { return native.os; } } }));
 vi.mock('expo-notifications', () => ({
-  getPermissionsAsync: async () => ({ granted: native.status === 'granted', status: native.status }),
-  requestPermissionsAsync: async () => ({ granted: native.status === 'granted', status: native.status }),
+  AndroidImportance: { HIGH: 6 },
+  setNotificationChannelAsync: async (...channel: unknown[]) => void native.calls.push(channel),
+  getPermissionsAsync: () => permission(),
+  requestPermissionsAsync: () => {
+    native.calls.push('request');
+
+    return permission();
+  },
   getDevicePushTokenAsync: async () => {
     native.tokenReads++;
+    native.calls.push('token');
 
     return { type: 'ios', data: 'apns-1' };
   },
@@ -22,7 +31,7 @@ const load = () => import('./notificationsAccess');
 
 beforeEach(() => {
   vi.resetModules();
-  Object.assign(native, { status: 'granted', listener: null, removed: 0, tokenReads: 0 });
+  Object.assign(native, { os: 'ios', status: 'granted', canAskAgain: true, listener: null, removed: 0, tokenReads: 0, calls: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -52,12 +61,34 @@ it('po povolení si řekne o token, po odmítnutí ne', async () => {
   expect(native.tokenReads).toBe(1);
 });
 
-it('nezeptaný telefon není odmítnutý', async () => {
+it.each([
+  ['nezeptaný iPhone', 'undetermined', true, 'unasked'],
+  ['nezeptaný Android 13 a novější, který hlásí „denied“', 'denied', true, 'unasked'],
+  ['odmítnutý telefon', 'denied', false, 'denied'],
+  ['povolený telefon', 'granted', true, 'granted'],
+])('%s', async (_case, status, canAskAgain, expected) => {
   const { notificationsPermission } = await phone();
-  native.status = 'undetermined';
-  expect(await notificationsPermission()).toBe('unasked');
-  native.status = 'denied';
-  expect(await notificationsPermission()).toBe('denied');
+  Object.assign(native, { status, canAskAgain });
+
+  expect(await notificationsPermission()).toBe(expected);
+});
+
+const CHANNEL = ['cards', { name: 'Karty a upozornění od Báry', importance: 6 }];
+
+it('Android má kanál dřív než dotaz i dřív než čtení tokenu, iPhone ho nemá', async () => {
+  const { notificationsAccess, phonePush } = await phone();
+  native.os = 'android';
+  await notificationsAccess.request();
+  expect(native.calls).toEqual([CHANNEL, 'request', 'token']);
+
+  native.calls = [];
+  await phonePush.token();
+  expect(native.calls).toEqual([CHANNEL, 'token']);
+
+  native.os = 'ios';
+  native.calls = [];
+  await notificationsAccess.request();
+  expect(native.calls).toEqual(['request', 'token']);
 });
 
 it('token ohlášený systémem se předá dál, po odhlášení odběru už ne', async () => {

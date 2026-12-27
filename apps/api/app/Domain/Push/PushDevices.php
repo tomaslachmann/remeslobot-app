@@ -2,10 +2,13 @@
 
 namespace App\Domain\Push;
 
+use App\Domain\AccessGrants\AccessGrants;
+use App\Domain\AccessGrants\Kinds\Notifications\NotificationsAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Push\Gateways\PushGateways;
 use App\Domain\Users\Actions\RegisterDevice;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -16,17 +19,25 @@ use Throwable;
  * zařízení. Zařízení čte pod uživatelskou RLS; samotné odeslání běží mimo transakci. Token, který
  * poskytovatel odmítl jako neplatný, se vymaže stejnou akcí, kterou ho aplikace nastavuje
  * ({@see RegisterDevice}), a jen když zařízení mezitím nedostalo nový.
+ *
+ * Jediné místo, kde se vynucuje přístup k oznámením (#304): push za firmu jde jen členovi, který ho v ní má udělený
+ * ({@see NotificationsAccess}). Token ho nenahrazuje: je po uživateli napříč firmami a Android 12 a starší ho dá bez dotazu.
  */
 final readonly class PushDevices
 {
     public function __construct(private PushGateways $gateways, private Actions $actions) {}
 
     /**
+     * @param  string  $companyId  firma, za kterou oznámení jde
      * @param  string|null  $except  zařízení, které oznámení nedostane (to, o kterém oznámení je, #515)
-     * @return array<string, PushResult> výsledek podle ID zařízení
+     * @return array<string, PushResult> výsledek podle ID zařízení; bez uděleného přístupu prázdný
      */
-    public function send(string $userId, PushMessage $message, ?string $except = null): array
+    public function send(string $companyId, string $userId, PushMessage $message, ?string $except = null): array
     {
+        $access = CompanyContext::run($companyId, fn (): array => AccessGrants::state(NotificationsAccess::NAME, $userId));
+        if ($access['state'] !== AccessGrants::GRANTED) {
+            return [];
+        }
         $devices = UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)
             ->whereNotNull('push_token')->when($except !== null, fn ($query) => $query->where('id', '!=', $except))
             ->orderBy('id')->get(['id', 'platform', 'push_token'])->all());

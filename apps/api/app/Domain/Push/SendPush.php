@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * Odeslání oznámení po konci okna ({@see NotifyTradesman}): každému aktivnímu členu firmy jedno oznámení
- * ({@see PushDigest}) na všechna jeho zařízení. Opakování po pádu pošle totéž oznámení znovu a telefon ho
+ * ({@see PushDigest}) na všechna jeho zařízení, když má v téhle firmě oznámení povolená ({@see PushDevices}). Opakování po pádu pošle totéž oznámení znovu a telefon ho
  * díky stejnému `collapseKey` sloučí. Eval sada job zahodí (prázdná fronta), push z evalu neodejde.
  */
 final class SendPush implements ShouldQueue
@@ -40,7 +40,7 @@ final class SendPush implements ShouldQueue
             try {
                 $message = CompanyContext::run($this->companyId, fn () => UserContext::run($userId, fn () => $digest->build($proposals->waiting(listing: Listing::Everything), $since, $this->companyId)));
                 if ($message !== null) {
-                    $devices->send($userId, $message);
+                    $devices->send($this->companyId, $userId, $message);
                 }
             } catch (Throwable $e) {
                 Log::warning('Oznámení členu se nepodařilo složit nebo odeslat.', ['company_id' => $this->companyId, 'user_id' => $userId, 'exception' => $e::class]);

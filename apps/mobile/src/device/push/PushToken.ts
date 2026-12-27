@@ -32,7 +32,8 @@ export class PushToken {
     } catch {
       return this.store.get(LAST_TOKEN_KEY);
     }
-    if (token !== null) await this.store.set(LAST_TOKEN_KEY, token);
+    // Vypnutá oznámení starý token zapomenou, ať ho pozdější chyba čtení nevrátí.
+    await (token === null ? this.store.delete(LAST_TOKEN_KEY) : this.store.set(LAST_TOKEN_KEY, token));
 
     return token;
   }

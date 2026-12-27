@@ -13,7 +13,7 @@ export const notificationsStatusTexts = {
 const queryKey = ['notifications-permission'];
 
 /**
- * Stav pod zapnutým vypínačem Oznámení: oprávnění vypnuté v nastavení telefonu, nebo telefon, který se ještě neptal (druhý
+ * Stav pod zapnutým vypínačem Oznámení: oprávnění vypnuté v nastavení telefonu, nebo telefon, který se ještě zeptá (druhý
  * nebo přeinstalovaný). Čte se z telefonu při otevření Účtu a po návratu do popředí, takže změna v nastavení je hned vidět.
  */
 export function useNotificationsStatus(): AccessKindStatus | null {

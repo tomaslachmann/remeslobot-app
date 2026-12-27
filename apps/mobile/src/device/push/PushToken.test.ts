@@ -11,6 +11,9 @@ it('povolený telefon dá svůj token, telefon bez povolení nic, i když token 
 
   expect(await new PushToken(phone(async () => 'apns-1'), store).current()).toBe('apns-1');
   expect(await new PushToken(phone(async () => null), store).current()).toBeNull();
+
+  const broken = phone(() => Promise.reject(new Error('SERVICE_NOT_AVAILABLE')));
+  expect(await new PushToken(broken, store).current(), 'po vypnutí se starý token nevrátí ani při chybě').toBeNull();
 });
 
 it.each<[string, PhonePush['token']]>([

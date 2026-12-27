@@ -17,9 +17,8 @@ import { useAccessGrants, useChangeAccess, type AccessGrantsRead } from './useAc
 
 /**
  * Oddíl Přístupy v Účtu (#1636, UC-4): přístupy, které dnes něco dělají (oznámení, kalendář, kontakty), s vypínačem, větou co
- * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data, proto se napřed potvrdí a potvrzení
- * řekne co; druh, u kterého není co smazat (`forgets` chybí), vypíná jen nastavení telefonu a vypínač ho otevře.
- * Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82). Vypínač je aktivní i u přístupu, který
+ * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data nebo zastaví upozornění, proto se napřed potvrdí
+ * a potvrzení řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82). Vypínač je aktivní i u přístupu, který
  * Bára nabídla a čeká na kartě: zapnutí z Účtu je táž cesta jako „Povolit“ na kartě a server kartu zároveň vyřídí
  * (rozhodnutí zakladatele 21. 12. 2026 v #1636).
  */
@@ -36,11 +35,7 @@ export function AccessGrantsSection({ companyId }: { companyId: string }) {
       denied={denied}
       available={(row) => row.module.permission?.available() ?? true}
       status={(row) => <KindStatus row={row} companyId={companyId} />}
-      onToggle={(row) => {
-        if (!row.on) change(row);
-        else if (row.module.forgets === undefined) openPhoneSettings();
-        else setPending(row);
-      }}
+      onToggle={(row) => row.on ? setPending(row) : change(row)}
       onConfirm={() => {
         if (pending !== null) change(pending);
         setPending(null);
@@ -100,9 +95,8 @@ function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<
   const showSwitch = on || available;
   const notes = [module.sees(assistant), module.hidden];
   if (grant.state === 'revoked') notes.push(module.without(assistant));
-  // Povolení systému telefonu po vypnutí zůstává (UC-4 v #82); druh bez něj (`permission`) o něm nemluví a druh, který se
-  // vypíná jen v telefonu (bez `forgets`), to říká sám.
-  if (grant.state === 'revoked' && module.permission !== undefined && module.forgets !== undefined) notes.push(texts.alsoInPhoneSettings);
+  // Povolení systému telefonu po vypnutí zůstává (UC-4 v #82); druh bez něj (`permission`) o něm nemluví.
+  if (grant.state === 'revoked' && module.permission !== undefined) notes.push(texts.alsoInPhoneSettings);
   if (!showSwitch) notes.push(texts.turnOnImpossible);
 
   return (
@@ -137,7 +131,7 @@ function RevokeSheet({ row, available, onConfirm, onClose }: { available: boolea
     <BottomSheet visible={row !== null} title={row === null ? texts.sheetTitle('') : texts.sheetTitle(row.module.title)} onClose={onClose}>
       {row === null ? null : (
         <View style={styles.body}>
-          <Text style={styles.lead}>{row.module.forgets?.(assistant)}</Text>
+          <Text style={styles.lead}>{row.module.forgets(assistant)}</Text>
           {available ? null : <Text style={styles.explain}>{texts.turnOnImpossible}</Text>}
           <View style={styles.actions}>
             <Button label={texts.sheetConfirm} onPress={onConfirm} />

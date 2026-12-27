@@ -9,11 +9,9 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
-use Tests\Support\Actions\InsertRow;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
-use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -38,7 +36,7 @@ afterEach(fn () => Outbound::resetClock());
 
 /**
  * Pustí `$script` v procesu, počká, až čeká na zámek nastavení firmy, mezitím řemeslníkovo
- * „smí“ zapíše přímo do nastavení a zámek pustí; vrátí skončený proces.
+ * „smí“ zapíše jako dohodu a zámek pustí; vrátí skončený proces.
  *
  * @param  list<string>  $args
  */
@@ -46,11 +44,15 @@ function whileSettingsChange(Company $company, string $script, array $args): Pro
 {
     $owner = DB::connection(Connections::OWNER);
     $key = TransactionLock::key('outbound_settings', $company->id);
+    $rule = Rules::identity($company);
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);
     try {
         $process = AppProcess::start($script, $args);
         AppProcess::waitUntilBlocked('outbound_settings_lock_test', 1, [$process]);
-        $owner->table('outbound_settings')->where('company_id', $company->id)->update(['weekend_reminders' => true]);
+        $owner->table('rule_versions')->insert([
+            ...Rules::row($company, $rule, 'weekend_reminders', 'Připomínky termínů zákazníkům smí chodit i o víkendu.', '[2026-11-01 00:00+00,)'),
+            'params' => json_encode(['allowed' => true], JSON_THROW_ON_ERROR),
+        ]);
     } finally {
         $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
     }
@@ -64,8 +66,6 @@ function lockTestCompany(): Company
 {
     $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
-    // Okno je dohoda (#260), řádek nastavení s privilegii, které test souběžně mění, firma dostane zvlášť.
-    CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $a->id]));
 
     return $a;
 }
@@ -135,14 +135,14 @@ it('přiřazení počká na uvolňování zpráv před zamčením místnosti', f
 });
 
 /**
- * Pustí zápis okna `$script` v procesu, zatímco test drží zámek nastavení firmy: proces na něj musí čekat a zámek
- * rozsahu dohody nesmí mít (sonda `pg_try_advisory_lock`). Po puštění zámku zápis doběhne.
+ * Pustí zápis dohody druhu `$kind` (`$script`) v procesu, zatímco test drží zámek nastavení firmy: proces na něj musí čekat
+ * a zámek rozsahu dohody nesmí mít (sonda `pg_try_advisory_lock`). Po puštění zámku zápis doběhne.
  */
-function windowWaitsForSettings(Company $company, string $script): void
+function agreementWaitsForSettings(Company $company, string $kind, string $script): void
 {
     $owner = DB::connection(Connections::OWNER);
     $settingsKey = TransactionLock::key('outbound_settings', $company->id);
-    $scopeKey = TransactionLock::key('rule_scope', "{$company->id}:initiation_window:company:{$company->id}");
+    $scopeKey = TransactionLock::key('rule_scope', "{$company->id}:{$kind}:company:{$company->id}");
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$settingsKey]);
     $process = AppProcess::start($script, [$company->id, (string) Str::uuid7()]);
     try {
@@ -157,9 +157,27 @@ function windowWaitsForSettings(Company $company, string $script): void
     }
     $process->wait();
     expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
-        ->and(trim($process->getOutput()))->toBe('ok')
-        ->and(CompanyContext::run($company->id, fn () => InitiationWindow::of($company)->toArray()))->toBe([1 => [['09:00', '12:00']]]);
+        ->and(trim($process->getOutput()))->toBe('ok');
 }
+
+/** Totéž pro zápis okna Po 9–12. */
+function windowWaitsForSettings(Company $company, string $script): void
+{
+    agreementWaitsForSettings($company, 'initiation_window', $script);
+    expect(CompanyContext::run($company->id, fn () => InitiationWindow::of($company)->toArray()))->toBe([1 => [['09:00', '12:00']]]);
+}
+
+it('dohoda o připomínkách o víkendu počká na zámek nastavení dřív, než vezme zámek dohody', function () {
+    $a = Companies::create('Hájek podlahy');
+
+    agreementWaitsForSettings($a, 'weekend_reminders', <<<'CODE'
+        Illuminate\Support\Facades\DB::statement("set application_name = 'window_settings_order'");
+        $action = new App\Domain\Rules\Actions\AgreeRule('weekend_reminders', 'company', null, '', 'proposal', ['allowed' => true]);
+        echo app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), $action)->outcome->value;
+        CODE);
+
+    expect(Rules::count($a))->toBe(1);
+});
 
 it('změna okna počká na zámek nastavení dřív, než vezme zámek dohody', function () {
     windowWaitsForSettings(Companies::create('Hájek podlahy'), <<<'CODE'
@@ -210,7 +228,6 @@ it('změna okna čte platné okno až pod zámkem: souběžně nahrazené okno n
 
 it('čtenář čeká na zápis přímé dohody o okně: zařazení zprávy nečte okno vedle rozepsané změny', function () {
     $a = Companies::create('Hájek podlahy');
-    CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $a->id]));
     Outbound::at('2026-11-07 10:00');
     $customer = Outbound::customer($a, 'sms');
     $owner = DB::connection(Connections::OWNER);

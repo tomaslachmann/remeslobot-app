@@ -138,16 +138,19 @@ final readonly class Proposals
     }
 
     /**
-     * Zeptal se už ve firmě z kontextu někdo návrhem typu `$type`, jehož obsah obsahuje `$payload`
-     * (třeba otázka `{"kind": "weekend_reminders"}`), a otázka platí: je otevřená, nebo na ni
-     * řemeslník odpověděl? Stažená se nepočítá. Pro moduly, které se na totéž ptají jednou na
-     * firmu: po odpovědi se neptají znovu, ani když se odpověď ještě neprovedla (review #186, kolo 6).
+     * Je ve firmě z kontextu návrh typu `$type`, jehož obsah obsahuje `$payload` (třeba otázka
+     * `{"kind": "weekend_reminders"}`), a není vyřízený: je otevřený, nebo na něj řemeslník odpověděl a odpověď se ještě
+     * neprovedla (`settled_at`)? Pro moduly, které se na totéž ptají jednou na firmu (review #186, kolo 6); jestli už
+     * odpověď platí, ví to, co z ní vzniklo (dohoda), ne návrh.
      *
      * @param  array<string, mixed>  $payload
      */
-    public function wasAsked(string $type, array $payload): bool
+    public function unsettled(string $type, array $payload): bool
     {
-        return $this->withPayload($type, $payload)->whereIn('status', [...ProposalStatus::open(), ProposalStatus::Answered])->exists();
+        return $this->withPayload($type, $payload)
+            ->where(fn (Builder $query) => $query->whereIn('status', ProposalStatus::open())
+                ->orWhere(fn (Builder $query) => $query->where('status', ProposalStatus::Answered)->whereNull('settled_at')))
+            ->exists();
     }
 
     /**

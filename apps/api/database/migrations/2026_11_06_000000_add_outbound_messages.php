@@ -113,7 +113,7 @@ return new class extends Migration
             $table->unique('company_id');
             // Kdy parťák smí zákazníkovi sám zahájit zprávu (pracovní doba po dnech v týdnu).
             $table->jsonb('initiation_window');
-            // Privilegium: smí připomínka termínu o víkendu, který řemeslník v okně zakázal? `null` = neodpověděl. TODO(#194)
+            // Privilegium: smí připomínka termínu o víkendu, který řemeslník v okně zakázal? `null` = neodpověděl.
             $table->boolean('weekend_reminders')->nullable();
             $table->unsignedInteger('version')->default(1);
             $table->timestampsTz();

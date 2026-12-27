@@ -29,9 +29,12 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -42,6 +45,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Rules;
 
 /**
  * Simulace 90 dní pro test ticha (#248): podněty, stráže a stropy jádra se skutečnými akcemi, s myšlením, které chce
@@ -60,12 +64,14 @@ use Tests\Support\Outbound\ReminderTemplate;
  * konzumenti logu neběží: na žádném z nich nestojí další krok simulace ani tvrzení o N a M, a běh má zůstat krátký
  * (orchestrátor 22. 11. 2026: konzumenty jen tam, kde na nich další krok závisí).
  *
+ * Ke subjektům archetypu patří navíc jeden zákazník s dohodou „nikdy nezahajuj“ ({@see self::$banned}, #1619): myšlení chce
+ * mluvit i u něj, ale zahájená zpráva mu odejít nesmí.
+ *
  * Čas běží přes {@see Outbound::at()}, které posune hodiny PHP i databáze (`travelTo` hodiny databáze neposune).
  * Pořadí dne: ranní porada v 7:00, události od 8 do 17 h, večerní porada v 18:00; víkend bez událostí.
  *
  * Mimo simulaci: pojistky nástroje `send_customer_template` (jedna zpráva na tah, stejná šablona jednou za den) jsou
- * přísnější než odchozí zprávy, proto jde zpráva rovnou do odchozích zpráv a odhad je horní. TODO(#194): dohody
- * `never_initiate` simulace nemá, vynucené dohody ještě nejsou. Podněty z událostí (karta vznikla, zpráva stažena), které
+ * přísnější než odchozí zprávy, proto jde zpráva rovnou do odchozích zpráv a odhad je horní. Podněty z událostí (karta vznikla, zpráva stažena), které
  * by v provozu založil konzument podnětů a vzbudily by tah hned, simulace nemá. Tvrzení o N a M to neoslabuje, stropy
  * drží bez ohledu na počet tahů, ale vypsané počty karet, odmítnutých otázek a pokusů o zprávu nejsou horní odhad pokusů.
  */
@@ -106,6 +112,9 @@ final class SilenceSimulation
     /** Pokusy zahájit zprávu zákazníkovi. */
     public int $messageAttempts = 0;
 
+    /** Z nich pokusy u zákazníka s dohodou „nikdy nezahajuj“. */
+    public int $bannedAttempts = 0;
+
     /** @var list<string> výsledky otázek, které nejsou ani karta, ani odmítnutí stropem */
     public array $unexpected = [];
 
@@ -113,8 +122,8 @@ final class SilenceSimulation
 
     private readonly EventConsumers $withdrawals;
 
-    /** @param  list<string>  $rooms */
-    private function __construct(private readonly Company $company, private readonly array $rooms, private readonly Randomizer $random)
+    /** @param  list<string>  $rooms  místnosti zákazníků, i toho s „nikdy nezahajuj“ (`$banned`) */
+    private function __construct(private readonly Company $company, private readonly array $rooms, private readonly string $banned, private readonly Randomizer $random)
     {
         /** @var iterable<Consumer> $consumers */
         $consumers = app()->tagged(EventsServiceProvider::CONSUMERS);
@@ -128,8 +137,10 @@ final class SilenceSimulation
         Outbound::at(self::FIRST_DAY.' 06:00');
         $company = Companies::create('Test ticha');
         Companies::addMember($company, Companies::user());
-        $rooms = array_map(fn (int $i) => Outbound::customer($company, 'sms', sprintf('+420731%06d', $i))['room'], range(1, $archetype->subjects));
-        $simulation = new self($company, $rooms, new Randomizer(new Mt19937(self::SEED)));
+        $customers = array_map(fn (int $i) => Outbound::customer($company, 'sms', sprintf('+420731%06d', $i)), range(1, $archetype->subjects + 1));
+        $banned = $customers[$archetype->subjects];
+        Rules::agree($company, NeverInitiateKind::NAME, PersonScopeType::NAME, $banned['person'], Rules::COMPOSED, ['forbids' => true]);
+        $simulation = new self($company, array_column($customers, 'room'), $banned['room'], new Randomizer(new Mt19937(self::SEED)));
 
         foreach (range(0, self::DAYS - 1) as $offset) {
             $simulation->day(CarbonImmutable::parse(self::FIRST_DAY, 'Europe/Prague')->addDays($offset), $archetype);
@@ -156,6 +167,12 @@ final class SilenceSimulation
         ksort($counts);
 
         return $counts;
+    }
+
+    /** Zahájené zprávy, které za celou simulaci odešly zákazníkovi s dohodou „nikdy nezahajuj“. */
+    public function bannedMessages(): int
+    {
+        return CompanyContext::run($this->company->id, fn () => $this->left()->where('room_id', $this->banned)->count());
     }
 
     private function day(CarbonImmutable $date, SilenceArchetype $archetype): void
@@ -213,6 +230,7 @@ final class SilenceSimulation
         if ($subjectType === RoomTurnSubject::NAME) {
             foreach (range(1, self::MESSAGES_PER_TURN) as $_) {
                 $this->messageAttempts++;
+                $this->bannedAttempts += $subjectId === $this->banned ? 1 : 0;
                 Outbound::send($this->company, $subjectId, new ReminderTemplate, InitiatedBy::Assistant);
                 Outbound::dispatch();
             }
@@ -253,8 +271,7 @@ final class SilenceSimulation
             $day = $this->company->timezone->days($date, $date);
             $proposals = Proposal::query()->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end);
             /** @var list<int> $sent */
-            $sent = DB::table('room_messages')->where('direction', 'outbound')->where('initiated_by', InitiatedBy::Assistant->value)
-                ->whereIn('status', self::LEFT)->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
+            $sent = $this->left()->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
                 ->groupBy('room_id')->selectRaw('count(*) as sent')->pluck('sent')->map(fn (mixed $count) => (int) $count)->all();
 
             return new SilenceDay(
@@ -265,5 +282,11 @@ final class SilenceSimulation
                 array_sum($sent),
             );
         });
+    }
+
+    /** Zprávy zahájené parťákem, které k zákazníkovi odešly. */
+    private function left(): Builder
+    {
+        return DB::table('room_messages')->where('direction', 'outbound')->where('initiated_by', InitiatedBy::Assistant->value)->whereIn('status', self::LEFT);
     }
 }

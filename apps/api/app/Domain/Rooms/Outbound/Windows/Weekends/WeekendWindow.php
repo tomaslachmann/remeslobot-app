@@ -5,9 +5,9 @@ namespace App\Domain\Rooms\Outbound\Windows\Weekends;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Questions\Weekend\WeekendQuestion;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
-use App\Domain\Rooms\Outbound\Settings\OutboundSettings;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\Widening;
+use App\Domain\Rules\WeekendReminderAgreement;
 use App\Support\Time\WorkingHours;
 
 /**
@@ -21,7 +21,7 @@ use App\Support\Time\WorkingHours;
  * - Víkendový den, který řemeslník výslovně zakázal (`6 => []`), platí taky. Bára se ho ale
  *   zeptá, jestli zákaz platí i pro připomínky termínů (zakladatel 3. 11. 2026, review #186
  *   kolo 4: „jestli vyslovne zakazal, tak se ho zeptame jestli to plati i na tyhle veci atd.
- *   privilegia davame vpodstate na vse“); s jeho „smí“ dostane i ten den 8–18.
+ *   privilegia davame vpodstate na vse“); s jeho „smí“ (dohoda, {@see WeekendReminderAgreement}) dostane i ten den 8–18.
  * - Svátky okno dál vynechá a vypnuté zahajování zůstane vypnuté.
  *
  * Výchozí hodiny 8–18 a svátky jsou moje rozhodnutí (implementace).
@@ -32,6 +32,8 @@ final readonly class WeekendWindow implements MessageWindow
 
     private const array WEEKEND = [6, 7];
 
+    public function __construct(private WeekendReminderAgreement $agreement) {}
+
     public function name(): string
     {
         return self::NAME;
@@ -41,14 +43,14 @@ final readonly class WeekendWindow implements MessageWindow
     {
         $week = InitiationWindow::of($company)->toArray();
 
-        return WorkingHours::fromArray($company->timezone, self::off($week) ? $week : self::filled($week, self::allowed() === true));
+        return WorkingHours::fromArray($company->timezone, self::off($week) ? $week : self::filled($week, $this->agreement->allowed() === true));
     }
 
     public function wider(Company $company): ?Widening
     {
         $week = InitiationWindow::of($company)->toArray();
 
-        if (self::off($week) || self::allowed() !== null) {
+        if (self::off($week) || $this->agreement->allowed() !== null) {
             return null;
         }
         $wider = self::filled($week, true);
@@ -81,11 +83,5 @@ final readonly class WeekendWindow implements MessageWindow
     private static function off(array $week): bool
     {
         return array_merge(...array_values($week)) === [];
-    }
-
-    /** Odpověď řemeslníka na otázku o připomínkách o víkendu; `null` = ještě neodpověděl. */
-    private static function allowed(): ?bool
-    {
-        return OutboundSettings::query()->first()?->weekend_reminders;
     }
 }

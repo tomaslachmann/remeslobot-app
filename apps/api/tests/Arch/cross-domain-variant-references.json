@@ -278,7 +278,7 @@
         "app/Domain/Rooms/Outbound/Questions/Weekend/WeekendQuestion.php": {"Proposals/Subjects/Room": ["name"], "Proposals/Types/Question": ["name", "name", "name", "name", "name"]},
         "app/Domain/Rooms/Outbound/Receipts/DeliveryReceipts.php": {"Proposals/Subjects/Room": ["name"]},
         "app/Domain/Rooms/Outbound/Settings/InitiationWindow.php": {"Rules/Kinds/InitiationWindow": ["name"]},
-        "app/Domain/Rooms/Outbound/Settings/SetInitiationWindow.php": {"Rules/Kinds/InitiationWindow": ["name", "name", "used"], "Rules/Scopes/Company": ["name", "name"]},
+        "app/Domain/Rooms/Outbound/Settings/SetInitiationWindow.php": {"Rules/Kinds/InitiationWindow": ["name", "used"]},
         "app/Domain/Rooms/Outbound/TemplateWordings/TemplateWordings.php": {"Rules/Kinds/Tone": ["used"]},
         "app/Domain/Rooms/Screening/PrivateContact/PrivateContactScreen.php": {"People/Identifiers/Phone": ["compared"]},
         "app/Domain/Rooms/Screening/TeamMember/TeamMemberScreen.php": {"People/Identifiers/Phone": ["compared"]},

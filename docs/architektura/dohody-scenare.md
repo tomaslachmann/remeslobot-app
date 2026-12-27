@@ -55,7 +55,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 47 | „Balík mi nepřipomínej“; balík, který vznikl sám, se nepodařilo připravit | I `quiet`: vidět v aplikaci a v deníku, bez push |
 | 48 | Totéž, o balík si řemeslník řekl | I `alert` vždy |
 | 49 | Na firmě platí `activity` balík zapnuto a `activity` týdenní shrnutí vypnuto | obě platí vedle sebe (různý `topic`); druhá dohoda o téže činnosti nahradí první |
-| 50 | Převod: firma `alone`, Novák `do_and_tell`, Dvořák `ask` | firma bez oznámení, u Nováka oznámení, u Dvořáka karta s push: stejně jako před převodem |
+| 50 | Převod: firma `alone`, Novák `do_and_tell`, Dvořák `ask` | zpráva zahájená Bárou: firma bez oznámení, u Nováka oznámení, u Dvořáka karta s push; podržení termínu z brány se oznámí všem: vše stejně jako před převodem |
 
 ## Kde se scénáře zavádějí
 

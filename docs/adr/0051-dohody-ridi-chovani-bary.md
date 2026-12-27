@@ -52,7 +52,11 @@ Na jednom rozsahu smí platit jedna dohoda téhož druhu a téhož `params.topic
 
 Dnes `alone` ztiší jen oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (šablona, vlastní text Hlídače). Úkon z brány oznámí vždy („Provedeno bez ptaní, oblast je povolená: …“ nebo vlastní text nástroje), stejně tak neúspěch a karta.
 
-Pravidlo převodu: dohoda `alone` se změní na `act` a `notify` `log` na téže oblasti a rozsahu. Ve firmě, která má aspoň jednu platnou dohodu `alone`, dostane každá jiná platná dohoda o samostatnosti výslovné `notify` `alert` na svém rozsahu a oblasti. `notify` se vybírá stejně jako samostatnost: konkrétnější rozsah, užší oblast; u oblastí, které se kříží, vyhrává hlasitější.
+Rozhodnutí zakladatele 27. 12. 2026 k otázce, jestli má tomu, kdo řekl `alone`, po převodu přestat chodit i oznámení o úkonech z brány, doslova: „Ne, úkony z brány oznamovat“.
+
+`notify` smí nést zúžení `initiated_only`: platí jen pro oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (úkon s `effect = outward` a `initiator = assistant`, šablona nebo vlastní text). Je to parametr druhu, úkon ta pole už nese; nic nového v kontraktu.
+
+Pravidlo převodu: dohoda `alone` se změní na `act` a `notify` `log` se zúžením `initiated_only` na téže oblasti a rozsahu, s větou „O zprávách o …, které zákazníkům píšu sama, mi nedávej vědět.“ Ve firmě, která má aspoň jednu platnou dohodu `alone`, dostane každá jiná platná dohoda o samostatnosti výslovné `notify` `alert` s týmž zúžením na svém rozsahu a oblasti. Zúžená dohoda se úkonů z brány netýká, takže se oznamují dál jako dnes. `notify` se vybírá stejně jako samostatnost: konkrétnější rozsah, užší oblast; u oblastí, které se kříží, vyhrává hlasitější.
 
 | Případ | Dnes | Po převodu | Hodnocení |
 |---|---|---|---|
@@ -60,7 +64,7 @@ Pravidlo převodu: dohoda `alone` se změní na `act` a `notify` `log` na téže
 | Firma `alone`, jeden zákazník `do_and_tell` | u něj oznámení | u něj výslovné `notify` `alert`: oznámení | zachováno; bez výslovné dohody by to byla regrese |
 | Firma `alone`, jeden zákazník `ask` | karta s push | karta s push | zachováno; bez výslovné dohody by karta ztichla |
 | Firma `alone` ve všem, užší oblast `do_and_tell` | v oblasti oznámení | v oblasti oznámení | zachováno |
-| Firma `alone`, úkon z brány (podržení termínu, fakta faktury) | oznámení i přes `alone` | jen deník | vědomá změna: ticho, které si řemeslník řekl, platí všude; potvrdí zakladatel v etapě 2 |
+| Firma `alone`, úkon z brány (podržení termínu, fakta faktury) | oznámení i přes `alone` | oznámení: zúžená dohoda se ho netýká | zachováno |
 | Firma `alone`, schválený úkon se nepovedl | oznámení | oznámení po vyčerpání pokusů | beze změny |
 
 ### Úkon a rozhodnutí

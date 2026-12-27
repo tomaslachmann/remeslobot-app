@@ -200,6 +200,8 @@ export const drawerTexts = {
     tile: (count: number) => countForm(count, { zero: 'zatím prázdný', one: 'položka', few: 'položky', many: 'položek' }),
     /** Slovo vpravo u položky, kterou řemeslník ještě nepotvrdil. */
     unconfirmed: 'Nepotvrzeno',
+    /** Štítek původu vpravo u potvrzené položky, jejíž cena je z fotky (#63). */
+    fromPhoto: 'z fotky',
   },
   people: {
     toggle: 'Koho chceš vidět',

@@ -2,10 +2,10 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
 
-use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderClaim;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
@@ -64,7 +64,7 @@ final readonly class InvoiceReminderOffer implements HeldOffer
         }
         $id = $ids['invoice'] ?? '';
 
-        return $this->reminded($id, [...OutboundStatus::left(), OutboundStatus::Queued]) ? sprintf(self::ALREADY_SENT, $id) : [$claim];
+        return $this->reminded($id, DocumentReminders::leftOrWaiting()) ? sprintf(self::ALREADY_SENT, $id) : [$claim];
     }
 
     /**

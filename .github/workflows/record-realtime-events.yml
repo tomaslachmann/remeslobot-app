@@ -3,7 +3,7 @@ name: Nahrání událostí Realtime
 # Jedna krátká placená relace OpenAI Realtime se smyšlenými údaji pro kontraktové testy adaptéru mozku
 # hovoru (#251). Běží jen ručně a jen z main; každé spuštění stojí peníze (řádově centy, stropy jsou
 # v recording/record.ts). Repo je veřejné, artifact si tedy může stáhnout kdokoli přihlášený: skript
-# citlivá pole odstraní ještě před zápisem (recording/redact.ts). Do repa se nahrávka necommituje,
+# proto zapíše jen povolená pole (recording/redact.ts). Do repa se nahrávka necommituje,
 # nejdřív ji zkontroluje člověk.
 on:
   workflow_dispatch:
@@ -45,4 +45,5 @@ jobs:
           name: realtime-events
           path: ${{ runner.temp }}/realtime-events.jsonl
           if-no-files-found: ignore
-          retention-days: 7
+          # Veřejně stažitelný: po stažení ho z běhu hned smazat, den je jen pojistka.
+          retention-days: 1

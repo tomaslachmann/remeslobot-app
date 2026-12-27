@@ -7,6 +7,16 @@ export type WireEvent = { type: string; [key: string]: any };
 export type RecordedLine = { at: number; step: string; dir: 'in' | 'out'; event: Record<string, unknown> };
 export type Limits = { durationMs: number; responses: number };
 
+/** Jediná chyba, jejíž text smí do veřejného logu běhu: skládáme ho sami. */
+export class RecordingError extends Error {}
+
+/** Kódy chyb serveru, které smí do logu; cokoli jiného by mohlo nést údaje o účtu. */
+const knownCodes: ReadonlySet<unknown> = new Set([
+  'invalid_request_error', 'invalid_value', 'invalid_type', 'missing_required_parameter', 'unknown_parameter',
+  'invalid_api_key', 'model_not_found', 'insufficient_quota', 'rate_limit_exceeded', 'session_expired', 'server_error',
+  'conversation_already_has_active_response',
+]);
+
 type Waiter = { match(event: WireEvent): boolean; resolve(event: WireEvent): void; reject(error: Error): void };
 
 export type RecordingSession = {
@@ -33,21 +43,29 @@ export function openRecording(url: string, apiKey: string, limits: Limits): Reco
   let step = '';
   let sent = 0;
   let responses = 0;
-  let ended: Error | undefined;
+  let ended: RecordingError | undefined;
 
   const deadline = setTimeout(() => end(`překročen strop ${limits.durationMs} ms`), limits.durationMs);
   // Do veřejného logu běhu jde jen druh chyby, zpráva by mohla nést údaje o účtu.
   socket.on('error', (error: NodeJS.ErrnoException) => end(`spojení selhalo (${error.code ?? error.name})`));
   socket.on('unexpected-response', (_request, response) => end(`spojení odmítnuto (HTTP ${response.statusCode})`));
   socket.on('close', (code) => end(`spojení zavřeno (${code})`));
-  socket.on('message', (data) => {
+  socket.on('message', (data, isBinary) => {
     // Po konci může ještě dojít, co už bylo na cestě.
-    if (!ended) receive(JSON.parse(data.toString()) as WireEvent);
+    if (ended) return;
+    try {
+      const event = JSON.parse(isBinary ? '' : data.toString());
+      if (typeof event?.type !== 'string') throw new TypeError();
+      receive(event);
+    } catch {
+      // Neošetřená výjimka by vypsala obsah zprávy a nahrávka by se nezapsala.
+      end('neplatná zpráva');
+    }
   });
 
   function end(reason: string): void {
     if (ended) return;
-    ended = new Error(`Krok ${step}: ${reason}`);
+    ended = new RecordingError(`Krok ${step}: ${reason}`);
     clearTimeout(deadline);
     for (const waiter of waiters.splice(0)) waiter.reject(ended);
     socket.terminate();
@@ -61,7 +79,8 @@ export function openRecording(url: string, apiKey: string, limits: Limits): Reco
     write('in', event);
     events.push(event);
     if (event.type === 'error' && !tolerated.has(event.error?.event_id)) {
-      end(`nečekaná chyba serveru (${event.error?.code ?? event.error?.type})`);
+      const code = [event.error?.code, event.error?.type].find((candidate) => knownCodes.has(candidate));
+      end(code ? `chyba serveru (${code})` : 'neznámá chyba serveru');
       return;
     }
     // Odpověď umí po promluvě vytvořit i server, strop proto počítá vzniklé odpovědi, ne odeslané povely.

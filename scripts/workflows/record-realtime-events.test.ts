@@ -36,5 +36,6 @@ test('klíč dostane jen krok nahrávání', () => {
 test('výsledek je artifact, do repa se nic nezapisuje', () => {
   const upload = record.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(upload?.with?.path, '${{ runner.temp }}/realtime-events.jsonl');
+  assert.equal(upload?.with?.['retention-days'], 1);
   assert.equal(record.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['persist-credentials'], false);
 });

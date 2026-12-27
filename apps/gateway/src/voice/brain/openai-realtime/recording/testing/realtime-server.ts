@@ -1,18 +1,21 @@
 import { once } from 'node:events';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import type { WireEvent } from '../session.ts';
 
 type Reply = (type: string, body?: Record<string, unknown>) => void;
+type Intercept = (command: WireEvent, reply: Reply, raw: (message: string | Buffer) => void) => boolean;
 
 export type RealtimeServer = {
   url: string;
   authorization: (string | undefined)[];
   commands: WireEvent[];
+  /** Kolik spojení klient ještě neukončil. */
+  open(): number;
   close(): void;
 };
 
 /** Místní server, který na povely scénáře odpovídá tvarem Realtime. `intercept` vrátí true, když povel vyřídil sám. */
-export async function realtimeServer(intercept: (command: WireEvent, reply: Reply) => boolean = () => false): Promise<RealtimeServer> {
+export async function realtimeServer(intercept: Intercept = () => false): Promise<RealtimeServer> {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await once(server, 'listening');
   const { port } = server.address() as { port: number };
@@ -23,16 +26,17 @@ export async function realtimeServer(intercept: (command: WireEvent, reply: Repl
     authorization.push(request.headers.authorization);
     const reply: Reply = (type, body = {}) => socket.send(JSON.stringify({ type, event_id: 'event_1', ...body }));
     const answer = answers(reply);
-    socket.on('message', (data) => {
+    socket.on('message', (data: RawData) => {
       const command = JSON.parse(data.toString()) as WireEvent;
       commands.push(command);
-      if (!intercept(command, reply)) answer(command);
+      if (!intercept(command, reply, (message) => socket.send(message))) answer(command);
     });
     reply('session.created', { session: { id: 'sess_tajna', object: 'realtime.session', expires_at: 1, client_secret: { value: 'ek_tajny' } } });
   });
 
   return {
     url: `ws://127.0.0.1:${port}`, authorization, commands,
+    open: () => server.clients.size,
     close() {
       for (const client of server.clients as Set<WebSocket>) client.terminate();
       server.close();

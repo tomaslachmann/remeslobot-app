@@ -3,7 +3,15 @@ import type { RecordedLine } from './session.ts';
 type Case = { name: string; required: boolean; seen(lines: readonly RecordedLine[]): boolean };
 
 const inStep = (step: string, match: (event: any) => boolean) => (lines: readonly RecordedLine[]) =>
-  lines.some((line) => line.dir === 'in' && line.step === step && match(line.event));
+  lines.some((line) => {
+    if (line.dir !== 'in' || line.step !== step) return false;
+    try {
+      return match(line.event);
+    } catch {
+      // Událost v jiném tvaru, než čekáme, případ nepokrývá.
+      return false;
+    }
+  });
 const done = (event: any, status: string) => event.type === 'response.done' && event.response.status === status;
 const outputs = (event: any): string[] => event.response.output.map((item: any) => item.type);
 

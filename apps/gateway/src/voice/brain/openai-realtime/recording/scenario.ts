@@ -1,10 +1,12 @@
-import type { RecordingSession, WireEvent } from './session.ts';
+import { RecordingError, type RecordingSession, type WireEvent } from './session.ts';
 
 /**
  * Model, přepis, ticho a úsilí jako v PoC (`spike/18-turns`, `spikes/voice-s2s/src/config/settings.ts`). Tvar událostí je
  * ověřený proti typům oficiálního SDK `openai` 7.82.1.
  */
 export const model = 'gpt-realtime-2.1';
+/** Strop výstupu jedné odpovědi; hlídá ho server, před první odpovědí proto ověříme, že ho přijal. */
+const maxOutputTokens = 600;
 const sampleRate = 24_000;
 const audioFormat = { type: 'audio/pcm', rate: sampleRate };
 
@@ -69,10 +71,11 @@ async function configure(session: RecordingSession): Promise<void> {
           turn_detection: { type: 'server_vad', silence_duration_ms: 500, create_response: true, interrupt_response: true },
         },
       },
-      instructions, tools, tool_choice: 'auto', reasoning: { effort: 'low' }, max_output_tokens: 600, tracing: null,
+      instructions, tools, tool_choice: 'auto', reasoning: { effort: 'low' }, max_output_tokens: maxOutputTokens, tracing: null,
     },
   });
-  await session.received((event) => event.type === 'session.updated');
+  const updated = await session.received((event) => event.type === 'session.updated');
+  if (updated.session?.max_output_tokens !== maxOutputTokens) throw new RecordingError('Krok configure: server nepřijal strop výstupních tokenů');
 }
 
 /** Úvodní věta z kódu vložená do historie a obyčejná odpověď textem. */
@@ -86,7 +89,7 @@ async function toolCall(session: RecordingSession): Promise<void> {
   session.send(message('user', 'Máte ve středu dopoledne volno na výměnu baterie u vany?'));
   const done = await respond(session, { tool_choice: { type: 'function', name: 'free_slots' } });
   const call = done.response.output.find((item: WireEvent) => item.type === 'function_call');
-  if (!call) throw new Error('Krok tool-call: odpověď nemá volání nástroje');
+  if (!call) throw new RecordingError('Krok tool-call: odpověď nemá volání nástroje');
 
   session.step('tool-result');
   session.send({

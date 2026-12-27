@@ -11,7 +11,7 @@ export type Transcript = { readonly settled: string; readonly tentative: string 
  * mikrofon, zvuk a přepis napojí #282. Lišta jen ukazuje a hlásí stisky.
  */
 export type AskBarInput = {
-  /** Kde lišta je: rozhovor („Zeptej se Báry…“), nebo hledání v Šuplíku s malou koulí. */
+  /** Kde lišta je: rozhovor („Napiš, nebo vyfoť…“), nebo hledání v Šuplíku s malou koulí. */
   kind: AskBarKindName;
   /** Napsaný text v poli. */
   text: string;

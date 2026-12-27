@@ -16,11 +16,11 @@ afterEach(unmountAll);
 
 const field = (bar: Awaited<ReturnType<typeof renderBar>>) => byType(bar, 'TextInput')[0];
 
-it('v rozhovoru má lišta pole „Zeptej se Báry…“ s klávesnicí a čtečka pole přečte touto větou', async () => {
+it('v rozhovoru má lišta pole „Napiš, nebo vyfoť…“ s klávesnicí a čtečka pole přečte touto větou', async () => {
   const bar = await renderBar(barProps());
 
-  expect(field(bar).props.placeholder).toBe('Zeptej se Báry…');
-  expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Báry…');
+  expect(field(bar).props.placeholder).toBe('Napiš, nebo vyfoť…');
+  expect(field(bar).props.accessibilityLabel).toBe('Napiš, nebo vyfoť…');
   expect(visibleToReaderOf(bar)).toContain(field(bar));
   expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboardLine', 'microphone']);
 });

@@ -19,6 +19,7 @@ use App\Domain\Units\Unit;
  * | obklad pryč, na jeho místě montáž | montáž má 2, klíč 1 nedostane nikdo |
  * | dva „Obklad“ po úpravě, oba jiné než uložený | 1 nedostane žádný (nejde poznat který) |
  * | dva stejné „Obklad“, uložený stál první / druhý | klíč zůstane na jeho místě |
+ * | dva „Obklad“ před úpravou i po ní, ten s klíčem změněný na svém místě | klíč zůstane na místě (stejné místo a název) |
  * | položka s klíčem ve vstupu (z nabídky) | klíč se jinam nepřidělí podruhé |
  */
 
@@ -63,4 +64,12 @@ it('klíč, který položka nese ve vstupu, se jiné položce podruhé nepřidě
     $lines = KeptLineKeys::onto(keptStored(), [keptLine('Obklad nový', '20', 35000, 1), keptLine('Obklad', '20', 35000), keptLine('Montáž', '10', 10000)]);
 
     expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([1, null, 2]);
+});
+
+it('dvě položky téhož názvu, ta s klíčem se změní na svém místě: klíč drží místo a název', function () {
+    $stored = [keptLine('Obklad', '20.000', 35000, 1), keptLine('Obklad', '5.000', 40000)];
+
+    $lines = KeptLineKeys::onto($stored, [keptLine('Obklad', '30', 35000), keptLine('Obklad', '5', 40000)]);
+
+    expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([1, null]);
 });

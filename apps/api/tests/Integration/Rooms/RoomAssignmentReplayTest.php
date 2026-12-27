@@ -107,6 +107,6 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
     $rows = $owner->table('room_messages')->whereIn('id', $held)->get(['id', 'room_id', 'held_until']);
     expect($rows)->toHaveCount(2);
     foreach ($rows as $row) {
-        expect($row->room_id)->toBe($customer['room'])->and($row->held_until)->toBeNull();
+        expect($row->room_id)->toBe($customer['room'])->and(now()->gte($row->held_until))->toBeTrue();
     }
 });

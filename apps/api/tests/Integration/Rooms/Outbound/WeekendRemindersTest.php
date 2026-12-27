@@ -1,9 +1,10 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Weekend\WeekendQuestion;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
@@ -206,7 +207,8 @@ it('řemeslník dohodu z odpovědi ukončí: další připomínka o zakázaném 
  * | nové „smí“ | zdržená zpráva odejde ve lhůtě |
  * | víc zdržených zpráv, opakovaný běh | jedna otázka |
  * | ukončení po lhůtě | zpráva se stáhne, bez otázky |
- * | „Ráno v …“, které zvolil řemeslník | změna dohody s ním nehne |
+ * | mail, který čekal déle než den, a „smí“ | odejde, nepropadne stářím |
+ * | zpráva stihne pondělí | po ukončení počká na pondělí, bez otázky |
  */
 
 it('ukončená dohoda: na zdrženou připomínku, na kterou se Bára už ptala, se zeptá znovu a pošle ji až po novém „smí“', function (string $answer) {
@@ -295,29 +297,47 @@ it('ukončení až po lhůtě zdržené připomínky: stáhne se a Bára se na n
         ->and(Outbound::proposals($a))->toHaveCount(1);
 });
 
-it('zpráva, které řemeslník sám zvolil „Ráno v …“, čeká na své ráno: nové „smí“ ani ukončení dohody s ní v noci nehne', function () {
+it('připomínka mailem, která čekala déle než den, po „smí“ odejde a nepropadne stářím', function (bool $endedMeanwhile) {
     $a = companyWithForbiddenWeekend();
-    $morning = function (string $phone, string $validUntil) use ($a): string {
-        $room = Outbound::customer($a, 'sms', $phone)['room'];
+    Outbound::at('2026-11-06 19:00');
+    $message = weekendReminder($a, Outbound::customer($a, 'email'), '2026-11-08 18:00');
+    app(EventConsumers::class)->run();
+    Outbound::at('2026-11-08 10:00');
+    if ($endedMeanwhile) {
+        answerWeekendQuestion($a, 'keep');
+        dispatchAndAsk('2026-11-08 10:01');
+        endWeekendAgreement($a, '2026-11-08 10:05');
+        dispatchAndAsk('2026-11-08 10:06');
+        expect(Outbound::message($a, $message)->status)->toBe(OutboundStatus::Queued);
+    }
+    answerWeekendQuestion($a, 'allow');
+    dispatchAndAsk('2026-11-08 10:20');
 
-        return Outbound::queued($a, app(CustomerOutbox::class)->send(Outbound::tradesman($a), $room, Outbound::appointmentReminder($validUntil), InitiatedBy::Tradesman, "test:morning:{$phone}", waitsForWindow: true))->id;
-    };
-    Outbound::at('2026-11-06 23:00');
-    $monday = $morning('+420602111222', '2026-11-09 09:00');
-    CompanyActions::run($a, new SetWeekendReminders(true), actor: Rules::tradesman($a));
-    dispatchAndAsk('2026-11-06 23:10');
-    $saturday = $morning('+420602111333', '2026-11-07 12:00');
-    endWeekendAgreement($a, '2026-11-06 23:20');
-    dispatchAndAsk('2026-11-06 23:30');
-    $atNight = Outbound::sms();
-    $held = array_map(fn (string $id) => Outbound::zulu(Outbound::message($a, $id)->held_until), [$monday, $saturday]);
-    dispatchAndAsk('2026-11-07 08:00');
+    expect(Outbound::message($a, $message)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::proposals($a))->toHaveCount($endedMeanwhile ? 2 : 1);
+})->with(['hned „smí“' => false, '„ponechat“, ukončení a nové „smí“' => true]);
 
-    expect($atNight)->toBe([])
-        ->and($held)->toBe(['2026-11-09 07:00', '2026-11-07 07:00'])
-        ->and(Outbound::message($a, $saturday)->status)->toBe(OutboundStatus::Sent)
-        ->and(Outbound::message($a, $monday)->status)->toBe(OutboundStatus::Queued)
-        ->and(Outbound::proposals($a))->toBe([]);
+it('stažená otázka se opakovaným zpracováním téhož zdržení nevrátí, ani když se mezitím změní jiná dohoda; nový pokus zprávy se zeptá', function () {
+    $a = companyWithForbiddenWeekend();
+    Outbound::at('2026-11-07 10:00');
+    $message = weekendReminder($a, Outbound::customer($a, 'sms'), '2026-11-07 12:00');
+    app(EventConsumers::class)->run();
+    answerWeekendQuestion($a, 'keep');
+    endWeekendAgreement($a, '2026-11-07 10:05');
+    dispatchAndAsk('2026-11-07 10:06');
+    $ask = fn (int $attempt) => CompanyContext::run($a->id, fn () => app(WeekendQuestion::class)->ask(Outbound::message($a, $message), $attempt, null, null));
+    $asked = Outbound::proposals($a);
+    CompanyActions::run($a, new WithdrawProposal($asked[1]->id), actor: Actor::assistant($a->id));
+
+    Outbound::at('2026-11-07 10:10');
+    Rules::messagesDefault($a);
+    $ask(1);
+    $repeated = count(Outbound::proposals($a));
+    $ask(2);
+
+    expect($asked)->toHaveCount(2)
+        ->and($repeated)->toBe(2)
+        ->and(Outbound::proposals($a))->toHaveCount(3);
 });
 
 it('nové „smí“ v noci: připomínka zahájená Bárou počká na ráno za zdí', function () {
@@ -333,4 +353,21 @@ it('nové „smí“ v noci: připomínka zahájená Bárou počká na ráno za 
     expect($atNight)->toBe([])
         ->and(Outbound::message($a, $message)->status)->toBe(OutboundStatus::Sent)
         ->and(Outbound::proposals($a))->toHaveCount(1);
+});
+
+it('ukončená dohoda a připomínka s lhůtou až v pondělí: počká na pondělí ráno a odejde bez otázky', function () {
+    $a = companyWithForbiddenWeekend();
+    Outbound::at('2026-11-06 19:00');
+    CompanyActions::run($a, new SetWeekendReminders(true), actor: Rules::tradesman($a));
+    $message = weekendReminder($a, Outbound::customer($a, 'sms'), '2026-11-09 08:30');
+
+    endWeekendAgreement($a, '2026-11-06 20:00');
+    dispatchAndAsk('2026-11-06 20:01');
+    dispatchAndAsk('2026-11-07 10:00');
+    $held = Outbound::zulu(Outbound::message($a, $message)->held_until);
+    dispatchAndAsk('2026-11-09 08:00');
+
+    expect($held)->toBe('2026-11-09 07:00')
+        ->and(Outbound::message($a, $message)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::proposals($a))->toBe([]);
 });

@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AskedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
@@ -132,9 +133,20 @@ final readonly class TemplateDraft implements ApprovedTemplates
     public function compose(string $companyId, TemplateOffer $offer, array $ids, array $focus): array|string
     {
         $claims = $offer->claims($ids, $focus);
-        if (is_string($claims)) {
-            return $claims;
-        }
+
+        return is_string($claims) ? $claims : $this->rendered($companyId, $offer, $ids, $focus, $claims);
+    }
+
+    /**
+     * Odkaz, text a platnost zprávy s ověřenými tvrzeními `$claims` ({@see self::compose()}).
+     *
+     * @param  array<string, string>  $ids
+     * @param  Focus  $focus
+     * @param  list<TemplateClaim>  $claims
+     * @return array{claims: list<TemplateClaim>, link: MessageLinkRef|null, text: string, valid_until: CarbonImmutable|null}|string
+     */
+    private function rendered(string $companyId, TemplateOffer $offer, array $ids, array $focus, array $claims): array|string
+    {
         $link = $offer instanceof LinkedOffer ? $offer->link($ids, $focus) : null;
         if (is_string($link)) {
             return $link;
@@ -146,7 +158,8 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Zpráva, která může vzniknout teď ({@see self::compose()}), nabídka ji nedrží ({@see self::held()}) a řemeslník o ní už nerozhoduje ({@see self::asked()}), nebo proč ne.
-     * Podržení až nad platnou zprávou, stejně jako při schválení karty: zaplacená faktura je „není co připomínat“.
+     * Podržení a otázka až nad platnými tvrzeními: zaplacená faktura je „není co připomínat“ a na cizí záznam se nic neprozradí.
+     * Odkaz až po nich: nabídka, kterou zákazník nedostal, odkaz nemá právě proto, že se na ni řemeslníka ptáš (#2522).
      *
      * @param  array<string, string>  $ids
      * @param  Focus  $focus
@@ -154,20 +167,20 @@ final readonly class TemplateDraft implements ApprovedTemplates
      */
     public function ready(string $companyId, TemplateOffer $offer, array $ids, array $focus): array|string
     {
-        $draft = $this->compose($companyId, $offer, $ids, $focus);
+        $claims = $offer->claims($ids, $focus);
 
-        return is_string($draft) ? $draft : $this->held($offer, $focus) ?? self::asked($offer, $ids) ?? $draft;
+        return is_string($claims) ? $claims : $this->held($offer, $focus) ?? self::asked($offer, $ids) ?? $this->rendered($companyId, $offer, $ids, $focus, $claims);
     }
 
     /**
-     * Na co se řemeslníka k témuž záznamu už ptáš ({@see HeldOffer::waitingQuestion()}), stejnou větou jako výsledek nástroje,
+     * Na co se řemeslníka k témuž záznamu už ptáš ({@see AskedOffer::waitingQuestion()}), stejnou větou jako výsledek nástroje,
      * který našel čekající kartu; jinak `null`.
      *
      * @param  array<string, string>  $ids
      */
     private static function asked(TemplateOffer $offer, array $ids): ?string
     {
-        $question = $offer instanceof HeldOffer ? $offer->waitingQuestion($ids) : null;
+        $question = $offer instanceof AskedOffer ? $offer->waitingQuestion($ids) : null;
 
         return $question === null ? null : CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $question)->text;
     }

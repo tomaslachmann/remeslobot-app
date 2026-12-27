@@ -4,12 +4,16 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp;
 
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\SubjectJobs;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AskedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ReturnedQuoteQuestions;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpKey;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -25,10 +29,12 @@ use Illuminate\Support\Str;
  * zakázky jsou ty, které zákazník dostal se zprávou o nabídce ({@see QuoteSentMessage::sentMessage()}); bez odkazu
  * připomenutí neodejde. Klíč nese
  * verzi, ať zprávu čekající ve frontě stáhne přeověření, když nabídka mezitím přestane čekat (`quote_not_awaiting`).
+ * Dokud se Bára řemeslníka ptá, jestli poslat zastavenou zprávu o téže nabídce, připomenutí počká
+ * ({@see ReturnedQuoteQuestions}, #2522).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class QuoteFollowUpOffer implements LinkedOffer
+final readonly class QuoteFollowUpOffer implements AskedOffer, LinkedOffer
 {
     /** TODO(#746): texty pro model bez evalu. */
     public const string NOT_AWAITING = 'Nabídka %s není odeslaná nabídka tohoto zákazníka, která čeká na jeho odpověď (třeba ji mezitím přijal, odmítl nebo ji řemeslník stáhl); nic neodešlo.';
@@ -42,7 +48,7 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
     /** Kolik čekajících nabídek subjektu se při ověření prohlédne; stejný řád jako část složky. */
     private const int LIMIT = 50;
 
-    public function __construct(private SubjectJobs $jobs, private QuoteSentMessage $sent) {}
+    public function __construct(private SubjectJobs $jobs, private QuoteSentMessage $sent, private ReturnedQuoteQuestions $returned) {}
 
     public function name(): string
     {
@@ -96,6 +102,19 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
         $room = $focus['room_id'];
 
         return $room === null ? null : $this->sent->sentMessage(Str::lower($id), $room);
+    }
+
+    public function waitingQuestion(array $ids): ?Proposal
+    {
+        return $this->returned->waitingOn(Str::lower($ids['quote'] ?? ''));
+    }
+
+    /** „Posílám nabídku“: po ní karta nese starý odkaz ({@see self::link()}). Odpověď s cenou připomenutí nenahrazuje. */
+    public function sentAbout(RoomMessage $message): ?string
+    {
+        $revision = QuoteSentAttachment::revisionOf($message);
+
+        return $revision === null ? null : QuoteRevision::query()->find($revision, ['id', 'quote_id'])?->quote_id;
     }
 
     public function jobId(array $ids): ?string

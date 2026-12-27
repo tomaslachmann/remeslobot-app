@@ -28,8 +28,19 @@ final class Trial
      */
     public static function endedWithoutSubscription(Subscription $subscription, CarbonImmutable $now): bool
     {
-        return $subscription->trial_ends_at?->lessThanOrEqualTo($now) === true
+        return self::ended($subscription, $now)
             && $subscription->last_paid_at === null
             && $subscription->payment_failed_at === null;
+    }
+
+    /** Skončilo do `$now` zkušební období firmě, která aspoň jednou zaplatila (#2496)? Na konci zaplaceného období ani na pozdější neprošlé platbě nezáleží. */
+    public static function endedPaid(Subscription $subscription, CarbonImmutable $now): bool
+    {
+        return self::ended($subscription, $now) && $subscription->last_paid_at !== null;
+    }
+
+    private static function ended(Subscription $subscription, CarbonImmutable $now): bool
+    {
+        return $subscription->trial_ends_at?->lessThanOrEqualTo($now) === true;
     }
 }

@@ -14,6 +14,7 @@ use App\Domain\Company\Events\HomeBaseChanged;
 use App\Domain\Company\Events\MemberAccepted;
 use App\Domain\Company\Events\MemberAdded;
 use App\Domain\Company\Events\MemberSalutationChanged;
+use App\Domain\Company\Events\PaidTrialEnded;
 use App\Domain\Company\Events\PhoneRegionChanged;
 use App\Domain\Company\Events\PriceBasisChanged;
 use App\Domain\Company\Events\ReducedModeSwitched;
@@ -55,7 +56,7 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->app->tag([TrialEndReason::class, HardCapReason::class, PaymentFailedReason::class, AccountDeletionReason::class], self::REDUCED_MODE_REASONS);
         ReducedModeReasons::bind($this->app, self::REDUCED_MODE_REASONS);
 
-        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class, AssistantPairChosen::class, HomeBaseChanged::class, TradesmanAddressChanged::class, MemberSalutationChanged::class, ReducedModeSwitched::class, BankAccountAdded::class, BankAccountRemoved::class, DefaultBankAccountChanged::class, PriceBasisChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class, AssistantPairChosen::class, HomeBaseChanged::class, TradesmanAddressChanged::class, MemberSalutationChanged::class, ReducedModeSwitched::class, PaidTrialEnded::class, BankAccountAdded::class, BankAccountRemoved::class, DefaultBankAccountChanged::class, PriceBasisChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

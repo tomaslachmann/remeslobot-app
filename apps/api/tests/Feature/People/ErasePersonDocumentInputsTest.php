@@ -10,7 +10,9 @@ use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Snapshot\Parties;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
@@ -27,12 +29,16 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * Šev 1 (#1570, díl „doklady“): redakce vstupů příkazů dokladů přes `ErasePerson`. Doklad sám se výmazem nemění.
+ * Šev 1 (#1570, díl „doklady“): redakce vstupů příkazů dokladů přes `ErasePerson`. Vystavený doklad se výmazem nemění,
+ * nevystavený koncept zmizí (`ErasePersonDraftsTest`).
  *
  * | Vstup příkazu | Po výmazu zákazníka |
  * |---|---|
  * | položky konceptu (`ReviseInvoiceDraft`), i sloučeného, smazaného konceptu, konceptu bez zakázky a neprovedené | pole `null` |
  * | odběratel z karty (`IssueDocument`), i u neprovedeného vystavení | pole `null` |
+ * | důvod neprovedeného vystavení (`IssueDocument`): u odhadnuté sazby DPH jmenuje položky | `null`, i u vystavení, které proběhne souběžně s výmazem; kód odmítnutí zůstane |
+ * | totéž u konceptu psaného pro vymazaného, když se vystavit zkusil až po přechodu zakázky na jiného | `null` u smazaného i dřív zahozeného |
+ * | odběratel z karty, podle které se koncept psaný pro vymazaného vystavil novému zákazníkovi | beze změny |
  * | vystavení, které k vymazanému přijde až po výmazu a neprojde | uloží se bez odběratele, opakování dopadne stejně |
  * | zpráva souhlasu, částka, otisk náhledu, opravy dobropisu, ID a verze | beze změny |
  * | zakázka přepsaná na jiného zákazníka: položky z doby vymazaného | pole `null` |
@@ -137,8 +143,8 @@ it('položky konceptů a odběratel z karty zmizí ze vstupů u vymazaného i sl
     foreach (array_intersect_key($after, $theirOwn) as $id => $row) {
         $field = $fields[$row['type']];
         expect($before[$id]['input'][$field])->not->toBeNull()
-            // Zpráva souhlasu, částka, otisk, ID, výsledek i důvod zůstávají.
-            ->and($row)->toEqual([...$before[$id], 'input' => [...$before[$id]['input'], $field => null]]);
+            // Zpráva souhlasu, částka, otisk, ID a výsledek zůstávají, u úpravy i důvod.
+            ->and($row)->toEqual([...$before[$id], ...($row['type'] === IssueDocument::class ? ['reason' => null] : []), 'input' => [...$before[$id]['input'], $field => null]]);
     }
 });
 
@@ -210,4 +216,67 @@ it('u dobropisu zmizí jen důvod opravy, opravené položky a částka zůstano
 
     expect($input())->toEqual([...$before, 'reason' => null])
         ->and($input()['corrections'])->toEqual([CreditNotes::quantity(2, '1')]);
+});
+
+it('důvod odmítnutého vystavení s názvem položky zmizí, i když vstup žádný osobní údaj nenese; cizí zůstane', function () {
+    [$a] = Companies::two();
+    DocumentDrafts::withDocumentDetails($a);
+    DraftRevisions::payer($a);
+    $people = [People::create($a, 'Jana Horáková', '+420777000111'), People::create($a, 'Petr Malý', '+420777000333')];
+    foreach ($people as $person) {
+        $draft = Issuing::draft($a, [DraftRevisions::line('standard', 'Koupelna u zákazníka', estimated: true)], DocumentDrafts::create($a, job: Jobs::create($a, $person)));
+        // Přímé vystavení: odběratel ve vstupu není, redakce by záznam podle vstupu přeskočila.
+        expect(Issuing::run($a, IssueDocument::direct($draft, DocumentDrafts::load($a, $draft)->version, 1, 'x', PaymentMethod::Cash))->rejectionCode(''))->toBe(DocumentContent::INCOMPLETE);
+    }
+    $attempts = fn (): array => array_values(array_filter(documentInvocations($a), fn (array $row): bool => $row['type'] === IssueDocument::class));
+    [$before, $other] = $attempts();
+    expect($before['reason'])->toContain('Koupelna u zákazníka');
+
+    eraseForDocuments($a, $people[0]);
+
+    expect($attempts())->toEqual([[...$before, 'reason' => null], $other])
+        ->and($before['result'])->toContain(DocumentContent::INCOMPLETE);
+});
+
+it('důvod odmítnutého vystavení zmizí i z pokusu po přechodu zakázky na jiného, když koncept psaný pro vymazaného už není', function () {
+    [$a] = Companies::two();
+    DocumentDrafts::withDocumentDetails($a);
+    DraftRevisions::payer($a);
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $next = People::create($a, 'Petr Malý', '+420777000333');
+    $attempts = [];
+    foreach (['mazaný výmazem', 'zahozený řemeslníkem'] as $fate) {
+        $draft = Issuing::draft($a, [DraftRevisions::line('standard', 'Koupelna u Horákové', estimated: true)], DocumentDrafts::create($a, job: $job = Jobs::create($a, $erased)));
+        documentOk($a, new ChangeJobCustomer($job, $next, 1));
+        $version = DocumentDrafts::load($a, $draft)->version;
+        $attempt = Issuing::run($a, IssueDocument::direct($draft, $version, 1, 'x', PaymentMethod::Cash));
+        expect($attempt->rejectionCode(''))->toBe(DocumentContent::INCOMPLETE);
+        $attempts[$fate] = $attempt->invocationId;
+        if ($fate === 'zahozený řemeslníkem') {
+            documentOk($a, new DeleteDocumentDraft($draft, $version));
+        }
+    }
+    $reasons = fn (): array => array_map(fn (?string $id) => documentInvocations($a)[$id]['reason'], $attempts);
+    expect(implode($reasons()))->toContain('Koupelna u Horákové');
+
+    eraseForDocuments($a, $erased);
+
+    expect($reasons())->toBe(['mazaný výmazem' => null, 'zahozený řemeslníkem' => null]);
+});
+
+it('koncept psaný pro vymazaného a vystavený novému zákazníkovi drží ve vstupu odběratele z karty', function () {
+    [$a] = Companies::two();
+    DocumentDrafts::withDocumentDetails($a);
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $draft = DocumentDrafts::create($a, job: $job = Jobs::create($a, $erased));
+    reviseNaming($a, $draft, 'Horákové');
+    documentOk($a, new ChangeJobCustomer($job, People::create($a, 'Petr Malý', '+420777000333'), 1));
+    $issued = Issuing::run($a, cardIssue($a, $draft));
+    expect($issued->ok())->toBeTrue($issued->reason ?? '');
+    $before = documentInvocations($a)[$issued->invocationId];
+    expect($before['input']['expectedBuyer']['name'])->toBe('Petr Malý');
+
+    eraseForDocuments($a, $erased);
+
+    expect(documentInvocations($a)[$issued->invocationId])->toBe($before);
 });

@@ -32,8 +32,8 @@ use Illuminate\Database\Eloquent\Builder;
  * U zakázky, která mezitím přešla na jiného zákazníka, mu patří i karty nad ní a karty, které nesou její ID nebo ID věci,
  * která přešla s ní ({@see ReferencesOfJobs}), ale jen ty založené, dokud byla jeho ({@see JobTenures}, zakladatel
  * 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“). Pozdější karty patří novému zákazníkovi. Výjimka je koncept
- * nabídky, který výmaz smazal, protože jeho položky jsou z doby vymazaného: s ním zmizí všechny jeho karty,
- * i z doby předchozího a dalšího zákazníka (#1569).
+ * nabídky nebo faktury, který výmaz smazal, protože jeho položky jsou z doby vymazaného: s ním zmizí všechny jeho karty,
+ * i z doby předchozího a dalšího zákazníka (#1569, #1570).
  *
  * Nalezené návrhy stáhne, vyprázdní i se vstupy příkazů a označí `erased_at` {@see CardContentErasure}; exekutor označený
  * návrh neprovede a vyřídí jako neprovedený ({@see ProposalExecutor}). Slova rediguje i u odmítnutého založení nad

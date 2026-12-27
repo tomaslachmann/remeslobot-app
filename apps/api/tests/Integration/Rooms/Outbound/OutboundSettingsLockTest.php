@@ -226,20 +226,20 @@ it('změna okna čte platné okno až pod zámkem: souběžně nahrazené okno n
         ->and(CompanyContext::run($a->id, fn () => InitiationWindow::of($a)->toArray()))->toBe([1 => [['09:00', '12:00']]]);
 });
 
-it('čtenář čeká na zápis přímé dohody o okně: zařazení zprávy nečte okno vedle rozepsané změny', function () {
+it('čtenář čeká na zápis přímé dohody, kterou okno čte: zařazení zprávy ji nečte vedle rozepsané změny', function (string $kind, array $params) {
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-07 10:00');
     $customer = Outbound::customer($a, 'sms');
     $owner = DB::connection(Connections::OWNER);
     // Zápis dohody se zastaví na zámku rozsahu, výhradní zámek nastavení už drží.
-    $scopeKey = TransactionLock::key('rule_scope', "{$a->id}:initiation_window:company:{$a->id}");
+    $scopeKey = TransactionLock::key('rule_scope', "{$a->id}:{$kind}:company:{$a->id}");
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$scopeKey]);
     try {
         $writer = AppProcess::start(<<<'CODE'
             Illuminate\Support\Facades\DB::statement("set application_name = 'window_writer'");
-            $action = new App\Domain\Rules\Actions\AgreeRule('initiation_window', 'company', null, '', 'sentence', ['week' => [6 => [['09:00', '12:00']]]]);
+            $action = new App\Domain\Rules\Actions\AgreeRule($argv[3], 'company', null, '', 'sentence', json_decode($argv[4], true));
             echo app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), $action)->outcome->value;
-            CODE, [$a->id, (string) Str::uuid7()]);
+            CODE, [$a->id, (string) Str::uuid7(), $kind, json_encode($params, JSON_THROW_ON_ERROR)]);
         AppProcess::waitUntilBlocked('window_writer', 1, [$writer]);
         $reader = AppProcess::start(<<<'PHP'
             Tests\Support\Outbound::at('2026-11-07 10:00');
@@ -259,4 +259,7 @@ it('čtenář čeká na zápis přímé dohody o okně: zařazení zprávy nečt
     expect($writer->isSuccessful())->toBeTrue(AppProcess::output($writer))
         ->and(trim($writer->getOutput()))->toBe('ok')
         ->and($reader->isSuccessful())->toBeTrue(AppProcess::output($reader));
-});
+})->with([
+    'okno zpráv' => ['initiation_window', ['week' => [6 => [['09:00', '12:00']]]]],
+    'připomínky o víkendu' => ['weekend_reminders', ['allowed' => true]],
+]);

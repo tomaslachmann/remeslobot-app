@@ -105,11 +105,18 @@ it('řemeslník odpoví „ponechat“: zdržená připomínka neodejde, ve lhů
     Outbound::dispatch('2026-11-07 12:00');
     Outbound::at('2026-11-14 10:00');
     $dvorak = Outbound::customer($a, 'sms', '+420602111222');
-    weekendReminder($a, $dvorak, '2026-11-14 12:00');
+    $second = weekendReminder($a, $dvorak, '2026-11-14 12:00');
+    Outbound::dispatch('2026-11-14 10:30');
+    // Uprostřed lhůty: zákaz platí, zpráva čeká až do jejího konce (12:00 v Praze).
+    $midway = Outbound::message($a, $second);
+    $sentMidway = Outbound::sms();
     Outbound::dispatch('2026-11-14 12:00');
     app(EventConsumers::class)->run();
 
     expect(weekendAnswer($a))->toBeFalse()
+        ->and($midway->status)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu($midway->held_until))->toBe('2026-11-14 11:00')
+        ->and($sentMidway)->toBe([])
         ->and($waiting)->toBe(OutboundStatus::Queued)
         ->and(Outbound::message($a, $first))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('past_valid_until')
         ->and(Outbound::sms())->toBe([])

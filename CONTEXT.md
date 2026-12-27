@@ -67,7 +67,7 @@ _Kód_: PrivacyNotice (dokument k přečtení ReadableDocument), zobrazení Docu
 _Avoid_: souhlas se zpracováním údajů
 
 **Předplatné**:
-To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům.
+To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům. Firma, která zaplatila už ve zkušebním období, se vede jako platící od jeho konce.
 _Kód_: Subscription
 _Avoid_: billing, fakturace
 

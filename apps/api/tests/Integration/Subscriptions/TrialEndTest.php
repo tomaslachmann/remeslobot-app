@@ -174,7 +174,7 @@ it('firma, která zaplatila ještě ve zkušebním období, do úsporného reži
     trialRun('2026-11-25 11:00');
     trialRun('2027-02-01 09:00');
 
-    expect(trialMode())->toBe([CompanyMode::Trial, null])
+    expect(trialMode())->toBe([CompanyMode::Active, null])
         ->and(trialSwitches())->toBe([])
         ->and(trialTexts())->toBe([]);
 });

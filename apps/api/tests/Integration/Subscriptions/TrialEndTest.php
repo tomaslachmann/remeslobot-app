@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\AppProcess;
@@ -311,18 +312,28 @@ it('převod ověří konec i platbu znovu pod zámkem', function (string $local,
 ]);
 
 it('převede všechny dotčené firmy i po dávkách, jiné se netýká a cizí předplatné je 404', function () {
-    $second = Companies::create('Novák elektro');
-    Subscriptions::start($second);
+    $converted = [Companies::create('Novák elektro'), Companies::create('Malý malíř')];
+    array_walk($converted, fn (Company $company) => Subscriptions::start($company));
     trialAt('2026-11-10 09:00');
     $later = Companies::create('Dvořák obklady');
     $laterSubscriptionId = Subscriptions::start($later)->data['subscription_id'];
+    // První v pořadí je firma s běžícími lhůtami: ve výběru zůstává, další dávka ji proto musí přeskočit.
+    trialWebhook(FakeGateway::FAILED, '2026-11-25 10:00');
+    $batches = 0;
+    DB::listen(function (QueryExecuted $query) use (&$batches): void {
+        if (str_contains($query->sql, 'ended_trial_companies') && ++$batches > 10) {
+            throw new RuntimeException('Dávky se opakují pořád dokola.');
+        }
+    });
 
     trialAt('2026-11-25 11:00');
     $this->artisan('companies:trial-end', ['--limit' => 1])->assertSuccessful();
 
-    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end'])
-        ->and(trialMode($second))->toBe([CompanyMode::Reduced, 'trial_end'])
+    expect(trialMode())->toBe([CompanyMode::Trial, null])
+        ->and(trialMode($converted[0]))->toBe([CompanyMode::Reduced, 'trial_end'])
+        ->and(trialMode($converted[1]))->toBe([CompanyMode::Reduced, 'trial_end'])
         ->and(trialMode($later))->toBe([CompanyMode::Trial, null])
+        ->and($batches)->toBe(4)
         ->and(fn () => CompanyActions::run($this->company, new EndTrial($laterSubscriptionId)))->toThrow(ModelNotFoundException::class);
 });
 

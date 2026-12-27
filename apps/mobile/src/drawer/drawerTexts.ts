@@ -55,6 +55,8 @@ import { assistantDid as did, stepLogTexts } from './sections/stepLog/stepLogTex
  * řádek „11 věcí · 2 zastávky“ jsou z návrhu; „Zpět na dny“, popisek načítání, prázdný den a slova kroků
  * („Bára udělala“) jsou volby agenta k #290, věty kroků z návrhu („Faktura vystavena“) v datech nejsou.
  *
+ * Dohody (`agreements`, #295): „12 dohod“ a „zatím žádná“ na dlaždici jsou rozhodnutí zakladatele 27. 12. 2026.
+ *
  * Co udělala Bára (`stepLog`, #291), Peníze (`money`, #1526) a Zápisník (`notebook`, #1585) mají texty ve vlastním souboru přihrádky (`stepLogTexts`, `moneyTexts`, `notebookTexts`).
  *
  * Jméno parťáka, jeho tvary a rod sloves („Co udělala Bára“, „Co udělal Tomáš“) jsou data z API (#457, `useAssistant`);
@@ -200,6 +202,9 @@ export const drawerTexts = {
     tile: (count: number) => countForm(count, { zero: 'zatím prázdný', one: 'položka', few: 'položky', many: 'položek' }),
     /** Slovo vpravo u položky, kterou řemeslník ještě nepotvrdil. */
     unconfirmed: 'Nepotvrzeno',
+  },
+  agreements: {
+    tile: (count: number) => countForm(count, { zero: 'zatím žádná', one: 'dohoda', few: 'dohody', many: 'dohod' }),
   },
   people: {
     toggle: 'Koho chceš vidět',

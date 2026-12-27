@@ -3,9 +3,11 @@
 namespace App\Domain\Conversation\Kinds;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Conversation\EntryAuthor;
 use App\Support\Registry\NamedRegistry;
+use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
 /**
@@ -51,6 +53,19 @@ final class EntryKinds extends NamedRegistry
         return array_values(array_map(
             fn (EntryKind $kind) => $kind->name(),
             array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof SystemInput),
+        ));
+    }
+
+    /**
+     * Zúží záznamy rozhovoru `$entries` na vstupy tahu: co napsal řemeslník a výsledky karet, které tah spouštějí.
+     *
+     * @param  Builder<ConversationEntry>  $entries
+     * @return Builder<ConversationEntry>
+     */
+    public function inputs(Builder $entries): Builder
+    {
+        return $entries->where(fn (Builder $inputs) => $inputs->whereIn('kind', $this->writtenBy(EntryAuthor::Tradesman))->orWhere(
+            fn (Builder $system) => $system->whereIn('kind', $this->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
         ));
     }
 

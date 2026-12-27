@@ -27,6 +27,8 @@ export type ConversationStreamMessage =
   | { type: 'entry_added'; seq: number }
   // Vznikl návrh mimo rozhovor: aplikace si obnoví výpis návrhů (`GET /companies/{company}/proposals`).
   | { type: 'proposal_raised' }
+  // Výmaz člověka smazal obsah záznamů (#1569): aplikace načte rozhovor i výpis návrhů znovu.
+  | { type: 'entries_erased' }
   // Karta žádá o podpis zařízení (#1810): aplikace nabídne Face ID pro kartu `proposal_id`, žádost čte z výpisu návrhů.
   | { type: 'signature_requested'; proposal_id: string };
 

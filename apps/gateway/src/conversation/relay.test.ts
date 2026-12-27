@@ -30,6 +30,16 @@ describe('relé rozhovoru', () => {
     expect(app.received).toEqual([{ type: 'proposal_raised' }]);
   });
 
+  it('zpráva o výmazu dojde do aplikace', async () => {
+    const ports = await start();
+    const app = await connected(ports.app);
+
+    expect((await post(ports.internal, COMPANY, USER, { type: 'entries_erased' })).status).toBe(202);
+    await tick();
+
+    expect(app.received).toEqual([{ type: 'entries_erased' }]);
+  });
+
   it('zpráva jinému uživateli do aplikace nedojde', async () => {
     const ports = await start();
     const app = await connected(ports.app);

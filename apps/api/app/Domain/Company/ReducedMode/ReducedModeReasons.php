@@ -3,6 +3,7 @@
 namespace App\Domain\Company\ReducedMode;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Support\Registry\NamedRegistry;
 use Closure;
@@ -34,6 +35,16 @@ final class ReducedModeReasons extends NamedRegistry
     public function fromSubscription(): array
     {
         return $this->namesOf(fn (ReducedModeReason $reason) => $reason->fromSubscription());
+    }
+
+    /**
+     * Jména důvodů z předplatného, které firmu v úsporném režimu právě drží, i když se ukazuje jiný.
+     *
+     * @return list<string>
+     */
+    public function subscriptionReasonsOf(Company $company): array
+    {
+        return array_values(array_intersect($this->fromSubscription(), [$company->mode_reason, ...array_keys($company->held_mode_reasons ?? [])]));
     }
 
     /**

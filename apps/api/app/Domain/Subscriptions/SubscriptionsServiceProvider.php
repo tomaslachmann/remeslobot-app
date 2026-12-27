@@ -4,6 +4,7 @@ namespace App\Domain\Subscriptions;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Arrears\Notices\AlreadyRestricted\AlreadyRestrictedNotice;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
 use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
@@ -73,7 +74,7 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         BillingPeriods::bind($this->app, self::BILLING_PERIODS);
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
-        $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
+        $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, AlreadyRestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
         ArrearsNoticeKinds::bind($this->app, self::ARREARS_NOTICES);
 
         $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class, OverageCapChanged::class], EventsServiceProvider::TYPES);

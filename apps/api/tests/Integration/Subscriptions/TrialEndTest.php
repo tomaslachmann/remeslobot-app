@@ -38,6 +38,11 @@ use Tests\Support\Subscriptions;
 
 uses(CleanDatabase::class);
 
+/** Věta schválená zakladatelem 27. 12. 2026 (PR #2489). */
+const TRIAL_PAYMENT_FAILED = 'Platba předplatného neprošla. Zákazníkům dál jen potvrzuji příjem zpráv a předávám ti je. Jakmile platba přijde, pojedu zase naplno.';
+
+const TRIAL_RESTORED = 'Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.';
+
 beforeEach(function () {
     Subscriptions::payments();
     config([FakeGateway::SECRET_CONFIG => bin2hex(random_bytes(32))]);
@@ -58,6 +63,13 @@ function trialRun(string $local): void
 {
     trialAt($local);
     test()->artisan('companies:trial-end')->assertSuccessful();
+}
+
+/** Běh hodinového příkazu o neprošlých platbách v daný místní čas. */
+function trialUnpaidRun(string $local): void
+{
+    trialAt($local);
+    test()->artisan('subscriptions:unpaid')->assertSuccessful();
 }
 
 /** Podepsaný webhook fake poskytovatele o přijaté nebo neprošlé platbě v daný místní čas; `$moment`, když platba proběhla dřív. */
@@ -95,9 +107,9 @@ function trialSwitches(): array
 }
 
 /** @return list<string> */
-function trialTexts(): array
+function trialTexts(?string $userId = null): array
 {
-    return DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', test()->company->id)
+    return DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', test()->company->id)->where('user_id', $userId ?? test()->owner->id)
         ->orderBy('seq')->pluck('body')->map(fn (string $body) => json_decode($body, true)['text'])->all();
 }
 
@@ -176,6 +188,58 @@ it('neprošlá platba ve zkušebním období má napřed své lhůty, konec zku�
     expect(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
 });
 
+it('neprošlou platbu po převodu Bára řekne hned a jednou, bez termínu a bez dalšího upozornění po lhůtách', function () {
+    $colleague = Companies::user();
+    $membership = Companies::addMember($this->company, $colleague, 'member');
+    DB::connection(Connections::OWNER)->table('memberships')->where('id', $membership)->update(['address_form' => 'formal']);
+    trialRun('2026-11-25 11:00');
+    trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
+
+    // Hned, opakovaný běh, po splatnosti, převod po lhůtách a běh po něm.
+    foreach (['2026-11-25 12:00', '2026-11-25 13:00', '2026-12-03 00:00', '2026-12-09 00:00', '2026-12-09 01:00'] as $local) {
+        trialUnpaidRun($local);
+        expect(trialTexts())->toBe([TRIAL_PAYMENT_FAILED]);
+    }
+    expect(trialTexts($colleague->id))->toBe([str_replace('předávám ti je', 'předávám vám je', TRIAL_PAYMENT_FAILED)])
+        ->and(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
+});
+
+it('větu po převodu dostane i firma, které konec zkušebního období drží za účtem ke smazání', function () {
+    trialRun('2026-11-25 11:00');
+    CompanyActions::run($this->company, SwitchReducedMode::enter(AccountDeletionReason::NAME));
+    trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
+    trialUnpaidRun('2026-11-25 13:00');
+    trialUnpaidRun('2026-12-03 13:00');
+
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'account_deletion'])
+        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED]);
+});
+
+it('po platbě dřív, než Bára neprošlou platbu ohlásí, se firma vrátí beze slova', function () {
+    trialRun('2026-11-25 11:00');
+    trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
+    trialWebhook(FakeGateway::PAID, '2026-11-25 12:30', 'pay_2');
+    trialUnpaidRun('2026-11-25 13:00');
+
+    expect(trialMode())->toBe([CompanyMode::Active, null])
+        ->and(trialTexts())->toBe([]);
+});
+
+it('upozornění s termínem zůstává firmě, kterou konec zkušebního období nedrží', function (string $reason) {
+    trialRun('2026-11-25 11:00');
+    CompanyActions::run($this->company, SwitchReducedMode::leave(TrialEndReason::NAME));
+    if ($reason !== '') {
+        CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
+    }
+    trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
+    trialUnpaidRun('2026-11-25 13:00');
+    trialUnpaidRun('2026-12-03 13:00');
+
+    expect(trialTexts())->toHaveCount(2)
+        ->and(trialTexts()[0])->toContain('do 2. prosince', 'od 9. prosince')
+        ->and(trialTexts()[1])->toContain('mělo být do 2. prosince', 'od 9. prosince');
+})->with(['ruční návrat' => '', 'tvrdý strop' => HardCapReason::NAME, 'účet ke smazání' => AccountDeletionReason::NAME]);
+
 it('platba po konci zkušebního období ukončí i pozdější nezaplacení, naráz a s jednou větou', function () {
     trialRun('2026-11-25 11:00');
     trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
@@ -183,7 +247,6 @@ it('platba po konci zkušebního období ukončí i pozdější nezaplacení, na
         trialAt($local);
         $this->artisan('subscriptions:unpaid')->assertSuccessful();
     }
-    $texts = trialTexts();
     expect(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed'])
         ->and(Companies::find($this->company->id)->held_mode_reasons)->toHaveKey('trial_end');
 
@@ -191,7 +254,7 @@ it('platba po konci zkušebního období ukončí i pozdější nezaplacení, na
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
         ->and(trialSwitches())->toBe([['reduced', 'trial_end'], ['reduced', 'payment_failed'], ['active', null]])
-        ->and(array_slice(trialTexts(), count($texts)))->toBe(['Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.']);
+        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
 });
 
 it('platba před úsporným režimem z nezaplacení vrátí firmu z konce zkušebního období a Bára to po svém upozornění řekne', function () {
@@ -201,7 +264,7 @@ it('platba před úsporným režimem z nezaplacení vrátí firmu z konce zkuše
     trialWebhook(FakeGateway::PAID, '2026-11-26 09:00', 'pay_2');
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
-        ->and(array_slice(trialTexts(), 1))->toBe(['Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.']);
+        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
 });
 
 it('starší platba ukončí konec zkušebního období, novější neprošlá platba firmu v úsporném režimu drží dál', function () {

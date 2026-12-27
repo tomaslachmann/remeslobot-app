@@ -16,12 +16,16 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -53,12 +57,14 @@ use Tests\Support\Rooms;
  * | Bára po dni nabídne otázku zrušit | drží dál |
  * | řemeslník řekne „ne“ | původní neodejde, Bára smí nabídku zase připomenout |
  * | řemeslník nabídku znovu upraví, takže „ano“ nic nepošle | otázka nedrží, platí dosavadní „řemeslník ji upravuje“ |
+ * | otázka je na odpověď se starou cenou a odejde dražší verze, takže „ano“ nic nepošle | otázka nedrží, připomene se nová cena |
  * | jiná nabídka téhož zákazníka | připomene se |
  * | nabídku připomíná tah nad jiným zákazníkem | cizí nabídka, o otázce se nic nedozví |
  * | řemeslník řekne „připomeň mu to“, i po „ne“ na otázku | jeho pokyn platí, zpráva odejde |
  * | karta s připomenutím vznikla těsně před otázkou, napřed „ano“ na otázku | odejde jen původní nabídka; karta nic nepošle a řekne proč, a když ji neotevře, po odeslání se stáhne |
  * | totéž, ale původní nabídku ještě před odesláním vrátí | karta zase platí |
  * | karta vznikla těsně před otázkou, napřed schválí kartu | odejde obojí, obojí si řekl |
+ * | karta s připomenutím vznikla až po „ano“ na otázku | platí a po schválení odejde |
  * | po vzniku karty odejde nová verze | karta řekne dosavadní „Údaj ve schválené zprávě už neplatí.“ |
  * | karta vznikla těsně před otázkou na odpověď s cenou | odpověď připomenutí nenahrazuje, karta platí dál |
  */
@@ -265,6 +271,25 @@ it('řemeslník nabídku znovu upravuje: otázka už nic nepošle, a tak platí 
     expect(returnedQuoteThought($this, $quote))->toBe([[sprintf(QuoteFollowUpOffer::UPDATING, $quote), true]]);
 });
 
+it('odpověď se starou cenou po odeslání dražší verze už nic nepošle: otázka nedrží a připomene se nová cena', function () {
+    $question = returnedQuoteQuestion($this, $quote = returnedQuoteHaltedReply($this));
+    $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '25.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+    expect(Quotes::run($this->company, new EditQuote($quote, Quotes::load($this->company, $quote)->version, $content))->ok())->toBeTrue()
+        ->and(Quotes::run($this->company, SendQuote::direct($quote, Quotes::load($this->company, $quote)->version))->ok())->toBeTrue();
+    QuoteFollowUps::portalMessage($this->company, $this->job, $this->novak, $quote);
+    Outbound::dispatch('2026-11-24 09:10');
+    Turns::drainEvents();
+    $waiting = array_column(($this->waiting)(), 'id');
+    Outbound::at('2026-11-27 10:00');
+
+    returnedQuoteThought($this, $quote);
+
+    $sent = QuoteFollowUps::sent($this->company, $this->room);
+    expect($waiting)->toBe([$question->id])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->body)->toContain('8 750 Kč');
+});
+
 it('jiná nabídka téhož zákazníka se připomene', function () {
     $question = returnedQuoteQuestion($this, returnedQuoteHalted($this));
     $job = Jobs::create($this->company, $this->novak, 'Dlažba');
@@ -342,6 +367,22 @@ it('totéž, ale původní nabídku řemeslník před odesláním vrátí: karta
     Outbound::dispatch('2026-11-23 10:30');
 
     expect(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Undone], [QuoteFollowUpTemplate::NAME, OutboundStatus::Sent]]);
+});
+
+it('karta vznikla až po „ano“ na otázku: původní nabídka ji nepředběhla, platí a po schválení odejde', function () {
+    $question = returnedQuoteQuestion($this, $quote = returnedQuoteHalted($this));
+    ($this->answer)($question->id, 'approve');
+    Outbound::dispatch('2026-11-23 10:20');
+    Turns::drainEvents();
+    returnedQuoteAsk($this);
+    Outbound::at('2026-11-27 10:00');
+    returnedQuoteThought($this, $quote);
+    [$card] = ($this->waiting)();
+
+    ($this->answer)($card->id, 'approve');
+    Outbound::dispatch('2026-11-27 10:10');
+
+    expect(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Sent], [QuoteFollowUpTemplate::NAME, OutboundStatus::Sent]]);
 });
 
 it('po vzniku karty odejde nová verze: tutéž nabídku zákazník nedostal, karta řekne dosavadní důvod', function () {

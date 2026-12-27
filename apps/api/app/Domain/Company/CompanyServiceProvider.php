@@ -27,6 +27,7 @@ use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\AccountDeletionReason
 use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\SwitchForAccountDeletion;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\EndedTrialsCommand;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use App\Domain\Company\ReducedMode\ReducedModeReturnCommand;
@@ -64,10 +65,11 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Každou hodinu: firma se vrátí nejvýš hodinu po půlnoci prvního dne měsíce ve svém pásmu.
             $schedule->command(ReducedModeReturnCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);
+            $schedule->command(EndedTrialsCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ReducedModeReturnCommand::class]);
+            $this->commands([ReducedModeReturnCommand::class, EndedTrialsCommand::class]);
         }
     }
 }

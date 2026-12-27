@@ -60,6 +60,11 @@ final readonly class DocumentsErasureStep implements ErasureStep
             self::redactDrafts($context, [$documentId], new InvocationPeriod(until: $event->id));
         }
         self::deleteDrafts($context, $written);
+        // Koncept vymazaného, který už neexistuje, nikomu dalšímu neslouží: jeho položky zmizí ze všech vstupů a důvodů, i z pokusu
+        // o vystavení po přechodu zakázky na jiného zákazníka. Po smazání zbývají jen vystavené doklady a u těch rozhoduje období.
+        /** @var list<string> $issued */
+        $issued = Document::query()->whereKey($written)->pluck('id')->all();
+        self::redactDrafts($context, array_values(array_diff($written, $issued)), new InvocationPeriod);
     }
 
     /**

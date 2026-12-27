@@ -11,6 +11,8 @@ use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Proposals\CustomerPaymentQuestions;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 
 /**
@@ -23,7 +25,8 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
  * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne a odkáže na další
  * (`InvoiceNextReminderOffer`).
  * Dokud řemeslník neodpoví na otázku, jestli zákazník zaplatil, připomínka počká ({@see CustomerPaymentQuestions}, #1522);
- * totéž hlídá před odesláním `PaymentQuestionRecheck`.
+ * totéž hlídá před odesláním `PaymentQuestionRecheck`. Stejně počká na otázku po stornu platby, jestli poslat zastavenou
+ * zprávu o téže faktuře ({@see ReturnedInvoiceQuestions}, #2479).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -38,7 +41,7 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     /** Pro model i jako důvod, proč schválená připomínka neodešla. TODO(#746): text pro model bez evalu. */
     public const string PAYMENT_QUESTION_WAITS = 'Zákazník se ozval k platbě a u řemeslníka čeká otázka, jestli zaplatil. Dokud na ni neodpoví, připomínka platby nepůjde; nic neodešlo.';
 
-    public function __construct(private CustomerPaymentQuestions $questions) {}
+    public function __construct(private CustomerPaymentQuestions $questions, private ReturnedInvoiceQuestions $returned) {}
 
     public function name(): string
     {
@@ -95,6 +98,11 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     public function held(array $focus): ?string
     {
         return $focus['room_id'] !== null && $this->questions->waitIn($focus['room_id']) ? self::PAYMENT_QUESTION_WAITS : null;
+    }
+
+    public function waitingQuestion(array $ids): ?Proposal
+    {
+        return $this->returned->waitingOn($ids['invoice'] ?? '');
     }
 
     public function messageKey(array $ids, string $key): string

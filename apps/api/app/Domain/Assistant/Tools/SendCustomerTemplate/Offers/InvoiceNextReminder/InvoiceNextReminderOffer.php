@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextRemi
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 
 /**
@@ -56,6 +57,11 @@ final readonly class InvoiceNextReminderOffer implements HeldOffer
     public function held(array $focus): ?string
     {
         return $this->first->held($focus);
+    }
+
+    public function waitingQuestion(array $ids): ?Proposal
+    {
+        return $this->first->waitingQuestion($ids);
     }
 
     public function messageKey(array $ids, string $key): string

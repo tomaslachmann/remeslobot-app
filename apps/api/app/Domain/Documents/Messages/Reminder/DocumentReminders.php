@@ -59,13 +59,18 @@ final readonly class DocumentReminders
         return [...OutboundStatus::left(), OutboundStatus::Queued];
     }
 
-    /** Vznikla po připomínce `$reminder` k téže faktuře jiná, která odešla, mohla odejít, nebo čeká na odeslání? */
+    /**
+     * Odešla po vzniku připomínky `$reminder` k téže faktuře jiná, mohla odejít, nebo na odeslání čeká? Rozhoduje poslední
+     * pokus ({@see RoomMessage::dueAt()}), ne vznik: starší připomínka mohla odejít až po ní, když ji řemeslník pustil
+     * později (#2479).
+     */
     public function followed(RoomMessage $reminder): bool
     {
         $documentId = ReminderMessageKey::documentId((string) $reminder->idempotency_key);
 
         return $documentId !== null && self::messages([$documentId], self::leftOrWaiting())
-            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$reminder->id])->exists();
+            ->whereKeyNot($reminder->id)
+            ->whereRaw('greatest(created_at, dispatch_after, held_until) > (select created_at from room_messages where id = ?)', [$reminder->id])->exists();
     }
 
     /**

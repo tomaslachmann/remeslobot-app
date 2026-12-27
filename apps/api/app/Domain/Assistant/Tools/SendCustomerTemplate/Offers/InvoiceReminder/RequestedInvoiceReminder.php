@@ -8,15 +8,16 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextReminder\I
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\SettleInvoiceReminder\InvoiceReminderDrafts;
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
@@ -51,7 +52,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
 
     public const string NO_CUSTOMER = 'Zákazník, kterému by šla, tu už není.';
 
-    public function __construct(private TemplateDraft $drafts, private InvoiceReminderOffer $first, private InvoiceNextReminderOffer $next, private MessageOrigins $origins, private MessageTemplates $templates, private CustomerPaymentQuestions $questions) {}
+    public function __construct(private TemplateDraft $drafts, private InvoiceReminderOffer $first, private InvoiceNextReminderOffer $next, private MessageOrigins $origins, private MessageTemplates $templates, private CustomerPaymentQuestions $questions, private ReturnedInvoiceQuestions $returned) {}
 
     /**
      * Oblasti samostatnosti, pod kterými připomínka na pokyn jde: první i další šablony. Kterou z nich faktura potřebuje,
@@ -81,7 +82,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
     {
         return CompanyContext::run($companyId, function () use ($companyId, $roomId, $documentId): array {
             // Připomínka čekající na odeslání patří k další: její důvod řekne, že čeká, a nejmenuje šablonu z myšlení.
-            $offer = $this->first->reminded($documentId, [...OutboundStatus::left(), OutboundStatus::Queued]) ? $this->next : $this->first;
+            $offer = $this->first->reminded($documentId, DocumentReminders::leftOrWaiting()) ? $this->next : $this->first;
             $focus = $this->drafts->focus($companyId, CueSubject::ROOM, $roomId);
             if ($focus === null || $focus['room_id'] === null) {
                 throw self::refused(self::NO_CUSTOMER);
@@ -111,7 +112,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
 
     public function waiting(string $companyId, string $documentId): ?Proposal
     {
-        return CompanyContext::run($companyId, fn (): ?Proposal => $this->drafts->currentCard($companyId, [$this->first->name(), $this->next->name()], 'invoice', strtolower($documentId)));
+        return CompanyContext::run($companyId, fn (): ?Proposal => $this->drafts->currentCard($companyId, [$this->first->name(), $this->next->name()], 'invoice', strtolower($documentId)) ?? $this->returned->waitingReminder($documentId));
     }
 
     /**

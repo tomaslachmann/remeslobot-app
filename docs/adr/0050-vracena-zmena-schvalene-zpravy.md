@@ -56,4 +56,5 @@ Test registru (`tests/Arch/ReturnedMattersTest.php`) shodí přeověření bez o
 
 - Nová věc, o které zprávy mluví, je nový modul a registrace; do jádra nesahá.
 - Dokud modul věci chybí, zpráva po vrácené změně zůstane stažená a Bára se nezeptá. Chybějící věci jsou vyjmenované ve výjimkách testu registru.
+- Dokud otázka o zprávě k faktuře čeká, další připomínka téže faktury nevznikne (#2479; zakladatel 26. 12. 2026: „Ano, počkat (Doporučeno)“). Myšlení počká a pokyn řemeslníka „připomeň“ skončí u téže otázky; jiných faktur zákazníka se to netýká. Otázka, po jejímž „ano“ by už nic neodešlo (přišla další platba), připomínku nedrží. Které zprávy k faktuře patří, říká modul věci; hledání čekající otázky je společné (`ReturnedMessageQuestion::waitingAmong()`).
 - Otázka vzniká až po zpracování události, tedy chvíli po vrácení změny. Věta Báry o vrácené změně ji zmíní, jen když už čeká.

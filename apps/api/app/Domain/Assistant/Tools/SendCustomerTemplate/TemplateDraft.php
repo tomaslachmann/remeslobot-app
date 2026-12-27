@@ -5,11 +5,14 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -142,7 +145,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Zpráva, která může vzniknout teď ({@see self::compose()}) a nabídka ji nedrží ({@see self::held()}), nebo proč ne.
+     * Zpráva, která může vzniknout teď ({@see self::compose()}), nabídka ji nedrží ({@see self::held()}) a řemeslník o ní už nerozhoduje ({@see self::asked()}), nebo proč ne.
      * Podržení až nad platnou zprávou, stejně jako při schválení karty: zaplacená faktura je „není co připomínat“.
      *
      * @param  array<string, string>  $ids
@@ -153,7 +156,20 @@ final readonly class TemplateDraft implements ApprovedTemplates
     {
         $draft = $this->compose($companyId, $offer, $ids, $focus);
 
-        return is_string($draft) ? $draft : $this->held($offer, $focus) ?? $draft;
+        return is_string($draft) ? $draft : $this->held($offer, $focus) ?? self::asked($offer, $ids) ?? $draft;
+    }
+
+    /**
+     * Na co se řemeslníka k témuž záznamu už ptáš ({@see HeldOffer::waitingQuestion()}), stejnou větou jako výsledek nástroje,
+     * který našel čekající kartu; jinak `null`.
+     *
+     * @param  array<string, string>  $ids
+     */
+    private static function asked(TemplateOffer $offer, array $ids): ?string
+    {
+        $question = $offer instanceof HeldOffer ? $offer->waitingQuestion($ids) : null;
+
+        return $question === null ? null : CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $question)->text;
     }
 
     /** Věta karty se zprávou ze šablony v rodě persony firmy: stejná, ať kartu založí tah, nebo kód. */

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Proposals\Proposal;
 
 /**
  * Nabídka šablony, kterou může něco dočasně podržet, i když její tvrzení platí (#1522: připomínka platby čeká, až
@@ -19,4 +20,13 @@ interface HeldOffer extends TemplateOffer
      * @param  Focus  $focus
      */
     public function held(array $focus): ?string;
+
+    /**
+     * Otázka, která u řemeslníka čeká a rozhoduje o zprávě k témuž záznamu z `$ids` (#2479: zastavená připomínka po stornu
+     * platby), nebo `null`. Dokud čeká, myšlení novou zprávu nezačne; kartu, která už vznikla, řemeslník schválit smí.
+     * Čte ve firmě volajícího.
+     *
+     * @param  array<string, string>  $ids
+     */
+    public function waitingQuestion(array $ids): ?Proposal;
 }

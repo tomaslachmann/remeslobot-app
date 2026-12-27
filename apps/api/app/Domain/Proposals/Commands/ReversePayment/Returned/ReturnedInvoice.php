@@ -12,6 +12,8 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Proposals\CustomerPaymentQuestions;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\RoomMessage;
@@ -22,8 +24,10 @@ use Illuminate\Database\Eloquent\Builder;
  * Faktura, na které řemeslník stornoval platbu ({@see PaymentReversed}, #2448; ADR 0050): zbývá na ní zase tolik co předtím, ale zpráva o tom kvůli platbě
  * neodešla. Bára se zeptá, jestli ji poslat (zakladatel 25. 12. 2026: „Stejně jako u nabídky (Doporučeno)“). Doklad je
  * neměnný, vrací se jen zůstatek. Že zpráva dnes sedí, ví přeověření, které ji zastavilo; tady se částka neporovnává.
+ *
+ * Dokud otázka čeká, další připomínka téže faktury nevznikne ({@see ReturnedInvoiceQuestions}, #2479).
  */
-final readonly class ReturnedInvoice implements ReturnedMatter
+final readonly class ReturnedInvoice implements ReturnedInvoiceQuestions, ReturnedMatter
 {
     public const string NAME = 'invoice';
 
@@ -71,9 +75,9 @@ final readonly class ReturnedInvoice implements ReturnedMatter
 
         return $stopped->where(fn (Builder $approved) => $approved->whereNotNull('proposal_id')->orWhereNotNull('confirmed_at'))
             ->where(fn (Builder $about) => $about
-                ->where(fn (Builder $reminder) => $reminder->whereRaw(ReminderMessageKey::DOCUMENT_SQL.' = ?', [ReminderMessageKey::keyed($matterId)])
+                ->where(fn (Builder $reminder) => self::reminding($reminder, $matterId)
                     ->when($heldAt, fn (Builder $approvedLater, CarbonImmutable $at) => $approvedLater->whereRaw('coalesce(confirmed_at, created_at) > ?', [$at->format('Y-m-d H:i:s.uP')])))
-                ->orWhereJsonContains('claims', [['kind' => self::CLAIM, 'invoice_id' => $matterId]]));
+                ->orWhere(fn (Builder $reply) => self::stating($reply, $matterId)));
     }
 
     /** Odpověď s částkami na dotaz odpovídá; připomínka ne. */
@@ -95,6 +99,40 @@ final readonly class ReturnedInvoice implements ReturnedMatter
     public function note(RoomMessage $message): string
     {
         return $this->question->waits($message) ? self::NOTE : '';
+    }
+
+    public function waitingOn(string $documentId): ?Proposal
+    {
+        return $this->question->waitingAmong(RoomMessage::query()->where(fn (Builder $about) => $about
+            ->where(fn (Builder $reminder) => self::reminding($reminder, $documentId))
+            ->orWhere(fn (Builder $reply) => self::stating($reply, $documentId))));
+    }
+
+    public function waitingReminder(string $documentId): ?Proposal
+    {
+        return $this->question->waitingAmong(self::reminding(RoomMessage::query(), $documentId));
+    }
+
+    /**
+     * Připomínky faktury `$documentId` ze zpráv `$messages`.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     * @return Builder<RoomMessage>
+     */
+    private static function reminding(Builder $messages, string $documentId): Builder
+    {
+        return $messages->whereRaw(ReminderMessageKey::DOCUMENT_SQL.' = ?', [ReminderMessageKey::keyed($documentId)]);
+    }
+
+    /**
+     * Odpovědi ze zpráv `$messages`, které říkají částky faktury `$documentId`.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     * @return Builder<RoomMessage>
+     */
+    private static function stating(Builder $messages, string $documentId): Builder
+    {
+        return $messages->whereJsonContains('claims', [['kind' => self::CLAIM, 'invoice_id' => $documentId]]);
     }
 
     private static function reminds(RoomMessage $message): bool

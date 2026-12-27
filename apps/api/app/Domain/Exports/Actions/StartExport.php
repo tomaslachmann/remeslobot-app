@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\PackOffers;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +28,9 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
     /**
      * @param  string  $kind  jméno druhu z {@see ExportKinds}
      * @param  LocalDate|null  $month  libovolný den měsíce, za který export je; jen u druhu za období
+     * @param  bool  $offer  hotový balík místo oznámení nabídnout k poslání ({@see PackOffers}, #2442); jen když vzniká sám, ne na přání
      */
-    public function __construct(public string $kind = ExportKinds::DEFAULT, public ?LocalDate $month = null) {}
+    public function __construct(public string $kind = ExportKinds::DEFAULT, public ?LocalDate $month = null, public bool $offer = false) {}
 
     /** @throws Rejection když export toho druhu za ten měsíc nemá smysl */
     public function handle(ActionContext $context): array
@@ -55,6 +57,7 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             'month' => $month,
             'requested_by' => strtolower($userId),
             'state' => CompanyExport::PREPARING,
+            'offers_sending' => $this->offer,
             'created_at' => now(),
             'updated_at' => now(),
         ]) === 1;
@@ -68,6 +71,11 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
 
         // Běžící export je ten poslední; když mezitím doběhl, vrátí se hotový.
         $running = CompanyExport::newest($this->kind, $month) ?? throw new LogicException('Export, na kterém se nový zastavil, zmizel.');
+        if (! $this->offer) {
+            // Kdo si o balík řekl, má slíbené oznámení, až bude hotový: nabídka by přišla až první pracovní den.
+            DB::table('company_exports')->where('id', $running->id)->where('state', CompanyExport::PREPARING)->where('offers_sending', true)
+                ->update(['offers_sending' => false, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+        }
 
         return ['export_id' => $running->id, 'started' => false];
     }

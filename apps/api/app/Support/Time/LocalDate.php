@@ -74,6 +74,12 @@ final readonly class LocalDate implements Stringable
         return new self($this->year, $this->month, 1);
     }
 
+    /** První den následujícího měsíce. */
+    public function firstOfNextMonth(): self
+    {
+        return $this->firstOfMonth()->plusDays(31)->firstOfMonth();
+    }
+
     public function __toString(): string
     {
         return sprintf('%04d-%02d-%02d', $this->year, $this->month, $this->day);

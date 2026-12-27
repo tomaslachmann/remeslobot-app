@@ -120,12 +120,6 @@ final readonly class AccountantPack implements ExportKind
         return 'Balík pro účetní za '.PackClaim::spoken(self::monthOf($export)).' se nepodařilo připravit. Zkus to prosím znovu.';
     }
 
-    /** První den měsíce po měsíci `$month`. */
-    public static function next(LocalDate $month): LocalDate
-    {
-        return $month->firstOfMonth()->plusDays(31)->firstOfMonth();
-    }
-
     private static function monthOf(CompanyExport $export): LocalDate
     {
         return LocalDate::fromString($export->month ?? throw new LogicException('Balík pro účetní nemá měsíc.'));

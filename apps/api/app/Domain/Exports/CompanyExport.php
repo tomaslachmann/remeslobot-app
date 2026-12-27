@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export
  * @property string|null $link_token_hash otisk tokenu odkazu bez přihlášení ({@see PackLink}); `null`, dokud ho účetní nedostala
+ * @property bool $offers_sending hotový se místo oznámení nabídne k poslání ({@see PackOffers}, #2442); vznikl sám, ne na přání
  * @property int $version zvedá ji každý zápis
  * @property CarbonImmutable $created_at
  */
@@ -92,6 +93,7 @@ final class CompanyExport extends Model
     {
         return [
             'missing' => 'integer',
+            'offers_sending' => 'boolean',
             'started_at' => 'immutable_datetime',
             'ready_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',

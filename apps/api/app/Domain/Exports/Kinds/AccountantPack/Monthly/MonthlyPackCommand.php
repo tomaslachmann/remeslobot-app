@@ -10,6 +10,7 @@ use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\PackOffers;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -20,7 +21,8 @@ use Throwable;
 
 /**
  * První den měsíce ráno v pásmu firmy spustí balík pro účetní za uplynulý měsíc (#1625), za nejstaršího vlastníka.
- * Skládá se a oznamuje jako každý jiný ({@see StartExport}), ven nic neposílá; běží i v úsporném režimu, model nevolá.
+ * Skládá se jako každý jiný ({@see StartExport}), jen hotový se místo oznámení nabídne k poslání první pracovní den ráno
+ * ({@see PackOffers}, #2442). Ven nic neposílá; běží i v úsporném režimu, model nevolá.
  *
  * Měsíc, jehož balík už platí ({@see self::packed()}) nebo se právě skládá, nechá být, stejně jako měsíc, ve kterém není co balit. Klíč z měsíce
  * drží jedno spuštění na firmu a měsíc: balík, který se ráno nepodařilo složit, další běh nezkouší znovu. Běh po
@@ -74,7 +76,7 @@ final class MonthlyPackCommand extends Command
             return;
         }
         [$owner, $month] = $due;
-        $result = $actions->run(Actor::onBehalfOfTradesman($companyId, $owner), new StartExport(AccountantPack::NAME, $month), "monthly_pack:{$month}");
+        $result = $actions->run(Actor::onBehalfOfTradesman($companyId, $owner), new StartExport(AccountantPack::NAME, $month, offer: true), "monthly_pack:{$month}");
         if (! $result->ok() && $result->rejectionCode('') !== AccountantPack::EMPTY_MONTH) {
             throw new RuntimeException("Měsíční balík pro účetní se nespustil: {$result->reason}");
         }

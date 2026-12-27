@@ -6,6 +6,7 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -62,7 +63,7 @@ function rewriteMonthlyPack(Company $company, array $values): void
     DB::connection(Connections::OWNER)->table('company_exports')->where('company_id', $company->id)->update($values);
 }
 
-it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastníka a řemeslník dostane stávající oznámení, vše jednou', function () {
+it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastníka a oznámení místo nabídky (#2442) neposílá, vše jednou', function () {
     $this->travel(1)->minutes();
     Proposals::tradesman($this->company);
     AccountantPacks::cost($this->company);
@@ -78,7 +79,7 @@ it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastní
     monthlyPackAt('2026-11-01 07:00Z');
 
     $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_type', 'company_export')->pluck('subject_id')->all());
-    expect($notices)->toBe([$export->id])
+    expect($notices)->toBe([])
         ->and(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready']]);
     Queue::assertPushed(BuildExport::class, 1);
 });
@@ -160,7 +161,7 @@ it('neposlaný balík z doby před koncem měsíce nahradí balík za celý měs
     'ještě jde poslat' => ['2026-10-31 20:00Z'],
 ]);
 
-it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a oznámení řekne, že nahrazuje odeslané', function () {
+it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a řekne, že nahrazuje odeslané', function () {
     $accountant = AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
     AccountantPacks::send($this->company, $accountant, $export);
@@ -174,7 +175,11 @@ it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, je
 
     $new = CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('state', CompanyExport::PREPARING)->sole()->id);
     AccountantPacks::build($this->company, $new);
-    $notice = fn (string $pack): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_id', $pack)->value('payload->text'));
+    $notice = fn (string $pack): string => CompanyContext::run($this->company->id, function () use ($pack): string {
+        $export = CompanyExport::query()->findOrFail($pack);
+
+        return app(ExportKinds::class)->get($export->kind)->readyText($export);
+    });
     expect($notice($new))->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.')
         ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
 });

@@ -16,7 +16,7 @@ use RuntimeException;
 /**
  * Jak export dopadl, řekne řemeslníkovi (#71): oznámení, ze kterého stávající tok oznámení řemeslníkovi udělá push,
  * a u hotového exportu krok v deníku toho, kdo o něj požádal. Klíče jsou z ID exportu, takže opakovaná úloha nic
- * nezdvojí. Větu dává druh exportu ({@see ExportKinds}), vzniká bez volání modelu.
+ * nezdvojí. Balík pro účetní, který vznikl sám, místo oznámení čeká na nabídku ({@see PackOffers}, #2442). Větu dává druh exportu ({@see ExportKinds}), vzniká bez volání modelu.
  */
 final readonly class AnnounceExport
 {
@@ -27,7 +27,7 @@ final readonly class AnnounceExport
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds) {}
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private PackOffers $offers) {}
 
     public function ready(CompanyExport $export): void
     {
@@ -41,7 +41,18 @@ final readonly class AnnounceExport
             throw new RuntimeException("Krok exportu nejde zapsat: {$step->reason}");
         }
         $this->entries->place($export->company_id, $export->requested_by, $stepId);
-        $this->notice($export, $this->kinds->get($export->kind)->readyText($export));
+        if ($export->offers_sending) {
+            $this->offers->schedule($export);
+        } else {
+            $this->readyNotice($export);
+        }
+    }
+
+    /** Oznámení o hotovém exportu, za ním případná otázka `$question`; k jednomu exportu nejvýš jedno. */
+    public function readyNotice(CompanyExport $export, ?string $question = null): void
+    {
+        $text = $this->kinds->get($export->kind)->readyText($export);
+        $this->notice($export, $question === null ? $text : "{$text} {$question}");
     }
 
     public function failed(CompanyExport $export): void

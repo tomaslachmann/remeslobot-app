@@ -43,7 +43,7 @@ final class PackItems
             $join->on('item.company_id', '=', 'pack.company_id')->on('item.export_id', '=', 'pack.id');
         })->where('item.item_type', $type)->whereColumn('item.item_id', $model->getQualifiedKeyName());
 
-        return $records->whereRaw("{$day} < ?", [...$bindings, (string) AccountantPack::next($month)])->where(fn (Builder $wanted) => $wanted
+        return $records->whereRaw("{$day} < ?", [...$bindings, (string) $month->firstOfNextMonth()])->where(fn (Builder $wanted) => $wanted
             ->whereRaw("{$day} >= ?", [...$bindings, (string) $month])
             ->orWhere(fn (Builder $supplement) => $supplement
                 ->whereExists(fn (QueryBuilder $query) => self::sent($query, $model)->whereRaw("pack.month = date_trunc('month', {$day})::date", $bindings))

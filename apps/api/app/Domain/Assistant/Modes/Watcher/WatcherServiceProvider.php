@@ -57,12 +57,15 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\EveningBriefing\EveningBriefi
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\Night\NightGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\PackOffer\PackOfferGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\UnsentAnswer\UnsentAnswerGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
+use App\Domain\Assistant\Modes\Watcher\Cues\PackOffer\DuePackOffers;
+use App\Domain\Assistant\Modes\Watcher\Cues\PackOffer\PackOfferCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Log\StoredThinkingLog;
@@ -82,9 +85,12 @@ use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Exports\DuePackOffer;
+use App\Domain\Exports\PackOffers;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
+use App\Domain\Proposals\Commands\SendAccountantPack\PackOffer;
 use App\Domain\Proposals\TurnCardCap;
 use Illuminate\Support\ServiceProvider;
 
@@ -121,10 +127,11 @@ final class WatcherServiceProvider extends ServiceProvider
         // jiná stráž rozhoduje jen o podnětu z karty, kterou řemeslník právě rozhodl (#2480), takže ani kód po jejím verdiktu mu sám od sebe nic nepošle (#2472). `CollisionRetryGuard` hned po ní: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
+        // `PackOfferGuard` také před úsporným režimem a stropy: model nevolá (#2442).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah
         // (#1218), ale stropy ho posoudí dřív. Jeho odklad zapíše `batched_at`, a před stropy by je obešel (review #1375 k2, S1).
         // Totéž platí pro `UnsentAnswerGuard` (#1819).
-        $this->app->tag([NightGuard::class, CollisionRetryGuard::class, AbsenceReturnGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([NightGuard::class, CollisionRetryGuard::class, PackOfferGuard::class, AbsenceReturnGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
@@ -145,7 +152,11 @@ final class WatcherServiceProvider extends ServiceProvider
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
+        // Balík pro účetní, který vznikl sám, se nabídne první pracovní den ráno (#2442).
+        $this->app->bind(PackOffers::class, PackOfferCues::class);
+        $this->app->bind(DuePackOffer::class, PackOffer::class);
+
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, DuePackOffers::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
         $this->app->tag([ThinkingErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }

@@ -189,7 +189,7 @@ it('balík, ve kterém něco chybí: karta i e-mail to řeknou', function () {
     $card = packEmailApprove($this->company, $this->export, $this->accountant);
     Outbound::dispatch('2026-11-03 10:05');
 
-    expect(Proposals::load($this->company, $card)->payload['text'])->toEndWith(' Něco v balíku chybí, seznam je v něm přiložený.')
+    expect(Proposals::load($this->company, $card)->payload['text'])->toEndWith(' Co v něm není úplné: část podkladů se nepodařilo připravit, která to je, říká seznam v balíku.')
         ->and(app(FakeEmailSender::class)->sent()[0]->text)->toEndWith(' Odkaz platí 14 dní. Něco v nich chybí, seznam najdete uvnitř.');
 });
 

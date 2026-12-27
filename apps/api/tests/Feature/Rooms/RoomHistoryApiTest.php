@@ -26,18 +26,18 @@ use Tests\TestCase;
 
 /**
  * Zpráva v místnosti zapsaná přímo do tabulky (pořadí dá čas databáze při zápisu): příchozí od
- * zákazníka, nebo odchozí od parťáka či řemeslníka ve stavu `$status`.
+ * zákazníka, nebo odchozí od parťáka či řemeslníka ve stavu `$status`; `$heldAsAssistant` = zahájila ji Bára sama.
  *
  * @return string ID zprávy
  */
-function roomHistoryMessage(Company $company, string $roomId, string $author, string $channel, string $body, ?string $jobId = null, ?string $personId = null, string $status = 'sent'): string
+function roomHistoryMessage(Company $company, string $roomId, string $author, string $channel, string $body, ?string $jobId = null, ?string $personId = null, string $status = 'sent', bool $heldAsAssistant = false): string
 {
     $id = (string) Str::uuid7();
     $direction = $author === 'customer'
         ? ['direction' => 'inbound', 'provider' => 'test', 'provider_message_id' => $id, 'author_person_id' => $personId]
         : ['direction' => 'outbound', 'status' => $status, 'initiated_by' => 'reply', 'dispatch_after' => now(), 'local_date' => '2026-11-04', 'send_window' => CompanyWindow::NAME];
     People::run($company, new InsertRow('room_messages', [
-        'id' => $id, 'company_id' => $company->id, 'room_id' => $roomId, 'author_kind' => $author, 'channel' => $channel, 'body' => $body, 'job_id' => $jobId, ...$direction,
+        'id' => $id, 'company_id' => $company->id, 'room_id' => $roomId, 'author_kind' => $author, 'channel' => $channel, 'body' => $body, 'job_id' => $jobId, 'held_as_assistant' => $heldAsAssistant, ...$direction,
     ]));
 
     return $id;
@@ -99,6 +99,18 @@ it('zúžení na zakázku vrátí jen zprávy její kapitoly', function () {
 
     expect(array_column(roomHistory($this, $room, "?job_id={$room['floor']}")->assertOk()->json('messages'), 'body'))->toBe(['Podlaha?', 'Podlahu udělám.'])
         ->and(array_column(roomHistory($this, $room, "?job_id={$room['bathroom']}")->json('messages'), 'job_id'))->toBe([$room['bathroom']]);
+});
+
+it('zpráva, kterou Bára zahájila v myšlení nad zakázkou, je v celé historii, ale kapitolu zakázky sama nezaloží (#137)', function () {
+    $room = roomHistoryOfHorakova($this);
+    $roof = Jobs::create($room['company'], People::create($room['company'], 'Jan Novák', '+420 777 123 456'), 'Střecha');
+    foreach (['Zítra v 9 platí?' => $room['floor'], 'Střecha?' => $roof] as $body => $job) {
+        roomHistoryMessage($room['company'], $room['room'], 'assistant', 'sms', $body, $job, heldAsAssistant: true);
+    }
+
+    expect(array_column(roomHistory($this, $room)->json('messages'), 'body'))->toBe(['Na začátek.', 'Zítra v 9 platí?', 'Střecha?'])
+        ->and(roomHistory($this, $room, "?job_id={$room['floor']}")->assertOk()->json('messages'))->toBe([]);
+    roomHistory($this, $room, "?job_id={$roof}")->assertNotFound();
 });
 
 it('nedoručená, stažená i čekající zpráva je v historii se stavem, vrácená ne', function () {

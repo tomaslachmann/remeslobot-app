@@ -66,9 +66,11 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function jobOf(string $turnId): ?string
     {
-        $turn = Str::isUuid($turnId) ? TurnRecord::query()->find($turnId, ['id', 'subject_type', 'subject_id']) : null;
+        $turn = Str::isUuid($turnId) ? TurnRecord::query()->find($turnId, ['id', 'mode', 'subject_type', 'subject_id']) : null;
 
-        return $turn === null ? null : app(DossierSubjects::class)->find($turn->subject_type)?->jobId($turn->subject_id);
+        return $turn !== null && $this->module($turn->mode) instanceof ThinkingMode
+            ? app(DossierSubjects::class)->find($turn->subject_type)?->jobId($turn->subject_id)
+            : null;
     }
 
     public function outcomeGoesToDecider(string $turnId): bool

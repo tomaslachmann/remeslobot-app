@@ -5,15 +5,22 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -22,11 +29,13 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
@@ -35,8 +44,10 @@ use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
 
@@ -55,6 +66,9 @@ use Tests\Support\Rules;
  * | čekající karta z myšlení nad zakázkou, zákaz na té zakázce | karta už neukáže, kudy zpráva půjde |
  * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona i vlastní text z myšlení nad ní | odejde i při převzetí, i schválená z karty |
  * | totéž, ale myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
+ * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
+ * | karta z myšlení nad místností | po schválení odejde bez zakázky |
+ * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ji neukáže (chyběla by odpověď zákazníka), složka místnosti ano |
  * | zákaz na zakázce o penězích, zákaz na člověku bez tématu, připomínka termínu z myšlení nad zakázkou | zastaví zákaz člověka |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý 3. 11. 2026 10:00 (odchozí zprávy).
@@ -268,3 +282,60 @@ it('zákaz na zakázce jen o penězích: připomínku termínu z myšlení nad n
     expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.'), true])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
+
+it('povolení na zakázce platí pro zákazníka místnosti, ne pro kontaktní osobu s vlastním zákazem, které zpráva jde', function (bool $contactBanned) {
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    $contact = People::create($scene->company, 'Jana Nováková', '+420602111222', roles: []);
+    expect(Jobs::run($scene->company, new AddJobContact($scene->jobId, $contact))->ok())->toBeTrue();
+    $received = Rooms::sms($scene->company, '+420602111222', 'Kdy přijedete?');
+    Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => false]);
+    if ($contactBanned) {
+        Rules::agree($scene->company, 'never_initiate', 'person', $contact, Rules::COMPOSED, ['forbids' => true]);
+    }
+
+    $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, app(MessageOrigins::class)->of(InitiatedBy::Assistant), true, false, null, 'appointments', $received->messageId, $scene->jobId));
+
+    expect($received->roomId)->toBe(WatcherThoughts::room($scene))
+        ->and($stop?->personId)->toBe($contactBanned ? $contact : null);
+})->with(['kontaktní osoba má zákaz' => true, 'kontaktní osoba zákaz nemá' => false]);
+
+it('karta z myšlení nad místností zakázku nenese', function () {
+    GrantedAreas::install(messages: false);
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    WatcherThoughts::cue($scene);
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
+    WatcherThoughts::think($scene, Reply::withToolCall(WriteCustomerTool::NAME, ['text' => JOB_SCOPE_TEXT, 'topic' => 'appointments'], id: 'call_customer'));
+
+    jobScopeApprove($scene);
+
+    expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe([null]);
+});
+
+it('zakázku karty určuje tah, který ji založil: myslící nad zakázkou tu svou, i ve výpisu víc karet, jiný tah žádnou', function () {
+    $scene = Appointments::scene();
+    $other = Jobs::create($scene->company, $scene->customerId);
+    $turn = fn (AssistantMode $mode, string $job) => Turns::finished($scene->company, $mode, $job, 'job', $mode === AssistantMode::Watcher ? CueStart::TRIGGER : 'message');
+    $turns = [$turn(AssistantMode::Watcher, $scene->jobId), $turn(AssistantMode::Watcher, $other), $turn(AssistantMode::Customer, $scene->jobId), null];
+
+    $jobs = CompanyContext::run($scene->company->id, fn () => ScopedMemo::run(fn () => array_map(app(ReplyRoute::class)->jobId(...), $turns)));
+
+    expect($jobs)->toBe([$scene->jobId, $other, null, null]);
+});
+
+it('zpráva z myšlení nad zakázkou: složka zakázky ji neukáže bez odpovědi zákazníka, složka místnosti má obě strany', function (string $tool, bool $card) {
+    GrantedAreas::install(granted: ! $card, messages: ! $card);
+    [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
+    jobScopeThought($scene, $tool, $appointment);
+    if ($card) {
+        jobScopeApprove($scene);
+    }
+    Outbound::dispatch('2026-11-09 10:10');
+    Rooms::sms($scene->company, '777123456', 'Ano, zítra v devět platí.');
+    $room = WatcherThoughts::room($scene);
+    $sent = jobScopeMessages($scene);
+
+    expect(array_column($sent, 'job_id'))->toBe([$scene->jobId])
+        ->and(Dossiers::of($scene->company, 'job', $scene->jobId)['recent_messages'])->toBe([])
+        ->and(array_slice(array_column(Dossiers::of($scene->company, 'room', $room)['recent_messages'], 'body'), -2))->toBe([$sent[0]->body, 'Ano, zítra v devět platí.']);
+})->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME])->with(['bez karty' => false, 'schválená karta' => true]);

@@ -55,7 +55,7 @@ final readonly class JobDossier implements DossierSubject
             ],
             'subject_ids' => [$job->id],
             'person_id' => $job->customer_person_id,
-            'job_id' => $job->id,
+            'job_id' => $this->jobId($job->id),
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
             'proposal_subject' => new SubjectRef(JobSubject::NAME, $job->id),
             'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],

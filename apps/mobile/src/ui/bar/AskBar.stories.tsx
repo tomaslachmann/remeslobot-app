@@ -29,10 +29,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Lišta, do které jde psát: s textem se z ní stane „Píšeš“ se šipkou. */
-function TypingBar({ kind, initial = '', disabled }: { kind: AskBarKindName; initial?: string; disabled?: boolean }) {
+function TypingBar({ kind, initial = '', disabled, camera = false, attached }: { kind: AskBarKindName; initial?: string; disabled?: boolean; camera?: boolean; attached?: boolean }) {
   const [text, setText] = useState(initial);
 
-  return <AskBar {...callbacks} kind={kind} text={text} onChangeText={setText} onSend={() => setText('')} disabled={disabled} />;
+  return <AskBar {...callbacks} kind={kind} text={text} onChangeText={setText} onSend={() => setText('')} disabled={disabled} onCamera={camera ? noop : undefined} attached={attached} />;
 }
 
 /** Návrh „Vstup a hlavička“ (Lišta · klid), „Hledání přes Báru“ a 12a „Píšeš“. Do lišt jde psát. */
@@ -49,6 +49,11 @@ export const Idle: Story = {
       <StorySection title="Píšeš" layout="column">
         <TypingBar kind="search" initial="kdy jsem byl u Malého" />
         <TypingBar kind="conversation" initial="kdy jsem byl u Malého" />
+      </StorySection>
+      <StorySection title="S foťákem (29j)" layout="column">
+        <TypingBar kind="conversation" camera />
+        <TypingBar kind="conversation" camera initial="tohle je Horákové koupelna" />
+        <TypingBar kind="conversation" attached />
       </StorySection>
       <StorySection title="Vypnutá" layout="column">
         <TypingBar kind="conversation" disabled />

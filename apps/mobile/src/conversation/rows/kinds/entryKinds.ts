@@ -1,12 +1,14 @@
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
 import type { EntryKind, KindRow } from './entryKind';
 import { erasedEntry } from './erased/erasedEntry';
+import { photoEntry } from './photo/photoEntry';
 
 export type { KindRow } from './entryKind';
 
 /** Druhy záznamů s vlastním modulem podle `kind` ze serveru. Nový druh je nový záznam tady. */
 const entryKinds: Readonly<Record<string, EntryKind>> = {
   erased: erasedEntry,
+  file_user: photoEntry,
 };
 
 const kindOf = (entry: ConversationEntry): EntryKind | null => (Object.hasOwn(entryKinds, entry.kind) ? (entryKinds[entry.kind] ?? null) : null);

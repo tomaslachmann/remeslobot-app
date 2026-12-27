@@ -1,5 +1,6 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
+import { multipartForm } from '@/api/multipart/multipartForm';
 
 export type ConversationDay = components['schemas']['ConversationDayResource'];
 export type ConversationEntry = components['schemas']['ConversationEntryResource'];
@@ -10,6 +11,9 @@ export const quickRepliesOf = (entry: ConversationEntry): readonly string[] => e
 /** Kolik záznamů přijde najednou; plný počet znamená, že další ještě můžou být. */
 export const ENTRIES_PAGE = 100;
 
+/** Jméno a typ jsou jen popisek: co v souboru je, pozná server z obsahu. */
+const PHOTO_FILE_NAME = 'photo.jpg';
+
 /** Odkud se rozhovor čte a kam se píše. Neúspěch vyhodí `Rejection`. */
 export type ConversationSource = {
   /** Stránka dne `date`, `null` = dnešek firmy. */
@@ -18,6 +22,8 @@ export type ConversationSource = {
   entriesAfter: (seq: number) => Promise<readonly ConversationEntry[]>;
   /** Zpráva Báře; ID záznamu z telefonu je klíč idempotence téhle zprávy. */
   send: (entryId: string, text: string) => Promise<ConversationEntry>;
+  /** Fotka Báře s větou, nebo bez ní (`''`); klíčem je ID záznamu jako u zprávy. */
+  sendPhoto: (entryId: string, text: string, jpeg: Uint8Array) => Promise<ConversationEntry>;
   /** Poslední záznam, který byl opravdu vidět na obrazovce. */
   seen: (seq: number) => Promise<unknown>;
 };
@@ -42,6 +48,14 @@ export function apiConversationSource(api: ApiClient, companyId: string, newKey:
         api.PUT('/companies/{company}/conversation/messages/{entry}', {
           params: { path: { ...company, entry: entryId } },
           body: { text },
+        }),
+      ),
+    sendPhoto: (entryId, text, jpeg) =>
+      answer(
+        api.PUT('/companies/{company}/conversation/files/{entry}', {
+          params: { path: { ...company, entry: entryId } },
+          body: { file: PHOTO_FILE_NAME },
+          ...multipartForm(text === '' ? {} : { text }, { name: PHOTO_FILE_NAME, type: 'image/jpeg', bytes: jpeg }),
         }),
       ),
     seen: (seq) =>

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isRejection, networkFailure, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
 import { isOnline } from '@/connectivity/onlineSignal';
 import { useReadFailure } from '@/connectivity/useReadFailure';
+import type { PhonePhoto } from '@/photos/PhonePhotos';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource, type ConversationEntry } from './conversationSource';
+import { photoBytes } from './composer/photo/photoBytes';
 import { conversationTexts } from './conversationTexts';
 import { proposalsKey } from './proposals/proposalSource';
 import { forgottenIds } from './rows/kinds/entryKinds';
@@ -29,7 +31,7 @@ const failureMessage = (error: unknown) => (isRejection(error) ? error.message :
  * Klíč cache nese i uživatele: rozhovor je soukromý a telefon může střídat účty.
  */
 export function useConversation(userId: string, companyId: string, onSignatureRequested: (proposalId: string) => void = noop) {
-  const { api, newUuid, openConversationSocket } = useServices();
+  const { api, newUuid, openConversationSocket, photos } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
   const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
@@ -139,14 +141,15 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
     return () => clearTimeout(timer);
   }, [draft]);
 
-  /** Doručí zprávu; opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
+  /** Doručí zprávu, případně s fotkou; opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
   const deliver = useCallback(
-    async (text: string): Promise<boolean> => {
-      const id = ids.current.get(text) ?? newUuid();
-      ids.current.set(text, id);
+    async (text: string, photo: PhonePhoto | null): Promise<boolean> => {
+      const content = photo === null ? text : `${photo.uri}\n${text}`;
+      const id = ids.current.get(content) ?? newUuid();
+      ids.current.set(content, id);
       try {
-        sent(await source.send(id, text));
-        ids.current.delete(text);
+        sent(await (photo === null ? source.send(id, text) : source.sendPhoto(id, text, await photoBytes(photos, photo))));
+        ids.current.delete(content);
         setSendError(null);
 
         return true;
@@ -156,16 +159,16 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
         return false;
       }
     },
-    [newUuid, sent, source],
+    [newUuid, photos, sent, source],
   );
 
   /**
-   * Pošle zprávu. Bez signálu nezačne (`false`) a text zůstane v poli: čekající zpráva by po připojení
+   * Pošle zprávu, případně s fotkou. Bez signálu nezačne (`false`) a text zůstane v poli: čekající zpráva by po připojení
    * odešla sama (ADR 0043).
    */
   const send = useCallback(
-    (text: string): Promise<boolean> | false => {
-      if (isOnline()) return deliver(text);
+    (text: string, photo: PhonePhoto | null = null): Promise<boolean> | false => {
+      if (isOnline()) return deliver(text, photo);
       setSendError(networkFailure.message);
 
       return false;

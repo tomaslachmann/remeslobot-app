@@ -18,6 +18,10 @@ export type AskBarInput = {
   onChangeText: (text: string) => void;
   /** Šipka Odeslat: napsaný text, nebo nahrávání (Poslouchám, Hlasitost). */
   onSend: () => void;
+  /** Foťák v poli (návrh 29j); bez něj lišta fotku přidat neumí a foťák neukáže. */
+  onCamera?: (() => void) | undefined;
+  /** K liště je přiložená fotka: odeslat jde i bez textu. */
+  attached?: boolean;
   /** Mikrofon v klidu: začni nahrávat. */
   onMicrophonePress: () => void;
   /** Zrušit nahrávání (křížek u Hlasitosti, „přetáhni a zruš“ u Drž a mluv). */

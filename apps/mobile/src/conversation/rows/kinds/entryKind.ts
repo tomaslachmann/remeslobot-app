@@ -1,8 +1,9 @@
 import type { ConversationEntry } from '@/conversation/conversationSource';
 import type { ErasedRow } from './erased/erasedEntry';
+import type { PhotoRow } from './photo/photoEntry';
 
 /** Řádky, které dávají druhy záznamů s vlastním modulem. */
-export type KindRow = ErasedRow;
+export type KindRow = ErasedRow | PhotoRow;
 
 /** Druh záznamu, který se neukáže podle toho, co nese (text, karta, blok), ale po svém. */
 export type EntryKind = {

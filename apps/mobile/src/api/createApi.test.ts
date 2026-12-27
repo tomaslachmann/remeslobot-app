@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer } from '@/testSupport/fakeServer';
 import { answer } from './answer';
-import { createApi, REQUEST_TIMEOUT_MS } from './createApi';
+import { multipartForm } from './multipart/multipartForm';
+import { createApi, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './createApi';
 import { IDEMPOTENCY_HEADER } from './idempotency/idempotencyMiddleware';
 import { networkFailure } from './rejection';
 
@@ -33,6 +34,26 @@ describe('časový strop požadavku', () => {
     const outcome = answer(api(silentFetch).GET('/health')).catch((error: unknown) => error);
 
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    expect(await outcome).toEqual(networkFailure);
+  });
+
+  it('odesílání souboru má delší strop než ostatní požadavky', async () => {
+    let settled = false;
+    // Bez opakování: po stropu by zápis čekal na signál ({@link interruptedWriteRetry}).
+    const client = createApi({ baseUrl: 'http://api.test/api', token: () => null, onUnauthorized: () => undefined, newIdempotencyKey: () => 'key-1', fetch: silentFetch, retryInterruptedWrites: false });
+    const upload = client.PUT('/companies/{company}/conversation/files/{entry}', {
+      params: { path: { company: 'c-1', entry: 'e-1' } },
+      body: { file: 'photo.jpg' },
+      ...multipartForm({}, { name: 'photo.jpg', type: 'image/jpeg', bytes: new Uint8Array([1]) }),
+    });
+    const outcome = answer(upload)
+      .catch((error: unknown) => error)
+      .finally(() => (settled = true));
+
+    await vi.advanceTimersByTimeAsync(UPLOAD_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(await outcome).toEqual(networkFailure);
   });

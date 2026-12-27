@@ -38,6 +38,7 @@ export const iconButtonSizes = {
   cancelSearch: { size: 52, iconSize: 18 },
   send: { size: 56, iconSize: 22 },
   sendInline: { size: 38, iconSize: 17 },
+  camera: { size: 38, iconSize: 21 },
 } as const;
 
 /** Pole v přihlášení a registraci: 56, ikona 19, chyba pod polem s ikonou 15. */
@@ -91,6 +92,7 @@ export const barSizes = {
   gap: 10,
   voiceGap: 8,
   keyboardIconSize: 19,
+  photoPreview: 44,
   wave: { count: 16, width: 3, height: 22, gap: 3, radius: 2, quiet: 0.35 },
   lock: { width: 52, height: 86, iconSize: 18, caretSize: 14, paddingTop: 12, paddingBottom: 8, inset: 6 },
   holdingMicSize: 26,

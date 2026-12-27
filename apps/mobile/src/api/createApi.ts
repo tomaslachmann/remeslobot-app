@@ -19,6 +19,15 @@ export type ApiDependencies = {
  */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/** Strop odeslání souboru (`multipart/form-data`): fotka má jednotky MB a na slabém signálu na stavbě by se do 30 s nevešla. */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
+function timeoutOf(input: RequestInfo | URL, init?: RequestInit): number {
+  const headers = init?.headers === undefined && input instanceof Request ? input.headers : new Headers(init?.headers);
+
+  return headers.get('Content-Type')?.startsWith('multipart/form-data') ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+}
+
 /**
  * Po stropu požadavek přeruší, volající dostane stejné selhání jako při výpadku sítě. Přeruší ho
  * i signál volajícího. Vlastní `AbortController`: `AbortSignal.timeout` neumí zrušit časovač
@@ -32,7 +41,7 @@ function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     if (callerSignal?.aborted) abort();
     callerSignal?.addEventListener('abort', abort);
-    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(abort, timeoutOf(input, init));
     try {
       const response = await fetch(input, { ...init, signal: controller.signal });
       await response.clone().arrayBuffer();

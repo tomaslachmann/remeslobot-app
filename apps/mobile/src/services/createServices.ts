@@ -19,6 +19,8 @@ import type { LinkSharer } from '@/documents/share/LinkSharer';
 import type { ArchiveSharer } from '@/drawer/export/archive/ArchiveSharer';
 import { nativeArchiveSharer } from '@/drawer/export/archive/nativeArchiveSharer';
 import { nativeLinkSharer } from '@/documents/share/nativeLinkSharer';
+import type { PhonePhotos } from '@/photos/PhonePhotos';
+import { nativePhonePhotos } from '@/photos/nativePhonePhotos';
 import { nativePdfViewer } from '@/documents/pdf/viewer/nativePdfViewer';
 import type { PdfViewer } from '@/documents/pdf/viewer/PdfViewer';
 import { Session } from '@/session/Session';
@@ -49,6 +51,8 @@ export type Services = {
   speech: SpeechSource;
   /** Systémový náhled nebo sdílení PDF dokladu z dočasného souboru (#1508). */
   pdfViewer: PdfViewer;
+  /** Fotoaparát a galerie telefonu (#325). */
+  photos: PhonePhotos;
   /** Systémové sdílení odkazu do portálu u dokladu (#2038). */
   linkSharer: LinkSharer;
   /** Stažení a systémové sdílení archivu dat firmy (#1623). */
@@ -96,6 +100,7 @@ export function createServices(): Services {
     }),
     speech: nativeSpeech,
     pdfViewer: nativePdfViewer,
+    photos: nativePhonePhotos,
     linkSharer: nativeLinkSharer,
     archiveSharer: nativeArchiveSharer,
   };

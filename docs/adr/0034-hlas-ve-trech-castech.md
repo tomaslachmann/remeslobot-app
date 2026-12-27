@@ -52,4 +52,4 @@ Zálohy z dřívější navržené změny telefonu (původní znění). Jestli n
 
 - Vznikne druhý nasazovaný proces (gateway v Node) a druhá hlasová integrace; obě musí mít stejnou autentizaci jako aplikace.
 - Telefon přidává zpracovatele osobních údajů OpenAI a Google. Region (`eu`, nebo `global`) zůstává otevřený.
-- Spiky fáze 0 rozhodují o detailech: provider přepisu češtiny, Telnyx hlas a SMS na jednom čísle, přesměrování u tří operátorů.
+- Spiky fáze 0 rozhodují o detailech: provider přepisu češtiny, hlas a SMS na jednom čísle (rozhodnuto: Vonage, #17), přesměrování u tří operátorů.

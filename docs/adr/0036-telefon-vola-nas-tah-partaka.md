@@ -40,7 +40,7 @@ Vlastní HTTP v interní síti, podepsané HMAC: `/calls`, `/calls/{call_id}/utt
 - Zálohy při výpadku Realtime, soudce, Laravelu a hlasu: hovor nesmí padnout. Každá záloha přepojí na řemeslníka bez Laravelu, nebo řekne „ozveme se“ a zavěsí (#254).
 - Když Laravel nebo model neodpoví, `voice` přehraje předsyntetizovanou větu a přepojí hovor na mobil řemeslníka bez Laravelu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
 - Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas a model se nevolá. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
-- Schválenou odpověď z hovoru pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038). Při `ask` a „mluvím jen já“ jde hovor jen se zápisem, návrh `reply_customer` z něj nevzniká a řemeslník odpoví později SMS.
+- Schválenou odpověď z hovoru pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038). Když řemeslník po hovoru něco změní nebo odpoví (jiný termín, odpověď na dotaz z hovoru, cena), i po hovoru jen se zápisem, zpráva dojde volajícímu (#1032). Při `ask` a „mluvím jen já“ jde hovor jen se zápisem, v hovoru návrh `reply_customer` nevzniká a řemeslník odpoví později SMS.
 - Úvodní věta je první zprávou kanálu `phone` v místnosti volajícího.
 - Převzetí hovoru řemeslníkem (živý přepis v aplikaci, „Převzít“) zůstává v další fázi.
 

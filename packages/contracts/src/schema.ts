@@ -2330,7 +2330,7 @@ export interface components {
             /**
              * @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`.
              *     Volba s `allow` (`{"decision": "approve", "allow": {"area": "appointments", "for": "customer"}}`) je „příště se
-             *     neptat“: kartu potvrdí a v téže transakci zapíše dohodu, že Bára v celé oblasti `area` jedná sama a dá vědět,
+             *     neptat“: kartu potvrdí a v téže transakci zapíše dohodu, že Bára v celé oblasti `area` jedná sama,
              *     u zákazníka karty (`customer`), nebo u všech (`everyone`). Nabízí ji jen výpis (`answer_options`); jinak je
              *     `allow_not_offered` a nezapíše se nic, ani odpověď.
              */

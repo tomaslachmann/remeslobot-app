@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
@@ -32,6 +34,8 @@ beforeEach(function () {
     WriteCustomerScene::install();
     Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
+    // Kdyby zákaz neplatil, kontrola zprávy projde a zpráva odejde: test pak spadne na tvrzení, ne na skriptu modelu.
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
     Rules::messagesDefault($this->scene->company);
     $this->novakova = WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
     Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'person', $this->novakova['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));

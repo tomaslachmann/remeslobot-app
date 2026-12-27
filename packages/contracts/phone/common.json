@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contract.remeslobot/phone/common.json",
+  "title": "PhoneCommon",
+  "description": "Společná pole kontraktu služby voice a Laravelu pro telefon (#1008). Volá vždy voice, POST s tělem JSON na /internal/phone/…; podpis požadavku je v signatures/voice-request.json, chybové odpovědi v phone/error.json. Délky jsou v milisekundách. Do deníku smí call_id, seq, stavy, počty, časy a kódy; nesmí čísla, text, reason u věty, input ani instructions.",
+  "$defs": {
+    "call_id": {
+      "description": "ID hovoru od voice, stejné ve všech požadavcích hovoru. Je v cestě, proto jen znaky, které se v URL nekódují. Nenese číslo volajícího.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,255}$"
+    },
+    "time": { "description": "Čas RFC 3339 v UTC, vždy se Z na konci.", "type": "string", "format": "date-time", "pattern": "Z$" },
+    "phone": { "description": "Telefonní číslo v E.164.", "type": "string", "pattern": "^\\+[1-9][0-9]{6,14}$" },
+    "caller_number": {
+      "description": "Číslo volajícího v E.164; null = skryté číslo nebo údaj operátora, který číslem v E.164 není.",
+      "oneOf": [{ "$ref": "#/$defs/phone" }, { "type": "null" }]
+    },
+    "seq": {
+      "description": "Pořadí záznamu v hovoru od 1. Promluvy volajícího a odpovědi Báry mají jednu společnou řadu. voice ho přidělí na začátku promluvy, takže ho zná i volání nástroje, které předběhne hotový přepis. Promluva bez přepisu (šum, selhání) záznam nemá a její seq je v skipped_seqs v /end.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "backend_ms": { "description": "Doba zpracování v Laravelu, jen pro metriky (#1018).", "type": "integer", "minimum": 0 }
+  }
+}

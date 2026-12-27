@@ -584,7 +584,7 @@ E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštov
 _Kód_: AssistantAddresses
 
 **Evidence doručení**:
-Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
+Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy) nebo hovor (podle `call_id`). Opakované doručení téže zprávy nebo hovoru jde vždy do firmy, která je dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery
 
 **Původ zprávy**:
@@ -624,6 +624,10 @@ _Avoid_: odhlášení, blokace
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message
 _Avoid_: komunikace, notifikace
+
+**Hovor**:
+Jeden telefonní hovor na číslo parťáka, od začátku do konce. Patří do místnosti volajícího, kterou založí i bez zprávy; číslo volajícího se uloží jako identifikátor člověka, ne k hovoru.
+_Kód_: PhoneCall, `call_id`
 
 **Urgence**:
 Popostrčení zákazníka, který neodpověděl na nabídku nebo nepotvrdil termín.

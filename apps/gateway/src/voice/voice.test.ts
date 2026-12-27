@@ -264,6 +264,18 @@ it('odmítnutý výkaz neopakuje a v logu nechá jen stav', async () => {
   expect(logged()).toEqual([{ level: 'error', event: 'speech_spend_failed', status: 401 }]);
 });
 
+it('výkaz na tělo odpovědi nečeká: zaseknuté odmítnutí ani jiný úspěch nespustí další pokus', async () => {
+  for (const status of [200, 401]) {
+    const send = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => new Response(new ReadableStream({
+      start: (body) => { init!.signal!.addEventListener('abort', () => body.error(init!.signal!.reason)); },
+    }), { status }));
+    const started = performance.now();
+    await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);
+    expect(send).toHaveBeenCalledOnce();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  }
+});
+
 it('při nedostupném API výkaz po třetím pokusu vzdá, nevyhodí a selhání nechá v logu', async () => {
   const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 503 }));
   await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);

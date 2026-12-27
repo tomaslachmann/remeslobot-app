@@ -96,6 +96,19 @@ final readonly class Answer
     }
 
     /**
+     * Záznam rozhovoru, ve kterém řemeslník řekl větu, podle které Bára kartu vyřídila ({@see self::ENTRY}); ťuknutí ani
+     * odpověď dohody ho nemají.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function entryOf(array $answer): ?string
+    {
+        $entryId = $answer[self::ENTRY] ?? null;
+
+        return is_string($entryId) ? $entryId : null;
+    }
+
+    /**
      * Odpověď bez značek systému vedle ní ({@see self::BY_AGREEMENT}, {@see self::MESSAGE}, {@see self::SAID},
      * {@see self::ENTRY}, {@see self::ALLOW}, {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
      *

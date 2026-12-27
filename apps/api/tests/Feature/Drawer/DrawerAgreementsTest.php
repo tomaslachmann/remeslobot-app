@@ -2,6 +2,7 @@
 
 use App\Domain\Drawer\Sections\Agreements\Agreements;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
+use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Support\Tenancy\CompanyContext;
@@ -9,6 +10,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Memories;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -195,10 +197,18 @@ it('dlaždice přihrádky nese počet platných dohod', function () {
     // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288).
     expect($tile())->toBe(['name' => 'agreements', 'count' => 7]);
 
-    Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
-    Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
+    $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
+    $never = Rules::id(Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]));
 
     expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
+
+    // Nahrazená ani ukončená dohoda už neplatí.
+    $this->travel(1)->minutes();
+    Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům tykám.', supersedes: $tone));
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
+
+    expect(CompanyActions::run($this->firm, new EndRule($never), actor: Rules::tradesman($this->firm))->ok())->toBeTrue()
+        ->and($tile())->toBe(['name' => 'agreements', 'count' => 8]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

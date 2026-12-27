@@ -69,7 +69,8 @@ use Tests\Support\Rules;
  * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
  * | třetí „ne“, které řemeslník sám dal v noci (22–6) | dohoda vypnutá hned a zpráva hned, jednou (#2497) |
- * | třetí „ne“ v noci za řemeslníka dala dohoda, nebo se k němu Bára dostala až po hodině (výpadek) | dohoda vypnutá, zpráva jednou v 6:00 (#2480, #2497) |
+ * | k třetímu „ne“ se Bára v noci dostala až po hodině (výpadek) | dohoda vypnutá, zpráva jednou v 6:00 (#2480, #2497) |
+ * | totéž, kdyby třetí „ne“ dala dohoda (preventivní pojistka, dohoda dnes dává jen souhlas) | dohoda vypnutá, zpráva jednou v 6:00 (#2497) |
  * | táž dohoda do rána potvrzená znovu | zpráva nepřijde (review #2485 S1) |
  * | odložená zpráva se spustí až v další noci (výpadek) | nic, přijde jednou v 6:00 |
  * | odložená zpráva selže po všech pokusech | nová řada za hodinu, jen ve dne |
@@ -302,7 +303,8 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
 
 /**
  * Dohoda, která se vypnula ve chvíli `$at`: třetí „ne“ dal řemeslník `$decider` o `$minutes` minut dřív, víc než 60 je
- * výpadek konzumenta. `$byAgreement`: „ne“ za něj dala dohoda. Odložená zpráva zůstane ve falešné frontě.
+ * výpadek konzumenta. `$byAgreement`: „ne“ za něj dala dohoda; to dnes nenastane, znak se
+ * proto dopisuje do databáze a test hlídá jen pojistku. Odložená zpráva zůstane ve falešné frontě.
  *
  * @return array{Company, string, string} firma, verze a řemeslník
  */
@@ -354,7 +356,7 @@ it('vypnutí v noci, které není reakcí na právě dané „ne“ řemeslníka
     'výpadek, 22:00' => ['2026-11-09 22:00', 61, false],
     'výpadek, 5:59' => ['2026-11-10 05:59', 61, false],
     'hodina od „ne“' => ['2026-11-10 00:00', 60, false],
-    'odpověď dohody' => ['2026-11-09 23:00', 0, true],
+    'odpověď dohody (preventivní pojistka)' => ['2026-11-09 23:00', 0, true],
 ]);
 
 it('vypnutí na hranici dne: zpráva přijde hned, bez fronty, i když „ne“ padlo dávno', function (string $at) {

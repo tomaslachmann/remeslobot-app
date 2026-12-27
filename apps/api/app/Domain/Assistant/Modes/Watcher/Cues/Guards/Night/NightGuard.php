@@ -14,12 +14,12 @@ use Carbon\CarbonImmutable;
 
 /**
  * V noci (22:00–06:00 času firmy, {@see QuietHours::nightOver()}) řemeslníkovi od Hlídače nepřijde nic, co není odpovědí
- * na jeho vlastní čin (#2472, #2480, #2497). Podnět proto v noci nevezme tah a počká na ráno, ať vznikl z čehokoli; ráno ho
+ * na jeho vlastní čin (#2472, #2480, #2497, #2504). Podnět proto v noci nevezme tah a počká na ráno, ať vznikl z čehokoli; ráno ho
  * posoudí ostatní stráže (zakladatel 26. 12. 2026: „Ano, všechny do rána (Doporučeno)“).
  *
  * Projde jen podnět z události, kterou řemeslník sám právě způsobil ({@see RecentTradesmanAct}): rozhodl kartu
- * (zakladatel 26. 12. 2026: „Vyřídit hned“), nebo něco udělal přímo v aplikaci (zakladatel 27. 12. 2026: „Hned, do hodiny
- * (Recommended)“). Připomenutí po mlčení i podnět, který se zdržel déle, počká na ráno. Ostatní stráže platí i pro něj,
+ * (zakladatel 26. 12. 2026: „Vyřídit hned“), něco udělal přímo v aplikaci, nebo to v rozhovoru řekl Báře a ta to udělala
+ * (obojí zakladatel 27. 12. 2026: „Hned, do hodiny (Recommended)“). Připomenutí po mlčení i podnět, který se zdržel déle, počká na ráno. Ostatní stráže platí i pro něj,
  * každá svou lhůtu počítá sama.
  *
  * V registru je první, protože řemeslníkovi píše i kód po verdiktu jiné stráže: oznámení o nevyřešené srážce

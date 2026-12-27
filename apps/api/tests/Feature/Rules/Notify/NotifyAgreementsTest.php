@@ -14,6 +14,8 @@ use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\Notify\NotifyKind;
+use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Domain\Users\Gender\AccountGender;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -212,3 +214,33 @@ it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez t
     'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],
     'termíny bez dohody o samostatnosti, o termínech „nedávej vědět“' => [false, 'log', true],
 ]);
+
+// Zakladatel 27. 12. 2026: „Mame gender u accountu“. Věta je řemeslníkova, rod je rod účtů firmy.
+it('„podívám se sám“ mluví v rodě účtů firmy: „sama“, jen když jsou všechny účty ženy', function (array $genders, string $sentence) {
+    foreach ($genders as $gender) {
+        Companies::addMember($this->company, Companies::user(['gender' => $gender]));
+    }
+
+    expect(Rules::stored($this->company, notifyAgree($this->company, ['mode' => 'quiet', 'about' => 'appointments']))['canonical_sentence'])->toBe($sentence);
+})->with([
+    'firma bez účtu' => [[], 'O termínech mě neruš, podívám se sám.'],
+    'řemeslnice' => [[AccountGender::Female], 'O termínech mě neruš, podívám se sama.'],
+    'řemeslník' => [[AccountGender::Male], 'O termínech mě neruš, podívám se sám.'],
+    'účet bez rodu' => [[null], 'O termínech mě neruš, podívám se sám.'],
+    'dvě řemeslnice' => [[AccountGender::Female, AccountGender::Female], 'O termínech mě neruš, podívám se sama.'],
+    'řemeslnice a řemeslník' => [[AccountGender::Female, AccountGender::Male], 'O termínech mě neruš, podívám se sám.'],
+    'řemeslnice a účet bez rodu' => [[AccountGender::Female, null], 'O termínech mě neruš, podívám se sám.'],
+]);
+
+// Zakladatel 27. 12. 2026: „Nenabízet do etapy 4 (Recommended)“.
+it('„neruš mě“ Bára do etapy 4 nenavrhne: hodnota není v nabídce a návrh s ní dostane důvod; druh ji zná dál', function () {
+    $kind = app(NotifyKind::class);
+    $scope = app(ScopeTypes::class)->get('company');
+
+    expect($kind->paramsSchema()['mode']['enum'])->toBe(['alert', 'log'])
+        ->and($kind->paramsSchema()['mode']['description'])->not->toContain('quiet')
+        ->and($kind->unproposable(['mode' => 'quiet', 'about' => 'appointments'], $scope))->toBe('ztišit oznámení a nechat si je v aplikaci zatím neumíš. Řekni řemeslníkovi, že o tom buď dáváš vědět, nebo nedáváš vědět, a zeptej se, co z toho chce.')
+        ->and($kind->unproposable(['mode' => 'log', 'about' => 'appointments'], $scope))->toBeNull()
+        ->and($kind->unproposable(['mode' => 'alert'], $scope))->toBeNull()
+        ->and($kind->params(['mode' => 'quiet']))->toBe(['mode' => 'quiet']);
+});

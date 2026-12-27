@@ -3,7 +3,9 @@
 namespace App\Domain\Rules\Kinds\Notify;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
@@ -16,6 +18,7 @@ use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 use App\Domain\Rules\Scopes\ScopeType;
+use App\Domain\Users\Gender\AccountGender;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
@@ -38,12 +41,24 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
 
     private const string INITIATED_ONLY = 'initiated_only';
 
-    /** Konec věty podle hodnoty (zakladatel 27. 12. 2026: „Schvaluji (Recommended)“). TODO(#746): texty bez evalu. */
+    /**
+     * Konec věty podle hodnoty (zakladatel 27. 12. 2026: „Schvaluji (Recommended)“); `%s` je „sám“ nebo „sama“ podle
+     * rodu účtu řemeslníka ({@see self::speaker()}).
+     */
     private const array ENDINGS = [
         'alert' => 'mi dávej vědět.',
-        'quiet' => 'mě neruš, podívám se sám.',
+        'quiet' => 'mě neruš, podívám se %s.',
         'log' => 'mi nedávej vědět.',
     ];
+
+    /**
+     * Hodnoty, které Bára smí navrhnout. „Neruš“ ne: do etapy 4 (#2539) se chová jako „nedávej vědět“ (zakladatel
+     * 27. 12. 2026: „Nenabízet do etapy 4 (Recommended)“). Druh ji zná dál, zápis mimo návrh Báry ji přijme.
+     */
+    private const array PROPOSABLE = ['alert', 'log'];
+
+    /** TODO(#746): text pro model bez evalu. */
+    private const string QUIET_NOT_YET = 'ztišit oznámení a nechat si je v aplikaci zatím neumíš. Řekni řemeslníkovi, že o tom buď dáváš vědět, nebo nedáváš vědět, a zeptej se, co z toho chce.';
 
     /** Začátek věty dohody bez oblasti a bez zúžení. */
     private const array EVERYTHING = ['alert' => 'O všem', 'quiet' => 'Ničím', 'log' => 'O ničem'];
@@ -83,7 +98,7 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     public function paramsSchema(): array
     {
         return [
-            'mode' => ['type' => 'string', 'enum' => array_column(Inform::cases(), 'value'), 'description' => 'notify: alert = dáš řemeslníkovi vědět; quiet = nerušíš ho, podívá se sám; log = nedáváš vědět, zůstane jen záznam.'],
+            'mode' => ['type' => 'string', 'enum' => self::PROPOSABLE, 'description' => 'notify: alert = dáš řemeslníkovi vědět; log = nedáváš vědět, zůstane jen záznam. Nic mezi tím zatím neumíš.'],
             'about' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'notify: jen jedna oblast; když věta oblast neříká, vynech (platí pro všechny).'],
             self::INITIATED_ONLY => ['type' => 'boolean', 'description' => 'notify: true = dohoda je jen o zprávách zákazníkům, které zahajuješ sama; jinak vynech.'],
         ];
@@ -101,10 +116,28 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
         if (self::initiatedOnly($params)) {
             $alone = $this->personas->of(CompanyContext::active())->gender->pick('sama', 'sám');
 
-            return 'O zprávách'.($about === null ? '' : " {$about}").", které zákazníkům píšeš {$alone}, ".self::ENDINGS[$mode];
+            return 'O zprávách'.($about === null ? '' : " {$about}").", které zákazníkům píšeš {$alone}, ".$this->ending($mode);
         }
 
-        return ($about === null ? self::EVERYTHING[$mode] : ucfirst($about)).' '.self::ENDINGS[$mode];
+        return ($about === null ? self::EVERYTHING[$mode] : ucfirst($about)).' '.$this->ending($mode);
+    }
+
+    private function ending(string $mode): string
+    {
+        return $mode === Inform::Quiet->value ? sprintf(self::ENDINGS[$mode], $this->speaker()) : self::ENDINGS[$mode];
+    }
+
+    /**
+     * „Sám“, nebo „sama“: věta je řemeslníkova, rod je rod jeho účtu (zakladatel 27. 12. 2026: „Mame gender u accountu“).
+     * Dohoda patří firmě, ne jednomu účtu: „sama“ je, jen když jsou všichni aktivní členové firmy ženy; bez vyplněného
+     * rodu a ve smíšené firmě zůstává schválené „sám“. Z jména se nic nedomýšlí (ADR 0041).
+     */
+    private function speaker(): string
+    {
+        $members = Membership::activeUserIds();
+        $genders = TradesmanProfile::accountGenders($members);
+
+        return $members !== [] && count($genders) === count($members) && ! in_array(AccountGender::Male, $genders, true) ? 'sama' : 'sám';
     }
 
     public function fallback(): ?string
@@ -133,7 +166,7 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
 
     public function unproposable(array $params, ScopeType $scope): ?string
     {
-        return null;
+        return ($params['mode'] ?? null) === Inform::Quiet->value ? self::QUIET_NOT_YET : null;
     }
 
     /**

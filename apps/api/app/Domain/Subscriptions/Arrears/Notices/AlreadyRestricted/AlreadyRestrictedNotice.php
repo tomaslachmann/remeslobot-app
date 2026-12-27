@@ -8,6 +8,7 @@ use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
+use App\Domain\Subscriptions\Arrears\Notices\NoticeOccasion;
 use Closure;
 
 /**
@@ -23,6 +24,11 @@ final readonly class AlreadyRestrictedNotice implements ArrearsNotice
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function occasion(): NoticeOccasion
+    {
+        return NoticeOccasion::Unpaid;
     }
 
     public function sentence(Company $company, ?Arrears $arrears): ?Closure

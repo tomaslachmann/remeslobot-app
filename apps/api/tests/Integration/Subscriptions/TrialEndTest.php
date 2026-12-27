@@ -10,6 +10,7 @@ use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\AccountDeletionReason
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\EndTrial;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
+use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Gateways\Fake\FakeGateway;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Support\Tenancy\CompanyContext;
@@ -38,7 +39,11 @@ use Tests\Support\Subscriptions;
 
 uses(CleanDatabase::class);
 
-/** Věta schválená zakladatelem 27. 12. 2026 (PR #2489). */
+/** Věty schválené zakladatelem 27. 12. 2026 (PR #2489). */
+const TRIAL_ENDED = 'Skončilo zkušební období. Zákazníkům teď jen potvrzuji příjem zpráv a předávám ti je. Jakmile předplatné zaplatíš, pojedu zase naplno.';
+
+const TRIAL_ENDED_FORMAL = 'Skončilo zkušební období. Zákazníkům teď jen potvrzuji příjem zpráv a předávám vám je. Jakmile předplatné zaplatíte, pojedu zase naplno.';
+
 const TRIAL_PAYMENT_FAILED = 'Platba předplatného neprošla. Zákazníkům dál jen potvrzuji příjem zpráv a předávám ti je. Jakmile platba přijde, pojedu zase naplno.';
 
 const TRIAL_RESTORED = 'Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.';
@@ -123,7 +128,7 @@ it('přesně koncem zkušebního období přejde firma do úsporného režimu, j
     expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end'])
         ->and(Companies::find($this->company->id)->previous_mode)->toBe(CompanyMode::Trial)
         ->and(trialSwitches())->toBe([['reduced', 'trial_end']])
-        ->and(trialTexts())->toBe([]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
 });
 
 it('firmu v úsporném režimu po tvrdém stropu konec zkušebního období chytí a začátkem měsíce se nevrátí', function () {
@@ -161,7 +166,7 @@ it('po zaplacení je firma platící, další běh ji nevrátí a opakovaný web
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
         ->and(trialSwitches())->toBe([['reduced', 'trial_end'], ['active', null]])
-        ->and(trialTexts())->toBe([]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
 });
 
 it('firma, která zaplatila ještě ve zkušebním období, do úsporného režimu nepřejde, ani když jí zaplacené období skončí', function () {
@@ -170,7 +175,8 @@ it('firma, která zaplatila ještě ve zkušebním období, do úsporného reži
     trialRun('2027-02-01 09:00');
 
     expect(trialMode())->toBe([CompanyMode::Trial, null])
-        ->and(trialSwitches())->toBe([]);
+        ->and(trialSwitches())->toBe([])
+        ->and(trialTexts())->toBe([]);
 });
 
 it('neprošlá platba ve zkušebním období má napřed své lhůty, konec zkušebního období je nezkrátí', function () {
@@ -185,7 +191,63 @@ it('neprošlá platba ve zkušebním období má napřed své lhůty, konec zku�
 
     trialRun('2026-12-09 00:00');
     $this->artisan('subscriptions:unpaid')->assertSuccessful();
-    expect(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
+    trialRun('2026-12-09 01:00');
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed'])
+        ->and(implode(' ', trialTexts()))->not->toContain('Skončilo zkušební období');
+});
+
+it('konec zkušebního období Bára ohlásí i firmě, kterou v úsporném režimu už drží jiný důvod, a hned i v noci', function (string $reason) {
+    trialAt('2026-11-20 09:00');
+    CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
+    DB::connection(Connections::OWNER)->table('subscriptions')->where('id', $this->subscriptionId)->update(['trial_ends_at' => '2026-11-25 02:30+01']);
+    trialRun('2026-11-25 03:00');
+    trialRun('2026-11-25 04:00');
+
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end'])
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
+})->with(['tvrdý strop' => HardCapReason::NAME, 'účet ke smazání' => AccountDeletionReason::NAME]);
+
+it('nový člen po ručním návratu větu o konci zkušebního období od opakovaného převodu nedostane', function () {
+    trialRun('2026-11-25 11:00');
+    CompanyActions::run($this->company, SwitchReducedMode::leave(TrialEndReason::NAME));
+    $colleague = Companies::user();
+    Companies::addMember($this->company, $colleague, 'member');
+    trialRun('2026-11-25 12:00');
+
+    expect(trialTexts($colleague->id))->toBe([]);
+});
+
+it('souběžné běhy ohlásí jeden konec zkušebního období jednou', function () {
+    trialRun('2026-11-25 11:00');
+    // Druhý běh, který firmu vybral ještě před převodem, dostane přehraný výsledek a větu zkusí říct znovu.
+    $subscription = Subscriptions::of($this->company);
+    app(ArrearsNotices::class)->trialEnded($this->company->id, "{$subscription->id}:{$subscription->trial_ends_at->toIso8601ZuluString()}");
+
+    expect(trialTexts())->toBe([TRIAL_ENDED]);
+});
+
+it('převod a věta platí společně: když větu nejde zapsat, další běh udělá obojí', function () {
+    trialAt('2026-11-25 11:00');
+    $owner = DB::connection(Connections::OWNER);
+    $owner->unprepared("create function test_break_trial_notice() returns trigger language plpgsql as $$ begin raise exception 'test'; end $$;
+        create trigger test_break_trial_notice before insert on conversation_entries for each row execute function test_break_trial_notice();");
+    try {
+        $this->artisan('companies:trial-end')->assertFailed();
+    } finally {
+        $owner->unprepared('drop trigger test_break_trial_notice on conversation_entries; drop function test_break_trial_notice();');
+    }
+    expect(trialMode())->toBe([CompanyMode::Trial, null]);
+
+    trialRun('2026-11-25 12:00');
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end'])
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
+});
+
+it('firma bez aktivního člena po konci zkušebního období přejde, i když není komu to říct', function () {
+    DB::connection(Connections::OWNER)->table('memberships')->where('company_id', $this->company->id)->delete();
+    trialRun('2026-11-25 11:00');
+
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end']);
 });
 
 it('neprošlou platbu po převodu Bára řekne hned a jednou, bez termínu a bez dalšího upozornění po lhůtách', function () {
@@ -198,9 +260,9 @@ it('neprošlou platbu po převodu Bára řekne hned a jednou, bez termínu a bez
     // Hned, opakovaný běh, po splatnosti, převod po lhůtách a běh po něm.
     foreach (['2026-11-25 12:00', '2026-11-25 13:00', '2026-12-03 00:00', '2026-12-09 00:00', '2026-12-09 01:00'] as $local) {
         trialUnpaidRun($local);
-        expect(trialTexts())->toBe([TRIAL_PAYMENT_FAILED]);
+        expect(trialTexts())->toBe([TRIAL_ENDED, TRIAL_PAYMENT_FAILED]);
     }
-    expect(trialTexts($colleague->id))->toBe([str_replace('předávám ti je', 'předávám vám je', TRIAL_PAYMENT_FAILED)])
+    expect(trialTexts($colleague->id))->toBe([TRIAL_ENDED_FORMAL, str_replace('předávám ti je', 'předávám vám je', TRIAL_PAYMENT_FAILED)])
         ->and(trialMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
 });
 
@@ -212,17 +274,17 @@ it('větu po převodu dostane i firma, které konec zkušebního období drží 
     trialUnpaidRun('2026-12-03 13:00');
 
     expect(trialMode())->toBe([CompanyMode::Reduced, 'account_deletion'])
-        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED, TRIAL_PAYMENT_FAILED]);
 });
 
-it('po platbě dřív, než Bára neprošlou platbu ohlásí, se firma vrátí beze slova', function () {
+it('po platbě dřív, než Bára neprošlou platbu ohlásí, se firma vrátí bez další věty', function () {
     trialRun('2026-11-25 11:00');
     trialWebhook(FakeGateway::FAILED, '2026-11-25 12:00');
     trialWebhook(FakeGateway::PAID, '2026-11-25 12:30', 'pay_2');
     trialUnpaidRun('2026-11-25 13:00');
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
-        ->and(trialTexts())->toBe([]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
 });
 
 it('upozornění s termínem zůstává firmě, kterou konec zkušebního období nedrží', function (string $reason) {
@@ -235,9 +297,9 @@ it('upozornění s termínem zůstává firmě, kterou konec zkušebního obdob�
     trialUnpaidRun('2026-11-25 13:00');
     trialUnpaidRun('2026-12-03 13:00');
 
-    expect(trialTexts())->toHaveCount(2)
-        ->and(trialTexts()[0])->toContain('do 2. prosince', 'od 9. prosince')
-        ->and(trialTexts()[1])->toContain('mělo být do 2. prosince', 'od 9. prosince');
+    expect(trialTexts())->toHaveCount(3)
+        ->and(trialTexts()[1])->toContain('do 2. prosince', 'od 9. prosince')
+        ->and(trialTexts()[2])->toContain('mělo být do 2. prosince', 'od 9. prosince');
 })->with(['ruční návrat' => '', 'tvrdý strop' => HardCapReason::NAME, 'účet ke smazání' => AccountDeletionReason::NAME]);
 
 it('platba po konci zkušebního období ukončí i pozdější nezaplacení, naráz a s jednou větou', function () {
@@ -254,7 +316,7 @@ it('platba po konci zkušebního období ukončí i pozdější nezaplacení, na
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
         ->and(trialSwitches())->toBe([['reduced', 'trial_end'], ['reduced', 'payment_failed'], ['active', null]])
-        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED, TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
 });
 
 it('platba před úsporným režimem z nezaplacení vrátí firmu z konce zkušebního období a Bára to po svém upozornění řekne', function () {
@@ -264,7 +326,7 @@ it('platba před úsporným režimem z nezaplacení vrátí firmu z konce zkuše
     trialWebhook(FakeGateway::PAID, '2026-11-26 09:00', 'pay_2');
 
     expect(trialMode())->toBe([CompanyMode::Active, null])
-        ->and(trialTexts())->toBe([TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
+        ->and(trialTexts())->toBe([TRIAL_ENDED, TRIAL_PAYMENT_FAILED, TRIAL_RESTORED]);
 });
 
 it('starší platba ukončí konec zkušebního období, novější neprošlá platba firmu v úsporném režimu drží dál', function () {
@@ -294,7 +356,7 @@ it('platbu, po které firmu drží účet ke smazání, opakovaný webhook po ob
 
     CompanyActions::run($this->company, SwitchReducedMode::leave(AccountDeletionReason::NAME));
     trialWebhook(FakeGateway::PAID, '2026-11-26 09:00', 'pay_2');
-    expect(trialTexts())->toHaveCount(1);
+    expect(trialTexts())->toBe([TRIAL_ENDED, TRIAL_PAYMENT_FAILED]);
 });
 
 it('převedenou ani platící firmu příkaz znovu neprochází', function () {
@@ -334,6 +396,7 @@ it('s vypnutými platbami konec zkušebního období nic nezmění', function ()
     trialRun('2026-11-25 11:00');
 
     expect(trialMode())->toBe([CompanyMode::Trial, null])
+        ->and(trialTexts())->toBe([])
         ->and(DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', EndTrial::class)->count())->toBe(0);
 });
 
@@ -351,13 +414,15 @@ it('ruční návrat provozovatelem další běh nezruší, prodloužené zkušeb
     trialRun('2026-11-25 11:00');
     CompanyActions::run($this->company, SwitchReducedMode::leave(TrialEndReason::NAME));
     trialRun('2026-11-25 12:00');
-    expect(trialMode())->toBe([CompanyMode::Trial, null]);
+    expect(trialMode())->toBe([CompanyMode::Trial, null])
+        ->and(trialTexts())->toBe([TRIAL_ENDED]);
 
     DB::connection(Connections::OWNER)->table('subscriptions')->where('id', $this->subscriptionId)->update(['trial_ends_at' => '2026-12-10 09:00+01']);
     trialRun('2026-12-10 08:00');
     expect(trialMode())->toBe([CompanyMode::Trial, null]);
     trialRun('2026-12-10 09:00');
-    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end']);
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'trial_end'])
+        ->and(trialTexts())->toBe([TRIAL_ENDED, TRIAL_ENDED]);
 });
 
 it('převod ověří konec i platbu znovu pod zámkem', function (string $local, ?string $webhook) {

@@ -164,9 +164,13 @@ final readonly class DraftLines
      */
     public function estimated(): array
     {
+        $estimated = [];
         $next = 0;
+        foreach ($this->rows as $row) {
+            $estimated[] = $row->origin !== QuoteLine::DISCOUNT && $this->lines[$next++]->vatEstimated;
+        }
 
-        return array_map(fn (QuoteLine $row): bool => $row->origin !== QuoteLine::DISCOUNT && $this->lines[$next++]->vatEstimated, $this->rows);
+        return $estimated;
     }
 
     /**

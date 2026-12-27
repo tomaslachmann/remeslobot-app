@@ -68,7 +68,7 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
     }
 
     /**
-     * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>, dropped_discounts: list<string>}
+     * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>, dropped_discounts: list<array<string, int|string>>}
      *
      * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí položek a slev ({@see DraftLines::priced()})
      *                   a zdrojů položek ({@see DraftLineSources})
@@ -96,15 +96,15 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         AggregateVersion::advance($document, $this->expectedVersion);
         $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];
 
-        // Sleva, jejíž položka v konceptu není, se nezapsala: volající to řekne slovy, jak ji řemeslník řekl.
+        // Sleva, jejíž položka v konceptu není, se nezapsala. Výsledek ji nese jako data bez názvu položky (výsledek akce se
+        // při výmazu zákazníka nerediguje); slovy ji řekne volající, který položky před úpravou má.
         $dropped = array_values(array_udiff($discounts, $lines->discounts, fn (AppliedDiscount $a, AppliedDiscount $b): int => $a->data() <=> $b->data()));
 
         return [
             ...$document->recorded($context, DocumentDraftRevised::class, $payload),
             'changes' => $changes,
             'totals' => $lines->totals->toArray(),
-            // Název položky, na které sleva byla, je z konceptu před úpravou.
-            'dropped_discounts' => DraftLines::spokenDiscounts($dropped, $before),
+            'dropped_discounts' => array_map(fn (AppliedDiscount $discount): array => $discount->data(), $dropped),
         ];
     }
 }

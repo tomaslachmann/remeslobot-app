@@ -1,6 +1,6 @@
 {
   "case": "plátce, ceny s DPH, víc položek a sleva",
-  "note": "Ceny s DPH, 21 %, výpočet shora. Položky 15 000,00 + 658,80 − 1 000,00 = 14 658,80 Kč; DPH rekapitulace 14 658,80 × 21 / 121 = 2 544,0925… → 2 544,09, základ 12 114,71. DPH položek ze své částky dá 2 603,31 + 114,34 − 173,55 = 2 544,10, o haléř víc; ten nese největší položka v absolutní hodnotě (pokládka 2 603,30), sleva má DPH zápornou. Pro účetní (#487): (1) DPH položky se může od přesné hodnoty své částky lišit o víc než haléř, protože haléř rozdílu nese největší položka, ne ta s největším zbytkem; alternativou je metoda největšího zbytku. Výjimka: položka s nulovou částkou a položka, které by haléř dal DPH s opačným znaménkem, než má její částka (třeba sleva s nulovou DPH), ho nedostane a nese ho další položka v pořadí. (2) Jednotková cena bez DPH se počítá z jednotkové ceny (15 000,00 − 2 603,31 = 12 396,69), ne jako základ / množství, takže se u 1 ks rozejde se základem položky (12 396,70) o haléř; u lišt je 12 × 45,37 = 544,44 proti základu 544,46. (3) Metodu rozdělení i zaokrouhlení jednotkové ceny rozhodne #487.",
+  "note": "Ceny s DPH, 21 %, výpočet shora. Položky 15 000,00 + 658,80 − 1 000,00 = 14 658,80 Kč; DPH rekapitulace 14 658,80 × 21 / 121 = 2 544,0925… → 2 544,09, základ 12 114,71. DPH položek ze své částky dá 2 603,31 + 114,34 − 173,55 = 2 544,10, o haléř víc; ten nese řádek s opačným znaménkem, než má součet skupiny, tedy sleva (DPH −173,56), takže položky ukážou DPH ze své částky (#2563). Bez takového řádku ho nese největší položka v absolutní hodnotě. Pro účetní (#487): (1) DPH řádku se může od přesné hodnoty své částky lišit o haléř; alternativou je metoda největšího zbytku. Výjimka: položka s nulovou částkou a položka, které by haléř dal DPH s opačným znaménkem, než má její částka (třeba sleva s nulovou DPH), ho nedostane a nese ho další položka v pořadí. (2) Jednotková cena bez DPH se počítá z jednotkové ceny (15 000,00 − 2 603,31 = 12 396,69); u lišt je 12 × 45,37 = 544,44 proti základu 544,46. (3) Metodu rozdělení i zaokrouhlení jednotkové ceny rozhodne #487.",
   "input": {
     "price_basis": "gross",
     "taxable_date": "2026-11-05",
@@ -52,8 +52,8 @@
       {
         "amount": 1500000,
         "vat_rate_bp": 2100,
-        "base": 1239670,
-        "vat": 260330,
+        "base": 1239669,
+        "vat": 260331,
         "total": 1500000,
         "unit_price_net": 1239669,
         "unit_price_gross": 1500000
@@ -70,8 +70,8 @@
       {
         "amount": -100000,
         "vat_rate_bp": 2100,
-        "base": -82645,
-        "vat": -17355,
+        "base": -82644,
+        "vat": -17356,
         "total": -100000,
         "unit_price_net": -82645,
         "unit_price_gross": -100000

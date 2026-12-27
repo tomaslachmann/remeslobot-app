@@ -305,8 +305,10 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason.($result->rejectionCode('') === 'cost_only' ? self::REOPEN_COST : ''));
         }
 
-        /** @var list<string> $dropped */
-        $dropped = $result->data['dropped_discounts'] ?? [];
+        /** @var list<array<string, mixed>> $droppedData */
+        $droppedData = $result->data['dropped_discounts'] ?? [];
+        // Název položky, na které sleva byla, je z konceptu před úpravou.
+        $dropped = DraftLines::spokenDiscounts(array_values(array_filter(array_map(AppliedDiscount::from(...), $droppedData))), $before);
         $gone = $dropped === [] ? '' : sprintf(self::DISCOUNT_GONE, implode(', ', $dropped));
 
         // Fakta o nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.

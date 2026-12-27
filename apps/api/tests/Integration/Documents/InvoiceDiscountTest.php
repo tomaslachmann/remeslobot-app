@@ -19,6 +19,7 @@ use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
@@ -48,6 +49,7 @@ use Tests\Support\Quotes;
  * | obklad 20 → 30 m² (řádek 30) | „Sleva 10 % – Obklad“ −1 050; klíč řádku drží položka na svém místě |
  * | obklad z faktury zmizí | sleva na něj zmizí s ním a výsledek úpravy ji jmenuje |
  * | po úpravě je sleva větší než cena | nezapíše se nic, důvod schválenou větou |
+ * | položka s odhadem sazby za řádkem slevy | odhad zůstane u ní v konceptu i na kartě; řádek slevy ho nemá |
  * | hotově (řádek 19) | k úhradě zaokrouhleno jako v nabídce |
  * | PDF faktury a dobropisu (skutečný Typst, text přes poppler), ISDOC | řádky slev se znaménkem, rekapitulace a součty po slevě; ISDOC projde XSD 6.0.2 |
  */
@@ -212,7 +214,8 @@ it('sleva na položku drží položku klíčem řádku: změna množství ji př
 
     expect([$more->ok(), $more->data['dropped_discounts']])->toBe([true, []])
         ->and(array_map(fn (array $row): array => [$row[0], $row[2], $row[4]], $rows))->toBe([['Obklad', 35000, 1], ['Sleva 10 % – Obklad', -105000, null], ['Montáž', 10000, 2]])
-        ->and([$gone->ok(), $gone->data['dropped_discounts']])->toBe([true, ['10 % na položku „Obklad“']])
+        // Výsledek akce nese zmizelou slevu jako data bez názvu položky; slovy ji řekne nástroj (`ProposeInvoiceFromQuoteTest`).
+        ->and([$gone->ok(), $gone->data['dropped_discounts']])->toEqual([true, [(new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1)))->data()]])
         ->and(array_map(fn (array $row): array => [$row[0], $row[2], $row[4]], DiscountedInvoices::rows($company, $draft)))->toBe([['Montáž', 10000, 2]])
         ->and(DocumentDrafts::load($company, $draft)->discounts)->toBe([]);
 });
@@ -225,6 +228,18 @@ it('úprava, po které je sleva větší než cena, se nezapíše a řekne proč
 
     expect([$result->ok(), $result->rejectionCode(''), $result->reason])->toBe([false, 'discount_over_price', 'Sleva 500 Kč je větší než cena 300 Kč, ze které se odečítá.'])
         ->and(DiscountedInvoices::rows($company, $draft))->toBe($before);
+});
+
+it('odhad sazby zůstane u své položky i za řádkem slevy; řádek slevy odhad nemá', function () {
+    [$company, , $draft] = invoiceDiscountDraft(true, [new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))]);
+
+    $result = invoiceDiscountRevise($company, $draft, fn (array $lines) => [$lines[0], new DraftLine('Montáž', '10', Unit::Hour, 10000, 'reduced', 'said', vatEstimated: true)]);
+
+    $card = CompanyContext::run($company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($draft), PaymentMethod::Cashless, 14));
+    $stored = CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $draft)->orderBy('position')->pluck('vat_estimated', 'name')->all());
+    expect($result->ok())->toBeTrue()
+        ->and($stored)->toBe(['Obklad' => false, 'Sleva 10 % – Obklad' => false, 'Montáž' => true])
+        ->and(array_column($card['preview']['lines'], 'vat_estimated', 'name'))->toBe(['Obklad' => false, 'Sleva 10 % – Obklad' => false, 'Montáž' => true]);
 });
 
 it('hotově: faktura se slevou je k úhradě zaokrouhlená stejně jako přijatá nabídka', function () {

@@ -101,7 +101,7 @@ final class CreditNoteContent
             ];
         }
         self::assertGroupsNotNegative($invoiceLines, $state);
-        self::assertLowersInvoice($invoiceLines, $items);
+        self::assertLowersInvoice(array_column($lines, 'vat_rate_bp'), $items);
         $method = PaymentMethod::from($invoice->payment_method);
         $invoiceDay = LocalDate::fromString($invoice->taxable_date);
         $totals = DocumentTotals::correction(
@@ -291,17 +291,17 @@ final class CreditNoteContent
      * Dobropis fakturu snižuje: opravy žádné skupiny rekapitulace (režim, kód a sazba DPH) nesmí dát dohromady kladnou
      * částku. Řádek slevy tak jde vrátit jen spolu s položkami, ze kterých slevu dával (#2563).
      *
-     * @param  array<int, InvoiceLine>  $invoiceLines
+     * @param  list<int>  $rates  sazba DPH opravované položky faktury ke každé položce dobropisu
      * @param  list<LineItem>  $items  položky dobropisu
      *
      * @throws Rejection `invalid_correction`
      */
-    private static function assertLowersInvoice(array $invoiceLines, array $items): void
+    private static function assertLowersInvoice(array $rates, array $items): void
     {
-        $rates = array_column($invoiceLines, 'vat_rate_bp', 'vat_code');
+        // Položky dobropisu jsou v pořadí položek faktury, které opravují; skupina je táž jako v rekapitulaci faktury.
         $groups = [];
-        foreach ($items as $item) {
-            $groups["{$item->vatMode}|{$item->vatCode}|".($rates[$item->vatCode] ?? 0)][] = $item->amount();
+        foreach ($items as $index => $item) {
+            $groups["{$item->vatMode}|{$item->vatCode}|{$rates[$index]}"][] = $item->amount();
         }
         if (array_any($groups, fn (array $amounts): bool => ExactAmount::sum($amounts) > 0)) {
             throw new Rejection('invalid_correction', 'Dobropis musí částku faktury snížit.');

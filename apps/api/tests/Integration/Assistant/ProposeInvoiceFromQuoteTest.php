@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
+use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftFacts;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
@@ -24,6 +25,8 @@ use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
+use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
@@ -73,6 +76,7 @@ use Tests\Support\Quotes;
  * | přijatá nabídka se slevou 500 Kč (#2563), `quote_id` | koncept s položkou a řádkem „Sleva 500 Kč“, karta na 11 500 Kč = částka přijaté verze; Bára dostane, že faktura slevu nese |
  * | táž zakázka, `job_id` + nadiktované položky | koncept z nadiktovaných položek bez slevy (12 000 Kč); Bára dostane, že sleva z nabídky v něm není a čím ji převzít |
  * | táž zakázka, `quote_id` + položky / `job_id` bez položek | jako u nabídky bez slevy: nic se nezaloží a Bára dostane, co poslat |
+ * | faktura z nabídky se slevou na položku; úprava, ve které ta položka chybí | věta s konceptem říká slevy slovy a že je model nemá posílat; po úpravě sleva na položku zmizí, Bára dostane která, sleva z celé nabídky zůstane |
  * | koncept z nadiktovaných položek, potom `quote_id` nabídky se slevou a stejnými položkami | koncept slevu dostane, i když se položky nemění |
  * | karta „Vystavit fakturu?“ založená dřív, než zákazník přijal nabídku se slevou; faktura bez zakázky přiřazená k takové zakázce | vystaví se, co řemeslník viděl; přiřadí se |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
@@ -210,6 +214,39 @@ it('koncept z nadiktovaných položek, potom quote_id nabídky se slevou a stejn
     expect($error)->toBeFalse()
         ->and(array_column(($this->drafts)()[0][1], 3))->toBe([1200000, -50000])
         ->and(($this->cards)())->toBe([['withdrawn', 1200000], ['pending', 1150000]]);
+});
+
+it('faktura z nabídky se slevou na položku: koncept říká slevy slovy a úprava bez té položky slevu zahodí a Bára dostane kterou', function () {
+    $content = new QuoteContent([
+        new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said', key: 1),
+        new QuoteLine('Materiál', '1.000', Unit::LumpSum, 300000, 'non_payer', null, 'said', key: 2),
+    ], 'net', '2026-11-05', null, discounts: [new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1)), new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    $quote = ($this->quote)($this->job, content: $content);
+    ($this->call)(['quote_id' => $quote]);
+    $company = $this->scene->company;
+    [$facts, $data] = CompanyContext::run($company->id, fn () => [InvoiceDraftFacts::of(Document::query()->firstOrFail()), InvoiceDraftFacts::data(Document::query()->firstOrFail())]);
+    $before = ($this->cards)();
+
+    [$text, $error] = ($this->call)(['job_id' => $this->job, 'lines' => [[...DICTATED_LINE, 'name' => 'Materiál', 'unit_price' => 3000]]]);
+
+    expect($data['discounts'])->toBe(['10 % na položku „Práce“', '500 Kč'])
+        ->and(array_column($data['lines'], 'name'))->toBe(['Práce', 'Materiál'])
+        ->and($facts)->toEndWith(' Slevu (discounts) mezi položky neposílej: faktura si ji drží sama a po úpravě položek ji nástroj dopočítá znovu.')
+        // 12 000 − 1 200 + 3 000 − 500.
+        ->and($before)->toBe([['pending', 1330000]])
+        ->and($error)->toBeFalse()
+        ->and($text)->toContain(' Sleva na položku, která ve faktuře už není, zmizela s ní: 10 % na položku „Práce“. Řekni to řemeslníkovi.')
+        ->and(($this->cards)())->toBe([['withdrawn', 1330000], ['pending', 250000]])
+        ->and(($this->drafts)())->toBe([[$this->job, [['Materiál', '1.000', 'lump_sum', 300000, 'said', null], ['Sleva 500 Kč', '1.000', 'lump_sum', -50000, 'discount', null]]]]);
+});
+
+it('koncept faktury bez slevy: věta s konceptem o slevě nemluví', function () {
+    $quote = ($this->quote)($this->job);
+    ($this->call)(['quote_id' => $quote]);
+
+    [$facts, $data] = CompanyContext::run($this->scene->company->id, fn () => [InvoiceDraftFacts::of(Document::query()->firstOrFail()), InvoiceDraftFacts::data(Document::query()->firstOrFail())]);
+
+    expect(array_key_exists('discounts', $data))->toBeFalse()->and($facts)->not->toContain('discounts');
 });
 
 it('karta „Vystavit fakturu?“ založená dřív, než zákazník přijal nabídku se slevou: schválení vystaví, co řemeslník viděl', function () {

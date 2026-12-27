@@ -1,0 +1,66 @@
+<?php
+
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\Keys\KeptLineKeys;
+use App\Domain\Units\Unit;
+
+/*
+ * Klíč řádku položky konceptu faktury při úpravě úplným seznamem bez klíčů (#2563): sleva na položku se drží klíčem,
+ * takže položka, která v konceptu zůstává, si ho musí podržet, a cizí položka ho dostat nesmí.
+ * Koncept: Obklad 20 m² × 350 (klíč 1), Montáž 10 h × 100 (klíč 2), Lišty 1 × 500 (bez klíče, přidaná k faktuře).
+ *
+ * | Úprava | Klíče po ní |
+ * |---|---|
+ * | stejný seznam | 1, 2, – |
+ * | stejné položky v jiném pořadí | jdou s položkami |
+ * | obklad na svém místě s jinou cenou a množstvím | 1 zůstane |
+ * | obklad posunutý a zároveň změněný, název jen jednou | 1 zůstane |
+ * | obklad přejmenovaný na svém místě | 1 zmizí (jiný název je jiná položka) |
+ * | obklad pryč, na jeho místě montáž | montáž má 2, klíč 1 nedostane nikdo |
+ * | dva „Obklad“ po úpravě, oba jiné než uložený | 1 nedostane žádný (nejde poznat který) |
+ * | dva stejné „Obklad“, uložený stál první / druhý | klíč zůstane na jeho místě |
+ * | položka s klíčem ve vstupu (z nabídky) | klíč se jinam nepřidělí podruhé |
+ */
+
+function keptLine(string $name, string $quantity, int $price, ?int $key = null, Unit $unit = Unit::Piece): DraftLine
+{
+    return new DraftLine($name, $quantity, $unit, $price, null, 'said', key: $key);
+}
+
+/** @return list<DraftLine> */
+function keptStored(): array
+{
+    return [keptLine('Obklad', '20.000', 35000, 1), keptLine('Montáž', '10.000', 10000, 2), keptLine('Lišty', '1.000', 50000)];
+}
+
+it('položka, která v konceptu zůstává, si klíč řádku podrží a cizí ho nedostane', function (array $sent, array $keys) {
+    $lines = KeptLineKeys::onto(keptStored(), $sent);
+
+    expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe($keys)
+        // Položky samotné se nemění, jen klíč.
+        ->and(array_map(fn (DraftLine $line, DraftLine $given) => $line->changedFields($given), $lines, $sent))->each->toBe([]);
+})->with([
+    'stejný seznam' => [[keptLine('Obklad', '20', 35000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [1, 2, null]],
+    'jiné pořadí' => [[keptLine('Lišty', '1', 50000), keptLine('Montáž', '10', 10000), keptLine('Obklad', '20', 35000)], [null, 2, 1]],
+    'jiná cena a množství na místě' => [[keptLine('Obklad', '30', 40000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [1, 2, null]],
+    'posunutá a změněná, název jen jednou' => [[keptLine('Doprava', '1', 30000), keptLine('Obklad', '30', 35000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [null, 1, 2, null]],
+    'přejmenovaná na místě' => [[keptLine('Dlažba', '20', 35000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [null, 2, null]],
+    'obklad pryč, na jeho místě montáž' => [[keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [2, null]],
+    'dva změněné obklady' => [[keptLine('Montáž', '10', 10000), keptLine('Obklad', '5', 35000), keptLine('Obklad', '15', 35000)], [2, null, null]],
+    'jen jeden z poslaných dostane klíč' => [[keptLine('Obklad', '20', 35000), keptLine('Obklad', '20', 35000)], [1, null]],
+]);
+
+it('dvě stejné položky: klíč zůstane na místě, kde uložená položka stála', function () {
+    $stored = [keptLine('Obklad', '20.000', 35000), keptLine('Obklad', '20.000', 35000, 4)];
+
+    $lines = KeptLineKeys::onto($stored, [keptLine('Obklad', '20', 35000), keptLine('Obklad', '20', 35000)]);
+
+    expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([null, 4]);
+});
+
+it('klíč, který položka nese ve vstupu, se jiné položce podruhé nepřidělí', function () {
+    // Faktura z nabídky: položky přijdou s klíči nabídky; nadiktovaná „Obklad“ bez klíče je jiná položka.
+    $lines = KeptLineKeys::onto(keptStored(), [keptLine('Obklad nový', '20', 35000, 1), keptLine('Obklad', '20', 35000), keptLine('Montáž', '10', 10000)]);
+
+    expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([1, null, 2]);
+});

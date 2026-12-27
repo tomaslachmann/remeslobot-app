@@ -20,7 +20,7 @@ use Closure;
  * S povolením ji parťák za uživatele provede bez podpisu, jen když to akce deklaruje
  * (`GrantReplacesSignature`); jinak ji `Actions::run` odmítne.
  *
- * Povolení dávají dohody o samostatnosti (`AutonomyRules`, #1446). Akci s podpisem povolí jen dohoda, kterou řemeslník
+ * Povolení dávají dohody o samostatnosti (#1446; rozhoduje `Authorization` v modulu dohod, ADR 0051). Akci s podpisem povolí jen dohoda, kterou řemeslník
  * podepsal (#1617), dnes vystavení faktury. Změna ceníku a smazání jdou vždy na kartu, i po povolení peněz (zakladatel
  * 25. 11. 2026: „Vždy kartou s Face ID (Doporučeno)“): `GrantReplacesSignature` nenesou.
  */

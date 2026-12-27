@@ -3,11 +3,7 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\GrantReplacesSignature;
-use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
-use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
@@ -28,52 +24,28 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Povolení oblastí z dohod o samostatnosti ({@see AutonomyKind}, #1446): brána ({@see AreaPermissions}), model
- * ({@see self::forModel()}) i Šuplík čtou totéž. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje
- * ({@see self::deciding()}); bez dohody se parťák zeptá.
+ * Dohody o samostatnosti ({@see AutonomyKind}, #1446) pro ty, kdo je čtou: rozhodnutí o úkonu ({@see AutonomyJudge}),
+ * model ({@see self::forModel()}), Šuplík i povolení z karty návrhu ({@see AreaGrants}, #488), které zakládá dohody
+ * téhož druhu. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje ({@see self::deciding()}); bez
+ * dohody se parťák zeptá.
  *
- * Brána: oblast typu akce je z registru ({@see ActionAreas}), typ bez oblasti povolení nedostane (rozhodne o něm třída
- * rizika jako bez povolení). Bez zákazníka platí jen dohody firmy. Zákazník „mluvím jen já“ povolení nedostane
- * (rozhodl orchestrátor 5. 12. 2026). Kdykoli se nedá přečíst, komu akce patří (aktér bez firmy, zákazník, který ve
- * firmě není), povolení se nedá. Změna ceníku a mazání oblast nemají, takže je povolení nepustí.
- * Akci s podpisem ({@see RequiresSignature}) povolí jen dohoda, kterou řemeslník podepsal ({@see RuleInEffect::$signed},
- * #1617), a jen když podpis nahradit smí ({@see GrantReplacesSignature}; zakladatel 5. 11. 2026, #275; review #1804 S2).
- * Povolení z karty návrhu ({@see AreaGrants}, #488) zakládá dohody téhož druhu.
- * TODO(#596): parťák za uživatele (`Actor::assistantFor`) nesmí dostat víc, než smí uživatel sám.
+ * Bez zákazníka platí jen dohody firmy. Zákazník „mluvím jen já“ povolení nedostane (rozhodl orchestrátor 5. 12. 2026),
+ * stejně jako zákazník, který ve firmě není.
  */
-final readonly class AutonomyRules implements AreaGrants, AreaPermissions
+final readonly class AutonomyRules implements AreaGrants
 {
     public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans) {}
 
-    public function granted(Actor $actor, string $type, ?string $personId): bool
-    {
-        return AutonomyKind::grants($this->agreedLevel($actor, $type, $personId) ?? AutonomyKind::WITHOUT_AGREEMENT);
-    }
-
     /**
-     * Úroveň dohody, podle které parťák úkon typu `$type` pro zákazníka `$personId` dělá, nebo `null`, když se na oblast
-     * typu žádná dohoda nevztahuje (parťák se zeptá) nebo se povolení dát nedá (viz třída). Vlastní zpráva má i téma
-     * `$topic` (#2023) a rozhoduje o ní nejkonkrétnější dohoda, která se tématu týká ({@see governing()}). Brána čte jen,
-     * jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
+     * Dohoda, která rozhoduje o úkonu oblasti `$area` pro zákazníka `$personId`, nebo `null`, když se na oblast žádná
+     * nevztahuje nebo se povolení dát nedá (viz třída). Vlastní zpráva má i téma `$topic` (#2023) a rozhoduje o ní
+     * nejkonkrétnější dohoda, která se tématu týká ({@see governing()}). Ve firmě z `CompanyContext::run()` volajícího.
      */
-    public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
+    public function governingFor(?string $personId, string $area, ?string $topic): ?RuleInEffect
     {
-        $area = $this->types->of($type);
-        if ($area === null || $actor->companyId === null) {
-            return null;
-        }
-        $needsSignature = is_a($type, RequiresSignature::class, true);
-        if ($needsSignature && ! is_a($type, GrantReplacesSignature::class, true)) {
-            return null;
-        }
+        $target = $personId === null ? new RuleTarget : $this->customer($personId);
 
-        return CompanyContext::run($actor->companyId, function () use ($area, $personId, $topic, $needsSignature): ?string {
-            $target = $personId === null ? new RuleTarget : $this->customer($personId);
-            $layers = $target === null ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
-            $rule = $this->governing($layers, $area->name(), $topic);
-
-            return $rule === null || ($needsSignature && ! $rule->signed) ? null : AutonomyKind::levelOf($rule->params);
-        });
+        return $target === null ? null : $this->governing($this->rules->layered(AutonomyKind::NAME, $target), $area, $topic);
     }
 
     /**

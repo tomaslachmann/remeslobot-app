@@ -7,33 +7,28 @@ use App\Domain\Ai\ConfiguredModel;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Message;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Models;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reading\SchemaReading;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StartupCheck;
-use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Units\Unit;
 use App\Support\Time\LocalDate;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
-use UnexpectedValueException;
 
 /**
  * Přečtení položek ceníku z fotky staré vydané faktury nebo nabídky (#63): samostatné volání modelu bez nástrojů
  * s výstupním schématem. Model opisuje, kód ověří každé pole a u řádku, který nejde použít, řekne čím (`problems`).
- * Základ ceny a sazbu jen opisuje, přepočet dělá {@see PhotoPrices}. Selhání nic nezapíše a vrátí `null`.
+ * Základ ceny a sazbu jen opisuje, přepočet dělá {@see PhotoPrices}. Selhání nic nezapíše a vrátí `null` ({@see SchemaReading}).
  *
  * Osobní údaje: název smí do ceníku, jen když model potvrdí, že v něm žádný není (`name_is_generic`); jinak se zahodí
  * a na název se Bára zeptá. Pole pro osobní údaj výstup nemá. Surovou odpověď modelu drží jen záznam volání (`model_calls`), jako u každého volání.
- *
- * TODO(#63): volání modelu je kopie `ReceiptReader::ask()`, společné volání „fotka → schéma“ se vyjme zvlášť.
  *
  * @phpstan-type PhotoLine array{name: ?string, unit: ?string, unit_price: ?int, vat_percent: int|float|null, problems: list<string>}
  * @phpstan-type PhotoReading array{is_document: bool, foreign_currency: bool, price_basis: ?string, issued_on: ?string, lines: list<PhotoLine>}
@@ -95,27 +90,15 @@ final readonly class PricePhotoReader implements StartupCheck
     /** @return PhotoReading|null null při selhání */
     public function read(Image $image): ?array
     {
-        try {
-            $reply = $this->model->port()->reply(new Prompt(
-                system: self::INSTRUCTIONS,
-                messages: [new Message(Role::User, [$image])],
-                purpose: self::PURPOSE,
-                outputSchema: self::schema(),
-                thinking: $this->model->thinking() ?? Thinking::Adaptive,
-                effort: $this->model->effort(),
-                maxTokens: 8192,
-            ));
-            $reading = $reply->stopReason === StopReason::EndTurn ? self::reading($reply->outputObject()) : null;
-        } catch (ModelFailed|InvalidArgumentException|UnexpectedValueException $e) {
-            Log::warning('Ceník z fotky se nepodařilo přečíst.', ['purpose' => self::PURPOSE, 'exception' => $e]);
-
-            return null;
-        }
-        if ($reading === null) {
-            Log::warning('Čtení ceníku z fotky vrátilo odpověď, kterou nejde použít.', ['purpose' => self::PURPOSE, 'stop_reason' => $reply->stopReason->value]);
-        }
-
-        return $reading;
+        return SchemaReading::read($this->model, new Prompt(
+            system: self::INSTRUCTIONS,
+            messages: [new Message(Role::User, [$image])],
+            purpose: self::PURPOSE,
+            outputSchema: self::schema(),
+            thinking: $this->model->thinking() ?? Thinking::Adaptive,
+            effort: $this->model->effort(),
+            maxTokens: 8192,
+        ), self::reading(...));
     }
 
     /**

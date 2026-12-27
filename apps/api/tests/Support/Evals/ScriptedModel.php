@@ -9,20 +9,21 @@ use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswer
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
+use App\Domain\PriceList\Photos\PricePhotoReader;
 use Closure;
 use LogicException;
 use Tests\Support\Assistant\ReplyTurns;
 
 /**
  * Fake model pro testy `evals:run`, který odpovídá podle toho, kdo se ptá: tah parťáka,
- * kontrola odpovědi zákazníkovi (#1208), simulovaný zákazník, věta o změnách (#461), kontrola zprávy zákazníkovi ze slov řemeslníka (#181, jedna kontrola #2064), soudce.
+ * kontrola odpovědi zákazníkovi (#1208), simulovaný zákazník, věta o změnách (#461), kontrola zprávy zákazníkovi ze slov řemeslníka (#181, jedna kontrola #2064), čtení ceníku z fotky (#63), soudce.
  */
 final class ScriptedModel
 {
-    /** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, check?: list<Reply>, customer?: list<Reply>, sentence?: list<Reply>, message_check?: list<Reply>}  $script */
+    /** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, check?: list<Reply>, customer?: list<Reply>, sentence?: list<Reply>, message_check?: list<Reply>, price_photo?: list<Reply>}  $script */
     public static function swap(array $script): FakeModel
     {
-        $queues = $script + ['turn' => [], 'check' => [], 'customer' => [], 'sentence' => [], 'message_check' => []];
+        $queues = $script + ['turn' => [], 'check' => [], 'customer' => [], 'sentence' => [], 'message_check' => [], 'price_photo' => []];
         $answer = function (Prompt $prompt) use (&$queues): Reply {
             // Kontrola částek v rozhovoru s řemeslníkem (i u zápisu řečené částky, #2378) projde, scénáře evalů ji neskriptují.
             if ($prompt->purpose === ConversationAnswerCheck::NAME) {
@@ -33,6 +34,7 @@ final class ScriptedModel
                 $prompt->purpose === CustomerReplyCheck::NAME => 'check',
                 $prompt->purpose === ChangeSentenceWriter::PURPOSE => 'sentence',
                 $prompt->purpose === InitiatedMessageCheck::NAME => 'message_check',
+                $prompt->purpose === PricePhotoReader::PURPOSE => 'price_photo',
                 $prompt->outputSchema?->name === 'customer_message' => 'customer',
                 default => throw new LogicException('Fake nezná volání: soudce se v evalech přes port nevolá.'),
             };

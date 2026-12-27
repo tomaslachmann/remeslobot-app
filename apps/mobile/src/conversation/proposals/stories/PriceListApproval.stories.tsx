@@ -20,6 +20,16 @@ const confirmItem: ProposalOf<'approval'> = {
   requires_signature: true,
 };
 
+/** Položky z jedné fotky (#63): seznam skládá server, jeden podpis potvrdí všechny. */
+const confirmPhotoItems: ProposalOf<'approval'> = {
+  ...confirmItem,
+  id: 'p-confirm-photo-items',
+  payload: {
+    text: 'Uložit do ceníku tyhle položky z fotky?\n- Kotvení lišt za 40,50 Kč/m bez DPH, DPH 21 %\n- Montáž za 550 Kč/h bez DPH, DPH 21 %',
+    command: { type: 'confirm_price_list_items', input: { photo_id: 'f-1', items: [{ item_id: 'i-1', expected_version: 1, vat_code: 'standard' }, { item_id: 'i-2', expected_version: 1, vat_code: 'standard' }] } },
+  },
+};
+
 /** Nová cena položky, která už v ceníku je. */
 const changePrice: ProposalOf<'approval'> = {
   ...confirmItem,
@@ -38,13 +48,16 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Oba příkazy ceníku: věta ze serveru a podpis zařízení. */
+/** Příkazy ceníku: věta ze serveru a podpis zařízení. */
 export const Cards: Story = {
   name: 'Karty',
   render: () => (
     <StoryPage>
       <StorySection title="Uložení do ceníku · s podpisem" layout="column">
         <Shown proposal={confirmItem} />
+      </StorySection>
+      <StorySection title="Položky z fotky · s podpisem" layout="column">
+        <Shown proposal={confirmPhotoItems} />
       </StorySection>
       <StorySection title="Nová cena v ceníku · s podpisem" layout="column">
         <Shown proposal={changePrice} />

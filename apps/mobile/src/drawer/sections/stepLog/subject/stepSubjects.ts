@@ -24,6 +24,7 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   remember_customer_note: 'users',
   change_price_list_item_price: 'coins',
   confirm_price_list_item: 'coins',
+  confirm_price_list_items: 'coins',
   agree_rule: 'handshakeLine',
   end_rule: 'handshakeLine',
   set_weekend_reminders: 'clock',

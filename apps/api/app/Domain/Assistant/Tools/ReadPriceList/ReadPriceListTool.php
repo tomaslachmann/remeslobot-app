@@ -42,7 +42,7 @@ use Illuminate\Support\Str;
  * vznikne, dokud o ní řemeslník nerozhodl. Základ nebo sazbu řečené až ke kartě přepočte do její nové verze. Vyřízenou kartu
  * neobnoví, jen řekne, jak na tom položky jsou.
  *
- * TODO(#746): případ v eval sadě (vydaná faktura proti účtence, základ ceny, nečitelný řádek).
+ * TODO(#746): další případy v eval sadě (ceny s DPH, nejasný základ ceny, doklad s různými sazbami).
  *
  * @phpstan-import-type PhotoReading from PricePhotoReader
  * @phpstan-import-type PricedLine from PhotoPrices

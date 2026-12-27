@@ -239,6 +239,40 @@ it('starší měsíce se připomenou od nejstaršího a každý jednou, i měsí
         ->toBe('Podklady za srpen 2026, září 2026 a říjen 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.');
 });
 
+it('připomene nejvýš tři poslední neodeslané měsíce, měsíc bez podkladů se nepočítá', function (array $days, string $months) {
+    Outbound::at('2027-01-01 07:00');
+    foreach ($days as $day) {
+        AccountantPacks::cost($this->company, $day);
+    }
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+
+    expect(CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($december))))
+        ->toBe("Podklady za {$months} jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.");
+})->with([
+    'jeden' => [['2026-11-05'], 'listopad 2026'],
+    'tři s mezerou' => [['2026-05-05', '2026-08-05', '2026-11-05'], 'květen 2026, srpen 2026 a listopad 2026'],
+    'čtyři' => [['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'], 'září 2026, říjen 2026 a listopad 2026'],
+    'pět s mezerami a dvěma náklady v měsíci' => [['2026-03-05', '2026-05-05', '2026-07-05', '2026-09-05', '2026-11-05', '2026-11-06'], 'červenec 2026, září 2026 a listopad 2026'],
+]);
+
+it('nachystané připomenuté měsíce nesou jen své podklady; starší se ozve, až ty novější odejdou', function () {
+    Outbound::at('2027-01-01 07:00');
+    foreach (['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'] as $day) {
+        AccountantPacks::cost($this->company, $day);
+    }
+    $december = AccountantPacks::ready($this->company, '2026-12-01');
+    $reminder = fn (): ?string => CompanyContext::run($this->company->id, fn () => UnsentMonths::before(CompanyExport::query()->findOrFail($december)));
+    expect($reminder())->toStartWith('Podklady za září 2026, říjen 2026 a listopad 2026 ');
+
+    foreach (['2026-09', '2026-10', '2026-11'] as $month) {
+        $pack = AccountantPacks::pack($this->company, "{$month}-01");
+        expect(supplementDays($this->company, $pack))->toBe(["{$month}-05"]);
+        ($this->send)($pack);
+    }
+
+    expect($reminder())->toStartWith('Podklady za srpen 2026 jsem');
+});
+
 it('výmaz účetní: listopad nová nemá, takže se místo doplňku připomene celý', function () {
     ($this->send)(AccountantPacks::ready($this->company, '2026-11-01'));
     Outbound::at('2026-11-22 10:00');

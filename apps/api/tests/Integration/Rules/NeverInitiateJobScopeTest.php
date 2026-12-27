@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
@@ -56,20 +57,21 @@ use Tests\Support\Rules;
 /*
  * Dohoda „nikdy nezahajuj“ na rozsahu zakázky (#260 část b2, #137). Zakázku zprávy zná pojistka myšlení z ohniska tahu
  * a zařazení i převzetí ze zprávy (`room_messages.job_id`), i když zpráva odejde až schválením karty. Rozhodují proto stejně.
+ * Zpráva o záznamu zakázky (termín, faktura, nabídka) ji nese odkudkoli: `JobAgreementAnyOriginTest`.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | zákaz na zakázce, myšlení nad tou zakázkou chce šablonu / vlastní text | `agreement_forbids`, zákazníkovi nic |
- * | zákaz na zakázce, myšlení nad místností téhož zákazníka připomene termín | zpráva odejde bez zakázky (zákaz drží jen zprávy té zakázky) |
+ * | zákaz na zakázce, myšlení nad místností téhož zákazníka připomene její termín / termín jiné zakázky | neodejde / odejde se zakázkou termínu |
  * | zpráva s jinou zakázkou nebo bez zakázky zařazená před zákazem | odejde |
  * | myšlení nad zakázkou zprávu zařadí, pak zákaz na té zakázce | zpráva zakázku nese, převzetí ji stáhne `agreement_forbids` |
  * | karta z myšlení nad zakázkou schválená na ráno, v noci zákaz na té zakázce | ráno se stáhne `agreement_forbids` |
  * | karta z myšlení nad zakázkou, zákaz na té zakázce ještě před schválením | schválení nic nezařadí |
  * | čekající karta z myšlení nad zakázkou, zákaz na té zakázce | karta už neukáže, kudy zpráva půjde |
  * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona i vlastní text z myšlení nad ní | odejde i při převzetí, i schválená z karty |
- * | totéž, ale myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
+ * | totéž, ale vlastní text bez záznamu z myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
  * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
- * | karta z myšlení nad místností | po schválení odejde bez zakázky |
+ * | karta s vlastním textem z myšlení nad místností | po schválení odejde bez zakázky |
  * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ukáže zprávu (`this`) i odpověď zákazníka |
  * | zakázka přejde na jiného zákazníka (po zařazení i před schválením karty), zákaz na ní zadaný před převodem i po něm | zákaz drží dál, výsledek úkonu zprávu jmenuje |
  * | totéž bez dohod | zpráva odejde a zakázku nese |
@@ -111,17 +113,18 @@ it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', functio
     'vlastní text' => [WriteCustomerTool::NAME, ['text' => 'Dobrý den, zítra v 9 přijdeme.', 'topic' => 'appointments']],
 ]);
 
-it('zákaz na zakázce nedrží myšlení nad místností téhož zákazníka', function () {
+it('zákaz na zakázce drží i zprávu o jejím termínu z myšlení nad místností; o termínu jiné zakázky zpráva odejde', function (bool $banned) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
-    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'job', $banned ? $scene->jobId : Jobs::create($scene->company, $scene->customerId), Rules::COMPOSED, ['forbids' => true]);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
 
     WatcherThoughts::cue($scene);
-    WatcherThoughts::think($scene, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_tomorrow'));
+    $model = WatcherThoughts::think($scene, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_tomorrow'));
 
-    expect(array_map(fn (array $sent) => [RecordingOutbound::template($sent['message']), $sent['message']->jobId], RecordingOutbound::$sent))->toBe([[TomorrowConfirmTemplate::NAME, null]]);
-});
+    expect(array_map(fn (array $sent) => [RecordingOutbound::template($sent['message']), $sent['message']->jobId], RecordingOutbound::$sent))->toBe($banned ? [] : [[TomorrowConfirmTemplate::NAME, $scene->jobId]])
+        ->and(array_column(ReplyTurns::results($model), 1))->toBe($banned ? [true] : []);
+})->with(['zákaz na zakázce termínu' => true, 'zákaz na jiné zakázce' => false]);
 
 it('zpráva zařazená před zákazem na zakázce: převzetí ji podle její zakázky stáhne, nebo pustí', function (string $carries, string $outcome) {
     Outbound::registerTestModules();
@@ -259,7 +262,7 @@ it('zákaz na člověku a povolení na zakázce: zpráva z myšlení nad ní ode
     expect(array_map(fn (RoomMessage $message) => [$message->job_id, $message->status], jobScopeMessages($scene)))->toBe([[$scene->jobId, OutboundStatus::Sent]]);
 })->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME])->with(['bez karty' => false, 'schválená karta' => true]);
 
-it('povolení na zakázce nepustí zprávu z myšlení nad jinou zakázkou ani nad místností téhož zákazníka', function (bool $otherJob) {
+it('povolení na zakázce nepustí vlastní text z myšlení nad jinou zakázkou ani nad místností téhož zákazníka', function (bool $otherJob) {
     [$scene] = jobScopeQueue('2026-11-09 10:00');
     Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
     Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => false]);
@@ -305,7 +308,7 @@ it('povolení na zakázce platí pro zákazníka místnosti, ne pro kontaktní o
         ->and($stop?->personId)->toBe($contactBanned ? $contact : null);
 })->with(['kontaktní osoba má zákaz' => true, 'kontaktní osoba zákaz nemá' => false]);
 
-it('karta z myšlení nad místností zakázku nenese', function () {
+it('karta s vlastním textem z myšlení nad místností zakázku nenese', function () {
     GrantedAreas::install(messages: false);
     [$scene] = jobScopeQueue('2026-11-09 10:00');
     WatcherThoughts::cue($scene);
@@ -322,8 +325,9 @@ it('zakázku karty určuje tah, který ji založil: myslící nad zakázkou tu s
     $other = Jobs::create($scene->company, $scene->customerId);
     $turn = fn (AssistantMode $mode, string $job) => Turns::finished($scene->company, $mode, $job, 'job', $mode === AssistantMode::Watcher ? CueStart::TRIGGER : 'message');
     $turns = [$turn(AssistantMode::Watcher, $scene->jobId), $turn(AssistantMode::Watcher, $other), $turn(AssistantMode::Customer, $scene->jobId), null];
+    $reply = CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => JOB_SCOPE_TEXT], null, OwnTextReply::NAME)->input;
 
-    $jobs = CompanyContext::run($scene->company->id, fn () => ScopedMemo::run(fn () => array_map(app(ReplyRoute::class)->jobId(...), $turns)));
+    $jobs = CompanyContext::run($scene->company->id, fn () => ScopedMemo::run(fn () => array_map(fn (?string $turn) => app(ReplyRoute::class)->jobId($reply, $turn), $turns)));
 
     expect($jobs)->toBe([$scene->jobId, $other, null, null]);
 });

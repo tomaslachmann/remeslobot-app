@@ -71,6 +71,8 @@ use Tests\Support\Rules;
  * | dohoda „sama“, ale kontrola ve zprávě něco našla / je to vlastní iniciativa Báry mimo okno zpráv | karta čeká na řemeslníka; u nálezu řekne, který dokument i čím si není jistá |
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | po schválení zprávu odmítne hranice odchozích zpráv | nic neodejde, nezůstane ani odkaz do portálu a zákazníka zakázky jde dál změnit |
+ * | „nikdy nezahajuj“ na zakázce dokumentu nebo na člověku, před kartou / po ní (#137) | karta nevznikne / po schválení nic neodejde |
+ * | „nikdy nezahajuj“ na člověku a povolení na zakázce dokumentu (#137) | po schválení odejde a nese zakázku |
  * | znovu poslat nedoručenou zprávu (`resend`) a k ní dokument | odmítnuto s důvodem, dokument se tiše neztratí |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
  * | zakázka po napsání dokumentu přešla na jiného zákazníka a dokument má jít tomu novému | odmítnuto s důvodem, i na kartě; dokument je psaný pro původního |
@@ -262,6 +264,31 @@ it('zprávu, která by sama neodešla, dohoda o dokumentech nepustí: karta ček
         'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „ke koupelně“. Můžu to i tak poslat?'],
     'vlastní iniciativa ve 21:00' => ['2026-11-09 21:00', ['checked' => [], InstructedMessageChannel::INSTRUCTED => false],
         'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych k němu takhle.'],
+]);
+
+it('dohoda „nikdy nezahajuj“ na zakázce dokumentu rozhodne i na výslovný pokyn, před kartou i po ní (#137)', function (string $when, array $agreements, bool $goes) {
+    Rules::messagesDefault($this->company);
+    $paper = ($this->paper)();
+    $agree = function () use ($agreements): void {
+        foreach ($agreements as $scope => $forbids) {
+            Rules::id(Rules::agree($this->company, 'never_initiate', $scope, $scope === 'job' ? $this->job : $this->novakova['person'], Rules::COMPOSED, ['forbids' => $forbids]));
+        }
+    };
+
+    $when === 'před kartou' ? $agree() : null;
+    sendPaperTurn($this, $paper);
+    $when === 'před kartou' ? null : $agree();
+    $cards = sendPaperCards($this);
+    expect($cards)->toHaveCount($goes || $when !== 'před kartou' ? 1 : 0);
+    if ($cards !== []) {
+        sendPaperApprove($this, $cards[0]);
+    }
+
+    expect(array_column(WriteCustomerScene::sent($this->scene), 'job_id'))->toBe($goes ? [$this->job] : []);
+})->with(['před kartou', 'po kartě'])->with([
+    'zákaz na zakázce' => [['job' => true], false],
+    'zákaz na člověku' => [['person' => true], false],
+    'zákaz na člověku, povolení na zakázce' => [['person' => true, 'job' => false], true],
 ]);
 
 it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change, string $reason) {

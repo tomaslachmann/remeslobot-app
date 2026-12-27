@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Registry\Named;
@@ -42,6 +43,15 @@ interface TemplateOffer extends Named
      * @return list<TemplateClaim>|string
      */
     public function claims(array $ids, array $focus): array|string;
+
+    /**
+     * Zakázka záznamu z `$ids`, o kterém šablona mluví (termín, faktura, nabídka); `null`, když žádný nemá nebo záznam zakázku
+     * nemá. Drží ji pak dohody na rozsahu té zakázky, ať zpráva vznikla odkudkoli ({@see CustomerStop::agreement()}, #137). Nic
+     * neověřuje, to dělá {@see claims()}. Čte ve firmě volajícího.
+     *
+     * @param  array<string, string>  $ids
+     */
+    public function jobId(array $ids): ?string;
 
     /**
      * Klíč zprávy pod klíčem odvozeným z klíče volání `$key` se záznamy `$ids`. Zpráva, kterou může přeověření před

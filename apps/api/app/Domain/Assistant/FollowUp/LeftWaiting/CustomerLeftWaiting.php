@@ -104,7 +104,7 @@ final readonly class CustomerLeftWaiting implements Consumer
         $message = $original === null
             ? $this->templates->render(PrincipalWillReplyTemplate::NAME)
             : $this->templates->render(OriginalStandsTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $original->startsAt()));
-        $sent = $this->outbox->send(Actor::assistant($event->companyId), $room, $message, InitiatedBy::Assistant, $key);
+        $sent = $this->outbox->send(Actor::assistant($event->companyId), $room, $message, InitiatedBy::Assistant, $key, jobId: $original?->job_id);
 
         if (! $sent->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu „ozve se vám sám“, řemeslník dostane zprávu.', ['proposal_id' => $proposal->id, 'code' => $sent->data['code'] ?? null, 'reason' => $sent->reason]);

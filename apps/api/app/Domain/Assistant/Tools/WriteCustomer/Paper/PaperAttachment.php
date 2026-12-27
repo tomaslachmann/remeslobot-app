@@ -110,6 +110,12 @@ final readonly class PaperAttachment
         return str_contains($text, PortalMessageLink::PLACEHOLDER) ? $text : rtrim($text)."\n\n".PortalMessageLink::PLACEHOLDER;
     }
 
+    /** Zakázka dokumentu; `null` u dokumentu bez zakázky. */
+    public function jobId(): ?string
+    {
+        return $this->paper->job_id;
+    }
+
     public function attached(): AttachedPaper
     {
         return new AttachedPaper($this->paper->id, $this->version->id);

@@ -54,7 +54,7 @@ use Tests\Support\Rules;
  * | render selže, pokusy došly | zpráva bez PDF čeká (nic neodejde), protokol je k ručnímu ověření; PDF po opakování zprávu pošle |
  * | přehraná událost | jedna zpráva, jeden odkaz |
  * | zákazník řekl „nepište mi“ / nemá kontakt / kontakt má, ale nejde na něj psát (#2035) | nic neodejde, odkaz ani místnost nevznikne, stopa `customer_refused` / `no_contact` / `unreachable`; řemeslník dostane zprávu s důvodem |
- * | dohoda „nikdy nezahajuj“ pro zákazníka / zákazník v režimu „mluvím jen já“ | nic neodejde; řemeslník dostane zprávu s důvodem |
+ * | dohoda „nikdy nezahajuj“ pro zákazníka nebo zakázku / zákazník v režimu „mluvím jen já“ | nic neodejde; řemeslník dostane zprávu s důvodem |
  * | podpis v noci | zpráva počká na ráno |
  * | podpis v noci, do rána dohoda „nikdy nezahajuj“ | zpráva se ráno stáhne; řemeslník dostane zprávu s důvodem |
  * | podpis v noci, do rána „mluvím jen já“ | zpráva se ráno stáhne s otázkou řemeslníkovi; zvláštní zpráva o protokolu nevznikne |
@@ -179,8 +179,18 @@ it('dohoda „nikdy nezahajuj“ ani režim „mluvím jen já“ protokol nepus
         ->and(($this->notices)())->toBe([['job', $this->job, $notice]]);
 })->with([
     'dohoda „nikdy nezahajuj“' => [fn () => ($this->neverInitiate)(), ClaimMessage::AGREEMENT_FORBIDS, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu z vlastní iniciativy nepíšu.'],
+    'dohoda „nikdy nezahajuj“ na zakázce (#137)' => [fn () => Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true])), ClaimMessage::AGREEMENT_FORBIDS, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu z vlastní iniciativy nepíšu.'],
     'mluvím jen já' => [fn () => expect(CompanyActions::run($this->company, new SetReplyMode($this->customer, ReplyMode::Silent), actor: $this->tradesman)->ok())->toBeTrue(), ClaimMessage::SILENT_MODE, 'Podepsaný předávací protokol zákazníkovi neodešel: je v režimu „mluvím jen já“.'],
 ]);
+
+it('zákaz pro zákazníka a povolení na zakázce protokolu: zpráva odejde a zakázku nese (#137)', function () {
+    ($this->neverInitiate)();
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => false]));
+
+    ($this->rendered)(($this->signed)());
+
+    expect(array_map(fn ($message) => $message->job_id, InvoiceMessages::sent($this->company)))->toBe([$this->job]);
+});
 
 it('podpis v noci a do rána dohoda „nikdy nezahajuj“: zpráva se ráno stáhne a řemeslník se dozví proč', function () {
     Outbound::at('2026-12-10 22:30');

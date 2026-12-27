@@ -211,9 +211,9 @@ final readonly class CustomerStop
      * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
-     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu, zařazení
-     * a převzetí ze zprávy (`room_messages.job_id`, #137). Zákaz na zakázce drží
-     * zprávu o ní, i když zakázka mezitím přešla na jiného zákazníka (`ChangeJobCustomer`). Povolení na ní platí, jen dokud
+     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku dává záznam, o kterém zpráva je (termín, faktura,
+     * nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Pojistky ji dostanou od nástroje, zařazení
+     * a převzetí ze zprávy (`room_messages.job_id`, #137). Zákaz na zakázce drží zprávu o ní, i když zakázka mezitím přešla na jiného zákazníka (`ChangeJobCustomer`). Povolení na ní platí, jen dokud
      * patří zákazníkovi místnosti ({@see JobCustomer::is()}): cizí zakázka jeho zákaz nepřebije, proto rozhodnou i jeho dohody
      * bez ní. U lidí v `$also` rozhodují jen jejich dohody bez zakázky.
      *

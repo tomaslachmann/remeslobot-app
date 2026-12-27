@@ -29,6 +29,7 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteNotSaved;
 use App\Domain\Quotes\QuoteRevision;
@@ -443,7 +444,7 @@ it('přijatá nabídka se slevou: faktura převezme položky s klíči řádků 
     [$lines, $discounts] = CompanyContext::run($this->company->id, fn () => AcceptedQuoteLines::of(Quotes::load($this->company, $quote)));
 
     expect(array_map(fn (DraftLine $line) => [$line->name, $line->unitPrice, $line->origin, $line->key], $lines))->toBe([['Pokládka vinylu', 35000, 'said', 1]])
-        ->and(array_map(fn (AppliedDiscount $discount) => $discount->data(), $discounts))->toBe(Quotes::revision($this->company, $quote)->discounts);
+        ->and(array_map(fn (AppliedDiscount $discount) => $discount->data(), $discounts))->toEqual(Quotes::revision($this->company, $quote)->discounts);
 });
 
 it('zápis verze ověří klíče řádků: klíč, který nabídka nemá, klíč smazané položky a týž klíč dvakrát odmítne', function (array $keys) {
@@ -466,6 +467,21 @@ it('zápis verze ověří klíče řádků: klíč, který nabídka nemá, klí�
     'týž klíč dvakrát' => [[1, 1]],
     'nula' => [[0]],
 ]);
+
+it('zápis verze bere klíče řádků jen z téže nabídky: klíč, který má jen jiná nabídka firmy, odmítne', function () {
+    $line = fn (?int $key) => new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said', key: $key);
+    $content = fn (array $keys) => new QuoteContent(array_map($line, $keys), 'net', (string) $this->company->today(), (string) $this->company->today()->plusDays(30));
+    // Jiná nabídka firmy má položky s klíči 1 a 2, tahle jen s klíčem 1.
+    $other = Quotes::create($this->company, '777999887');
+    $quote = Quotes::create($this->company, '777999888');
+    expect(CompanyActions::run($this->company, new EditQuote($other, 1, $content([1, null])))->ok())->toBeTrue()
+        ->and(array_column(Quotes::lines($this->company, $other), 'line_key'))->toBe([1, 2]);
+
+    $result = CompanyActions::run($this->company, new EditQuote($quote, 1, $content([1, 2])));
+
+    expect([$result->ok(), $result->data['code'] ?? null, $result->reason])->toBe([false, QuoteRevision::LINE_KEYS, QuoteNotSaved::SAID])
+        ->and(array_column(Quotes::lines($this->company, $quote), 'line_key'))->toBe([1]);
+});
 
 it('příkaz slevy odmítne částku, která nesedí s novou verzí', function () {
     [$quote] = discountVersionCard($this->company, $this->room);

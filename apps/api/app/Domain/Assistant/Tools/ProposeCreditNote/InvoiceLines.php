@@ -10,6 +10,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Units\Quantity\Quantity;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Collection;
@@ -29,6 +30,10 @@ final class InvoiceLines
     public const string LISTING = 'Položky faktury %s%s: %s.%s%s Pošli propose_credit_note znovu s corrections podle toho, co řekl řemeslník, '
         .'všechny opravy, které mají platit, v jednom volání: line je číslo položky, quantity o kolik jednotek méně (text, třeba "1"), '
         .'nebo amount sleva z položky jako číslo, jak ji říkáš (500 Kč → 500), ve stejném základu jako ceny položek.';
+
+    /** Faktura se slevou (#2563): jak se opravuje řádek slevy. TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Řádek slevy se opravuje jen přes quantity: "1" je celá sleva. '
+        .'Dobropis nesmí vrátit víc, než je na faktuře po slevě: když se vrací všechny položky, oprav celé i řádky slev.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s, u položek je, co po nich zbývá. Než navrhneš další, řekni to řemeslníkovi, ať neopravuje totéž dvakrát.';
@@ -58,7 +63,7 @@ final class InvoiceLines
 
             return match (true) {
                 ! isset($touched[$line->id]) => $listed,
-                $left['amount'] <= 0 => "{$listed}, celá opravená dobropisy",
+                $left['amount'] === 0 => "{$listed}, celá opravená dobropisy",
                 default => sprintf('%s, po dobropisech zbývá %s za %s', $listed, self::quantity($left['quantity'], (string) $line->unit), SpokenAmount::of($left['amount'])),
             };
         })->all();
@@ -70,7 +75,7 @@ final class InvoiceLines
             implode('; ', $lines),
             $credited === 0 ? '' : sprintf(self::CREDITED, SpokenAmount::of($credited)),
             $waiting === [] ? '' : sprintf(self::WAITING, implode('; ', array_map(fn (array $corrections) => self::spoken($invoice, $corrections), $waiting))),
-        ));
+        ).(self::lines($invoice)->contains('origin', QuoteLine::DISCOUNT) ? self::DISCOUNT_ROWS : ''));
     }
 
     /** Rada, že k faktuře celé opravené dobropisy další nejde; jinak `null`. */
@@ -126,11 +131,11 @@ final class InvoiceLines
         return PriceBases::registered()->get($invoice->price_basis)->excludesVat() ? ' (ceny bez DPH)' : ' (ceny s DPH)';
     }
 
-    /** @return Collection<int, object{id: string, position: int, name: string, quantity: string, unit: string, unit_price: int}> */
+    /** @return Collection<int, object{id: string, position: int, name: string, quantity: string, unit: string, unit_price: int, origin: string}> */
     private static function lines(Document $invoice): Collection
     {
-        /** @var Collection<int, object{id: string, position: int, name: string, quantity: string, unit: string, unit_price: int}> */
-        return DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price']);
+        /** @var Collection<int, object{id: string, position: int, name: string, quantity: string, unit: string, unit_price: int, origin: string}> */
+        return DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'origin']);
     }
 
     /** Množství s jednotkou položky („7 h“); neznámá jednotka zůstane bez značky. */

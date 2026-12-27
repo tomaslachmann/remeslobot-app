@@ -23,6 +23,12 @@ use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +44,11 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -63,6 +71,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | „o hodinu víc“, pak „a ještě sleva 500 na pokládku“ | druhá karta nahradí první, Bára dostane „položka 2 o 1 h“; výpis řekne, co na kartě čeká |
  * | k faktuře už je dobropis za 1 h | výpis „po dobropisech zbývá 7 h za 4 550 Kč“ a pokyn říct to řemeslníkovi |
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
+ * | faktura se slevou (#2563) | výpis jmenuje řádek slevy a řekne, jak ho opravit; všechny položky bez slevy vrátit nejde, se slevou ano (−4 700 Kč) |
  * | jediná faktura, neznámé číslo | „faktura … mezi vystavenými není, vystavené jsou: …“ |
  * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
@@ -144,6 +153,21 @@ it('bez oprav Bára dostane položky faktury a nic nevznikne', function () {
         ->and(($this->cards)())->toBe([])
         ->and(($this->credits)())->toBe([])
         ->and($invoice)->toBeString();
+});
+
+it('faktura se slevou: výpis jmenuje řádek slevy a řekne, jak ho opravit; celá faktura jde vrátit i se slevou, bez ní ne', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    DocumentDrafts::withDocumentDetails($company);
+    $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
+
+    [$listing, $over, $whole] = ($this->call)([], ['corrections' => [['line' => 1, 'quantity' => '8', 'amount' => null]]], ['corrections' => [['line' => 1, 'quantity' => '8', 'amount' => null], ['line' => 2, 'quantity' => '1', 'amount' => null]]]);
+
+    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '')
+        .' Faktura má řádky slevy (záporná cena). Řádek slevy se opravuje jen přes quantity: "1" je celá sleva. Dobropis nesmí vrátit víc, než je na faktuře po slevě: když se vrací všechny položky, oprav celé i řádky slev.', false])
+        ->and($over)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis by vrátil víc, než kolik je na faktuře po slevě.', true])
+        ->and($whole)->toBe([($this->pending)('-4 700 Kč'), false]);
 });
 
 it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblastí; souhlas s podpisem vystaví −650 Kč', function (bool $granted) {

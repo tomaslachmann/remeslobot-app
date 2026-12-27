@@ -241,7 +241,8 @@ final readonly class DraftQuoteTool implements TurnTool
         $content = $priced->quoteContent($validUntil)->continuing($keys);
         // Volání neřeklo klíč u žádné položky a některá sleva verze by tím zmizela: bez klíčů nejde poznat, jestli
         // položka se slevou zůstává, takže se nezapíše nic. Nabídka bez slevy na položku se bez klíčů přepíše celá.
-        if (array_filter($keys, is_int(...)) === [] && array_any($stored->discounts ?? [], fn (AppliedDiscount $discount): bool => $discount->target->scope($content->lines) === [])) {
+        // Přijatou nabídku upravit nejde vůbec: tu odmítne zápis svou větou, rada o klíčích by Báru jen zdržela.
+        if ($quote?->state !== Quote::ACCEPTED && array_filter($keys, is_int(...)) === [] && array_any($stored->discounts ?? [], fn (AppliedDiscount $discount): bool => $discount->target->scope($content->lines) === [])) {
             return ToolOutcome::error(self::KEYS_FOR_DISCOUNT);
         }
         $command = $quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content);

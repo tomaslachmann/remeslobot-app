@@ -25,8 +25,8 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 17 | Totéž, karta z iniciativy Hlídače | karta vznikne, I `quiet`; večerní porada ji zmíní |
 | 18 | `notify` `log` u balíku; e-mail účetní dočasně neprošel | Bára zkouší znovu, I `log`; nikoho nebudí |
 | 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík se nepodařilo odeslat“ |
-| 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník kartu v sobotu schválí | odejde hned jako zpráva z rozhovoru; okno se na schválenou zprávu nevztahuje |
-| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama); v neděli přibude zákaz | E `allow`, `notBefore` pondělí; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
+| 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník v sobotu zvolí „Poslat hned“ | odejde hned jako zpráva z rozhovoru; vedle je volba „Poslat v pondělí v 8:00“ |
+| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, `notBefore` pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
 | 22 | Souhlas s nabídkou v revizi 3, mezitím revize 4 | otisk nesedí → `require_approval` znovu |
 | 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow` |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |
@@ -49,7 +49,8 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 41 | Nové zařízení při `notify` `log` „ve všem“ | I `alert`: bezpečnost účtu |
 | 42 | Okno push po–pá, sobotní informativní karta (po pilotu) | sobota bez push; v pondělí se každá položka souhrnu vyhodnotí znovu |
 | 43 | Více uživatelů: pracovník ruší zákaz vlastníka (po pilotu) | zápis odmítne `RuleAuthority`; `notify` na rozsahu člena platí jen jemu |
-| 44 | Řemeslník schválí zprávu ve 23:00; do rána přibude zákaz | zeď 22–06 ji podrží; v 6:00 nové `decide`: `deny`, neodejde a Bára řekne proč |
+| 44 | Řemeslník ve 23:00 zvolí „Poslat ráno v 8:00“; do rána přibude zákaz | čeká do 8:00; pak nové `decide`: `deny`, neodejde a Bára řekne proč |
+| 44b | Řemeslník ve 23:00 zvolí „Poslat hned“ | odejde hned; noc drží jen Báru samu |
 | 45 | „Kolik jsem měl v listopadu nákladů?“ při vypnuté aktivitě balíku | odpověď na otázku; balík se nepřipraví ani nenabídne, i kdyby se hodil |
 | 46 | Platí „na zprávy se ptej“; řemeslník potvrzuje „termíny vyřizuj sama“ | karta dohody řekne, že zprávy o termínech budou dál na kartu, a nabídne řešení; bez odpovědi platí přísnější |
 | 47 | „Balík mi nepřipomínej“; balík, který vznikl sám, se nepodařilo připravit | I `quiet`: vidět v aplikaci a v deníku, bez push |
@@ -57,12 +58,38 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 49 | Na firmě platí `activity` balík zapnuto a `activity` týdenní shrnutí vypnuto | obě platí vedle sebe (různý `topic`); druhá dohoda o téže činnosti nahradí první |
 | 50 | Převod: firma `alone`, Novák `do_and_tell`, Dvořák `ask` | zpráva zahájená Bárou: firma bez oznámení, u Nováka oznámení, u Dvořáka karta s push; podržení termínu z brány se oznámí všem: vše stejně jako před převodem |
 
+## Čas odeslání
+
+Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „Čas odeslání zprávy zákazníkovi“; tikety #2549, #2550, #2551). Firma má dobu zpráv po–pá 8–18 a pásmo Praha. „Zpráva“ je připomínka nabídky, není-li řečeno jinak.
+
+| # | Situace | Očekávaný výsledek |
+|---|---|---|
+| Č1 | Út 15:00, řemeslník: „Poslat hned“ | zařazena bez čekání; SMS odejde po minutě na vrácení |
+| Č2 | Út 19:30, „Poslat hned“ | odejde hned |
+| Č3 | Út 19:30, „Poslat zítra v 8:00“ | čeká do st 8:00; věta s časem; jde vrátit |
+| Č4 | Út 23:00, první tlačítko („Poslat ráno v 8:00“) | čeká do st 8:00 |
+| Č5 | Út 23:00, „Poslat hned“ | odejde hned |
+| Č6 | Pá 23:00, první tlačítko | popisek „Poslat v pondělí v 8:00“; čeká do po 8:00 |
+| Č7 | Út 23:00, faktura, první tlačítko | faktura vystavena hned, zpráva čeká do st 8:00; druhé tlačítko pošle hned |
+| Č8 | So 10:00, Bára sama | čeká do po 8:00; oznámení s časem |
+| Č9 | So 10:00, Bára sama, připomínka termínu | odejde v sobotu (okno podle obsahu) |
+| Č10 | Út 20:00, kartu vyřídí dohoda | čeká do st 8:00; Bára to řekne s časem |
+| Č11 | Svátek ve středu 10:00, Bára sama | čeká do čt 8:00; řemeslník má „Poslat hned“ i „Poslat zítra v 8:00“ |
+| Č12 | Č8 a v neděli přibude zákaz | v po 8:00 neodejde; řemeslník dostane větu s dohodou |
+| Č13 | Č4 a zákazník v 6:30 napíše | v 8:00 neodejde; otázka „Poslat ji i tak?“ |
+| Č14 | Č4 a řemeslník ve 23:30 zvolí „Vrátit“ | neodejde, bez dalších vět |
+| Č15 | Zákazník napíše ve 2:00 dotaz na termín | Bára odpoví hned |
+| Č16 | Č6 a v sobotu řemeslník přidá sobotu do doby zpráv | odejde v sobotu v 8:00 |
+| Č17 | Odklad se zprávou platnou jen do rána | odklad se nenabídne; jen „Poslat hned“ a věta proč |
+| Č18 | Út 23:00, hlasem „jo, pošli“ | jako Č4; „pošli to hned“ jako Č5 |
+
 ## Kde se scénáře zavádějí
 
 | Etapa | Scénáře |
 |---|---|
 | 1 (charakterizace dnešního chování) | 12, 13, 20–25, 34, 37 |
-| 2 (kontrakt, dvě úrovně, nejistý rozsah, okna, převod `alone`) | 12–15, 20–25, 34, 37, 44, 46, 50 |
+| 2 (kontrakt, dvě úrovně, nejistý rozsah, převod `alone`) | 12–15, 20–25, 34, 37, 46, 50 |
+| Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č18 |
 | 3 (balík pro účetní) | 1–11, 18, 19, 26, 27, 36, 45, 47–49 |
 | 4 (komunikace všude) | 16, 17, 28, 32, 33, 35, 41 |
 | 5 (ostatní činnosti, push, telefon) | 29–31, 38–40, 42, 43 |

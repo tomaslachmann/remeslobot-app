@@ -24,6 +24,7 @@ Odpovědi zakladatele 27. 12. 2026 doslova:
 2. K tomu, že chybějící dohoda o aktivitě znamená vypnuto, k výjimkám z „neruš“, k nejistému rozsahu a k oknu pro push až po pilotu: „Ano, dopsat a založit tikety (Recommended)“.
 3. K otázce, co s konceptem #2503: „Nechat otevřený, přepracovat (Recommended)“.
 4. Ke třetímu review (okna a schválená zpráva), pravidlo doslova: „Bára jedná samostatně → respektuje časová okna. Řemeslník výslovně schválí okamžité odeslání → odejde hned, pokud tomu nebrání nepřekročitelná hranice. Řemeslník schválí odložené odeslání → před odesláním nové vyhodnocení.“ Navazuje na rozhodnutí z 23. 12. 2026 „Odejde hned jako z rozhovoru (Doporučeno)“.
+   Upřesněno modelem času odeslání (#2549, #2550, #2551). K otázce, jestli je noční zeď taková hranice, zakladatel nejdřív: „Hele tohle je takové matoucí pro uživatele i pro kód. Chce to ux research, jak to nejlepe pripravit“. Po rešerši k modelu „Tlačítko říká čas“ včetně toho, že výslovné „hned“ platí i v noci: „Ano, i noční „hned“ (Recommended)“. K cíli odkladu, když další den není v době zpráv: „Pondělí a napsat to (Recommended)“. K odložené zprávě, když zákazník mezitím napsal: „Zeptat se (Recommended)“. K Báře podle dohody mimo dobu zpráv: „Čeká vždy (Recommended)“.
 5. Kde má Bára říct, že si dvě dohody odporují (#2470): „Zvlášť při vzniku dohody“. K neúspěchu měsíčního balíku při dohodě „nepřipomínej“ (#2538): „Ano, potichu; na přání vždy (Recommended)“.
 6. Dříve k větě, kterou Bára nezatřídí do struktury: „Uložit a říct to (Recommended)“. K úrovni „sama“: „Nemá provést a oznámit co udělala?“
 
@@ -87,7 +88,7 @@ Jedno místo (`Authorization`) dostane popis úkonu a vrátí rozhodnutí. Model
 Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
 
 - `execution`: `allow`, `require_approval`, nebo `deny` (s příznakem, jestli zákaz řemeslník smí jednou pustit, nebo jestli se Bára má zeptat na rozsah);
-- `notBefore`: čas, před kterým úkon nesmí proběhnout, když Bára jedná sama; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
+- `notBefore`: čas, před kterým úkon nesmí proběhnout. U zprávy zákazníkovi je prázdné pro odpověď a pro výslovné „hned“ člena, jinak je to nejbližší začátek doby zpráv; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
 - `inform`: `alert`, `quiet`, `log`;
 - `reasons`: dohody a výchozí stavy, které rozhodly, s větou pro řemeslníka; příznak střetu.
 
@@ -101,7 +102,7 @@ Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
 6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044).
 7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Kód váže výjimku na činnost úkonu a na nástroj zavolaný v tahu člena; jestli si ji řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval.
 8. Nová funkce nesmí existující firmě sama rozšířit oprávnění Báry vůči vnějšímu světu: směrem ven začíná na „zeptej se“. Migrace doplní výchozí dohodu jen tam, kde žádná její verze nikdy neexistovala; co si člověk vědomě vypnul, neobnoví.
-9. Časová okna platí, když Bára jedná sama. Co řemeslník výslovně schválil k okamžitému odeslání, odejde hned, pokud tomu nebrání nepřekročitelná hranice. Co čeká (okno, hranice, odložené odeslání), se před odesláním rozhodne znovu.
+9. Zpráva zákazníkovi má jen dva časy: hned, nebo nejbližší začátek doby, kdy firma zákazníkům píše. Bára sama (Hlídač i karta, kterou vyřídila dohoda) odesílá jen v té době. Odpověď zákazníkovi, který napsal nebo volal, odejde hned. Co řemeslník výslovně pošle „hned“, odejde hned i v noci; noc 22–06 je nepřekročitelná jen pro Báru samu, pro výslovné „hned“ jsou nepřekročitelné zákaz kontaktu, „mluvím jen já“ a ostatní zákazy. Co čeká, se před odesláním rozhodne znovu a nikdy nezmizí beze slova.
 10. Zdroj pravdy pro „vynucuje kód“ je registr druhů (`RuleKind::enforced()`); nový sloupec nevzniká. Žádná výpust nejmenuje druh dohody, ptá se `Authorization`.
 
 ### Volitelná a systémová činnost
@@ -137,6 +138,25 @@ Odděluje se „má vědět“ od „má zabzučet“. Přes `quiet` a `log` zab
 
 Ostatní provozní věci jsou vidět v aplikaci potichu.
 
+### Čas odeslání zprávy zákazníkovi
+
+Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: čas nese `notBefore`, okna zůstávají moduly `MessageWindows` a výpočet v `QuietHours`.
+
+| Kdo souhlasil | `notBefore` |
+|---|---|
+| zákazník začal (odpověď) | žádné |
+| člen, výslovné „hned“ | žádné |
+| člen, odklad | začátek doby zpráv |
+| dohoda, nebo nikdo (Bára sama) | začátek doby zpráv; v době zpráv žádné |
+
+- Řemeslník vidí čas na tlačítku. Přes den je první „Poslat hned“; mimo dobu zpráv je vedle něj odklad s dnem a hodinou („Poslat zítra v 8:00“, „Poslat v pondělí v 8:00“). V noci 22–06 je první odklad („Poslat ráno v 8:00“) a „Poslat hned“ je druhá, výslovná volba, která opravdu odešle.
+- Odklad míří vždy na začátek doby zpráv a tlačítko ten den a hodinu říká; v pátek večer je to pondělí.
+- Karta s úkonem a zprávou (faktura, termín) nese stejnou volbu; úkon proběhne hned, čeká jen zpráva.
+- Po `notBefore` se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
+- Čas je čas firmy; svátek doba zpráv vynechává.
+
+Noční zeď je produktové rozhodnutí o slušnosti vůči zákazníkovi, ne doložená zákonná povinnost.
+
 ### Věta, kterou Bára nezatřídí
 
 Uloží se jako volná dohoda a karta i Šuplík to řeknou: „hlídám jen já při přemýšlení“. V pilotu tak skončí i „o víkendech mi nepiš“, protože okno pro push s rozsahem člen přijde až po pilotu.
@@ -150,12 +170,14 @@ Tarif a kanál, pevné hranice a vůle zákazníka (výpust je ověří dřív),
 | Etapa | Tiket | Co |
 |---|---|---|
 | 1 | #2536 | charakterizační testy dnešního rozhodování, bez produkční změny |
-| 2 | #2537 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah; `autonomy` na zakázce; okna a schválená zpráva |
+| 2 | #2537, čas odeslání #2549 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah; `autonomy` na zakázce; okna a schválená zpráva |
 | 3 | #2538 | balík pro účetní celý: druh `activity`, registr činností, výchozí dohoda, složená karta, komunikace, úsporný režim (přepracování #2503) |
 | 4 | #2539 | komunikace všude: jedna výpust směrem k řemeslníkovi, push čte `inform` |
 | 5 | #2540 až #2543 | samostatné změny: ostatní volitelné činnosti; okno pro push (po pilotu); telefon; smazání starých cest |
 
 ## Considered Options
+
+- **Čas odeslání: „Kdo ťukl, ten poslal“** (schválené odejde hned kdykoli, odklad jen na výslovnou volbu). Zamítnuto: noční zpráva omylem. **„V noci je zavřeno“** (22–06 neodejde nic, co nezačal zákazník). Zamítnuto: naléhavá zpráva („ráno nepřijedu“) by nešla poslat.
 
 - **Jeden druh „nikdy mi neoznamuj“ jako zrcadlo `never_initiate`.** Zamítnuto: zákaz oznámení by zastavil i kartu, bez které se úkon neprovede, a neřeší „vůbec to nedělej“.
 - **Tři úrovně samostatnosti (`alone` zůstane).** Zamítnuto zakladatelem: míchá samostatnost s komunikací a argument „dvě dohody jsou dvě karty“ je omezení implementace, které řeší složená karta.

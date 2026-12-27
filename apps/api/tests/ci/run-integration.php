@@ -4,13 +4,15 @@
  * Testy Integration v CI (#834): vybere testy a pustí je po částech. S `TEST_SCOPE=changed` (PR a
  * push do main, rozhodnutí zakladatele 2. 12. 2026) jen testové soubory ze seznamu
  * `CHANGED_TESTS_FILE`, tedy ty, které změna přidala nebo upravila. Jinak dotčené testy podle
- * `BASE_SHA` a `HEAD_SHA` a bez nich celá sada (noční běh). Další vstup: `SHARD_PORTS` (porty
+ * `BASE_SHA` a `HEAD_SHA` a bez nich celá sada. `INTEGRATION_GROUP` (třeba `2/8`) pustí jen jednu
+ * skupinu celé sady: noční běh ji dělí na víc runnerů (#2555). Další vstup: `SHARD_PORTS` (porty
  * Postgresů oddělené čárkou), `JUNIT_DIR` (kam zapsat výsledky).
  */
 
 use Tests\Support\BoundedProcess;
 use Tests\Support\Ci\AffectedIntegrationTests;
 use Tests\Support\Ci\ImportGraph;
+use Tests\Support\Ci\IntegrationGroup;
 use Tests\Support\Ci\IntegrationShards;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -19,6 +21,11 @@ $root = dirname(__DIR__, 2);
 
 /** @return list<string>|null testy k puštění; null znamená celou sadu */
 $selection = function () use ($root): ?array {
+    $group = getenv('INTEGRATION_GROUP');
+    if ($group !== false) {
+        return IntegrationGroup::files($root, $group);
+    }
+
     $changed = getenv('CHANGED_TESTS_FILE') ?: null;
     if (getenv('TEST_SCOPE') === 'changed' && $changed !== null && is_file($changed)) {
         return array_values(array_filter(

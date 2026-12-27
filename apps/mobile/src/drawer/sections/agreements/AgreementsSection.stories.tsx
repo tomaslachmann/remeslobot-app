@@ -40,6 +40,6 @@ const storyOf = (name: string, state: DrawerRead<DrawerAgreements>): Story => ({
 
 export const Full: Story = { name: 'Všech pět oddílů' };
 export const NewCompany = storyOf('Nová firma · prázdné stavy, nic nečeká', read(emptyAgreements));
-export const NotYet = storyOf('Povolení, které zatím nic nepovolí', read({ ...emptyAgreements, autonomy: [{ area: 'appointments', level: 'do_and_tell', allows: false }] }));
+export const NotYet = storyOf('Povolení, které zatím nic nepovolí', read({ ...emptyAgreements, autonomy: [{ area: 'appointments', level: 'act', allows: false }] }));
 export const Loading = storyOf('Načítá se', read(null, { loading: true }));
 export const Failed = storyOf('Čtení spadlo', read(null, { failure: networkFailure.message }));

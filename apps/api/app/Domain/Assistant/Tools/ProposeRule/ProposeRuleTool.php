@@ -130,7 +130,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou. '
         .'Když ti aspoň ve třech svých zprávách řekl udělat totéž stejně, nabídni mu z toho dohodu: evidence = instructions/<id> těch zpráv (id u zprávy ve vstupu nebo v historii), basis pattern. '
         .'Samostatnost v oblasti, kde ti návrhy schvaluje pořád (řádek approved_in_row), '
-        .'mu nabídni jako autonomy s params (level do_and_tell a area z řádku, jinou úroveň ne), se scope a scope_id z toho řádku a evidence = jeho refs (bez basis, change a scopes); je to karta dohody, kterou potvrdí on.';
+        .'mu nabídni jako autonomy s params (level act a area z řádku, jinou úroveň ne), se scope a scope_id z toho řádku a evidence = jeho refs (bez basis, change a scopes); je to karta dohody, kterou potvrdí on.';
 
     public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas, private ApprovalProof $proof) {}
 

@@ -1,17 +1,22 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { readFailures } from '../ci/failures-file.ts';
-import type { Failure } from '../red-main/decide.ts';
+import { readResults, type Results } from '../ci/failures-file.ts';
 
-// Přehled chyb nočního běhu. Po pádu procesu PHP (OOM, kill) je JUnit prázdný a `failures.json`
-// nese text chyby; tiket musí vzniknout i tak, proto `null` místo výjimky.
-export function readOverview(directory: string): Failure[] | null {
-  if (!existsSync(join(directory, 'failures.json'))) return null;
-  try {
-    const failures: unknown = readFailures(directory);
-    return Array.isArray(failures) ? (failures as Failure[]) : null;
-  } catch (error) {
-    console.warn(`Přehled chyb nejde přečíst: ${String(error)}`);
-    return null;
+// Sloučené přehledy chyb nočního běhu: každý job s testy má vlastní artefakt, tedy vlastní podsložku
+// (api a skupiny Integration, #2555). `null` = žádný přehled není. Nečitelný přehled tiket nezastaví,
+// složka se jen zapíše mezi nedoběhlé.
+export function readOverviews(directory: string): Results | null {
+  const artifacts = existsSync(directory) ? readdirSync(directory).sort() : [];
+  const merged: Results = { failures: [], unfinished: [] };
+  for (const artifact of artifacts) {
+    try {
+      const { failures, unfinished } = readResults(join(directory, artifact));
+      merged.failures.push(...failures);
+      merged.unfinished.push(...unfinished.map((name) => `${artifact}/${name}`));
+    } catch (error) {
+      console.warn(`Přehled chyb ${artifact} nejde přečíst: ${String(error)}`);
+      merged.unfinished.push(artifact);
+    }
   }
+  return artifacts.length === 0 ? null : merged;
 }

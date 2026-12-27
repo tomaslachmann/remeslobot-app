@@ -22,70 +22,52 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Drafts\DraftLines;
-use App\Domain\Documents\Totals\ComputedTotals;
-use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\QuoteDiscounts\DiscountSendCard;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
-use App\Domain\Quotes\Discount\DiscountedTotals;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\DiscountLines;
 use App\Domain\Quotes\Quote;
-use App\Domain\Quotes\QuoteRevision;
-use App\Domain\Quotes\SentQuotes;
-use App\Domain\Units\Money\MoneyInput;
 use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
- * Sleva z celé nabídky řečená větou `discount_quote` (story #47, #1819; zakladatel 25. 12. 2026: „Připravit novou verzi
- * a nabídnout k odeslání (Doporučeno)“): „dej mu deset procent“ udělá totéž co ťuknutí na volbu slevy. Model pošle nabídku,
- * procento a slova řemeslníka; ceny položek sníží kód ({@see DiscountedTotals::content()}), zapíše novou verzi
- * ({@see EditQuote}) a založí kartu „Poslat nabídku?“ ({@see DiscountSendCard}). Čekající otázku zákazníka na slevu tím
- * vyřídí ({@see AskedDiscount}). Vše je jeden celek: když jedna část neprojde, nezapíše se nic a Bára dostane důvod.
+ * Sleva z nabídky řečená větou `discount_quote` (story #47, #1819, #2444; zakladatel 25. 12. 2026: „Připravit novou verzi
+ * a nabídnout k odeslání (Doporučeno)“): „dej mu deset procent“, „dej mu pětistovku dolů“ nebo „na obklad mu dej deset
+ * procent“ udělá totéž co ťuknutí na volbu slevy. Model pošle nabídku, slevu, na co je ({@see SaidDiscount}) a slova
+ * řemeslníka; sleva je řádek nabídky, který dopočítá kód ({@see DiscountLines}; zakladatel 27. 12. 2026), ten zapíše novou
+ * verzi ({@see EditQuote}) a založí kartu „Poslat nabídku?“ ({@see DiscountSendCard}). Čekající otázku zákazníka na slevu
+ * tím vyřídí ({@see AskedDiscount}). Vše je jeden celek: když jedna část neprojde, nezapíše se nic a Bára dostane důvod.
  *
- * Z čeho se sleva počítá, má jedno pravidlo ({@see self::bases()}): slevy se nesčítají, nová sleva nahrazuje slevu, která
- * ještě neodešla. Kdykoli jsou ceny, ze kterých ji jde počítat, dvě a řemeslník neřekl kterou, kód nic nezapíše, řekne
- * částku z každé a vybere on (`from`; zakladatel 26. 12. 2026: „Zeptat se znovu“).
+ * Z čeho se sleva počítá, má jedno pravidlo ({@see DiscountBases}): slevy na totéž se nesčítají, nová sleva nahrazuje
+ * slevu, která ještě neodešla. Kdykoli jsou ceny, ze kterých ji jde počítat, dvě a řemeslník neřekl kterou, kód nic
+ * nezapíše, řekne částku z každé a vybere on (`from`; zakladatel 26. 12. 2026: „Zeptat se znovu“).
  *
- * Zákazníkovi nic neodchází. Slevu v korunách ani na jednu položku nástroj neumí. Jen režim řemeslníka.
+ * Stejnou cestou jde slevu zrušit (`remove`): zruší se sleva na totéž řečená naposled, a když ji zákazník v nabídce už
+ * dostal, Bára se to dozví ({@see DiscountSentences::REMOVED_SENT}). Zákazníkovi nic neodchází. Jen režim řemeslníka.
  */
 final readonly class DiscountQuoteTool implements TurnTool
 {
     public const string NAME = 'discount_quote';
 
-    /** Ceny, které zákazník dostal, před slevou v nich. */
-    public const string FROM_ORIGINAL = 'original';
-
-    /** Ceny, které zákazník má teď. */
-    public const string FROM_SENT = 'sent';
-
-    /** Ceny z novější verze, kterou zákazník ještě nedostal. */
-    public const string FROM_UNSENT = 'unsent';
-
     /** TODO(#746): texty pro model v tomhle nástroji jsou bez evalu. */
-    private const string DESCRIPTION = 'Zavolej, když ti řemeslník řekne, kolik procent slevy dát z celé nabídky („dej mu deset procent“), ať už sám od sebe, nebo jako odpověď zákazníkovi, který se na slevu ptal. '
+    private const string DESCRIPTION = 'Zavolej, když ti řemeslník řekne, jakou slevu dát z nabídky, v procentech („dej mu deset procent“), nebo v korunách („dej mu pětistovku dolů“), ať už sám od sebe, nebo jako odpověď zákazníkovi, který se na slevu ptal. '
+        .'Sleva se do nabídky zapíše jako samostatný řádek, ceny položek se nemění. Slevu jen na jednu položku („na obklad mu dej deset procent“) pošli s line_key. '
         .'Připraví novou verzi nabídky se slevou a zeptá se ho, jestli ji poslat; send_quote pak nevolej. Zákazníkovi hned nic neodejde. '
         .'Když se zákazník na slevu ptal a čeká to mezi open_proposals, vyřídí se tím i to: close_handoff, answer_card ani write_customer kvůli slevě nevolej, zákazník se ji dozví z nabídky. '
-        .'Nová sleva nahradí slevu, která zákazníkovi ještě neodešla („ne, radši patnáct“ → 15). Když chce k takové slevě ještě přidat, zeptej se, kolik procent to má být celkem. '
-        .'Když má zákazník víc nabídek a z rozhovoru není jasné, ze které sleva má být, zeptej se. Když řekl slevu v korunách, zeptej se, kolik to má být procent. '
-        .'Když chce slevu jen na některou položku, zeptej se na její novou cenu a uprav nabídku přes draft_quote. Procenta ani částky sama nepočítej.';
+        .'Nová sleva nahradí slevu na totéž, která zákazníkovi ještě neodešla („ne, radši patnáct“ → 15). Když chce k takové slevě ještě přidat, zeptej se, kolik to má být celkem. Když chce slevu zrušit, pošli remove true. '
+        .'Když má zákazník víc nabídek a z rozhovoru není jasné, ze které sleva má být, zeptej se. '
+        .'Procenta ani částky sama nepočítej a jedno na druhé nepřeváděj. Když řekl novou cenu („obklad dej za 300“, „udělej to za osm tisíc“), není to sleva: cenu položky změň přes draft_quote, u ceny za celou nabídku se zeptej, o kolik korun nebo procent má klesnout.';
 
     private const string QUOTE_DESCRIPTION = 'ID nabídky (nebo adresa quotes/…) z open_proposals, z rozhovoru nebo z výsledku hledání.';
-
-    private const string PERCENT_DESCRIPTION = 'Kolik procent slevy řekl, jako číslo: deset procent → 10, sedm a půl procenta → 7.5.';
 
     private const string SAID_DESCRIPTION = 'Jeho slova o slevě, doslova z jeho zprávy, jak je napsal, nic nepřidávej.';
 
     private const string FROM_DESCRIPTION = 'null; vyplň, až když ti nástroj vrátil víc cen, ze kterých jde slevu počítat, a řemeslník si vybral: original, sent, nebo unsent podle té nabídky.';
-
-    /** Procento, částka před slevou a po ní. */
-    public const string READY = 'Nová verze nabídky se slevou %s je připravená: místo %s teď %s. Zákazníkovi ještě neodešla.';
-
-    /** Totéž u nabídky, o jejíž částce nejde říct pravdivou větu ({@see QuoteRevision::spokenPayable()}). */
-    public const string READY_UNPRICED = 'Nová verze nabídky se slevou %s je připravená. Zákazníkovi ještě neodešla.';
 
     /** Jen když karta opravdu nese odpověď na otázku zákazníka. */
     public const string ANSWERED = ' Otázka zákazníka na slevu je tím vyřízená, slevu se dozví z nabídky, až odejde.';
@@ -96,24 +78,13 @@ final readonly class DiscountQuoteTool implements TurnTool
 
     public const string NO_QUOTE = self::NOT_WRITTEN.'nabídku s tímhle quote_id ve firmě nenajdu. Najdi ji mezi záznamy.';
 
-    public const string NO_PERCENT = self::NOT_WRITTEN.'sleva je číslo od 0.01 do 100, nejvýš se dvěma desetinnými místy. Když nevíš, kolik procent řemeslník myslel, zeptej se ho.';
+    /** Sleva na položku, která není v žádné verzi, ze které jde slevu počítat. */
+    public const string NO_ITEM = self::NOT_WRITTEN.'slevu %s nejde zapsat, položka s tímhle line_key v nabídce není. line_key položky vezmi z lines v záznamu nabídky (get_record; u nabídky s rozpracovanou úpravou z unsent_lines) nebo z výsledku draft_quote; řádek slevy (origin discount) ho nemá. Když si nejsi jistá, ke které položce sleva patří, zeptej se řemeslníka.';
 
-    public const string WHICH = self::NOT_WRITTEN.'jde počítat z víc cen a vybrat musí řemeslník. Řekni mu výsledné částky, zeptej se, kterou myslel, a pak to pošli znovu s from.%s';
-
-    /** Základ slevy a částka před slevou a po ní, podle `from`. */
-    public const array BASES = [
-        self::FROM_ORIGINAL => ' original: z ceny před slevou, kterou zákazník už dostal (%s), vyjde %s.',
-        self::FROM_SENT => ' sent: z ceny, kterou má zákazník teď (%s), vyjde %s.',
-        self::FROM_UNSENT => ' unsent: z novější verze, kterou zákazník ještě nedostal (%s), vyjde %s.',
-    ];
-
-    public const string EDITS_LOST = ' Úpravy v té novější verzi zůstanou jen s unsent, jinak zmizí; řekni mu to.';
+    public const string NO_DISCOUNT = self::NOT_WRITTEN.'takovou slevu nabídka nemá, není co rušit. Slevy jsou v lines záznamu nabídky jako řádky s origin discount.';
 
     /** Položky neodeslané verze, které ve vybrané ceně nejsou. */
     public const string LOST_LINES = ' Položky, které byly jen v novější neodeslané verzi, v nabídce nezůstaly: %s. Řekni to řemeslníkovi a zeptej se, jestli je má mít i tahle.';
-
-    /** Částka, o které nejde říct pravdivou větu. */
-    private const string UNPRICED = 'částku neznám';
 
     /** Co Bára doplní, než nabídka se slevou půjde poslat, podle kódu odmítnutí karty; sleva se pak počítá z doplněné verze. */
     public const array HINTS = [
@@ -134,11 +105,11 @@ final readonly class DiscountQuoteTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'quote_id' => ['type' => 'string', 'description' => self::QUOTE_DESCRIPTION],
-                'discount_percent' => ['type' => 'number', 'description' => self::PERCENT_DESCRIPTION],
+                ...SaidDiscount::properties(),
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
-                'from' => ['type' => ['string', 'null'], 'enum' => [self::FROM_ORIGINAL, self::FROM_SENT, self::FROM_UNSENT, null], 'description' => self::FROM_DESCRIPTION],
+                'from' => ['type' => ['string', 'null'], 'enum' => [DiscountBases::FROM_ORIGINAL, DiscountBases::FROM_SENT, DiscountBases::FROM_UNSENT, null], 'description' => self::FROM_DESCRIPTION],
             ],
-            'required' => ['quote_id', 'discount_percent', 'said', 'from'],
+            'required' => ['quote_id', ...array_keys(SaidDiscount::properties()), 'said', 'from'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -206,92 +177,42 @@ final readonly class DiscountQuoteTool implements TurnTool
         if ($quote->state === Quote::ACCEPTED) {
             return ToolOutcome::error(DraftQuoteTool::CLOSED);
         }
-        // Setiny procenta z procent jsou týž převod jako haléře z korun: číslo, jak ho řekl, nejvýš se dvěma desetinnými místy.
-        $discountBp = self::discountBp($call);
-        if ($discountBp === null || $discountBp < 1 || $discountBp > 10000) {
-            return ToolOutcome::error(self::NO_PERCENT);
-        }
-        $bases = self::bases($quote);
-        $from = $call->input['from'] ?? null;
+        $latest = $quote->latestRevision();
+        $target = SaidDiscount::target($call);
         try {
-            $base = count($bases) === 1 ? reset($bases) : ($bases[is_string($from) ? $from : ''] ?? null);
+            if (SaidDiscount::removes($call)) {
+                $problem = SaidDiscount::discount($call, false);
+                $removal = DiscountBases::removal($latest, $target);
 
-            if ($base === null) {
-                return self::which($bases, $discountBp);
+                return match (true) {
+                    is_string($problem) => ToolOutcome::error($problem),
+                    $removal === null => ToolOutcome::error(self::NO_DISCOUNT),
+                    default => [$quote, $removal[0], ''],
+                };
+            }
+            $bases = DiscountBases::of($quote, $target);
+            $from = $call->input['from'] ?? null;
+            $chosen = count($bases) === 1 ? $bases : array_intersect_key($bases, [is_string($from) ? $from : '' => true]);
+            [$revision, $base] = (reset($chosen) ?: reset($bases)) ?: [$latest, $latest->content()];
+            $discount = SaidDiscount::discount($call, $base->withDiscounts([])->totals()->vat !== 0);
+            if (! $discount instanceof Discount) {
+                return ToolOutcome::error($discount ?? SaidDiscount::ONE_KIND);
+            }
+            if ($bases === []) {
+                return ToolOutcome::error(sprintf(self::NO_ITEM, $discount->spoken()));
+            }
+            $applied = new AppliedDiscount($discount, $target);
+            if ($chosen === []) {
+                return ToolOutcome::error(DiscountSentences::which($bases, $applied));
             }
             // Vybraná cena určuje jen ceny a položky; platnost je vždy z poslední verze, ať doplněná platnost platí.
-            $latest = $quote->latestRevision();
-            $lost = ReplacedLines::sentence(DraftLines::ofRevision($latest), DraftLines::ofRevision($base[0]), self::LOST_LINES);
+            $content = $base->withDiscount($applied)->withValidity($latest->valid_until);
+            $content->totals();
+            $lost = ReplacedLines::sentence(DraftLines::ofRevision($latest), DraftLines::ofRevision($revision), self::LOST_LINES);
 
-            return [$quote, DiscountedTotals::content($base[0], $discountBp, $base[1])->withValidity($latest->valid_until), $lost];
+            return [$quote, $content, $lost];
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_WRITTEN.$rejection->getMessage());
-        }
-    }
-
-    /** Setiny procenta z procent, jak je řekl; `null`, když to číslo nejvýš se dvěma desetinnými místy není. */
-    private static function discountBp(ToolCall $call): ?int
-    {
-        return MoneyInput::minorUnits($call->input['discount_percent'] ?? null);
-    }
-
-    /**
-     * Ceny, ze kterých jde slevu počítat, podle `from`: verze a jestli z jejích cen před slevou. Je to cena, kterou má
-     * zákazník, když v ní sleva už je, i cena před ní, a cena neodeslané verze (před slevou, kterou nese). Když je
-     * neodeslaná verze za tutéž cenu jako některá z nich, není to další cena: počítá se z ní, ať její úpravy nezmizí.
-     *
-     * @return non-empty-array<string, array{0: QuoteRevision, 1: bool}>
-     */
-    private static function bases(Quote $quote): array
-    {
-        $latest = $quote->latestRevision();
-        $sent = SentQuotes::latest($quote->id);
-        if ($sent === null) {
-            return [self::FROM_UNSENT => [$latest, true]];
-        }
-        $bases = [
-            ...(DiscountedTotals::isDiscounted($sent) ? [self::FROM_ORIGINAL => [$sent, true]] : []),
-            self::FROM_SENT => [$sent, false],
-        ];
-        if ($sent->id === $latest->id) {
-            return $bases;
-        }
-        $unsent = self::totals($latest, 0, true)?->total;
-        $same = $unsent === null ? null : array_find_key($bases, fn (array $base): bool => self::totals($base[0], 0, $base[1])?->total === $unsent);
-
-        return [...$bases, $same ?? self::FROM_UNSENT => [$latest, true]];
-    }
-
-    /**
-     * Nic se nezapsalo: částky z každého základu, ať vybere řemeslník.
-     *
-     * @param  non-empty-array<string, array{0: QuoteRevision, 1: bool}>  $bases
-     */
-    private static function which(array $bases, int $discountBp): ToolOutcome
-    {
-        $said = '';
-        foreach ($bases as $from => [$revision, $beforeDiscount]) {
-            $said .= sprintf(self::BASES[$from], self::spoken($revision, 0, $beforeDiscount) ?? self::UNPRICED, self::spoken($revision, $discountBp, $beforeDiscount) ?? self::UNPRICED);
-        }
-
-        return ToolOutcome::error(sprintf(self::WHICH, $said.(isset($bases[self::FROM_UNSENT]) ? self::EDITS_LOST : '')));
-    }
-
-    /** Částka verze po slevě k vyslovení; `null`, když ji nejde spočítat nebo o ní říct pravdivou větu. */
-    private static function spoken(QuoteRevision $revision, int $discountBp, bool $beforeDiscount): ?string
-    {
-        $totals = self::totals($revision, $discountBp, $beforeDiscount);
-
-        return $totals === null ? null : SpokenAmount::payable($totals->toArray(), $revision->currency);
-    }
-
-    /** Součty verze po slevě; `null`, když je nejde spočítat. */
-    private static function totals(QuoteRevision $revision, int $discountBp, bool $beforeDiscount): ?ComputedTotals
-    {
-        try {
-            return DiscountedTotals::of($revision, $discountBp, $beforeDiscount);
-        } catch (Rejection) {
-            return null;
         }
     }
 
@@ -328,8 +249,8 @@ final readonly class DiscountQuoteTool implements TurnTool
     }
 
     /**
-     * Připravená nabídka: procento, částka před slevou a po ní, jestli tím má odpověď zákazník, a otázka, kterou řemeslník
-     * dostal. Všechno z uloženého, takže obnovený tah řekne totéž; `$changed` (co zmizelo
+     * Připravená nabídka: co o ní Bára řekne ({@see DiscountSentences::prepared()}), jestli tím má odpověď zákazník,
+     * a otázka, kterou řemeslník dostal. Všechno z uloženého, takže obnovený tah řekne totéž; `$changed` (co zmizelo
      * z nabídky a jaké karty se stáhly) jen při zápisu.
      */
     private static function ready(Result $raised, ToolRun $run, ToolCall $call, string $changed = ''): ToolOutcome
@@ -339,14 +260,9 @@ final readonly class DiscountQuoteTool implements TurnTool
         if ($card === null) {
             return $outcome;
         }
-        $percent = SpokenPercent::of(self::discountBp($call) ?? 0);
-        $text = CompanyContext::run($run->turn->companyId, function () use ($call, $percent): string {
-            $revision = Quote::query()->findOrFail((string) QuoteJob::quoteIdOf($call))->latestRevision();
-            $before = self::spoken($revision, 0, true);
-            $after = $revision->spokenPayable();
-
-            return $before === null || $after === null ? sprintf(self::READY_UNPRICED, $percent) : sprintf(self::READY, $percent, $before, $after);
-        });
+        $text = CompanyContext::run($run->turn->companyId, fn (): string => DiscountSentences::prepared(
+            Quote::query()->findOrFail((string) QuoteJob::quoteIdOf($call))->latestRevision(), SaidDiscount::removes($call),
+        ));
 
         return CardInResult::waiting($outcome->saying($text.($card->follows_id === null ? '' : self::ANSWERED).$changed), $card);
     }

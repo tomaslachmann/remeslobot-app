@@ -30,6 +30,9 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -123,7 +126,8 @@ function handoverDraft(Appointments $scene, ?string $reservations = null): void
 it('„u Nováka hotovo, udělej protokol“: Bára dostane zápis a přijatou nabídku, složí popis práce a protokol vznikne', function () {
     $scene = $this->scene;
     Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny a výměna baterie.', 'Barva spárování neznámá.', BriefSide::Customer));
-    $quote = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content('Obklad koupelny')))->data['quote_id'];
+    // Nabídka má slevu (#2444): řádek slevy není práce a mezi položkami pro protokol není.
+    $quote = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content('Obklad koupelny')->withDiscount(new AppliedDiscount(new AmountDiscount(50000), new WholeQuote))))->data['quote_id'];
     expect(Quotes::run($scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     Quotes::setState($scene->company, $quote, Quote::ACCEPTED);
 

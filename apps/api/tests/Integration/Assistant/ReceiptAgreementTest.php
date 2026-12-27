@@ -47,10 +47,10 @@ use Tests\Support\Subscriptions;
  *
  * | Dohoda | Potvrzení přijetí |
  * |---|---|
- * | výchozí „jednej sama a dej vědět“ | odejde a řemeslník dostane jedno oznámení s textem zprávy |
- * | „jednej sama“ o potvrzení, nebo o zprávách | odejde, oznámení ne |
+ * | výchozí „jednej sama“ | odejde a řemeslník dostane jedno oznámení s textem zprávy |
+ * | k tomu „nedávej vědět“ o potvrzení, nebo o zprávách (zúžená dohoda o komunikaci) | odejde, oznámení ne |
  * | „zeptej se“ o potvrzení, o zprávách, ve všem, u tohohle zákazníka, nebo žádná dohoda | jen karta; po schválení odejde |
- * | o zprávách „zeptej se“, potom o potvrzení „jednej sama a dej vědět“ | odejde: platí poslední slovo |
+ * | o zprávách „zeptej se“, potom o potvrzení „jednej sama“ | odejde: platí poslední slovo |
  * | „zeptej se“ u jiného zákazníka | odejde |
  * | zákaz zahajovat zprávy o potvrzení, o ostatním, nebo všechny | nic: ani zpráva, ani karta |
  * | schválené v noci na ráno, řemeslník mezitím potvrzení zakáže | ráno neodejde |
@@ -150,8 +150,8 @@ it('výchozí dohoda: potvrzení odejde bez ptaní a řemeslník dostane jedno o
         ->and(receiptDelivered($this->company, $this->customer['room']))->toBe(OutboundStatus::Sent);
 });
 
-it('„jednej sama“: potvrzení odejde a oznámení řemeslník nedostane', function (string $area) {
-    receiptAgree($this->company, 'alone', $area, $this->agreed[$area]);
+it('k výchozí dohodě „o zprávách, které píšeš sama, mi nedávej vědět“: potvrzení odejde a oznámení řemeslník nedostane', function (string $area) {
+    Rules::agreeInitiatedNotify($this->company, 'log', $area);
 
     receiptThinking($this->company, $this->customer['room']);
 
@@ -196,9 +196,9 @@ it('užší nebo cizí dohoda potvrzení pustí: odejde s oznámením', function
     expect(array_map(fn (Proposal $proposal) => $proposal->type, receiptProposals($this->company)))->toBe(['notice'])
         ->and(receiptMessages($this->company, $this->customer['room']))->toHaveCount(1);
 })->with([
-    'o zprávách „zeptej se“, potom o potvrzení „jednej sama a dej vědět“' => [function ($test) {
+    'o zprávách „zeptej se“, potom o potvrzení „jednej sama“' => [function ($test) {
         receiptAgree($test->company, 'ask', 'messages', $test->agreed['messages']);
-        receiptAgree($test->company, 'do_and_tell', 'message_receipts');
+        receiptAgree($test->company, 'act', 'message_receipts');
     }],
     '„zeptej se“ u jiného zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'message_receipts', person: People::create($test->company, 'Petr Svoboda', '+420731000222'))],
 ]);

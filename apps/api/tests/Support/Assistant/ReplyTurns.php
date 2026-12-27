@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
@@ -67,6 +68,10 @@ final class ReplyTurns
     {
         return array_map(static function (array $claim): array {
             $name = $claim['kind'] ?? null;
+            // Neřečenou slevu posílá model jako 0, obě pole jsou povinná (#2444).
+            if ($name === HandoffClaim::NAME) {
+                $claim = [...$claim, 'requested_discount_bp' => $claim['requested_discount_bp'] ?? 0, 'requested_discount_amount' => $claim['requested_discount_amount'] ?? 0];
+            }
             $kind = is_string($name) ? app(ClaimKinds::class)->onSide($name, tradesman: false) : null;
             $key = $kind instanceof SingleIdClaim ? $kind->idKey() : null;
             if ($key !== null && array_key_exists($key, $claim)) {

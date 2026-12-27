@@ -48,10 +48,19 @@ final readonly class IntegrationShards
         }
 
         $failed = false;
-        foreach ($processes as $shard => $process) {
-            $code = $process->wait();
-            echo "Část {$shard}/{$total} skončila kódem {$code}.\n";
-            $failed = $failed || $code !== 0;
+        // Čte se ze všech částí naráz: při čekání na jednu by log ostatní neukázal a část s plnou
+        // rourou by stála.
+        while ($processes !== []) {
+            foreach ($processes as $shard => $process) {
+                if ($process->isRunning()) {
+                    continue;
+                }
+                $code = $process->wait();
+                echo "Část {$shard}/{$total} skončila kódem {$code}.\n";
+                $failed = $failed || $code !== 0;
+                unset($processes[$shard]);
+            }
+            usleep(100_000);
         }
         if ($failed) {
             return 1;

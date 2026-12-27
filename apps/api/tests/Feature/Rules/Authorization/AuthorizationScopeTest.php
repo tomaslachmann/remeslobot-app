@@ -22,13 +22,13 @@ use Tests\Support\Rules;
  *
  * | Úkon | Dohody | Provedení | Důvody |
  * |---|---|---|---|
- * | zpráva o nabídce zakázky J (12) | zprávy „sama“, peníze „zeptej se“ (firma), Novák nabídky „dej vědět“, na J nepiš | zákaz | všechny čtyři; firemní peníze jako přebitá |
+ * | zpráva o nabídce zakázky J (12) | zprávy „jednej sama“, peníze „zeptej se“ (firma), Novák nabídky „jednej sama“, na J nepiš | zákaz | všechny čtyři; firemní peníze jako přebitá |
  * | zpráva bez zakázky, rozsah nejistý (14) | na otevřené zakázce J nepiš | zákaz, ptá se na rozsah | zákaz J s nejistým rozsahem |
  * | totéž, rozsah jistý / zakázka J uzavřená / jiná zakázka (23) | | povoleno | |
  * | totéž, zákaz má i člověk | | zákaz, na rozsah se neptá | zákaz člověka |
- * | zpráva bez zakázky, rozsah nejistý (15) | firma zprávy „dej vědět“, na J „zeptej se“ | zeptá se | „zeptej se“ zakázky s nejistým rozsahem, firemní povolení |
+ * | zpráva bez zakázky, rozsah nejistý (15) | firma zprávy „jednej sama“, na J „zeptej se“ | zeptá se | „zeptej se“ zakázky s nejistým rozsahem, firemní povolení |
  * | zpráva o J / o jiné zakázce / o J cizího zákazníka | | zeptá se / povoleno / povoleno | |
- * | zpráva bez zakázky, rozsah nejistý | na J „dej vědět“, jinde nic | zeptá se: povolení na zakázce se nepoužije | žádné |
+ * | zpráva bez zakázky, rozsah nejistý | na J „jednej sama“, jinde nic | zeptá se: povolení na zakázce se nepoužije | žádné |
  * | zpráva kontaktní osobě za zákazníka | povolení jen u zákazníka | zeptá se: povolení nepokrývá všechny | dohoda bez hlasu o provedení |
  * | zpráva, kterou řemeslník pustil (24) | Novák: nepiš | povoleno | žádné |
  */
@@ -51,9 +51,9 @@ beforeEach(function () {
 });
 
 it('scénář 12: čtyři dohody naráz, zákaz zakázky rozhodne a důvody jmenují všechny čtyři', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
-    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'quote_follow_ups']);
+    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']);
     Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]);
 
     $decision = scopeDecide($this->company, Act::initiatedMessage('messages', 'quote_follow_ups', false, $this->novak, jobId: $this->job));
@@ -112,7 +112,7 @@ it('scénář 14: uzavřená zakázka možná není a zákaz člověka rozhodne 
 });
 
 it('scénář 15: „zeptej se“ na zakázce podrží zprávu o ní i zprávu s nejistým rozsahem; o jiné zakázce platí povolení firmy', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
     $other = Jobs::create($this->company, $this->novak, 'Kuchyň');
     $stranger = People::create($this->company, 'Petr Dvořák', '+420601000002');
@@ -136,7 +136,7 @@ it('scénář 15: „zeptej se“ na zakázce podrží zprávu o ní i zprávu s
 });
 
 it('povolení na zakázce platí jen pro úkon o ní: u nejistého rozsahu se nepoužije', function () {
-    Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
 
     $uncertain = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak)->withUncertainScope());
 
@@ -144,7 +144,7 @@ it('povolení na zakázce platí jen pro úkon o ní: u nejistého rozsahu se ne
         ->and([$uncertain->execution, $uncertain->reasons])->toBe([Execution::RequireApproval, []]);
 
     // Povolení na zakázce nic nepodrží: s povolením firmy smí zpráva s nejistým rozsahem odejít.
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     $allowed = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak)->withUncertainScope());
     expect($allowed->allowed())->toBeTrue()
         ->and(scopeReasons($allowed))->toBe([['Allow', 'company', false, false]]);
@@ -152,7 +152,7 @@ it('povolení na zakázce platí jen pro úkon o ní: u nejistého rozsahu se ne
 
 it('povolení, které nepokrývá všechny lidi úkonu, o provedení nerozhodne: Bára se zeptá', function () {
     $contact = People::create($this->company, 'Eva Nováková', '+420601000003');
-    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
 
     $both = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak, [$contact]));
 

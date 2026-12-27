@@ -809,7 +809,7 @@ export interface paths {
          * Dohody v pěti oddílech v pevném pořadí
          * @description Číst je mohou všichni aktivní členové firmy.
          *
-         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast, úroveň (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes něco povolí (oblast, ve které zatím žádný úkon samostatnost nemá, nepovolí nic); oblast bez dohody je v přehledu s úrovní `ask` a Bára se v ní zeptá.
+         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast, úroveň (`ask`, `act`) a `allows`, jestli dohoda dnes něco povolí (oblast, ve které zatím žádný úkon samostatnost nemá, nepovolí nic); oblast bez dohody je v přehledu s úrovní `ask` a Bára se v ní zeptá.
          *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
          *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
          *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky
@@ -2330,7 +2330,7 @@ export interface components {
             /**
              * @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`.
              *     Volba s `allow` (`{"decision": "approve", "allow": {"area": "appointments", "for": "customer"}}`) je „příště se
-             *     neptat“: kartu potvrdí a v téže transakci zapíše dohodu, že Bára v celé oblasti `area` jedná sama a dá vědět,
+             *     neptat“: kartu potvrdí a v téže transakci zapíše dohodu, že Bára v celé oblasti `area` jedná sama,
              *     u zákazníka karty (`customer`), nebo u všech (`everyone`). Nabízí ji jen výpis (`answer_options`); jinak je
              *     `allow_not_offered` a nezapíše se nic, ani odpověď.
              */
@@ -3880,6 +3880,7 @@ export interface components {
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
                 requested_discount_bp?: number | null;
+                requested_discount_amount?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
                 /** Format: uuid */
@@ -3922,15 +3923,17 @@ export interface components {
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
                 requested_discount_bp?: number | null;
+                requested_discount_amount?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
                 /** Format: uuid */
                 quote_revision_id?: string | null;
                 discount_options?: {
-                    discount_bp: number;
                     payable: number;
                     currency: string;
                     tax_note: string;
+                    discount_bp?: number;
+                    discount_amount?: number;
                 }[];
                 payment?: {
                     invoice: {

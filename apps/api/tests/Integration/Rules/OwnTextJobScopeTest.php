@@ -69,7 +69,7 @@ it('scénář 14: zprávu bez zakázky zákaz na jedné z otevřených zakázek 
     WriteCustomerScene::drain();
 
     $which = sprintf(CustomerBans::WHICH_JOB, 'Sama nezahajuj zprávy.', 'zakázka „Koupelna“ (Jana Nováková)')
-        .sprintf(AgreementReasons::MET, sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.', 'celá firma'));
+        .sprintf(AgreementReasons::MET, sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.', 'celá firma'));
     $cards = WriteCustomerScene::cards($this->scene);
     expect(ReplyTurns::results($first))->toBe([[$which, true]])
         ->and($nothing)->toBe([[], []])

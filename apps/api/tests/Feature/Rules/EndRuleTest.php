@@ -108,7 +108,7 @@ it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function
 
 it('odporující dohoda končí celá stejně jako ukončení řemeslníkem', function () {
     $a = Companies::create('Hájek podlahy');
-    $old = Rules::id(Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+    $old = Rules::id(Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'appointments']));
 
     $new = Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK]);
 

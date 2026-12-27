@@ -27,11 +27,12 @@ final readonly class AgreementReasons
     public function __construct(private ScopeTypes $scopes) {}
 
     /**
-     * Věta se všemi dohodami rozhodnutí kromě `$named`, kterou už řekla věta odmítnutí; prázdná, když žádná další není.
+     * Věta se všemi dohodami, které mluví o provedení, kromě `$named`, kterou už řekla věta odmítnutí; prázdná, když
+     * žádná další není. Dohoda o komunikaci ({@see Reason::$says} `null`) o tom, jestli zpráva smí odejít, nemluví.
      */
     public function met(Decision $decision, ?Reason $named = null): string
     {
-        $others = array_filter($decision->reasons, fn (Reason $reason): bool => $reason !== $named);
+        $others = array_filter($decision->reasons, fn (Reason $reason): bool => $reason !== $named && $reason->says !== null);
 
         return $others === [] ? '' : sprintf(self::MET, implode(', ', array_map($this->item(...), $others)));
     }

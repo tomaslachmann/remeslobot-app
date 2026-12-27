@@ -88,15 +88,15 @@ final readonly class DraftLines
 
     /**
      * Položky verze nabídky `$revision` v pořadí jako položky konceptu: řádky z jediného čtení položek verze
-     * ({@see QuoteRevision::lines()}) převede {@see DraftLine::fromRow()} jako u konceptu faktury (úprava větou #1529
-     * i na kartě #1536).
+     * ({@see QuoteRevision::items()}) převede {@see DraftLine::fromRow()} jako u konceptu faktury (úprava větou #1529
+     * i na kartě #1536). Řádky slev mezi nimi nejsou: nejsou to položky a dopočítá je zápis verze (#2444).
      *
      * @return list<DraftLine>
      */
     public static function ofRevision(QuoteRevision $revision): array
     {
         /** @var list<StoredLine> $rows `quote_lines` mají sloupce položky konceptu se stejnými typy */
-        $rows = $revision->lines();
+        $rows = $revision->items();
 
         return array_map(DraftLine::fromRow(...), $rows);
     }

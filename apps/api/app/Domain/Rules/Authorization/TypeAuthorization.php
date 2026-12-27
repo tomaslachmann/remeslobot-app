@@ -26,7 +26,18 @@ final readonly class TypeAuthorization implements AreaPermissions
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
-        return $this->decide($actor, $type, fn (string $area, bool $needsSignature): Act => Act::ofArea($area, $personId, $needsSignature))->allowed();
+        return $this->ofGate($actor, $type, $personId)->allowed();
+    }
+
+    /**
+     * Rozhodnutí o úkonu typu `$type`, jak ho vidí brána: zápis v systému u zákazníka `$personId` ({@see Act::ofArea()}).
+     * Čte ho brána ({@see granted()}) i oznámení po úkonu, který pustila.
+     *
+     * @param  class-string  $type
+     */
+    public function ofGate(Actor $actor, string $type, ?string $personId): Decision
+    {
+        return $this->decide($actor, $type, fn (string $area, bool $needsSignature): Act => Act::ofArea($area, $personId, $needsSignature));
     }
 
     /**

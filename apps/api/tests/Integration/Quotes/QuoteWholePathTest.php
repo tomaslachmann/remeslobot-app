@@ -181,7 +181,7 @@ it('„dlažba je za 1 300“ po odeslání: nová verze, nová karta, nová zpr
     $token = ($this->token)();
     $oldForm = PortalForms::find($this, $token, 'accept') ?? throw new LogicException('Přijetí stránka nenabízí.');
 
-    $cheaper = [['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 1300, 'price_list_item_id' => null, 'vat_code' => null], $this->lines[1]];
+    $cheaper = [['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 1300, 'price_list_item_id' => null, 'vat_code' => null, 'line_key' => 1], [...$this->lines[1], 'line_key' => 2]];
     ($this->draft)('Dlažba je za 1 300.', $cheaper, $quote);
 
     // Zákazník dál vidí odeslanou verzi; koncept druhé verze nic nezměnil.

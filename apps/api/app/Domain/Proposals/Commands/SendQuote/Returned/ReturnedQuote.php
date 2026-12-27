@@ -6,6 +6,8 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ReturnedQuoteQuestions;
 use App\Domain\Quotes\Events\QuoteEditDiscarded;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\SentQuotes;
@@ -20,8 +22,10 @@ use Illuminate\Database\Eloquent\Builder;
  * 25. 12. 2026: „Nabídnout poslat původní (Doporučeno)“). Podpis otázka nechce: tuhle verzi už řemeslník podepsal.
  *
  * Cena, která se vrátí jinak než zahozením úpravy (nová verze se stejnou cenou), sem nepatří: nová verze je nová zpráva.
+ *
+ * Dokud otázka čeká, Bára tutéž nabídku nepřipomene ({@see ReturnedQuoteQuestions}, #2522).
  */
-final readonly class ReturnedQuote implements ReturnedMatter
+final readonly class ReturnedQuote implements ReturnedMatter, ReturnedQuoteQuestions
 {
     public const string NAME = 'quote';
 
@@ -55,9 +59,7 @@ final readonly class ReturnedQuote implements ReturnedMatter
     {
         $key = self::sentKey($matterId);
 
-        return $stopped->where(fn (Builder $about) => $about->where('idempotency_key', $key)
-            ->orWhere(fn (Builder $reply) => $reply->whereNull('template')->whereNotNull('proposal_id')->whereJsonContains('claims', [['quote_id' => $matterId]])))
-            ->orderByRaw('(idempotency_key is not distinct from ?) desc', [$key]);
+        return self::about($stopped, $matterId, $key)->orderByRaw('(idempotency_key is not distinct from ?) desc', [$key]);
     }
 
     /** Odpověď s cenou na dotaz odpovídá; „Posílám nabídku“ ({@see QuoteSentTemplate}) ne. */
@@ -79,6 +81,24 @@ final readonly class ReturnedQuote implements ReturnedMatter
     public function note(RoomMessage $message): string
     {
         return $this->question->waits($message) ? self::NOTE : '';
+    }
+
+    public function waitingOn(string $quoteId): ?Proposal
+    {
+        return $this->question->waitingAmong(self::about(RoomMessage::query(), $quoteId, self::sentKey($quoteId)));
+    }
+
+    /**
+     * Ze zpráv `$messages` „Posílám nabídku“ pod klíčem `$sentKey` a schválené odpovědi s cenou nabídky `$quoteId`
+     * ({@see self::messages()}).
+     *
+     * @param  Builder<RoomMessage>  $messages
+     * @return Builder<RoomMessage>
+     */
+    private static function about(Builder $messages, string $quoteId, string $sentKey): Builder
+    {
+        return $messages->where(fn (Builder $about) => $about->where('idempotency_key', $sentKey)
+            ->orWhere(fn (Builder $reply) => $reply->whereNull('template')->whereNotNull('proposal_id')->whereJsonContains('claims', [['quote_id' => $quoteId]])));
     }
 
     /** Klíč zprávy „Posílám nabídku“ s poslední odeslanou verzí; nabídka bez odeslané verze žádnou takovou zprávu nemá. */

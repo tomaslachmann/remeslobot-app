@@ -16,7 +16,6 @@ it('na zakázce jde z věty navrhnout jen „zeptej se“; na člověku každá 
         ->and($reason ?? AutonomyKind::ALLOW_ON_JOB)->toBe(AutonomyKind::ALLOW_ON_JOB);
 })->with([
     'zakázka, „zeptej se“' => [JobScopeType::class, 'ask', true],
-    'zakázka, „dej vědět“' => [JobScopeType::class, 'do_and_tell', false],
-    'zakázka, „sama“' => [JobScopeType::class, 'alone', false],
-    'člověk, „dej vědět“' => [PersonScopeType::class, 'do_and_tell', true],
+    'zakázka, „jednej sama“' => [JobScopeType::class, 'act', false],
+    'člověk, „jednej sama“' => [PersonScopeType::class, 'act', true],
 ]);

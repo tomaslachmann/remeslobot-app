@@ -26,8 +26,9 @@ use Tests\Support\Rules;
  * a vlastní zpráva o nabídce z myšlení nad zakázkou. Dvojice dohod drží `WatcherOwnTextAgreementsTest`
  * a `AutonomyAgreementsTest` (úroveň), zákaz na zakázce `NeverInitiateJobScopeTest`.
  *
- * Dohody: zprávy vlastními slovy „sama“ (firma), peníze „zeptej se“ (firma), Novákovi nabídky připomínej „dej vědět“
- * (člověk) a u scénáře 12 zákaz psát na jeho zakázce.
+ * Dohody: zprávy vlastními slovy „sama“ bez oznámení (firma), peníze „zeptej se“ (firma), Novákovi nabídky připomínej
+ * „sama“ s oznámením (člověk) a u scénáře 12 zákaz psát na jeho zakázce. Sloupec „Dnes“ je stav před etapou 2, kdy ticho
+ * nesla úroveň `alone` a oznámení úroveň `do_and_tell`; od etapy 2 (#2537) ho nese dohoda o komunikaci (`notify`).
  *
  * | Scénář | Dnes | Cíl | Etapa |
  * |---|---|---|---|
@@ -45,8 +46,10 @@ const CROSSING_TEXT = 'Dobrý den, připomínám nabídku na podlahu. Hodí se v
 beforeEach(function () {
     ['company' => $this->company, 'agreed' => $this->agreed, 'novak' => $this->novak, 'room' => $this->room, 'job' => $this->job] = QuoteFollowUps::scene();
     $this->quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
-    // Zprávy „sama“ a peníze „zeptej se“ pro celou firmu; peníze tím ukončí výchozí „nabídky připomínej sama“.
-    QuoteFollowUps::agree($this->company, $this->agreed, ['messages' => 'alone', 'money' => 'ask']);
+    // Zprávy „sama“ bez oznámení a peníze „zeptej se“ pro celou firmu; peníze tím ukončí výchozí „nabídky připomínej sama“.
+    // Po převodu (etapa 2, #2537) nese ticho zúžená dohoda o komunikaci, dřív ho nesla úroveň `alone`.
+    QuoteFollowUps::agree($this->company, $this->agreed, ['messages' => 'act', 'money' => 'ask']);
+    Rules::agreeInitiatedNotify($this->company, 'log', 'messages');
 });
 
 afterEach(function () {
@@ -73,13 +76,13 @@ function crossingSent(Company $company, string $room): array
 
 // Od etapy 2 (#2537): odmítnutí jmenuje všechny čtyři dohody, které se u zprávy potkaly, ne jen tu, která zastavila.
 it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce, i když ji ostatní dohody dovolují, a odmítnutí jmenuje všechny čtyři dohody', function () {
-    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'quote_follow_ups']));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
 
     $model = crossingOwnText($this->company, $this->job, stopped: true);
 
     $met = sprintf(AgreementReasons::MET, implode(', ', [
-        sprintf(AgreementReasons::ITEM, 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.', 'Jan Novák, +420 777 123 456'),
+        sprintf(AgreementReasons::ITEM, 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.', 'Jan Novák, +420 777 123 456'),
         sprintf(AgreementReasons::OVERRULED, 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.', 'celá firma'),
         sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.', 'celá firma'),
     ]));
@@ -89,9 +92,10 @@ it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce,
 })->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.
-it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda, se zprávami se kříží a platí přísnější z obou', function (?string $novak, array $sent, array $cards) {
-    if ($novak !== null) {
-        Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => $novak, 'area' => 'quote_follow_ups']));
+it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda, se zprávami se kříží a platí přísnější z obou', function (?string $notify, array $sent, array $cards) {
+    if ($notify !== null) {
+        Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
+        Rules::agreeInitiatedNotify($this->company, $notify, 'quote_follow_ups', 'person', $this->novak);
     }
 
     crossingOwnText($this->company, $this->job);
@@ -99,15 +103,16 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
     expect(crossingSent($this->company, $this->room))->toBe($sent)
         ->and(QuoteFollowUps::cards($this->company))->toBe($cards);
 })->with([
-    'Novákovi nabídky „dej vědět“' => ['do_and_tell', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
-    'Novákovi nabídky „sama“' => ['alone', [CROSSING_TEXT], []],
+    'Novákovi nabídky „sama“ a „dávej vědět“' => ['alert', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
+    'Novákovi nabídky „sama“ a „nedávej vědět“' => ['log', [CROSSING_TEXT], []],
     'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, '„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“')]]],
 ])->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): zákaz drží i výslovně povolenou užší oblast. Že to řemeslníkovi nikdo neřekne, je chyba #2548.
 it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“ a nakonec „o penězích nepiš“: připomenutí neodejde ani na kartu', function (bool $banned, int $sent) {
     Outbound::at('2026-11-23 10:05');
-    QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'alone']);
+    QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'act']);
+    Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups');
     if ($banned) {
         Outbound::at('2026-11-23 10:10');
         Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));

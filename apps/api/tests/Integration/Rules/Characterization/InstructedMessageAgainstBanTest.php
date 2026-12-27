@@ -58,7 +58,7 @@ it('scénář 24: pokyn „napiš Novákové“ proti vlastnímu zákazu Bára o
 
     $refused = TradesmanWriting::NEVER.sprintf(AgreementReasons::MET, implode(', ', [
         sprintf(AgreementReasons::ITEM, 'Sama nezahajuj zprávy o ostatním.', 'Jana Nováková, +420 777 555 444'),
-        sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.', 'celá firma'),
+        sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.', 'celá firma'),
     ]));
     expect(ReplyTurns::results($first))->toBe([[$refused, true]])
         ->and(ReplyTurns::results($second))->toBe([[$refused, true]])

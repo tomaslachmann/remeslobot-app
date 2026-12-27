@@ -93,7 +93,7 @@ beforeEach(function () {
     $this->novak = Jobs::load($company, $this->job)->customer_person_id;
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
     // Dohoda o vystavení faktur; vrátí ID verze. Další tah je o minutu později, ať ji jde i nahradit.
-    $this->agree = function (string $scope, ?string $id, string $level = AutonomyKind::DO_AND_TELL, ?string $supersedes = null) use ($company): string {
+    $this->agree = function (string $scope, ?string $id, string $level = AutonomyKind::ACT, ?string $supersedes = null) use ($company): string {
         $version = Rules::id(Rules::agree($company, AutonomyKind::NAME, $scope, $id, Rules::COMPOSED, ['level' => $level, 'area' => 'money'], supersedes: $supersedes));
         $this->travel(1)->minutes();
 
@@ -211,7 +211,7 @@ it('bez dohody, která na zákazníka platí, karta čeká na podpis jako dnes',
     'dohoda bez podpisu' => [function (mixed $test): void {
         // Akce dohod ji nezapíše, proto surový řádek.
         $row = Rules::row($test->company, Rules::identity($test->company), AutonomyKind::NAME, 'Faktury vystavuj sama.', '['.now()->toIso8601String().',)', 'person', $test->novak);
-        Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "do_and_tell", "area": "money"}']));
+        Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "act", "area": "money"}']));
     }],
 ]);
 
@@ -456,7 +456,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     TradesmanTurns::ask($this->scene, 'Novákovi faktury vystavuj sama.', [
         Reply::withToolCall('propose_rule', [
             'about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Novákovi faktury vystavuj sama.',
-            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->novak), 'params' => ['level' => 'do_and_tell', 'area' => 'money'],
+            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->novak), 'params' => ['level' => 'act', 'area' => 'money'],
         ], id: 'call_rule'),
         Reply::withText('Potvrď mi to.'),
     ]);
@@ -468,7 +468,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     invoiceByAgreementTurn($this);
 
     expect($card->requires_signature)->toBeTrue()
-        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“ Platí pro: ')
+        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.“ Platí pro: ')
         ->and(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });

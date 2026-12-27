@@ -45,7 +45,7 @@ beforeEach(function () {
 // Od etapy 2 (#2537): samostatnost jde domluvit i na zakázce a „zeptej se“ na ní přebije povolení firmy jen u úkonu o ní.
 it('scénář 15: dohodu o samostatnosti zápis přijme i na rozsahu zakázky a brána se pak u zákazníka té zakázky zeptá', function () {
     $company = $this->scene->company;
-    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']));
+    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     $other = People::create($company, 'Petr Dvořák', '+420777000222');
     $assistant = Actor::assistantFor($company->id, $this->scene->workerId);
     $before = app(RiskPolicy::class)->decide($assistant, HoldAppointment::class, $this->scene->customerId)->verdict;
@@ -63,9 +63,9 @@ it('scénář 15: dohodu o samostatnosti zápis přijme i na rozsahu zakázky a 
 it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle podepsaného povolení; s nepodepsaným brána jen navrhne a faktura zůstane konceptem', function (bool $signed, Verdict $verdict, array $outcome, string $state) {
     $company = $this->scene->company;
     if ($signed) {
-        Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell']));
+        Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act']));
     } else {
-        Rules::run($company, new InsertRow('rule_versions', [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama a dej vědět.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'do_and_tell'])]));
+        Rules::run($company, new InsertRow('rule_versions', [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'act'])]));
     }
     $novak = People::create($company, 'Jan Novák', '+420777000111');
     $invoice = DocumentDrafts::create($company, job: Jobs::create($company, $novak));

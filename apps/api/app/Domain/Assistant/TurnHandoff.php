@@ -15,6 +15,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Quotes\Discount\Discounts;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -31,8 +32,8 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TurnHandoff
 {
-    /** Pole tématu, která dělají z předání jinou věc, když se liší od čekající karty ({@see waiting()}). */
-    private const array SAID = ['requested_discount_bp', 'quote_id', 'quote_revision_id'];
+    /** Pole tématu, která vedle výše slevy dělají z předání jinou věc, když se liší od čekající karty ({@see waiting()}). */
+    private const array SAID = ['quote_id', 'quote_revision_id'];
 
     public function __construct(
         private Proposals $proposals,
@@ -87,7 +88,7 @@ final readonly class TurnHandoff
     {
         $kind = $topic['topic_kind'] ?? null;
         $keyed = DecisionTopic::of($topic);
-        $said = array_filter(array_intersect_key($topic, array_flip(self::SAID)), fn (mixed $value): bool => $value !== null);
+        $said = array_filter(array_intersect_key($topic, array_flip([...self::SAID, ...Discounts::fields(Discounts::REQUESTED)])), fn (mixed $value): bool => $value !== null);
 
         return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $said): bool {
             $payload = $origin->payload;

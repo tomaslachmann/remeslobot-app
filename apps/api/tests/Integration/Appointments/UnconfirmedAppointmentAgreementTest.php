@@ -35,7 +35,7 @@ use Tests\Support\Rules;
  *
  * | situace po lhůtě | výsledek |
  * |---|---|
- * | výchozí dohody nové firmy („jednej sama a dej vědět“) | uvolněný, jedno oznámení, žádná otázka |
+ * | výchozí dohody nové firmy („jednej sama“) | uvolněný, jedno oznámení, žádná otázka |
  * | „zeptej se“ u toho zákazníka, ve firmě výchozí dohoda | držený, otázka, žádné oznámení |
  * | žádná dohoda | držený, otázka |
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
@@ -120,7 +120,7 @@ it('s výchozí dohodou nové firmy Bára termín po lhůtě uvolní a řemesln�
 it('„jednej sama“ termín uvolní a řekne to stejně; mužský asistent mluví v mužském rodě', function () {
     FixedPersonas::use(new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal));
     $scene = Appointments::scene();
-    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']));
+    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     unconfirmedDeadlinePassed();
     unconfirmedConsumers();

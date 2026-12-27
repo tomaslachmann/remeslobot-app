@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\CardPreview;
 
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -48,6 +49,8 @@ final class DocumentCardPreview
             'vat_rate_bp' => $row['vat_rate_bp'] ?? null,
             'vat_estimated' => $estimated,
             'total' => $computed['total'] ?? null,
+            // Řádek slevy tvoří kód (#2444): karta ho ukáže, ale upravit ho nejde a mezi upravené položky se neposílá.
+            ...(($row['origin'] ?? null) === QuoteLine::DISCOUNT ? ['discount' => true] : []),
         ];
     }
 

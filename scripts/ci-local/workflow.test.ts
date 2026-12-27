@@ -128,3 +128,10 @@ test('concurrency z ci.yml lokální CI přijme a ignoruje', (t) => {
     ['check'],
   );
 });
+
+test('job integration se lokálně vynechá, jen když na Actions běží mimo PR a push', (t) => {
+  const yaml = (condition: string) => `${oneJob('      - run: a\n')}  integration:\n    if: ${condition}\n    strategy: {}\n`;
+  const jobs = loadWorkflow(workflow(t, yaml("${{ github.event_name != 'pull_request' && github.event_name != 'push' }}")), context);
+  assert.deepEqual(jobs.map((job) => job.name), ['check']);
+  assert.throws(() => loadWorkflow(workflow(t, yaml('always()')), context), /vynechá jen job mimo PR a push/);
+});

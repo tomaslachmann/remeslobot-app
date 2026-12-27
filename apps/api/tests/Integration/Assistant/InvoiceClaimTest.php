@@ -94,7 +94,7 @@ const INVOICE_CLAIM_SENTENCE = 'Faktura 2026000001 je na '.INVOICE_CLAIM_AMOUNT;
 
 const INVOICE_CLAIM_PHRASE = INVOICE_CLAIM_SENTENCE.'.';
 
-const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět.';
+const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama.';
 
 // Review #1933 L2: řemeslník z oznámení ví, co přesně odešlo.
 const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Dobrý den. Faktura 2026000001 je na 15 130 Kč, splatná 19. listopadu.“';
@@ -202,7 +202,7 @@ it('po zákazu dohody o faktuře i s dohodou jen o penězích jde odpověď s fa
     // Oblast peněz tvrzení nedeklaruje: ani „sama“ v penězích odpověď s fakturou nepustí.
     'o faktuře ukončená, ve věcech o penězích sama' => [function (string $facts) {
         invoiceClaimEnd($facts);
-        Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ALONE, 'area' => MoneyArea::NAME]));
+        Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => MoneyArea::NAME]));
     }],
 ]);
 
@@ -228,7 +228,7 @@ it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schv�
         ->and(array_column(Rules::allInEffect($this->scene->company, AutonomyKind::NAME, Rules::customer($this->scene->customerId)), 1))->toContain($agreement)
         ->and($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith($body);
 })->with([
-    'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Dobrý den. '.INVOICE_CLAIM_PHRASE],
+    'bez dohody: udělej a řekni' => [false, AutonomyKind::ACT, INVOICE_CLAIM_AGREEMENT, 'Dobrý den. '.INVOICE_CLAIM_PHRASE],
     'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce, splatnosti a položkách vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
 ]);
 

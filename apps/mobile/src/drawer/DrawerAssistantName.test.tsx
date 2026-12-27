@@ -99,7 +99,7 @@ it('Dohody mluví o Tomášovi jeho jménem, tvary a v mužském rodě', async (
 
   expect(all).toContain('Na čem jsme se domluvili. Měníš to větou Tomášovi.');
   expect(all).toContain('1 · Co smí Tomáš sám');
-  expect(all).toContain('Zprávy vlastními slovy, sám');
+  expect(all).toContain('Zprávy vlastními slovy, Jednej sám');
   expect(all).toContain('3 · Co se naučil');
   expect(all).toContain('Řekni „tohle zapomeň“ a Tomáš to smaže.');
   expect(all).toContain('Platbu, dobropis ani změnu ceníku nikdy nepotvrdí sám');

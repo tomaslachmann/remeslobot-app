@@ -5,7 +5,6 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Execution;
-use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\Judgement;
 use App\Domain\Rules\Authorization\Reason;
@@ -26,8 +25,7 @@ use App\Domain\Rules\Scopes\Job\PossibleJobs;
  *   otevřené zakázce zákazníka ({@see PossibleJobs}); povolení na zakázce se nepoužije (invariant 2).
  * - Důvody jmenují každou dohodu, která o úkonu mluví, i tu, kterou přebila konkrétnější (scénář 12).
  *
- * Úroveň „sama“ navíc ztiší oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (vlastní text #2023, šablona
- * #56). Úkon z brány oznamuje vždy.
+ * O tom, jestli o úkonu dá vědět, nemluví: to říká dohoda o komunikaci (`NotifyJudge`).
  */
 final readonly class AutonomyJudge implements Judge
 {
@@ -64,9 +62,8 @@ final readonly class AutonomyJudge implements Judge
             // Povolení nepokrývá všechny lidi úkonu: o provedení nerozhodne a Bára se zeptá jako bez dohody.
             return new Judgement(new Reason(null, $decides->rule, $decides->personId), others: array_values($reasons));
         }
-        $alone = array_all($governing, fn (RuleInEffect $rule): bool => AutonomyKind::levelOf($rule->params) === AutonomyKind::ALONE);
 
-        return new Judgement($decides, $alone && $act->initiatesMessage() ? Inform::Log : null, array_values($reasons));
+        return new Judgement($decides, others: array_values($reasons));
     }
 
     /**
@@ -79,7 +76,7 @@ final readonly class AutonomyJudge implements Judge
     {
         $layers = $this->rules->layersFor($personId, $jobId);
         $rule = $layers === null ? null : $this->rules->governing($layers, (string) $act->area, $act->topic);
-        if ($layers === null || $rule === null || ($act->needsSignedAgreement && ! $rule->signed)) {
+        if ($layers === null || $rule === null || ($act->needsSignedAgreement && ! $rule->signed))) {
             return null;
         }
         foreach ($this->rules->met($layers, (string) $act->area, $act->topic) as $met) {

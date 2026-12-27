@@ -76,6 +76,8 @@ final readonly class QuoteCardLines implements CardLineEditor
     /**
      * Obsah nové verze z položek `$lines`, oceněných jako úprava větou, s platností a způsobem platby verze `$revision`.
      * U zastaralé verze (`$stale`) odmítnutí položky nebo sazby vrátí obsah, který akce nezapíše: konflikt má přednost.
+     * Karta položky jen přepisuje na místě, takže každá pokračuje v položce na stejném pořadí a nese její klíč řádku:
+     * slevy verze zůstanou, sleva na položku i po přejmenování, a řádky slev dopočítá zápis znovu (#2444).
      *
      * @param  list<DraftLine>  $lines
      *
@@ -85,7 +87,8 @@ final readonly class QuoteCardLines implements CardLineEditor
     {
         $prices = CompanyPrices::current([]);
         try {
-            return DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::from($revision->payment_method))->quoteContent($revision->valid_until);
+            return DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::from($revision->payment_method))->quoteContent($revision->valid_until)
+                ->continuing(array_map(fn (array $row): ?int => is_int($row['line_key'] ?? null) ? $row['line_key'] : null, $revision->items()));
         } catch (Rejection $rejection) {
             return $stale ? self::unwritten($revision) : throw $rejection;
         }

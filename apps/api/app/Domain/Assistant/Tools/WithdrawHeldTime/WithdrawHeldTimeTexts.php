@@ -13,7 +13,7 @@ use App\Domain\Assistant\Tools\CustomerJobs;
 final class WithdrawHeldTimeTexts
 {
     public const string DESCRIPTION = 'Zavolej, když zákazník jasně odvolal svůj termín, který čeká na potvrzení řemeslníka (třeba ho podržel a teď ho nechce). '
-        .'Termín uvolníš, karta termínu se řemeslníkovi stáhne a řemeslník dostane zprávu. '
+        .'Termín uvolníš, karta termínu se řemeslníkovi stáhne a řemeslník se o tom dozví podle dohody. '
         .'Když zákazník jen váhá nebo odvolání není jasné, nevolej ho. Domluvený termín tím nezrušíš.';
 
     public const string STARTS_AT = 'Začátek čekajícího termínu, který zákazník odvolal, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00.';

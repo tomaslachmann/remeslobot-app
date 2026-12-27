@@ -12,7 +12,14 @@ const texts = proposalTexts.handoff;
 
 /** Věta podle tématu předání (#712). Výše slevy může chybět, zákazník ji nemusel říct. */
 const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kind']>]: SentenceOf } = {
-  discount: ({ requested_discount_bp: basisPoints = null }) => (basisPoints === null ? texts.discount : texts.discountOf(percentOf(basisPoints))),
+  // V procentech, nebo v korunách (#2444); server posílá nejvýš jedno.
+  discount: ({ requested_discount_bp: basisPoints = null, requested_discount_amount: hellers = null }) => {
+    if (basisPoints !== null) {
+      return texts.discountOf(percentOf(basisPoints));
+    }
+
+    return hellers === null ? texts.discount : texts.discountOf(amountOf(hellers));
+  },
   complaint: () => texts.complaint,
   work_date: () => texts.workDate,
   // Faktura je na kartě, jen když má zákazník právě jednu nezaplacenou (#1522); jinak věta bez čísla a částky.

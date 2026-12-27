@@ -10,6 +10,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\CustomerPaymentQuestions;
+use App\Domain\Quotes\Discount\Discount;
 
 /**
  * Zákazník se ozval k úhradě nezaplacené faktury (#1522; zakladatel 22. 12. 2026: „Ano, jedna karta o platbě“):
@@ -40,12 +41,12 @@ final readonly class PaymentTopic implements CustomerTopic
         return false;
     }
 
-    public function questionSuffices(?int $requestedBp): bool
+    public function questionSuffices(?Discount $requested): bool
     {
         return false;
     }
 
-    public function questionFields(?int $requestedBp, ?string $quoteId): array
+    public function questionFields(?Discount $requested, ?string $quoteId): array
     {
         return [];
     }

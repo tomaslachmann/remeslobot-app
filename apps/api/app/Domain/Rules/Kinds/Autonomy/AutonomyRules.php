@@ -55,7 +55,7 @@ final readonly class AutonomyRules implements AreaGrants
 
     /**
      * Co model ví o své samostatnosti pro cíl `$target`, na jednom místě pro tah řemeslníka, složku myšlení i čtení člověka
-     * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama, s úrovní (`do_and_tell`, `alone`); je-li z dohody,
+     * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama (úroveň `act`); je-li z dohody,
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
      * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
      * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
@@ -179,7 +179,7 @@ final readonly class AutonomyRules implements AreaGrants
         $replaced = array_find($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === $area);
 
         // Větu dohody skládá druh z parametrů sám.
-        return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::DO_AND_TELL, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId,
+        return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId,
             ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)));
     }
 
@@ -198,7 +198,7 @@ final readonly class AutonomyRules implements AreaGrants
      */
     private function contradicted(string $area, array $onScope): array
     {
-        return array_values(array_filter($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::relation(['level' => AutonomyKind::DO_AND_TELL, 'topic' => $area], $rule->params, 'level', $this->areas) === AgreementRelation::Contradicts));
+        return array_values(array_filter($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::relation(['level' => AutonomyKind::ACT, 'topic' => $area], $rule->params, 'level', $this->areas) === AgreementRelation::Contradicts));
     }
 
     /**
@@ -212,14 +212,9 @@ final readonly class AutonomyRules implements AreaGrants
     }
 
     /**
-     * Jediná definice, která dohoda z vrstev `$layers` rozhoduje o úkonu oblasti `$area` s tématem `$topic` (vlastní
-     * zpráva), v tahu i u Hlídače. Bez tématu (šablona) rozhoduje dohoda o oblasti úkonu.
-     *
-     * - Téma je `$area` nebo je uvnitř ní (potvrzení přijetí ve zprávách): nejkonkrétnější dohoda o tématu (zakladatel
-     *   25. 12. 2026: „Platí nejkonkrétnější dohoda“). Totéž platí uvnitř tématu: nabídky v penězích.
-     * - Téma je jinde (zprávy a termíny): dohody se kříží, konkrétnější není žádná a platí přísnější z dohody o `$area`
-     *   a z dohody o tématu. Hlas má i dohoda „ve všem“. Bez dohody o `$area` se parťák zeptá, ať o tématu platí cokoli
-     *   (`null`); bez dohody o tématu rozhoduje dohoda o `$area`.
+     * Která dohoda z vrstev `$layers` rozhoduje o úkonu oblasti `$area` s tématem `$topic` (vlastní zpráva), v tahu i u
+     * Hlídače ({@see AreaAgreements::governing()}). Kde se dohody kříží, platí přísnější; bez dohody o `$area` se parťák
+     * zeptá, ať o tématu platí cokoli.
      *
      * TODO(#56): rozpor dohod parťák řemeslníkovi řekne a navrhne řešení (zakladatel 26. 12. 2026: „Musí to říct
      * řemeslníkovi a navrhnout řešení“); vlastní ticket.
@@ -228,13 +223,7 @@ final readonly class AutonomyRules implements AreaGrants
      */
     public function governing(array $layers, string $area, ?string $topic): ?RuleInEffect
     {
-        if (! $this->crosses($area, $topic)) {
-            return $this->deciding($layers, $topic ?? $area);
-        }
-        $own = $this->deciding($layers, $area);
-        $spoken = $this->deciding($layers, (string) $topic);
-
-        return $own === null || $spoken === null ? $own : self::stricter($spoken, $own);
+        return AreaAgreements::governing($layers, $area, $topic, $this->areas, self::stricter(...));
     }
 
     /**
@@ -258,7 +247,7 @@ final readonly class AutonomyRules implements AreaGrants
     /** Je téma `$topic` mimo oblast úkonu `$area`: není to ona ani její část ({@see MessageAreas::covering()})? */
     private function crosses(string $area, ?string $topic): bool
     {
-        return $topic !== null && ! in_array($area, $this->areas->covering($topic), true);
+        return AreaAgreements::crosses($area, $topic, $this->areas);
     }
 
     /** Dohoda s přísnější úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); při shodě `$rule`. */

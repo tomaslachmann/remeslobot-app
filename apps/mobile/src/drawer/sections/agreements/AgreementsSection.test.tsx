@@ -72,9 +72,9 @@ it('každá položka čtečce řekne, co je, a hned za ní je „Změnit“', as
   const after = (label: string) => labels[labels.indexOf(label) + 1];
 
   for (const label of [
-    'Termíny, udělá a řekne',
-    'Zprávy vlastními slovy, sama',
-    'Peníze, vždy se zeptá',
+    'Termíny, Jednej sama',
+    'Zprávy vlastními slovy, Jednej sama',
+    'Peníze, Zeptej se mě',
     '„Nabídky urguj po pěti dnech.“, z tvé věty · celá firma · 3. 9. · řídím se tím',
     '„Tchánovi nikdy nepřipomínej.“, z tvé věty · Josef Novák · 12. 10. · platí natvrdo',
     '„Zákazníkům piš jen ve všední dny 8–18.“, výchozí · celá firma · 1. 11. · platí natvrdo',
@@ -152,7 +152,7 @@ it('pravidlo z jiného roku nese rok; neznámý původ pravidla slovo nemá, ale
 });
 
 it('když server poslal samostatnost, kterou aplikace nezná, oddíl se neukáže a netvrdí „Na všechno se ptám“', async () => {
-  const { screen } = await openAgreements(serving({ ...emptyAgreements, autonomy: [{ area: 'weather', level: 'alone', allows: true }] }));
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, autonomy: [{ area: 'weather', level: 'act', allows: true }] }));
 
   expect(headingsOf(screen)).toEqual(['Dohody', '1 · Pravidla', '2 · Co se naučila', '3 · Pevné hranice']);
   expect(textsOf(screen)).not.toContain('Na všechno se ptám');
@@ -204,31 +204,31 @@ it('oblast nebo úroveň, kterou aplikace nezná, se přeskočí; úroveň, kter
     serving({
       ...emptyAgreements,
       autonomy: [
-        { area: 'appointments', level: 'do_and_tell', allows: false },
-        { area: 'weather', level: 'alone', allows: true },
+        { area: 'appointments', level: 'act', allows: false },
+        { area: 'weather', level: 'act', allows: true },
         { area: 'messages', level: 'brand_new_level', allows: true },
       ],
     }),
   );
 
-  expect(labelsOf(screen)).toContain('Termíny, zatím se stejně zeptá, udělá a řekne');
+  expect(labelsOf(screen)).toContain('Termíny, zatím se stejně zeptá, Jednej sama');
   expect(changeButtons(screen)).toHaveLength(1);
   expect(textsOf(screen)).not.toContain('Na všechno se ptám');
 });
 
-it('oblasti bez dohody server pošle s úrovní ask: ukážou se jako „vždy se zeptá“ bez poznámky „zatím se stejně zeptá“', async () => {
+it('oblasti bez dohody server pošle s úrovní ask: ukážou se jako „Zeptej se mě“ bez poznámky „zatím se stejně zeptá“', async () => {
   const { screen } = await openAgreements(
     serving({
       ...emptyAgreements,
       autonomy: [
-        { area: 'appointments', level: 'do_and_tell', allows: true },
+        { area: 'appointments', level: 'act', allows: true },
         { area: 'money', level: 'ask', allows: false },
         { area: 'messages', level: 'ask', allows: false },
       ],
     }),
   );
 
-  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Termíny, udělá a řekne', 'Peníze, vždy se zeptá', 'Zprávy vlastními slovy, vždy se zeptá']));
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Termíny, Jednej sama', 'Peníze, Zeptej se mě', 'Zprávy vlastními slovy, Zeptej se mě']));
   expect(labelsOf(screen).some((label) => label.includes('zatím se stejně zeptá'))).toBe(false);
   expect(textsOf(screen)).not.toContain('Na všechno se ptám');
 });

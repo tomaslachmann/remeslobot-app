@@ -41,7 +41,7 @@ final readonly class RiskDecision
 
     public static function executeAndNotify(string $riskClass): self
     {
-        return new self(Verdict::ExecuteAndNotify, $riskClass, 'Řemeslník oblast povolil: provede se a řemeslník dostane zprávu.', granted: true);
+        return new self(Verdict::ExecuteAndNotify, $riskClass, 'Řemeslník oblast povolil: provede se a řemeslník se o tom dozví podle dohody.', granted: true);
     }
 
     public static function propose(string $riskClass): self

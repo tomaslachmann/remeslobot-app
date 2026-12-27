@@ -8,7 +8,7 @@ const failure = { test: 'it spočítá cenu', file: '/home/runner/work/r/r/apps/
 
 type Issue = { number: number; title: string; pull_request?: object };
 
-function run(issues: Issue[], result: string, failures: Failure[] | null = [], jobs: string | Error = 'suite / api (failure)\n') {
+function run(issues: Issue[], result: string, failures: Failure[] | null = [], jobs: string | Error = 'suite / api (failure)\n', unfinished: string[] = []) {
   const calls: string[][] = [];
   const api: Api = (args) => {
     calls.push(args);
@@ -19,7 +19,7 @@ function run(issues: Issue[], result: string, failures: Failure[] | null = [], j
     }
     return '';
   };
-  reportNightlyRun(api, { repo: 'owner/repo', url, runId: '1', attempt: '2', result, failures });
+  reportNightlyRun(api, { repo: 'owner/repo', url, runId: '1', attempt: '2', result, results: failures && { failures, unfinished } });
   const [list, ...rest] = calls;
   const writes = rest.filter((call) => !call[1]?.includes('/jobs?'));
   assert.match(list?.[1] ?? '', /state=open&creator=github-actions%5Bbot%5D/);
@@ -52,9 +52,19 @@ test('pád bez spadlých testů to řekne', () => {
   assert.match(body(run([], 'failure')[0]), /V přehledu není žádný padající test/);
 });
 
-test('nečitelný přehled tiket nezastaví a tiket to řekne', () => {
+test('tiket jmenuje nedoběhlé části vedle padajících testů', () => {
+  const part = 'test-failures-1-integration-2/integration-3';
+  const both = body(run([], 'failure', [failure], undefined, [part])[0]);
+  assert.match(both, /proces nedoběhl \(artefakt\/část\): `test-failures-1-integration-2\/integration-3`/);
+  assert.match(both, /Padající testy \(1\)/);
+  const only = body(run([], 'failure', [], undefined, [part])[0]);
+  assert.match(only, /proces nedoběhl/);
+  assert.doesNotMatch(only, /není žádný padající test/);
+});
+
+test('chybějící přehled tiket nezastaví a tiket to řekne', () => {
   const text = body(run([], 'failure', null)[0]);
-  assert.match(text, /chybí nebo není čitelný/);
+  assert.match(text, /Přehled padajících testů chybí/);
   assert.match(text, new RegExp(url));
 });
 

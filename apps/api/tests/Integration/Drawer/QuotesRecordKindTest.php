@@ -85,7 +85,7 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
         'customer_name' => 'Jan Novák',
     ])
         ->and($read['lines'])->toBe([[
-            'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => '350 Kč',
+            'line_key' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => '350 Kč',
             'vat_code' => null, 'vat_rate' => '0 %', 'origin' => 'said',
         ]])
         ->and($read['totals'])->toBe(['base' => '7 000 Kč', 'vat' => '0 Kč', 'total' => '7 000 Kč'])
@@ -142,9 +142,12 @@ it('úprava po odeslání je neodeslaná změna nad verzí, kterou zákazník vi
 
     $read = ($this->read)($this->sent);
 
+    // Položky rozpracované úpravy i s klíči řádků jsou vedle: sleva na položku a další úprava jdou do ní (#2444).
     expect($read['has_unsent_changes'])->toBeTrue()
         ->and($read['revision_no'])->toBe(1)
-        ->and($read['lines'][0]['name'])->toBe('Pokládka vinylu');
+        ->and($read['lines'][0]['name'])->toBe('Pokládka vinylu')
+        ->and(array_map(fn (array $line) => [$line['line_key'], $line['name'], $line['origin']], $read['unsent_lines']))->toBe([[2, 'Nový vinyl', 'said']])
+        ->and(($this->read)($this->draft))->not->toHaveKey('unsent_lines');
 });
 
 it('filtruje stav, zakázku a zákazníka a hledá názvem zakázky i jménem zákazníka', function () {

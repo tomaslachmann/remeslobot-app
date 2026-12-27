@@ -60,12 +60,17 @@ final readonly class QuoteInvoice
         if (! is_string($given) || trim($given) === '') {
             return null;
         }
+        $quoteId = QuoteJob::quoteIdOf($call);
+        $quote = $quoteId === null ? null : Quote::query()->find($quoteId);
+        // Nabídka zakázky se slevou: zákaz dřív než rada „pošli lines“, která by vedla jen k dalšímu odmítnutí.
+        $discounted = $quote === null ? null : InvoiceJob::discounted($quote->job_id);
+        if ($discounted !== null) {
+            return $discounted;
+        }
         $invoiceId = $call->input['invoice_id'] ?? null;
         if (($call->input['lines'] ?? null) !== null || (is_string($invoiceId) && trim($invoiceId) !== '') || ($call->input['without_job'] ?? false) === true) {
             return ToolOutcome::error(self::EXCLUSIVE);
         }
-        $quoteId = QuoteJob::quoteIdOf($call);
-        $quote = $quoteId === null ? null : Quote::query()->find($quoteId);
         if ($quote === null) {
             return ToolOutcome::error(self::NOT_FOUND);
         }

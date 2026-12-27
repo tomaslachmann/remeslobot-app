@@ -59,6 +59,22 @@ it('scénář 15: dohodu o samostatnosti zápis přijme i na rozsahu zakázky a 
         ->and(app(RiskPolicy::class)->decide($assistant, HoldAppointment::class, $other)->verdict)->toBe(Verdict::ExecuteAndNotify);
 })->group('agreements-kept');
 
+// Od etapy 2 (#2537): podpis podmiňuje jen povolení. „Zeptej se“ na zakázce podpis nemá a úkon s podpisem podrží stejně.
+it('scénář 15 u úkonu s podpisem: „zeptej se“ o penězích na zakázce podrží vystavení dokladu, které firma podepsaně povolila', function () {
+    $company = $this->scene->company;
+    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']));
+    $other = People::create($company, 'Petr Dvořák', '+420777000222');
+    $assistant = Actor::assistantFor($company->id, $this->scene->workerId);
+    $before = app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $this->scene->customerId)->verdict;
+
+    $onJob = CompanyActions::run($company, new AgreeRule(AutonomyKind::NAME, 'job', $this->scene->jobId, '', 'sentence', ['level' => 'ask', 'area' => 'money']), actor: Rules::tradesman($company));
+
+    expect($onJob->outcome)->toBe(Outcome::Ok)
+        ->and($before)->toBe(Verdict::ExecuteAndNotify)
+        ->and(app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $this->scene->customerId)->verdict)->toBe(Verdict::Propose)
+        ->and(app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $other)->verdict)->toBe(Verdict::ExecuteAndNotify);
+})->group('agreements-kept');
+
 // DRŽÍ i po etapě 2 (#2537): podpis nahradí jen dohoda, kterou řemeslník podepsal.
 it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle podepsaného povolení; s nepodepsaným brána jen navrhne a faktura zůstane konceptem', function (bool $signed, Verdict $verdict, array $outcome, string $state) {
     $company = $this->scene->company;

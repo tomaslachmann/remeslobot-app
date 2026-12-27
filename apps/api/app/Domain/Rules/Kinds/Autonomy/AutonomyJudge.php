@@ -15,7 +15,7 @@ use App\Domain\Rules\Scopes\Job\PossibleJobs;
 /**
  * Co o úkonu říká dohoda o samostatnosti ({@see AutonomyKind}, #1446): smí ho Bára provést sama, nebo se má zeptat.
  * Mluví jen o úkonu s oblastí; která dohoda rozhoduje, říká {@see AutonomyRules::governing()}. Úkon s podpisem
- * povolí jen dohoda, kterou řemeslník podepsal (#1617); nepodepsaná o něm neříká nic.
+ * povolí jen dohoda, kterou řemeslník podepsal (#1617); nepodepsané povolení o něm neříká nic, nepodepsané „zeptej se“ platí.
  *
  * - Rozhoduje se pro každého z lidí úkonu (příjemce, zákazník, za koho příjemce píše) a platí přísnější; komu dohoda
  *   chybí, u toho se Bára zeptá. Když chybí všem, druh neříká nic.
@@ -76,7 +76,8 @@ final readonly class AutonomyJudge implements Judge
     {
         $layers = $this->rules->layersFor($personId, $jobId);
         $rule = $layers === null ? null : $this->rules->governing($layers, (string) $act->area, $act->topic);
-        if ($layers === null || $rule === null || ($act->needsSignedAgreement && ! $rule->signed))) {
+        // Podpis podmiňuje jen povolení: „zeptej se“ je přísnější úroveň a platí i nepodepsané (scénář 15 u úkonu s podpisem).
+        if ($layers === null || $rule === null || ($act->needsSignedAgreement && ! $rule->signed && self::allows($rule))) {
             return null;
         }
         foreach ($this->rules->met($layers, (string) $act->area, $act->topic) as $met) {

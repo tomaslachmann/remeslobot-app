@@ -28,6 +28,7 @@ use Tests\Support\Rules;
  * | totéž, zákaz má i člověk | | zákaz, na rozsah se neptá | zákaz člověka |
  * | zpráva bez zakázky, rozsah nejistý (15) | firma zprávy „jednej sama“, na J „zeptej se“ | zeptá se | „zeptej se“ zakázky s nejistým rozsahem, firemní povolení |
  * | zpráva o J / o jiné zakázce / o J cizího zákazníka | | zeptá se / povoleno / povoleno | |
+ * | úkon s podpisem, rozsah nejistý (15) | firma podepsané povolení, na J nepodepsané „zeptej se“ | zeptá se | „zeptej se“ zakázky, firemní povolení |
  * | zpráva bez zakázky, rozsah nejistý | na J „jednej sama“, jinde nic | zeptá se: povolení na zakázce se nepoužije | žádné |
  * | zpráva kontaktní osobě za zákazníka | povolení jen u zákazníka | zeptá se: povolení nepokrývá všechny | dohoda bez hlasu o provedení |
  * | zpráva, kterou řemeslník pustil (24) | Novák: nepiš | povoleno | žádné |
@@ -133,6 +134,22 @@ it('scénář 15: „zeptej se“ na zakázce podrží zprávu o ní i zprávu s
         // Zakázka cizího zákazníka o zprávě nerozhoduje.
         ->and(scopeDecide($this->company, $act($this->job, $stranger))->allowed())->toBeTrue()
         ->and(scopeDecide($this->company, $act(null, $stranger)->withUncertainScope())->allowed())->toBeTrue();
+});
+
+it('scénář 15 u úkonu s podpisem: „zeptej se“ zakázky podpis nemá a úkon podrží i proti podepsanému povolení firmy', function () {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']);
+    $signedAct = fn (?string $job): Act => Act::initiatedMessage('money', null, false, $this->novak, jobId: $job, needsSignedAgreement: true);
+    $allowed = scopeDecide($this->company, $signedAct(null)->withUncertainScope());
+    Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
+
+    $uncertain = scopeDecide($this->company, $signedAct(null)->withUncertainScope());
+
+    expect($allowed->allowed())->toBeTrue()
+        ->and($uncertain->execution)->toBe(Execution::RequireApproval)
+        ->and(scopeReasons($uncertain))->toBe([['RequireApproval', 'job', false, true], ['Allow', 'company', false, false]])
+        ->and([$uncertain->reasons[0]->rule->signed, $uncertain->reasons[1]->rule->signed])->toBe([false, true])
+        ->and(scopeDecide($this->company, $signedAct($this->job))->execution)->toBe(Execution::RequireApproval)
+        ->and(scopeDecide($this->company, Act::ofArea('money', $this->novak, needsSignedAgreement: true))->execution)->toBe(Execution::RequireApproval);
 });
 
 it('povolení na zakázce platí jen pro úkon o ní: u nejistého rozsahu se nepoužije', function () {

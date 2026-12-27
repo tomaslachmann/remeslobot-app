@@ -33,15 +33,15 @@ function refusedWith(callable $run): string
     return '';
 }
 
-it('kalendář a kontakty z karty projdou kontrolou', function (string $access) {
+it('oznámení, kalendář a kontakty z karty projdou kontrolou', function (string $access) {
     app(GrantAccessCommand::class)->validate(GrantAccessCommand::input($access), new SubjectRef(ConversationSubject::NAME, 'u-1'));
 
     expect(true)->toBeTrue();
-})->with(['calendar', 'contacts']);
+})->with(['notifications', 'calendar', 'contacts']);
 
-it('oznámení a přesměrování hovorů z karty nejdou povolit', function (string $access) {
+it('přesměrování hovorů z karty nejde povolit', function (string $access) {
     expect(refusedWith(fn () => app(GrantAccessCommand::class)->validate(GrantAccessCommand::input($access), new SubjectRef(ConversationSubject::NAME, 'u-1'))))->toBe('invalid_payload');
-})->with(['notifications', 'call_forwarding']);
+})->with(['call_forwarding']);
 
 it('neznámý druh a karta mimo rozhovor se odmítnou', function () {
     $command = app(GrantAccessCommand::class);

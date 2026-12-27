@@ -5,7 +5,7 @@ import { searchKind } from './search/searchKind';
 
 /** Druh lišty: nápověda v poli, co stojí na jeho začátku a jak daleko od okraje. */
 export type AskBarKind = {
-  /** Nápověda v prázdném poli se jménem parťáka firmy ve 2. pádě (#457); čtečka ji čte jako popisek pole. */
+  /** Nápověda v prázdném poli; jméno parťáka firmy skloňuje z `Assistant` (#457); čtečka ji čte jako popisek pole. */
   readonly placeholder: (assistant: Assistant) => string;
   readonly Leading: ComponentType;
   readonly paddingStart: number;

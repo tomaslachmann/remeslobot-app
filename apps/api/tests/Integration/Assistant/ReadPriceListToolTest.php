@@ -288,7 +288,10 @@ it('základ nebo sazbu řečené až ke kartě přepočte do nové verze karty, 
     expect(($this->text)())->toContain($changed, $edited)
         ->and($result)->toContain($changed, 'Nepřepočítaly se', 'Doprava')
         ->and(($this->cards)())->toHaveCount(3)
-        ->and(($this->calls)())->toHaveCount(1);
+        ->and(($this->calls)())->toHaveCount(1)
+        // Přepočtená cena je pořád z fotky, řečená větou už ne.
+        ->and(($this->items)()['Montáž']->origin)->toBe(PriceListItemOrigin::Photo)
+        ->and(($this->items)()['Doprava']->origin)->toBe(PriceListItemOrigin::Conversation);
 
     // Oprava zpátky jde stejně: přepočtená cena pořád vychází z dokladu.
     ($this->read)($file, input: ['price_basis' => 'net', 'vat_code' => 'standard']);
@@ -312,6 +315,17 @@ it('základ a sazbu řečené postupně, každou jiným voláním, sečte', func
     'nejdřív sazba' => [21, ['vat_code' => 'reduced'], ['price_basis' => 'gross']],
     'doklad bez sazby' => [null, ['vat_code' => 'reduced'], ['price_basis' => 'gross']],
 ]);
+
+it('cena opravená větou už není z fotky a kartou fotky se potvrdí dál', function () {
+    ($this->read)($this->turns->png('oprava-ceny'), ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550)]));
+    ($this->edit)('Kotvení lišt', ['unit_price' => 99]);
+    ($this->answer)('approve');
+
+    expect(($this->items)()->map(fn ($item) => [$item->unit_price, $item->state, $item->origin])->all())->toBe([
+        'Kotvení lišt' => [9900, PriceListItemState::Confirmed, PriceListItemOrigin::Conversation],
+        'Montáž' => [55000, PriceListItemState::Confirmed, PriceListItemOrigin::Photo],
+    ]);
+});
 
 it('cenu opravenou větou nepřepočte, ani když se náhodou rovná jinému přepočtu z dokladu', function () {
     $file = $this->turns->png('shoda');

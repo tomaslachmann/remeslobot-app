@@ -48,7 +48,7 @@ final readonly class OfferAccessTool implements TurnTool
      */
     public const string OFFERED = 'Nabídka je u řemeslníka a čeká na jeho odpověď. Odmítnout ji může už teď, povolit jen v telefonu, větou ne. Přístup zatím nemáš.';
 
-    /** Druh bez „Povolit“ (oznámení, přesměrování hovorů). TODO(#746): změna textu pro model bez evalu. */
+    /** Druh bez „Povolit“ (přesměrování hovorů). TODO(#746): změna textu pro model bez evalu. */
     public const string OFFERED_NOT_ALLOWABLE = 'Nabídka je u řemeslníka a čeká na jeho odpověď. Odmítnout ji může už teď, povolit zatím ne: to aplikace ještě neumí. Přístup proto nemáš.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -70,7 +70,7 @@ final readonly class OfferAccessTool implements TurnTool
         .'text je jedna věta, co z toho bude mít on. Co s přístupem uvidíš a co ne, přidá karta sama, nepiš to. '
         .'Na nabídku ti může odpovědět i tady: „teď ne“ zapíšeš na její kartu. Povolit ho jde jen ťuknutím v telefonu, větou ne: '
         .'když řekne, že ho povoluje, na kartu nic nezapisuj, přístup nemáš, dokud ho v telefonu nepovolí, a řekni mu to po pravdě. '
-        .'Oznámení a přesměrování hovorů povolit zatím nejde ani v telefonu, aplikace to ještě neumí. Když výsledek řekne, že ho máš nebo ho odmítl, nenabízej ho.';
+        .'Přesměrování hovorů povolit zatím nejde ani v telefonu, aplikace to ještě neumí. Když výsledek řekne, že ho máš nebo ho odmítl, nenabízej ho.';
 
     public function __construct(private AccessKinds $kinds, private Actions $actions, private Proposals $proposals) {}
 

@@ -3,6 +3,7 @@ import { requestKey } from '@/api/idempotency/RequestKey';
 import { fakeServer, memoryStore } from '@/testSupport/fakeServer';
 import type { DeviceSigner } from '@/signature/deviceSigner';
 import { DeviceIdentity } from './DeviceIdentity';
+import { PushToken } from './push/PushToken';
 import { registerDevice } from './registerDevice';
 import { SigningKeyRegistration } from './SigningKeyRegistration';
 
@@ -54,7 +55,7 @@ describe('registrace podpisového klíče', () => {
     const server = fakeServer(() => replies.shift() ?? { status: 200, body: { id: 'device-1' } });
     const signer: DeviceSigner = { supported, publicKey, sign: async () => 'sig' };
     let uuids = 0;
-    const subject = new SigningKeyRegistration(server.api, new DeviceIdentity(memoryStore({ 'device.id': 'device-1' }), () => 'x', 'ios'), signer, () => `k-${++uuids}`);
+    const subject = new SigningKeyRegistration(server.api, new DeviceIdentity(memoryStore({ 'device.id': 'device-1' }), () => 'x', 'ios'), signer, new PushToken({ token: async () => null, onToken: () => () => undefined }, memoryStore()), () => `k-${++uuids}`);
     const sentKeys = () => server.requests.map(({ body }) => (body as { signing_public_key?: string }).signing_public_key ?? null);
 
     return { subject, server, sentKeys, key };

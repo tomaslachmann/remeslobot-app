@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
@@ -23,6 +24,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Push\FakePushGateway;
+use Tests\Support\Push\NotificationsGrant;
 
 /*
  * Push řemeslníkovi z workeru (#1143): návrhy vzniklé v jednom okně zabzučí jednou se shrnutím, otázky
@@ -40,6 +42,7 @@ beforeEach(function () {
     $this->userId = Proposals::tradesman($this->company);
     $device = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($device, 'ios', 'token-1'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $this->userId);
     // Kurzor konzumenta začíná „teď“: zpracovat vše, co předcházelo, než návrhy vzniknou.
     app(EventConsumers::class)->run();
 });
@@ -182,6 +185,7 @@ it('karta o SMS z čísla v kontaktech, kterou nezaložil rozhovor, se pushuje j
     $colleague = Proposals::tradesman($this->company);
     $device = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($colleague), new RegisterDevice($device, 'ios', 'token-2'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $colleague);
     $card = app(PhoneContactQuestion::class)->card($this->userId, '+420602111222', (string) Str::uuid7());
     Proposals::send($this->company, $card);
 
@@ -206,6 +210,7 @@ it('člen bez zařízení s tokenem nic nedostane, členové s tokenem každý s
     $second = Proposals::tradesman($this->company);
     $device = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($second), new RegisterDevice($device, 'ios', 'token-2'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $second);
     $withoutDevice = Proposals::tradesman($this->company);
     $room = namedRoom($this, '+420777111111', 'Jana Nováková');
     Proposals::raise($this->company, 'notice', ['text' => 'Ahoj.'], $room);
@@ -214,6 +219,19 @@ it('člen bez zařízení s tokenem nic nedostane, členové s tokenem každý s
 
     expect(array_column($this->ios->sent, 'token'))->toEqualCanonicalizing(['token-1', 'token-2'])
         ->and($withoutDevice)->not->toBe($second);
+});
+
+it('člen, který oznámení odebral, push nedostane, kolegovi s povolenými přijde', function () {
+    $second = Proposals::tradesman($this->company);
+    $device = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($second), new RegisterDevice($device, 'ios', 'token-2'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $second);
+    app(Actions::class)->run(Actor::tradesman($this->company->id, $this->userId), new RevokeAccess('notifications'));
+    Proposals::raise($this->company, 'notice', ['text' => 'Ahoj.'], namedRoom($this, '+420777111111', 'Jana Nováková'));
+
+    sendWindow($this);
+
+    expect(array_column($this->ios->sent, 'token'))->toBe(['token-2']);
 });
 
 it('schválení nese akce schválit a zamítnout', function () {

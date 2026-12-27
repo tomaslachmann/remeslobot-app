@@ -273,6 +273,19 @@ final class PriceListItem extends Model
     }
 
     /**
+     * Cena v jednotce a její původ, jediné místo, kde se existující položce mění: původ patří k ceně, takže s novou cenou
+     * nebo jednotkou ho určí ten, kdo je přinesl (`$origin`); beze změny obou zůstává dosavadní.
+     */
+    public function price(Unit $unit, int $unitPrice, PriceListItemOrigin $origin): void
+    {
+        if ($unit !== $this->unit || $unitPrice !== $this->unit_price) {
+            $this->origin = $origin;
+        }
+        $this->unit = $unit;
+        $this->unit_price = $unitPrice;
+    }
+
+    /**
      * Vyřazená položka se už nemění: zůstává jen kvůli historii a dokladům, které na ni odkazují (#525).
      *
      * @throws Rejection `item_retired`

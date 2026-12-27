@@ -83,7 +83,6 @@ it('firma s parťákem Tomáš má v rozhovoru jeho jméno a slovesa v mužském
 
   expect(textsOf(screen)).toContain('Tomáš');
   expect(all).toContain('Tomáš, mlčí');
-  expect(all).toContain('Zeptej se Tomáše…');
   expect(all).toContain('Tomáš: Dobré ráno.');
   expect(all).toContain('Přemýšlel 4 s');
   expect(hintOf(screen, 'Přemýšlel 4 s')).toBe('Ukáže, nad čím přemýšlel.');

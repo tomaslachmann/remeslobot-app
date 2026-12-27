@@ -200,7 +200,7 @@ it('smazání tvrdí výsledek jen u druhu, který data maže (značka ForgetsDa
     [$said, $error] = ($this->revoke)($access);
 
     expect($error)->toBeFalse()
-        ->and(str_contains($said, 'znovu zapnout v Účtu'))->toBe($access === 'contacts')
+        ->and(str_contains($said, 'znovu zapnout v Účtu'))->toBeTrue()
         ->and(app(AccessKinds::class)->get($access) instanceof ForgetsData)->toBe($forgets)
         ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? Lang::get("access_grants.kinds.{$access}.forgotten") : ''));
 })->with(['kontakty' => ['contacts', true], 'oznámení bez značky' => ['notifications', false]]);

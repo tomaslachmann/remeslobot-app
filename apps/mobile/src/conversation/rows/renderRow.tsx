@@ -54,6 +54,7 @@ type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationR
 /** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
 const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
+  photo: ({ text }) => <Bubble kind="toAssistant" text={text} />,
   assistant: ({ key, text, complete, quickReplies, spokenEntry }, speaking, { onSpoken, quickReplies: actions, readAloud, readAloudBlocked }) => (
     <AssistantRow
       onReadAloud={readAloud && spokenEntry !== undefined ? () => readAloud(spokenEntry) : undefined}

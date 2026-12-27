@@ -41,7 +41,7 @@ export const askFieldLooks = {
   },
 } as const satisfies Record<string, AskFieldLook>;
 
-/** Vzhled podle napsaného textu: s textem je to „Píšeš“, jinak (i se samými mezerami) klid. */
-export function askFieldLook(text: string): AskFieldLook {
-  return hasText(text) ? askFieldLooks.typing : askFieldLooks.resting;
+/** Vzhled podle toho, co jde odeslat: s textem nebo přiloženou fotkou je to „Píšeš“, jinak (i se samými mezerami) klid. */
+export function askFieldLook(text: string, attached = false): AskFieldLook {
+  return attached || hasText(text) ? askFieldLooks.typing : askFieldLooks.resting;
 }

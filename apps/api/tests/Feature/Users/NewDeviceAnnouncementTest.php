@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Push\FakePushGateway;
+use Tests\Support\Push\NotificationsGrant;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -60,6 +62,7 @@ beforeEach(function () {
     $this->userId = (string) app(AccessTokens::class)->userId($this->tokenA);
     $this->companyId = (string) $this->withToken($this->tokenA)->getJson('/api/me')->json('companies.0.id');
     $this->withToken($this->tokenA)->putJson("/api/devices/{$this->phoneA['id']}", ['platform' => 'ios', 'push_token' => 'apns-a'], IdempotencyKey::header())->assertOk();
+    NotificationsGrant::give($this->companyId, $this->userId);
 });
 
 it('první zařízení se neoznamuje', function () {
@@ -118,12 +121,34 @@ it('opakování jobu druhé oznámení nezaloží a push nese stejný klíč slo
 it('uživatel ve dvou firmách dostane oznámení v každé a push jednou', function () {
     $second = Companies::create('Druhá firma');
     Companies::addMember($second, UserContext::run($this->userId, fn () => User::query()->findOrFail($this->userId)));
+    NotificationsGrant::give($second->id, $this->userId);
 
     SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
 
     expect(deviceNotices($this->companyId))->toHaveCount(1)
         ->and(deviceNotices($second->id))->toHaveCount(1)
         ->and($this->ios->sent)->toHaveCount(1);
+});
+
+it('push jde za firmu, ve které má uživatel oznámení povolená; bez povolení v žádné zůstanou oznámení a e-mail', function () {
+    $second = Companies::create('Druhá firma');
+    Companies::addMember($second, UserContext::run($this->userId, fn () => User::query()->findOrFail($this->userId)));
+    $revoke = fn (string $companyId) => expect(app(Actions::class)->run(Actor::tradesman($companyId, $this->userId), new RevokeAccess('notifications'))->ok())->toBeTrue();
+    $revoke($this->companyId);
+    NotificationsGrant::give($second->id, $this->userId);
+
+    SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
+
+    $inSecond = CompanyContext::run($second->id, fn () => Proposal::query()->value('id'));
+    expect($this->ios->sent)->toHaveCount(1)
+        ->and($this->ios->sent[0]['message']->data['proposal_id'])->toBe($inSecond);
+
+    $revoke($second->id);
+    SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
+
+    expect($this->ios->sent)->toHaveCount(1)
+        ->and(deviceNotices($this->companyId))->toHaveCount(2)
+        ->and(deviceEmails())->toHaveCount(2);
 });
 
 it('platforma bez názvu je věta bez závorky', function () {

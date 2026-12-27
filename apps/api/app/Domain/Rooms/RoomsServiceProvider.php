@@ -41,7 +41,6 @@ use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageHeld;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
-use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
 use App\Domain\Rooms\Outbound\Events\ResendBlocked;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
@@ -210,7 +209,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class, ReturnedChanges::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
-        $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

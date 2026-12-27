@@ -22,6 +22,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalWords;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -67,6 +68,7 @@ use Tests\Support\Rules;
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
  * | další zpráva po kartě vyřízené dohodou | výsledek toho volání je v paměti nástrojů dřívější stav: kartu provedl vykonavatel mimo volání (#2373) |
+ * | dohoda schválí kartu večer mimo dobu zpráv (úterý 20:00) | úkon hned a zpráva zákazníkovi odejde hned (DNES, změní #2549: má počkat na začátek doby zpráv) |
  * | dohoda schválí kartu v noci (úterý 23:00) | úkon hned, zpráva zákazníkovi čeká do středy 8:00 a výsledek to říká (zakladatel 9. 12. 2026) |
  *
  * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
@@ -388,6 +390,23 @@ it('dohoda schválí kartu v noci: úkon proběhne hned, zpráva zákazníkovi p
         ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe('2026-11-11 08:00')
         ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved', 'answer' => ApprovalWords::BY_AGREEMENT.' Zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.']);
 })->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]]);
+
+// DNES, změní #2549 (ADR 0051, Čas odeslání; zakladatel 27. 12. 2026: „Čeká vždy“): zpráva po kartě vyřízené dohodou
+// má mimo dobu zpráv počkat na její začátek. Dnes ji drží jen noc 22–06 (test výš).
+it('dohoda schválí kartu večer mimo dobu zpráv (úterý 20:00): úkon proběhne a zpráva zákazníkovi odejde hned', function () {
+    $scene = byAgreementScene();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Outbound::at('2026-11-10 20:00');
+
+    byAgreementTurn($scene, 'offer');
+    $queued = Outbound::outgoing($scene->company, HoldTurns::room($scene));
+    Outbound::dispatch('2026-11-10 20:05');
+
+    expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
+        ->and($queued)->toHaveCount(1)
+        ->and($queued[0]->held_until)->toBeNull()
+        ->and(Outbound::message($scene->company, $queued[0]->id)->status)->toBe(OutboundStatus::Sent);
+})->group('agreements-today');
 
 /** Kolikrát byla karta `$card` zodpovězena. */
 function byAgreementAnswers(Appointments $scene, string $card): int

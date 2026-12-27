@@ -2,10 +2,10 @@
 
 namespace App\Domain\Drawer\Sections\Money;
 
-use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;

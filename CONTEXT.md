@@ -608,7 +608,7 @@ _Avoid_: validace, kontrola obsahu
 
 **Vrácená změna**:
 Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
-_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `appointment`), ReturnedMessageQuestion
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `invoice`, `appointment`), ReturnedMessageQuestion
 _Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
 
 **Mluvím jen já**:

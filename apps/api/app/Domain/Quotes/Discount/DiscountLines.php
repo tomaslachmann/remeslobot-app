@@ -83,10 +83,12 @@ final class DiscountLines
             foreach ($parts as $key => $part) {
                 $amount = self::amount($part, $sums[$key], fn (int $sum): int => $price($key, $sum));
                 $sums[$key] -= $amount;
-                // Sleva ve víc sazbách má sazbu v názvu, jak ji tiskne doklad; režim bez sazby svůj popis.
+                // Sleva ve víc sazbách má sazbu v názvu, jak ji tiskne doklad; režim bez sazby svůj popis a řádek v něm
+                // DPH nemá, takže „s DPH“ nenese (zakladatel 27. 12. 2026: „Bez „s DPH““).
                 $mode = VatModes::registered()->get($recap[$key][0]);
-                $rate = count($parts) > 1 ? $mode->printedRate($recap[$key][2]) ?? $mode->printedLabel() : null;
-                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1])];
+                $printed = $mode->printedRate($recap[$key][2]);
+                $rate = count($parts) > 1 ? $printed ?? $mode->printedLabel() : null;
+                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0 && $printed !== null, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1])];
             }
             $placed[] = ['scope' => $scope, 'rows' => $lines];
         }

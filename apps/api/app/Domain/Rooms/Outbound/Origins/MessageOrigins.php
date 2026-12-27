@@ -64,6 +64,16 @@ final class MessageOrigins extends NamedRegistry
     }
 
     /**
+     * Původy, které drží tiché hodiny i při převzetí ({@see MessageOrigin::heldByQuietHours()}).
+     *
+     * @return list<string>
+     */
+    public function quiet(): array
+    {
+        return $this->namesWhere(fn (MessageOrigin $origin) => $origin->heldByQuietHours());
+    }
+
+    /**
      * @param  callable(MessageOrigin): bool  $filter
      * @return list<string>
      */

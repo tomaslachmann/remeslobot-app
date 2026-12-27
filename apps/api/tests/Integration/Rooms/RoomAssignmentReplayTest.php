@@ -76,7 +76,7 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
             $processes[] = AppProcess::start(<<<'CODE'
                 Illuminate\Support\Facades\DB::statement("set application_name = 'held_release'");
                 $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Rooms\Outbound\Settings\SetWeekendReminders(true));
-                echo json_encode([$result->outcome->value, $result->data['released'] ?? null, $result->reason]);
+                echo json_encode([$result->outcome->value, $result->reason]);
                 CODE, [$company->id, $tradesman->id]);
             AppProcess::waitUntilBlocked('held_release', 1, $processes, seconds: null);
 

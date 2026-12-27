@@ -8,18 +8,16 @@ use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Rules\Actions\AgreeRule;
-use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\RuleOrigin;
-use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use Closure;
 use RuntimeException;
 
 /**
- * `fixtures.agreements`: volné dohody řemeslníka z `fixtures.member` pro celou firmu (#2442), jak je potvrdil: věta, kterou
- * se Bára řídí a kterou dostane ve složce.
+ * `fixtures.agreements`: dohody řemeslníka z `fixtures.member` pro celou firmu (#2442), jak je potvrdil. Druh dohody
+ * i rozsah jsou jména z registrů dohod; druh s parametry seed zatím neumí.
  *
  * ```yaml
- * agreements: ['Balík pro účetní mi nepřipomínej.']
+ * agreements: [{kind: free, scope: company, sentence: 'Balík pro účetní mi nepřipomínej.'}]
  * ```
  */
 final readonly class AgreementsFixture implements Fixture
@@ -38,12 +36,22 @@ final readonly class AgreementsFixture implements Fixture
 
     public function prepare(mixed $config): Closure
     {
-        $sentences = array_map(fn (mixed $sentence) => Shape::string($sentence, 'fixtures.agreements'), Shape::list($config, 'fixtures.agreements', allowEmpty: false));
+        $agreements = array_map(function (mixed $value): AgreeRule {
+            $agreement = Shape::map($value, 'fixtures.agreements', ['kind', 'scope', 'sentence']);
 
-        return function (TurnWorld $world) use ($sentences): void {
+            return new AgreeRule(
+                Shape::string($agreement['kind'] ?? null, 'fixtures.agreements.kind'),
+                Shape::string($agreement['scope'] ?? null, 'fixtures.agreements.scope'),
+                null,
+                Shape::string($agreement['sentence'] ?? null, 'fixtures.agreements.sentence'),
+                RuleOrigin::Sentence->value,
+            );
+        }, Shape::list($config, 'fixtures.agreements', allowEmpty: false));
+
+        return function (TurnWorld $world) use ($agreements): void {
             $member = $world->seeds->id('member', 0) ?? throw new RuntimeException('`fixtures.agreements` potřebují řemeslníka z `fixtures.member`.');
-            foreach ($sentences as $sentence) {
-                $result = $this->actions->run(Actor::tradesman($world->companyId, $member), new AgreeRule(FreeKind::NAME, CompanyScopeType::NAME, null, $sentence, RuleOrigin::Sentence->value));
+            foreach ($agreements as $agreement) {
+                $result = $this->actions->run(Actor::tradesman($world->companyId, $member), $agreement);
                 if (! $result->ok()) {
                     throw new RuntimeException("Dohoda z `fixtures.agreements` nešla zapsat: {$result->reason}");
                 }

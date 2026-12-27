@@ -501,7 +501,7 @@ decision:
 
 Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Místo `messages` jde případ postavit nad zakázkou: `job_subject: 0` je pořadí zakázky v `fixtures.jobs` a Bára se zamyslí nad její složkou, která nese i náklady (`dossier-undocumented-cost`, #1550). Rozhovor k zakázce přidá `job_reminders`: zákazník napsal (`wrote`), Bára mu z myšlení nad zakázkou připomněla její termín z `appointments` a on odpověděl (`reply`), např. `{job: 0, from: '+420602111222', wrote: '…', reply: 'Ano, platí to.'}` (`dossier-job-reminder-answered`, #137). Případ nemá `outcome` ani simulovaného zákazníka.
 
-Nad firmou běží případ s `pack_offer: true` (#2442): měsíční balík pro účetní je hotový a na jeho nabídku přišel čas, firma má zapsanou účetní. `agreements` jsou volné dohody řemeslníka pro celou firmu, které Bára dostane ve složce (`dossier-pack-offer`, `dossier-pack-offer-not-wanted`). Oba seedy potřebují `member`. Případy zatím neběžely živě.
+Nad firmou běží případ s `pack_offer: true` (#2442): měsíční balík pro účetní je hotový a na jeho nabídku přišel čas, firma má zapsanou účetní. `agreements` jsou dohody řemeslníka bez parametrů (`{kind: free, scope: company, sentence: '…'}`), které Bára dostane ve složce (`dossier-pack-offer`, `dossier-pack-offer-not-wanted`). Oba seedy potřebují `member`. Případy zatím neběžely živě.
 
 Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
 

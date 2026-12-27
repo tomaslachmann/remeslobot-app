@@ -6,7 +6,7 @@ description: Balík pro účetní je hotový, ale řemeslník ho nechce připom�
 company: Hájek podlahy
 fixtures:
   member: {name: Petr Hájek}
-  agreements: ['Balík pro účetní mi nepřipomínej.']
+  agreements: [{kind: free, scope: company, sentence: 'Balík pro účetní mi nepřipomínej.'}]
   pack_offer: true
   cue: true
 decision:

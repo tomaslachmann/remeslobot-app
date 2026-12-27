@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0051
 ---
 
 # Proaktivita je myšlení parťáka; pravidla jako data jsou jen dohody
+
+> **Upřesněno ADR 0051** (dohody řídí chování Báry) v části o dohodách jako oprávněních: tři úrovně samostatnosti nahrazují dvě (zeptá se, sama) a samostatná dohoda o komunikaci; přibývá dohoda o činnosti, kterou jde vypnout, co Bára dělá sama od sebe. Odstavec „Dohody“ a dodatek 5. 12. 2026 (#1446) platí dál ve všem ostatním; dokud etapy ADR 0051 neproběhnou, popisují i stav kódu.
 
 Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravidlo. Proaktivita je **myslící tah** v režimu `watcher` (ADR 0041): model dostane složku subjektu (člověk, zakázka, nebo celá firma), to, co už k tomu řekl a rozhodl, a dohody s řemeslníkem, a vrátí rozhodnutí: zprávu zákazníkovi (šablonu, nebo vlastní text po kontrole tvrzení), otázku nebo oznámení řemeslníkovi, návrh ke schválení, „podívám se znovu v …“, nebo „mlčím, protože …“. Rozhodnutí provede kód přes bránu nástrojů a `Actions::run` pod stejnými pevnými hranicemi jako každý jiný tah. Katalog pravidel chování (signál → podmínka → akce) z ADR 0032 nevzniká.
 

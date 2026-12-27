@@ -5,8 +5,6 @@ namespace App\Domain\Assistant\Tools\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\JobCustomer;
-use App\Domain\Quotes\Content\QuoteLine;
-use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 
 /**
@@ -31,12 +29,10 @@ final class HandoverSources
     public static function of(string $jobId): ?array
     {
         $brief = EnquiryBrief::ofJob($jobId)?->forModel();
-        $revisions = JobCustomer::erased($jobId) ? [] : array_values(array_map(fn (QuoteRevision $revision) => $revision->id, SentQuotes::acceptedOfJob($jobId)));
         $lines = [];
-        $byRevision = $revisions === [] ? [] : QuoteRevision::linesOf($revisions);
-        foreach ($revisions as $revision) {
-            // Řádek slevy (#2444) není práce, kterou řemeslník předává.
-            foreach (array_filter($byRevision[$revision] ?? [], fn (array $line): bool => ($line['origin'] ?? null) !== QuoteLine::DISCOUNT) as $line) {
+        foreach (JobCustomer::erased($jobId) ? [] : SentQuotes::acceptedOfJob($jobId) as $revision) {
+            // Jen položky: řádek slevy (#2444) není práce, kterou řemeslník předává.
+            foreach ($revision->items() as $line) {
                 $lines[] = ['name' => $line['name'] ?? null, 'quantity' => $line['quantity'] ?? null, 'unit' => $line['unit'] ?? null];
             }
         }

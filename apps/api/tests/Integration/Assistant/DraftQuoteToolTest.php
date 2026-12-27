@@ -189,7 +189,7 @@ it('zákazník bez otevřené zakázky: nic se nezapíše, Bára řekne, že zak
 it('úprava konceptu přepíše koncept a posune verzi nabídky; bez valid_days platnost zůstane', function () {
     $quote = ($this->drafted)();
 
-    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300, 'line_key' => 1], [...$this->lines[1], 'line_key' => 2]]]);
 
     expect($error)->toBeFalse()
         ->and(($this->body)($text))->toMatchArray(['quote_id' => $quote, 'version' => 2, 'revision_no' => 1, 'valid_until' => ($this->until)(30)])
@@ -224,7 +224,7 @@ it('úprava odeslané nabídky je nová verze konceptu; odeslaná zůstane', fun
     $quote = ($this->drafted)();
     expect(Quotes::run($this->scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
-    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => 14, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => 14, 'lines' => [[...$this->lines[0], 'unit_price' => 1300, 'line_key' => 1], [...$this->lines[1], 'line_key' => 2]]]);
 
     expect($error)->toBeFalse()
         ->and(($this->body)($text)['revision_no'])->toBe(2)
@@ -237,6 +237,7 @@ it('úprava přijaté nabídky se odmítne a Bára nabídne novou nabídku', fun
     Quotes::setState($this->scene->company, $quote, Quote::ACCEPTED);
     $before = ($this->quotes)();
 
+    // Bez klíčů řádků: i tak Bára dostane, že přijatou nabídku upravit nejde, ne radu poslat klíče.
     [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
 
     expect([$text, $error])->toBe([DraftQuoteTool::CLOSED, true])
@@ -247,7 +248,7 @@ it('věta bez quote_id nesáhne na přijatou nabídku s neodeslanou verzí a zal
     $company = $this->scene->company;
     $quote = ($this->drafted)();
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
-    ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
+    ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300, 'line_key' => 1], [...$this->lines[1], 'line_key' => 2]]]);
     // Dnes takový stav přijetím nevznikne (AcceptQuote čekající novější verzi odmítne), starší přijatá nabídka ho mít může.
     Quotes::setState($company, $quote, Quote::ACCEPTED);
     $accepted = ($this->quotes)()[0];

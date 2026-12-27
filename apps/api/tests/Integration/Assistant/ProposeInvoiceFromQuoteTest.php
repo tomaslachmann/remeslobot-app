@@ -65,7 +65,7 @@ use Tests\Support\Quotes;
  * | jméno, kterému odpovídá víc lidí | nic se nezaloží; Bára dostane kandidáty a radu, ne nesoulad (review #2032 L4) |
  * | zákazník sloučený do jiného člověka, staré `person_id` | vede na výsledného, koncept vznikne |
  * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
- * | přijatá nabídka se slevou (#2444) | nic se nezaloží; Bára dostane, že fakturu k ní zatím neumí, a že ji nemá připravit ani z nadiktovaných položek |
+ * | zakázka s přijatou nabídkou se slevou (#2444): `quote_id`, `quote_id` + položky, `job_id` bez položek, `job_id` + nadiktované položky | nic se nezaloží žádnou cestou; Bára dostane, že fakturu k takové zakázce zatím neumí |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
  * | totéž, když už na zakázce faktura je | záznam vedle nabídky nese, kolik je vyfakturováno a kolik faktur; bez faktury to pole nemá |
@@ -147,16 +147,18 @@ it('čekající koncept zakázky se použije a položky nabídky nahradí jeho p
         ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::DRAFT)->pluck('id')->all()))->toBe([$draft]);
 });
 
-it('přijatá nabídka se slevou: nic se nezaloží a Bára nedostane radu poslat položky bez slevy', function () {
+it('zakázka s přijatou nabídkou se slevou: faktura nevznikne žádnou cestou, ani z nadiktovaných položek', function (Closure $input) {
     $quote = ($this->quote)($this->job, content: new QuoteContent([
         new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said'),
     ], 'net', '2026-11-05', null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]));
 
-    [$text, $error] = ($this->call)(['quote_id' => $quote]);
-
-    ($this->nothing)([$text, $error], InvoiceJob::NOT_PROPOSED.'Přijatá nabídka má slevu a fakturu k nabídce se slevou zatím vystavit neumím: slevu do faktury zapsat nejde.'.QuoteInvoice::DISCOUNT_BLOCKS);
-    expect($text)->not->toContain(QuoteInvoice::USE_LINES);
-});
+    ($this->nothing)(($this->call)($input($quote, $this->job)), InvoiceJob::NOT_PROPOSED.'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k takové zakázce zatím vystavit neumím, ani z nadiktovaných položek: sleva by v ní chyběla. Řekni to řemeslníkovi.');
+})->with([
+    'quote_id' => [fn (string $quote, string $job) => ['quote_id' => $quote]],
+    'quote_id a položky' => [fn (string $quote, string $job) => ['quote_id' => $quote, 'lines' => [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]]]],
+    'job_id bez položek' => [fn (string $quote, string $job) => ['job_id' => $job]],
+    'job_id a nadiktované položky' => [fn (string $quote, string $job) => ['job_id' => $job, 'lines' => [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]]]],
+]);
 
 it('nabídka odeslaná, ale nepřijatá: nic se nezaloží a Bára dostane, že fakturu jde poslat s položkami', function () {
     $quote = ($this->quote)($this->job, accepted: false);

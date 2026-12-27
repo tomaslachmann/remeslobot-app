@@ -30,6 +30,7 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
@@ -449,8 +450,24 @@ it('přijatá nabídka se slevou: položky se do faktury zatím nepřevezmou a j
     });
 
     expect($rejection?->reasonCode)->toBe(AcceptedQuoteLines::DISCOUNTED)
-        ->and($rejection?->getMessage())->toBe('Přijatá nabídka má slevu a fakturu k nabídce se slevou zatím vystavit neumím: slevu do faktury zapsat nejde.');
+        ->and($rejection?->getMessage())->toBe('K téhle zakázce zákazník přijal nabídku se slevou a fakturu k takové zakázce zatím vystavit neumím, ani z nadiktovaných položek: sleva by v ní chyběla. Řekni to řemeslníkovi.');
 });
+
+it('zápis verze ověří klíče řádků: klíč, který nabídka nepřidělila, a týž klíč dvakrát odmítne', function (array $keys) {
+    $quote = Quotes::create($this->company, '777999888');
+    $line = fn (?int $key) => new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said', key: $key);
+    $content = new QuoteContent(array_map($line, $keys), 'net', (string) $this->company->today(), (string) $this->company->today()->plusDays(30));
+
+    $result = CompanyActions::run($this->company, new EditQuote($quote, 1, $content));
+
+    expect([$result->ok(), $result->data['code'] ?? null])->toBe([false, QuoteRevision::LINE_KEYS])
+        ->and(Quotes::load($this->company, $quote)->last_line_key)->toBe(1)
+        ->and(array_column(Quotes::lines($this->company, $quote), 'line_key'))->toBe([1]);
+})->with([
+    'klíč, který nabídka nepřidělila' => [[1, 99]],
+    'týž klíč dvakrát' => [[1, 1]],
+    'nula' => [[0]],
+]);
 
 it('příkaz slevy odmítne částku, která nesedí s novou verzí', function () {
     [$quote] = discountVersionCard($this->company, $this->room);

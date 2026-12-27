@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
@@ -12,6 +13,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
@@ -99,6 +101,21 @@ final class InvoiceJob
     }
 
     /** Zákazník faktury: zákazník zakázky, nebo člověk sám. */
+    /**
+     * Odmítnutí faktury k zakázce, jejíž přijatá nabídka má slevu ({@see AcceptedQuoteLines::assertInvoiceable()}): platí
+     * pro každou cestu nástroje, i pro nadiktované položky. `null`, když zakázka takovou nabídku nemá.
+     */
+    public static function discounted(string $jobId): ?ToolOutcome
+    {
+        try {
+            AcceptedQuoteLines::assertInvoiceable($jobId);
+
+            return null;
+        } catch (Rejection $rejection) {
+            return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+        }
+    }
+
     public static function customerId(Job|Person $owner): string
     {
         return $owner instanceof Job ? $owner->customer_person_id : $owner->id;

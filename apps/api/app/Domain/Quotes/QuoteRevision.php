@@ -40,6 +40,9 @@ final class QuoteRevision extends Model
 {
     use BelongsToCompany, HasUuids;
 
+    /** Kód odmítnutí: klíče řádků položek nesedí s nabídkou. */
+    public const string LINE_KEYS = 'quote_line_keys';
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -49,7 +52,8 @@ final class QuoteRevision extends Model
 
     /**
      * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel. Položkám bez klíče
-     * řádku přidělí další číslo nabídky (`quotes.last_line_key`). Řádky slev dopočítá
+     * řádku přidělí další číslo nabídky (`quotes.last_line_key`); klíče, které položky nesou, ověří
+     * ({@see self::lastKey()}). Řádky slev dopočítá
      * z toho, co řemeslník řekl ({@see QuoteContent::priced()}), a slevy uloží s verzí; obsah, který slevy neurčuje,
      * nechá slevy verze `$current`, takže po úpravě položek koruny zůstanou a procenta se přepočtou.
      * Volající drží zámek kořene agregátu ({@see Quote::forChange()}).
@@ -77,7 +81,7 @@ final class QuoteRevision extends Model
 
         // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech. Nová položka dostane další klíč
         // řádku nabídky; číslo se nevrací, ani když položka zmizí. Řádek slevy klíč nemá.
-        $lastKey = max($quote->last_line_key ?? 0, ...array_map(fn (QuoteLine $line): int => $line->key ?? 0, $lines));
+        $lastKey = self::lastKey($quote, $current === null, $lines);
         foreach ($lines as $position => $line) {
             $key = $line->origin === QuoteLine::DISCOUNT ? null : $line->key ?? ++$lastKey;
             DB::table('quote_lines')->insert([
@@ -108,6 +112,26 @@ final class QuoteRevision extends Model
     }
 
     /**
+     * Poslední přidělený klíč řádku nabídky po ověření klíčů, které položky nesou: každý nejvýš jednou a jen klíč, který
+     * nabídka už přidělila. První verze nové nabídky smí položky očíslovat sama (od 1, třeba kvůli slevě na položku
+     * zapsané hned při založení).
+     *
+     * @param  list<QuoteLine>  $lines
+     *
+     * @throws Rejection když klíč nabídka nepřidělila nebo ho nesou dvě položky
+     */
+    private static function lastKey(Quote $quote, bool $first, array $lines): int
+    {
+        $given = array_values(array_filter(array_map(fn (QuoteLine $line): ?int => $line->key, $lines), is_int(...)));
+        $last = $first ? max([0, ...$given]) : $quote->last_line_key ?? 0;
+        if (count($given) !== count(array_unique($given)) || array_any($given, fn (int $key): bool => $key < 1 || $key > $last)) {
+            throw new Rejection(self::LINE_KEYS, 'Klíče řádků položek nesedí s nabídkou: každý smí být jen jednou a jen ten, který nabídka už přidělila.');
+        }
+
+        return $last;
+    }
+
+    /**
      * Slevy verze, jak je řemeslník řekl; co z uloženého nejde přečíst, mezi nimi není.
      *
      * @return list<AppliedDiscount>
@@ -128,20 +152,18 @@ final class QuoteRevision extends Model
     }
 
     /**
-     * Obsah verze: položky, podmínky a slevy, jak je verze nese. S `$restored` mají položky, kterým cenu snížila
-     * sleva zapsaná před #2444 (`quote_lines.price_before_discount`; takové verze už nevznikají, zůstaly jen odeslané),
-     * cenu před ní.
+     * Obsah verze: položky, podmínky a slevy, jak je verze nese.
      *
      * @throws Rejection když verze nemá tvar, který jde přečíst
      */
-    public function content(bool $restored = false): QuoteContent
+    public function content(): QuoteContent
     {
         try {
             $lines = array_map(fn (array $row): QuoteLine => new QuoteLine(
                 self::text($row, 'name'),
                 self::text($row, 'quantity'),
                 Unit::from(self::text($row, 'unit')),
-                $restored && is_int($row['price_before_discount'] ?? null) ? $row['price_before_discount'] : (is_int($row['unit_price'] ?? null) ? $row['unit_price'] : throw new InvalidArgumentException('Cena položky nabídky není celé číslo.')),
+                is_int($row['unit_price'] ?? null) ? $row['unit_price'] : throw new InvalidArgumentException('Cena položky nabídky není celé číslo.'),
                 self::text($row, 'vat_mode'),
                 is_string($row['vat_code'] ?? null) ? $row['vat_code'] : null,
                 self::text($row, 'origin'),

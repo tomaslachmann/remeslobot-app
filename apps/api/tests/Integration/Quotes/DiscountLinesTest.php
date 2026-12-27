@@ -159,8 +159,8 @@ it('sleva, která nevyjde, se nezapíše vůbec', function (array $lines, array 
     });
 })->with([
     'větší než cena nabídky' => [DISCOUNT_LINES_NON_PAYER, [wholeDiscount(new AmountDiscount(700001))], Discount::OVER_PRICE, 'Sleva 7 000,01 Kč je větší než cena 7 000 Kč, ze které se odečítá.'],
-    'větší než cena položky' => [DISCOUNT_LINES_TWO_RATES, [itemDiscount(new AmountDiscount(112001), 2)], Discount::OVER_PRICE, 'Sleva 1 120,01 Kč je větší než cena 1 120 Kč, ze které se odečítá.'],
-    'větší než cena položky, i když nabídka na ni stačí' => [[['Obklad', '20.000', 35000, 'non_payer', null], ['Montáž', '10.000', 10000, 'non_payer', null]], [itemDiscount(new AmountDiscount(100001), 2)], Discount::OVER_PRICE, 'Sleva 1 000,01 Kč je větší než cena 1 000 Kč, ze které se odečítá.'],
+    'větší než cena položky' => [DISCOUNT_LINES_TWO_RATES, [itemDiscount(new AmountDiscount(112001), 2)], Discount::OVER_PRICE, 'Sleva 1 120,01 Kč na položku „Montáž“ je větší než cena 1 120 Kč, ze které se odečítá.'],
+    'větší než cena položky, i když nabídka na ni stačí' => [[['Obklad', '20.000', 35000, 'non_payer', null], ['Montáž', '10.000', 10000, 'non_payer', null]], [itemDiscount(new AmountDiscount(100001), 2)], Discount::OVER_PRICE, 'Sleva 1 000,01 Kč na položku „Montáž“ je větší než cena 1 000 Kč, ze které se odečítá.'],
     'větší než cena po slevě na položku' => [DISCOUNT_LINES_NON_PAYER, [itemDiscount(new PercentDiscount(5000), 1), wholeDiscount(new AmountDiscount(350001))], Discount::OVER_PRICE, 'Sleva 3 500,01 Kč je větší než cena 3 500 Kč, ze které se odečítá.'],
     'procenta pod haléř' => [[['Hmoždinka', '1.000', 40, 'non_payer', null]], [wholeDiscount(new PercentDiscount(100))], DiscountLines::NOTHING, 'Sleva 1 % nevyjde ani na haléř.'],
 ]);

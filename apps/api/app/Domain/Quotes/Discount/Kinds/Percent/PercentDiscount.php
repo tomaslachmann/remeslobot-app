@@ -37,7 +37,7 @@ final readonly class PercentDiscount implements Discount
         return $entered;
     }
 
-    public function reduction(int $price): int
+    public function reduction(int $price, string $spoken): int
     {
         return ExactAmount::mulDiv($price, $this->basisPoints, PriceBasis::WHOLE_BP);
     }

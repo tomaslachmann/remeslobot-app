@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\DiscountQuote\DiscountBases;
 use App\Domain\Assistant\Tools\DiscountQuote\DiscountQuoteTool;
+use App\Domain\Assistant\Tools\DiscountQuote\DiscountSentences;
 use App\Domain\Assistant\Tools\DiscountQuote\SaidDiscount;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\DraftQuote\QuoteJob;
@@ -15,8 +17,6 @@ use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Units\Unit;
-use App\Support\Tenancy\Connections;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -39,7 +39,7 @@ use Tests\Support\Quotes;
  * | sleva na položku a pak koruny nebo procenta z celé nabídky | obě zůstanou: ta z celé nabídky se počítá z ceny po slevě na položku; věta říká cenu před ní |
  * | další sleva po odeslané a „tu slevu zruš“ | zruší se jen sleva řečená naposled; u slevy, kterou zákazník už má, to Bára dostane výslovně |
  * | položka jen v rozpracované úpravě; položka na jiném místě než v odeslané verzi | sleva jde do verze, kde položka je, a na položku s tím klíčem |
- * | odeslaná verze se slevou zapsanou po staru | další sleva z ceny před ní i po ní a zrušení fungují |
+ * | klíč položky jen z odeslané verze, když nabídka má rozpracovanou úpravu | nezapíše se nic, úprava zůstane; s klíčem z úpravy se sleva zapíše do ní |
  * | `line_key`, který položku verze neoznačuje | nezapíše se nic a Bára dostane důvod |
  * | dvě položky téhož názvu | slevu má ta s klíčem |
  * | úprava větou: přejmenování, vložená položka, jiné pořadí (položky s `line_key`) | sleva zůstane u své položky a řádek slevy má její nový název |
@@ -99,7 +99,7 @@ it('sleva na jednu položku: řádek hned pod ní, počítaný jen z ní', funct
     [$text, $error] = ($this->discount)($input, 'Na obklad mu dej slevu.');
 
     expect($error)->toBeFalse()
-        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, $spoken, '8 000 Kč', $after))
+        ->and($text)->toStartWith(sprintf(DiscountSentences::READY, $spoken, '8 000 Kč', $after))
         ->and(($this->revision)())->toBe([1, $payable, [['Obklad', 35000], $row, ['Montáž', 10000]], 1]);
 })->with([
     'deset procent' => [['discount_percent' => 10, 'line_key' => 1], '10 % na položku „Obklad“', ['Sleva 10 % – Obklad', -70000], 730000, '7 300 Kč'],
@@ -122,7 +122,7 @@ it('sleva na položku a sleva z celé nabídky zůstanou obě: ta z celé nabíd
 
     // „Místo“ je cena před touhle slevou, tedy už po slevě na položku.
     expect($error)->toBeFalse()
-        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::READY, $spoken, '7 700 Kč', $after))
+        ->and($text)->toStartWith(sprintf(DiscountSentences::READY, $spoken, '7 700 Kč', $after))
         ->and(($this->revision)())->toBe([1, $payable, [['Obklad', 35000], ['Montáž', 10000], ['Sleva 300 Kč – Montáž', -30000], $row], 2]);
 })->with([
     'koruny' => [['discount_amount' => 500], '500 Kč', ['Sleva 500 Kč', -50000], 720000, '7 200 Kč'],
@@ -133,17 +133,17 @@ it('sleva na položku a sleva z celé nabídky zůstanou obě: ta z celé nabíd
 it('další sleva po té, kterou zákazník dostal: věta říká cenu před ní a „tu slevu zruš“ zruší jen tu poslední', function () {
     $this->quote = ($this->newQuote)([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)], sent: true);
 
-    [$added] = ($this->discount)(['discount_amount' => 1000, 'from' => DiscountQuoteTool::FROM_SENT], 'Dej mu ještě tisícovku.');
+    [$added] = ($this->discount)(['discount_amount' => 1000, 'from' => DiscountBases::FROM_SENT], 'Dej mu ještě tisícovku.');
     [$first] = ($this->discount)(['remove' => true], 'Tu druhou slevu zruš.');
     $afterFirst = ($this->revision)();
     [$second] = ($this->discount)(['remove' => true], 'Zruš i tu první.');
 
-    expect($added)->toStartWith(sprintf(DiscountQuoteTool::READY, '1 000 Kč', '7 500 Kč', '6 500 Kč'))
-        ->and($first)->toStartWith(sprintf(DiscountQuoteTool::REMOVED, '7 500 Kč'))
+    expect($added)->toStartWith(sprintf(DiscountSentences::READY, '1 000 Kč', '7 500 Kč', '6 500 Kč'))
+        ->and($first)->toStartWith(sprintf(DiscountSentences::REMOVED, '7 500 Kč'))
         ->and($first)->not->toContain('už dostal')
         ->and($afterFirst)->toBe([2, 750000, [['Obklad', 35000], ['Montáž', 10000], ['Sleva 500 Kč', -50000]], 1])
         // Slevu, kterou zákazník v nabídce už má, zruší taky, ale Bára se dozví, že o ni zákazník přijde.
-        ->and($second)->toStartWith(sprintf(DiscountQuoteTool::REMOVED, '8 000 Kč').sprintf(DiscountQuoteTool::REMOVED_SENT, '500 Kč'))
+        ->and($second)->toStartWith(sprintf(DiscountSentences::REMOVED, '8 000 Kč').sprintf(DiscountSentences::REMOVED_SENT, '500 Kč'))
         ->and(($this->revision)())->toBe([2, 800000, [['Obklad', 35000], ['Montáž', 10000]], 0]);
 });
 
@@ -156,35 +156,39 @@ it('sleva na položku jde do verze, ve které položka je, a vždy na položku s
     [, $onlyUnsent] = ($this->discount)(['discount_percent' => 10, 'line_key' => 3], 'Na lišty deset procent.');
     $afterLists = ($this->revision)();
     // Obklad je v obou verzích: z rozpracované dostane slevu obklad, ne položka na druhém místě odeslané verze.
-    [, $both] = ($this->discount)(['discount_percent' => 10, 'line_key' => 1, 'from' => DiscountQuoteTool::FROM_UNSENT], 'A na obklad taky.');
+    [, $both] = ($this->discount)(['discount_percent' => 10, 'line_key' => 1, 'from' => DiscountBases::FROM_UNSENT], 'A na obklad taky.');
 
     expect([$onlyUnsent, $both])->toBe([false, false])
         ->and($afterLists)->toBe([2, 845000, [['Lišty', 50000], ['Sleva 10 % – Lišty', -5000], ['Obklad', 35000], ['Montáž', 10000]], 1])
         ->and(($this->revision)())->toBe([2, 775000, [['Lišty', 50000], ['Sleva 10 % – Lišty', -5000], ['Obklad', 35000], ['Sleva 10 % – Obklad', -70000], ['Montáž', 10000]], 2]);
 });
 
-it('odeslaná verze se slevou zapsanou po staru do cen položek: další sleva i zrušení počítají s cenami před ní', function (array $input, array $revision) {
-    // Před #2444: sleva 10 % snížila ceny položek (315 a 90 Kč) a cenu před slevou nese sloupec `price_before_discount`.
-    $content = new QuoteContent([
-        new QuoteLine('Obklad', '20.000', Unit::SquareMetre, 31500, 'non_payer', null, 'said'),
-        new QuoteLine('Montáž', '10.000', Unit::Piece, 9000, 'non_payer', null, 'said'),
-    ], 'net', (string) $this->company->today(), (string) $this->company->today()->plusDays(30));
-    $this->quote = (string) CompanyActions::run($this->company, new CreateQuote($this->scene->jobId, $content))->data['quote_id'];
-    $owner = DB::connection(Connections::OWNER);
-    $owner->table('quote_lines')->where('name', 'Obklad')->where('unit_price', 31500)->update(['price_before_discount' => 35000]);
-    $owner->table('quote_lines')->where('name', 'Montáž')->where('unit_price', 9000)->update(['price_before_discount' => 10000]);
-    expect(Quotes::run($this->company, SendQuote::direct($this->quote, 1))->ok())->toBeTrue();
-    BlindFake::knows($this->quote, 'quote_id z dřívějšího tahu');
+it('další sleva na položku, kterou zákazník se slevou už má: výběr z cen říká, na kterou položku sleva je', function () {
+    $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))], sent: true);
 
-    [, $error] = ($this->discount)($input, 'Uprav mu tu slevu.');
+    $unclear = ($this->discount)(['discount_percent' => 15, 'line_key' => 1], 'Na obklad mu dej patnáct.');
 
-    expect($error)->toBeFalse()
-        ->and(($this->revision)())->toBe($revision);
-})->with([
-    'pětistovka z ceny před slevou' => [['discount_amount' => 500, 'from' => DiscountQuoteTool::FROM_ORIGINAL], [2, 750000, [['Obklad', 35000], ['Montáž', 10000], ['Sleva 500 Kč', -50000]], 1]],
-    'pětistovka z dnešní ceny' => [['discount_amount' => 500, 'from' => DiscountQuoteTool::FROM_SENT], [2, 670000, [['Obklad', 31500], ['Montáž', 9000], ['Sleva 500 Kč', -50000]], 1]],
-    'zrušení slevy' => [['remove' => true], [2, 800000, [['Obklad', 35000], ['Montáž', 10000]], 0]],
-]);
+    expect($unclear)->toBe([sprintf(DiscountSentences::WHICH, sprintf(DiscountSentences::BASES['original'], '15 % na položku „Obklad“', '8 000 Kč', '6 950 Kč').sprintf(DiscountSentences::BASES['sent'], '15 % na položku „Obklad“', '7 300 Kč', '6 355 Kč')), true]);
+});
+
+it('sleva na položku klíčem, který rozpracovaná úprava nemá: nezapíše se nic a úprava zůstane', function () {
+    $this->quote = ($this->newQuote)([], sent: true);
+    // Rozpracovaná úprava: obklad nahradila nová položka za 300 Kč (klíč 3), montáž zůstala; 7 000 Kč.
+    ($this->edit)([['Obklad', '20', 300], ['Montáž', '10', 100, 2]]);
+    $before = ($this->revision)();
+
+    // Klíč 1 je obklad odeslané verze: sleva nesmí potichu vzít odeslanou verzi a rozpracovanou úpravu zahodit.
+    $fromSent = ($this->discount)(['discount_percent' => 10, 'line_key' => 1], 'Na obklad deset procent.');
+    $untouched = ($this->revision)();
+    [$text, $error] = ($this->discount)(['discount_percent' => 10, 'line_key' => 3], 'Na obklad deset procent.');
+
+    expect($fromSent)->toBe([sprintf(DiscountQuoteTool::NO_ITEM, '10 %'), true])
+        ->and($untouched)->toBe($before)
+        ->and($before)->toBe([2, 700000, [['Obklad', 30000], ['Montáž', 10000]], 0])
+        ->and($error)->toBeFalse()
+        ->and($text)->toStartWith(sprintf(DiscountSentences::READY, '10 % na položku „Obklad“', '7 000 Kč', '6 400 Kč'))
+        ->and(($this->revision)())->toBe([2, 640000, [['Obklad', 30000], ['Sleva 10 % – Obklad', -60000], ['Montáž', 10000]], 1]);
+});
 
 it('klíč, který položku verze neoznačuje, slevu nedostane', function (int $key) {
     $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))], sent: true);
@@ -209,7 +213,7 @@ it('zrušení slevy: nová verze bez ní, ostatní slevy zůstanou', function (a
     [$text, $error] = ($this->discount)(['remove' => true, ...$input], 'Tu slevu zruš.');
 
     expect($error)->toBeFalse()
-        ->and($text)->toStartWith(sprintf(DiscountQuoteTool::REMOVED, $after))
+        ->and($text)->toStartWith(sprintf(DiscountSentences::REMOVED, $after))
         ->and(($this->revision)())->toBe([2, $payable, $rows, 1]);
 })->with([
     'z celé nabídky' => [[], [['Obklad', 35000], ['Sleva 10 % – Obklad', -70000], ['Montáž', 10000]], 730000, '7 300 Kč'],
@@ -230,7 +234,7 @@ it('zrušení, které nemá co zrušit nebo nese i výši slevy, nezapíše nic'
 it('úprava nabídky větou po slevě: koruny zůstanou, procenta se přepočtou', function (AppliedDiscount $discount, array $row, int $payable) {
     $this->quote = ($this->newQuote)([$discount]);
 
-    [$text, $error] = ($this->edit)([['Obklad', '20', 350], ['Montáž', '10', 100], ['Materiál', '1', 3000]]);
+    [$text, $error] = ($this->edit)([['Obklad', '20', 350, 1], ['Montáž', '10', 100, 2], ['Materiál', '1', 3000]]);
 
     expect($error)->toBeFalse()
         ->and($text)->not->toContain('Sleva na položku')
@@ -253,7 +257,7 @@ it('úprava, po které je sleva větší než cena: nezapíše se nic a Bára do
     $this->quote = ($this->newQuote)([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $before = ($this->revision)();
 
-    $result = ($this->edit)([['Montáž', '3', 100]]);
+    $result = ($this->edit)([['Montáž', '3', 100, 2]]);
 
     expect($result)->toBe([QuoteJob::NOT_DRAFTED.'Sleva 500 Kč je větší než cena 300 Kč, ze které se odečítá.'.DraftQuoteTool::DISCOUNT_BLOCKS, true])
         ->and(($this->revision)())->toBe($before);
@@ -295,14 +299,14 @@ it('klíč řádku se nevrací: nová položka po smazané dostane další čís
         ->and(array_column(Quotes::lines($this->company, $this->quote), 'line_key'))->toBe([1, 3]);
 });
 
-it('úprava větou s klíči, které nesedí, nebo bez klíčů u nabídky se slevou na položku nezapíše nic', function (array $lines, string $reason) {
+it('úprava větou s klíči, které nesedí, nebo bez klíčů nezapíše nic', function (array $lines, string $reason) {
     $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))]);
     $before = ($this->revision)();
 
     expect(($this->edit)($lines))->toBe([$reason, true])
         ->and(($this->revision)())->toBe($before);
 })->with([
-    'bez klíčů' => [[['Dlažba', '20', 350], ['Montáž', '10', 100]], DraftQuoteTool::KEYS_FOR_DISCOUNT],
+    'bez klíčů' => [[['Dlažba', '20', 350], ['Montáž', '10', 100]], DraftQuoteTool::KEYS_REQUIRED],
     'klíč, který nabídka nemá' => [[['Obklad', '20', 350, 1], ['Montáž', '10', 100, 5]], DraftQuoteTool::LINE_KEYS],
     'týž klíč u dvou položek' => [[['Obklad', '20', 350, 1], ['Montáž', '10', 100, 1]], DraftQuoteTool::LINE_KEYS],
 ]);

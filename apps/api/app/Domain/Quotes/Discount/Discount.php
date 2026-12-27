@@ -37,11 +37,12 @@ interface Discount
     public function price(int $entered, RecapRow $row): int;
 
     /**
-     * O kolik má cena `$price` ({@see self::price()} přes všechny skupiny, na které sleva platí) klesnout.
+     * O kolik má cena `$price` ({@see self::price()} přes všechny skupiny, na které sleva platí) klesnout. `$spoken` je
+     * sleva i s tím, na co je, pro větu odmítnutí („500 Kč na položku „Montáž““).
      *
      * @throws Rejection {@see self::OVER_PRICE}
      */
-    public function reduction(int $price): int;
+    public function reduction(int $price, string $spoken): int;
 
     /**
      * Co všechno může sleva téže hodnoty znamenat podle toho, jestli je z ceny s DPH: klíč je význam, víc jich je jen

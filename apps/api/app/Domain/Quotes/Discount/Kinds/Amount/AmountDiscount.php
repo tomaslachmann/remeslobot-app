@@ -39,10 +39,10 @@ final readonly class AmountDiscount implements Discount
         return $this->beforeVat ? $row->base : $row->total;
     }
 
-    public function reduction(int $price): int
+    public function reduction(int $price, string $spoken): int
     {
         if ($this->amount > $price) {
-            throw new Rejection(self::OVER_PRICE, sprintf('Sleva %s je větší než cena %s, ze které se odečítá.', $this->spoken(), SpokenAmount::of($price, 'CZK')));
+            throw new Rejection(self::OVER_PRICE, sprintf('Sleva %s je větší než cena %s, ze které se odečítá.', $spoken, SpokenAmount::of($price, 'CZK')));
         }
 
         return $this->amount;

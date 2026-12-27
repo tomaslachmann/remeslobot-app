@@ -74,7 +74,7 @@ final class DiscountLines
                 $outside = $sums[$key] - $amount - ($rows[$key] ?? 0);
                 $prices[$key] = $price($key, $sums[$key]) - $price($key, $outside);
             }
-            $reduction = $applied->discount->reduction(array_sum($prices));
+            $reduction = $applied->discount->reduction(array_sum($prices), $applied->spoken($items));
             if ($reduction < 1) {
                 throw new Rejection(self::NOTHING, sprintf('Sleva %s nevyjde ani na haléř.', $applied->spoken($items)));
             }

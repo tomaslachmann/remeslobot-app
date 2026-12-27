@@ -36,10 +36,6 @@ final class SaidDiscount
 
     public const string REMOVE_ALONE = DiscountQuoteTool::NOT_WRITTEN.'s remove true pošli discount_percent i discount_amount null. Když chce jinou slevu místo dosavadní, pošli jen tu novou s remove false.';
 
-    /** Pořadí řádku. */
-
-    /** Pořadí řádku a jeho název. */
-
     /** Druhy slevy v tomhle nástroji podle {@see Discount::field()}: pole vstupu, jeho popis a rada, když hodnota není v mezích. */
     private const array INPUTS = [
         'discount_bp' => ['name' => 'discount_percent', 'description' => self::PERCENT_DESCRIPTION, 'invalid' => self::NO_PERCENT],

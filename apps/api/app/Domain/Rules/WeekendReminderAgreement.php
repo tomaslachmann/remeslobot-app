@@ -14,6 +14,9 @@ interface WeekendReminderAgreement
     /** Odpověď řemeslníka; `null` = neodpověděl, nebo dohodu ukončil. */
     public function allowed(): ?bool;
 
+    /** ID poslední verze dohody, i když už skončila; `null`, dokud řemeslník neodpověděl. Odliší otázku po ukončení od té předchozí. */
+    public function lastVersion(): ?string;
+
     /**
      * Zapíše odpověď řemeslníka jako dohodu firmy; opačnou platnou nahradí, stejná nic nezmění.
      *

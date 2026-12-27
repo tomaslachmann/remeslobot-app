@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readFailures } from './failures-file.ts';
+import { readResults } from './failures-file.ts';
 import { failureSummary, type CheckOutput } from './failure-summary.ts';
 
 // Použití: node scripts/ci/write-failure-summary.ts <složka>
@@ -14,13 +14,13 @@ if (directory === undefined) {
   process.exit(2);
 }
 
-const failures = readFailures(directory);
+const { failures, unfinished } = readResults(directory);
 const checks: CheckOutput[] = CHECKS.map((name) => {
   const path = join(directory, `${name}.txt`);
   return { name, output: existsSync(path) ? readFileSync(path, 'utf8') : '' };
 });
 
-const summary = failureSummary(failures, checks);
+const summary = failureSummary(failures, [...checks, { name: 'Testy bez výsledku (proces nedoběhl)', output: unfinished.join('\n') }]);
 writeFileSync(join(directory, 'failures.md'), summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 console.log(summary || 'Žádná chyba k přehledu.');

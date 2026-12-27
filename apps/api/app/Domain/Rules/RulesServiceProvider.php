@@ -7,15 +7,20 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\Commands\AdoptRuleTemplates\AdoptRuleTemplatesCommand;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Judge;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyJudge;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesJudge;
 use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesKind;
-use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesRules;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateJudge;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
@@ -35,12 +40,16 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu, typy událostí a karta šablon oboru. Dohody jsou zároveň
- * oprávnění: povolení oblastí pro bránu (`AreaPermissions`) čte z dohod o samostatnosti (#1446).
+ * oprávnění: o úkonu Báry rozhodují na jednom místě ({@see Authorization}, ADR 0051) a povolení oblastí pro bránu
+ * (`AreaPermissions`) se ptá tam (#1446).
  */
 final class RulesServiceProvider extends ServiceProvider
 {
     /** Druhy dohod ({@see RuleKind}) se registrují pod tímto tagem. */
     public const string KINDS = 'rules.kinds';
+
+    /** Moduly druhů, které rozhodují o úkonech ({@see Judge}), se registrují pod tímto tagem. */
+    public const string JUDGES = 'rules.judges';
 
     /** Typy rozsahu ({@see ScopeType}) se registrují pod tímto tagem. */
     public const string SCOPES = 'rules.scopes';
@@ -51,9 +60,11 @@ final class RulesServiceProvider extends ServiceProvider
         $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
 
         RuleKinds::bind($this->app, self::KINDS);
-        $this->app->bind(AreaPermissions::class, AutonomyRules::class);
+        // Druhy, které rozhodují o úkonech (ADR 0051): jedno místo se jich zeptá a složí, co řekly.
+        $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
+        $this->app->when(Authorization::class)->needs('$judges')->giveTagged(self::JUDGES);
+        $this->app->bind(AreaPermissions::class, TypeAuthorization::class);
         $this->app->bind(AreaGrants::class, AutonomyRules::class);
-        $this->app->bind(ReplyAgreements::class, CustomerRepliesRules::class);
         $this->app->bind(WeekendReminderAgreement::class, WeekendRemindersRules::class);
         ScopeTypes::bind($this->app, self::SCOPES);
 

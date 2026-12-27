@@ -54,6 +54,8 @@ use App\Support\Time\SpokenTime;
  *
  * Odmítnutá karta zahodí úpravu, kterou nesla ({@see self::refused()}); když kvůli ní zákazník nedostal původní nabídku,
  * Bára se po zahození zeptá, jestli mu ji poslat (vrácená změna: {@see ReturnedChanges}, {@see ReturnedQuote}).
+ * {@see ReturnedChanges} se bere z kontejneru až při použití: sahá na svátky, scoped službu, a příkaz drží katalog
+ * nástrojů celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, PayloadForModel, ReportsOutcome, UndoesOnRefusal
 {
@@ -88,7 +90,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
     private const string QUOTE_GONE = QuoteCardTarget::GONE;
 
-    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message, private QuoteSentCardPreview $preview, private ReturnedChanges $returned) {}
+    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message, private QuoteSentCardPreview $preview) {}
 
     public function name(): string
     {
@@ -280,7 +282,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
             return self::DISCARDED;
         }
 
-        $asks = $this->returned->note(ReturnedQuote::NAME, $kept->quote_id);
+        $asks = app(ReturnedChanges::class)->note(ReturnedQuote::NAME, $kept->quote_id);
 
         return self::DISCARDED.sprintf(self::KEPT, ...$about).$this->keptEnding($kept, $result).($asks === '' ? '' : " {$asks}");
     }

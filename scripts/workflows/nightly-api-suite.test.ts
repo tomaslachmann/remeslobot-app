@@ -32,10 +32,12 @@ test('zápis do tiketů má jen job report', () => {
   assert.deepEqual(nightly.jobs.report?.permissions, { contents: 'read', issues: 'write' });
 });
 
-test('report stahuje artefakt pod jménem, pod kterým ho job api nahrává', () => {
-  const artifact = (steps: Step[] | undefined, action: string) => steps?.find((step) => step.uses?.startsWith(action))?.with;
-  assert.equal(
-    artifact(nightly.jobs.report?.steps, 'actions/download-artifact')?.pattern,
-    artifact(ci.jobs.api?.steps, 'actions/upload-artifact')?.name,
-  );
+test('report stáhne artefakt jobu api i všech skupin Integration, každý pod vlastním jménem', () => {
+  const inputs = (steps: Step[] | undefined, action: string) => steps?.find((step) => step.uses?.startsWith(action))?.with;
+  const download = inputs(nightly.jobs.report?.steps, 'actions/download-artifact');
+  const names = [ci.jobs.api, ci.jobs.integration].map((job) => String(inputs(job?.steps, 'actions/upload-artifact')?.name));
+  assert.equal(download?.pattern, `${names[0]}*`);
+  assert.equal(names[1], `${names[0]}-integration-\${{ matrix.group }}`);
+  // Se slučováním do jedné složky by si failures.json přepisovaly.
+  assert.equal(download?.['merge-multiple'], undefined);
 });

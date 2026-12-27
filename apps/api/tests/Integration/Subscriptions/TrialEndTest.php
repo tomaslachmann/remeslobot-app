@@ -226,6 +226,19 @@ it('souběžné běhy ohlásí jeden konec zkušebního období jednou', functio
     expect(trialTexts())->toBe([TRIAL_ENDED]);
 });
 
+it('firma nad tvrdým stropem, které platbu zapíšeme těsně před převodem, o konci zkušebního období neuslyší', function () {
+    trialAt('2026-11-20 09:00');
+    CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
+    trialWebhook(FakeGateway::PAID, '2026-11-25 11:00');
+
+    // Běh, který firmu vybral ještě před platbou: převod nic nezmění a věta pro tvrdý strop neplatí.
+    expect(CompanyActions::run($this->company, new EndTrial($this->subscriptionId))->data['switched'])->toBeFalse();
+    app(ArrearsNotices::class)->trialEnded($this->company->id, $this->subscriptionId);
+
+    expect(trialMode())->toBe([CompanyMode::Reduced, 'hard_cap'])
+        ->and(trialTexts())->toBe([]);
+});
+
 it('převod a věta platí společně: když větu nejde zapsat, další běh udělá obojí', function () {
     trialAt('2026-11-25 11:00');
     $owner = DB::connection(Connections::OWNER);

@@ -23,7 +23,9 @@ Odpovědi zakladatele 27. 12. 2026 doslova:
 1. K samostatnosti a komunikaci: „Dvě úrovně + komunikace (Recommended)“.
 2. K tomu, že chybějící dohoda o aktivitě znamená vypnuto, k výjimkám z „neruš“, k nejistému rozsahu a k oknu pro push až po pilotu: „Ano, dopsat a založit tikety (Recommended)“.
 3. K otázce, co s konceptem #2503: „Nechat otevřený, přepracovat (Recommended)“.
-4. Dříve k větě, kterou Bára nezatřídí do struktury: „Uložit a říct to (Recommended)“. K úrovni „sama“: „Nemá provést a oznámit co udělala?“
+4. Ke třetímu review (okna a schválená zpráva), pravidlo doslova: „Bára jedná samostatně → respektuje časová okna. Řemeslník výslovně schválí okamžité odeslání → odejde hned, pokud tomu nebrání nepřekročitelná hranice. Řemeslník schválí odložené odeslání → před odesláním nové vyhodnocení.“ Navazuje na rozhodnutí z 23. 12. 2026 „Odejde hned jako z rozhovoru (Doporučeno)“.
+5. Kde má Bára říct, že si dvě dohody odporují (#2470): „Zvlášť při vzniku dohody“. K neúspěchu měsíčního balíku při dohodě „nepřipomínej“ (#2538): „Ano, potichu; na přání vždy (Recommended)“.
+6. Dříve k větě, kterou Bára nezatřídí do struktury: „Uložit a říct to (Recommended)“. K úrovni „sama“: „Nemá provést a oznámit co udělala?“
 
 ### Tři dimenze
 
@@ -31,15 +33,35 @@ Každá dohoda odpovídá na jednu ze tří nezávislých otázek. Každá dimen
 
 | Dimenze | Otázka | Druh | Hodnoty | Bez dohody |
 |---|---|---|---|---|
-| Aktivita | Má se tím Bára vůbec zabývat? | `activity` (nový) | zapnuto, vypnuto | vypnuto |
+| Aktivita | Má se tím Bára vůbec zabývat? | `activity` (nový; `topic` je jméno činnosti) | zapnuto, vypnuto | vypnuto |
 | Samostatnost | Smí to provést sama? | `autonomy`, `never_initiate`, `customer_replies` | `autonomy`: zeptat se (`ask`), sama (`act`) | zeptá se |
 | Komunikace | Má kvůli tomu řemeslníka vyrušit? | `notify` (nový) | `alert`, `quiet`, `log` | `alert` |
 
 - Samostatnost a komunikace jsou nezávislé. „Vyřizuj si to sama“ neznamená „neinformuj mě“: Bára jedná sama a řekne to. Ticho je jen výslovná dohoda o komunikaci.
-- Úroveň `alone` zaniká. Dnešní `do_and_tell` je `act`. Existující dohoda `alone` se převede na `act` a dohodu `notify` s hodnotou `log` na téže oblasti a rozsahu, aby se chování, které si řemeslník domluvil, nezměnilo.
+- Úroveň `alone` zaniká. Dnešní `do_and_tell` je `act` a jeho věta je „jednej sama“; „a dej vědět“ z ní mizí, protože komunikaci řeší jiná dohoda. Převod existujících dohod `alone` popisuje oddíl Převod `alone`.
+- `autonomy` jde nově dát i na zakázku.
 - `alert` je karta nebo oznámení a push. `quiet` je vidět v aplikaci (čekající rozhodnutí, Šuplík), bez push a bez věty v rozhovoru. `log` je jen deník.
 - Dohoda o komunikaci nikdy nezruší čekající rozhodnutí. Karta, bez které se úkon neprovede, vznikne vždy; smí být tichá.
 - Deník se píše vždy.
+
+### Identita dohody
+
+Na jednom rozsahu smí platit jedna dohoda téhož druhu a téhož `params.topic`. Hlídá to `EXCLUDE` nad `rule_versions` a týmž výrazem (`rule_version_topic()`) kontrola při zápisu (`RuleConflicts`). Druh, který má na rozsahu víc dohod vedle sebe, proto ukládá svou identitu do `topic`: `autonomy` a `notify` oblast, `activity` jméno činnosti. Funkce ani jádro se nemění a podle druhu se nevětví.
+
+### Převod `alone`
+
+Dnes `alone` ztiší jen oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (šablona, vlastní text Hlídače). Úkon z brány oznámí vždy („Provedeno bez ptaní, oblast je povolená: …“ nebo vlastní text nástroje), stejně tak neúspěch a karta.
+
+Pravidlo převodu: dohoda `alone` se změní na `act` a `notify` `log` na téže oblasti a rozsahu. Ve firmě, která má aspoň jednu platnou dohodu `alone`, dostane každá jiná platná dohoda o samostatnosti výslovné `notify` `alert` na svém rozsahu a oblasti. `notify` se vybírá stejně jako samostatnost: konkrétnější rozsah, užší oblast; u oblastí, které se kříží, vyhrává hlasitější.
+
+| Případ | Dnes | Po převodu | Hodnocení |
+|---|---|---|---|
+| Firma `alone`, zpráva zahájená Bárou | bez oznámení | bez oznámení | zachováno |
+| Firma `alone`, jeden zákazník `do_and_tell` | u něj oznámení | u něj výslovné `notify` `alert`: oznámení | zachováno; bez výslovné dohody by to byla regrese |
+| Firma `alone`, jeden zákazník `ask` | karta s push | karta s push | zachováno; bez výslovné dohody by karta ztichla |
+| Firma `alone` ve všem, užší oblast `do_and_tell` | v oblasti oznámení | v oblasti oznámení | zachováno |
+| Firma `alone`, úkon z brány (podržení termínu, fakta faktury) | oznámení i přes `alone` | jen deník | vědomá změna: ticho, které si řemeslník řekl, platí všude; potvrdí zakladatel v etapě 2 |
+| Firma `alone`, schválený úkon se nepovedl | oznámení | oznámení po vyčerpání pokusů | beze změny |
 
 ### Úkon a rozhodnutí
 
@@ -55,13 +77,13 @@ Jedno místo (`Authorization`) dostane popis úkonu a vrátí rozhodnutí. Model
 | `people` | všichni dotčení: příjemce, zákazník místnosti, kontaktní osoba, za koho píše |
 | `jobId`, `scopeCertain` | zakázka ze záznamu, o kterém úkon je; nikdy z ohniska tahu ani z textu |
 | `initiator` | Bára, člen firmy, zákazník, systém |
-| `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka pro jednu zprávu |
+| `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka: pro jednu zprávu, nebo pro jednu vypnutou činnost, kterou si člen výslovně objednal |
 | `executor`, `at` | kdo provádí a kdy |
 
 Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
 
 - `execution`: `allow`, `require_approval`, nebo `deny` (s příznakem, jestli zákaz řemeslník smí jednou pustit, nebo jestli se Bára má zeptat na rozsah);
-- `notBefore`: čas, před kterým úkon nesmí proběhnout; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
+- `notBefore`: čas, před kterým úkon nesmí proběhnout, když Bára jedná sama; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
 - `inform`: `alert`, `quiet`, `log`;
 - `reasons`: dohody a výchozí stavy, které rozhodly, s větou pro řemeslníka; příznak střetu.
 
@@ -73,9 +95,10 @@ Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
 4. Souhlas platí jen pro otisk, ke kterému vznikl. Jiný obsah, příjemce, částka nebo revize chce nový souhlas.
 5. Čekající rozhodnutí nikdy nezmizí.
 6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044).
-7. Výslovný pokyn řemeslníka vypnutou aktivitu jednou obejde; dohoda zůstává.
+7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Kód váže výjimku na činnost úkonu a na nástroj zavolaný v tahu člena; jestli si ji řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval.
 8. Nová funkce nesmí existující firmě sama rozšířit oprávnění Báry vůči vnějšímu světu: směrem ven začíná na „zeptej se“. Migrace doplní výchozí dohodu jen tam, kde žádná její verze nikdy neexistovala; co si člověk vědomě vypnul, neobnoví.
-9. Zdroj pravdy pro „vynucuje kód“ je registr druhů (`RuleKind::enforced()`); nový sloupec nevzniká. Žádná výpust nejmenuje druh dohody, ptá se `Authorization`.
+9. Časová okna platí, když Bára jedná sama. Co řemeslník výslovně schválil k okamžitému odeslání, odejde hned, pokud tomu nebrání nepřekročitelná hranice. Co čeká (okno, hranice, odložené odeslání), se před odesláním rozhodne znovu.
+10. Zdroj pravdy pro „vynucuje kód“ je registr druhů (`RuleKind::enforced()`); nový sloupec nevzniká. Žádná výpust nejmenuje druh dohody, ptá se `Authorization`.
 
 ### Volitelná a systémová činnost
 
@@ -93,17 +116,18 @@ Seznam volitelných činností je návrh z kódu; každou potvrdí její tiket. 
 
 Jedna věta řemeslníka smí jednou kartou a jedním potvrzením uložit víc dohod. „Balíky účetní posílej sama a vůbec mě s tím neotravuj.“ vede ke kartě s výsledným chováním („Každý měsíc je připravím a odešlu účetní bez tvého potvrzení. Nebudu tě o tom informovat. Kdyby se odeslání nepovedlo, dám ti vědět.“) a po potvrzení se v jedné transakci uloží aktivita zapnuto, samostatnost `act` a komunikace `log`.
 
-- Text karty skládá kód z vět jednotlivých částí.
+- Text karty skládá kód z vět jednotlivých částí a ukazuje celé výsledné chování. Zapisují se jen části, které něco mění: aktivita, kterou už zapíná výchozí dohoda, se znovu neukládá.
 - „Upravit“ umí jednu část odmítnout a zbytek potvrdit.
 - Části jsou samostatné verze dohod se společným původem (karta), takže každou jde později změnit nebo zrušit zvlášť.
 - Chce-li některá část podpis zařízením, chce ho celá karta.
+- Odporuje-li nová dohoda platné, Bára to řekne už na kartě dohody a nabídne řešení; bez odpovědi platí přísnější.
 
 ### Kdy Bára vyruší i přes „neruš“
 
 Odděluje se „má vědět“ od „má zabzučet“. Přes `quiet` a `log` zabzučí jen:
 
 - bezpečnost účtu;
-- nepovedený schválený úkon, až když Bára vyčerpala pokusy, které bezpečně zopakuje sama, nebo když hrozí lhůta (dočasný výpadek e-mailu nikoho nebudí);
+- nepovedený schválený úkon, až když Bára vyčerpala pokusy, které bezpečně zopakuje sama, nebo když hrozí lhůta (dočasný výpadek e-mailu nikoho nebudí; neúspěch činnosti, která vznikla sama a kterou řemeslník ztišil, je jen vidět v aplikaci a v deníku; neúspěch činnosti, o kterou si řekl, se oznámí vždy);
 - zákazník čeká a lhůta vyprší dřív, než by se řemeslník jinak dozvěděl;
 - poslední den lhůty ze smlouvy s námi.
 
@@ -122,7 +146,7 @@ Tarif a kanál, pevné hranice a vůle zákazníka (výpust je ověří dřív),
 | Etapa | Tiket | Co |
 |---|---|---|
 | 1 | #2536 | charakterizační testy dnešního rozhodování, bez produkční změny |
-| 2 | #2537 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah |
+| 2 | #2537 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah; `autonomy` na zakázce; okna a schválená zpráva |
 | 3 | #2538 | balík pro účetní celý: druh `activity`, registr činností, výchozí dohoda, složená karta, komunikace, úsporný režim (přepracování #2503) |
 | 4 | #2539 | komunikace všude: jedna výpust směrem k řemeslníkovi, push čte `inform` |
 | 5 | #2540 až #2543 | samostatné změny: ostatní volitelné činnosti; okno pro push (po pilotu); telefon; smazání starých cest |
@@ -142,4 +166,5 @@ Tarif a kanál, pevné hranice a vůle zákazníka (výpust je ověří dřív),
 - `propose_rule` přijme víc dohod najednou; karta dohody má složenou podobu.
 - Úroveň `alone` zmizí z kódu, z výběru na kartě i z vět; existující dohody se převedou.
 - Kteří členové smějí dohodu dát a komu chodí upozornění, řeší epik #2505 po pilotu; kontrakt s tím počítá (oprávnění při zápisu, `notify` na rozsahu člena).
+- `Authorization` nesmí narůst v monolit: druhy dohod zůstávají moduly v registru, rozhodování se podle druhu nevětví a nic z oddílu „Co do `Authorization` nepatří“ se do něj nepřidává.
 - Riziko: model zařadí zákaz jako volnou dohodu. Obrana je poctivý popisek na kartě a evaly klasifikace, ne další pole od téhož modelu.

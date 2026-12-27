@@ -797,7 +797,7 @@ _Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu
 _Avoid_: oprávnění, režim
 
 **Činnost**:
-Věc, kterou parťák dělá sám od sebe a kterou řemeslník umí pojmenovat a chtít změnit: měsíční balík pro účetní, týdenní shrnutí, porada, hlídání faktur po splatnosti. Není to nástroj; jedna činnost jich může používat víc. Volitelná činnost jde dohodou vypnout a bez dohody je vypnutá; nová firma dostane výchozí dohodu „zapnuto“. Vypnutou činnost parťák nedělá vůbec: nic nechystá, nevolá model, nevznikne karta ani oznámení. Výslovný pokyn řemeslníka ji jednou provede a dohoda zůstává. Systémovou činnost dohoda nevypíná: tu, jejíž vypnutí by ztratilo data nebo porušilo slib zákazníkovi, lhůtu, bezpečnost, právo nebo smlouvu s námi (ADR 0051; zavádí epik #2533).
+Věc, kterou parťák dělá sám od sebe a kterou řemeslník umí pojmenovat a chtít změnit: měsíční balík pro účetní, týdenní shrnutí, porada, hlídání faktur po splatnosti. Není to nástroj; jedna činnost jich může používat víc. Volitelná činnost jde dohodou vypnout a bez dohody je vypnutá; nová firma dostane výchozí dohodu „zapnuto“. Vypnutou činnost parťák nedělá vůbec: nic nechystá, nevolá model, nevznikne karta ani oznámení. Jednou ji provede jen pokyn řemeslníka, který jmenuje právě tu činnost („připrav mi balík za listopad“), a dohoda zůstává; otázka, ke které by se činnost jen hodila, ji nespustí. Systémovou činnost dohoda nevypíná: tu, jejíž vypnutí by ztratilo data nebo porušilo slib zákazníkovi, lhůtu, bezpečnost, právo nebo smlouvu s námi (ADR 0051; zavádí epik #2533).
 _Kód_: Activity (modul v registru činností), druh dohody `activity`
 _Avoid_: nástroj, funkce, automatizace, cron, úloha
 

@@ -1,24 +1,43 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readOverview } from './overview.ts';
+import { readOverviews } from './overview.ts';
 
-function directory(t: TestContext, content?: string): string {
+// Stažené artefakty: jméno podsložky a obsah jejího failures.json.
+function downloaded(t: TestContext, artifacts: Record<string, string>): string {
   const path = mkdtempSync(join(tmpdir(), 'nightly-'));
   t.after(() => rmSync(path, { recursive: true, force: true }));
-  if (content !== undefined) writeFileSync(join(path, 'failures.json'), content);
+  for (const [name, content] of Object.entries(artifacts)) {
+    mkdirSync(join(path, name));
+    writeFileSync(join(path, name, 'failures.json'), content);
+  }
   return path;
 }
 
-test('čitelný přehled vrátí spadlé testy', (t) => {
-  const failure = { test: 'it x', file: 'tests/A.php', message: 'm' };
-  assert.deepEqual(readOverview(directory(t, JSON.stringify({ failures: [failure] }))), [failure]);
+const failure = (name: string) => ({ test: name, file: 'tests/A.php', message: 'm' });
+
+test('sloučí spadlé testy a nedoběhlé části ze všech artefaktů', (t) => {
+  const directory = downloaded(t, {
+    'test-failures-1': JSON.stringify({ failures: [failure('a')], unfinished: [] }),
+    'test-failures-1-integration-2': JSON.stringify({ failures: [failure('b')], unfinished: ['integration-3'] }),
+  });
+  assert.deepEqual(readOverviews(directory), {
+    failures: [failure('a'), failure('b')],
+    unfinished: ['test-failures-1-integration-2/integration-3'],
+  });
 });
 
-test('chybějící, prázdný, rozbitý nebo cizí přehled je null, ne výjimka', (t) => {
-  for (const content of [undefined, '', 'PHP Fatal error: …', 'null', '{}']) {
-    assert.equal(readOverview(directory(t, content)), null, String(content));
+test('prázdný, rozbitý nebo cizí přehled je nedoběhlý a ostatní se neztratí', (t) => {
+  for (const content of ['', 'PHP Fatal error: …', 'null', '{}']) {
+    const directory = downloaded(t, { bad: content, good: JSON.stringify({ failures: [failure('a')], unfinished: [] }) });
+    assert.deepEqual(readOverviews(directory), { failures: [failure('a')], unfinished: ['bad'] }, content);
   }
+});
+
+test('bez artefaktů je přehled null', (t) => {
+  const directory = downloaded(t, {});
+  assert.equal(readOverviews(directory), null);
+  assert.equal(readOverviews(join(directory, 'nic')), null);
 });

@@ -1,5 +1,5 @@
 import { fenced } from '../red-main/comment.ts';
-import type { Failure } from '../red-main/decide.ts';
+import type { Results } from '../ci/failures-file.ts';
 
 // Tiket nočního běhu celé sady (#2532). Repo je veřejné: do tiketu jdou jen soubory a názvy
 // spadlých testů a odkaz na běh, nic dalšího z logu (ani zprávy asercí).
@@ -21,25 +21,29 @@ export interface NightlyRun {
   attempt: string;
   // Výsledek jobu se sadou (`needs.suite.result`); zelený je jen `success`, `cancelled` ne.
   result: string;
-  // `null`: přehled chyb chybí nebo nejde přečíst.
-  failures: Failure[] | null;
+  // `null`: žádný přehled chyb není.
+  results: Results | null;
 }
 
-function testList(failures: Failure[] | null): string {
-  if (failures === null) {
-    return 'Přehled padajících testů chybí nebo není čitelný (pád procesu PHP, příprava běhu, časový limit nebo jiný job). Podívej se do běhu.';
+function testList(results: Results | null): string {
+  if (results === null) {
+    return 'Přehled padajících testů chybí (příprava běhu, časový limit nebo jiný job). Podívej se do běhu.';
   }
+  const { failures, unfinished } = results;
   const lines = failures.map(({ file, test }) => {
     // Pest píše do `file` i název testu za `::` a někdy absolutní cestu runneru.
     const path = (file.split('::')[0] ?? '').replace(/^.*\/apps\/api\//, '');
     return `${path} — ${test}`.replace(/\s+/g, ' ').slice(0, MAX_LINE);
   });
   const unique = [...new Set(lines)];
+  const missing =
+    unfinished.length === 0 ? [] : [`Bez výsledku, proces nedoběhl (artefakt/část): ${unfinished.map((name) => `\`${name}\``).join(', ')}.`];
   if (unique.length === 0) {
-    return 'V přehledu není žádný padající test: spadla jiná kontrola nebo job.';
+    return missing[0] ?? 'V přehledu není žádný padající test: spadla jiná kontrola nebo job.';
   }
   const hidden = unique.length - MAX_TESTS;
   return [
+    ...missing,
     `Padající testy (${unique.length}):`,
     // Blok kódu: z názvu testu se nestane zmínka ani odkaz.
     fenced(unique.slice(0, MAX_TESTS).join('\n')),
@@ -89,7 +93,7 @@ function failedJobs(api: Api, { repo, runId, attempt }: NightlyRun): string {
 }
 
 export function reportNightlyRun(api: Api, run: NightlyRun): string {
-  const { repo, url, result, failures } = run;
+  const { repo, url, result, results } = run;
   const tickets = openTickets(api, repo);
   if (result === 'success') {
     for (const issue of tickets) {
@@ -102,7 +106,7 @@ export function reportNightlyRun(api: Api, run: NightlyRun): string {
     `Běh: ${url}`,
     ...(result === 'cancelled' ? ['Sada nedoběhla: běh je zrušený, nebo přetekl časový limit.'] : []),
     failedJobs(api, run),
-    testList(failures),
+    testList(results),
   ].join('\n\n');
   const [existing] = tickets;
   if (existing !== undefined) {

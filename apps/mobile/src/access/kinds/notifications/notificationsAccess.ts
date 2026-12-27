@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import type { AccessKind } from '@/access/AccessKind';
 import { nativeAccess } from '@/access/nativeAccess';
 import type { PhonePush } from '@/device/push/PushToken';
@@ -11,13 +10,12 @@ const enabled = process.env.EXPO_PUBLIC_PUSH !== 'off';
 
 /**
  * Balíček i s kanálem oznámení na Androidu. Android 13 se na povolení nezeptá, dokud aplikace žádný kanál nemá, a kanál má
- * existovat i před čtením tokenu (dokumentace SDK 58, Notifications → Permissions). Existující kanál se jen přejmenuje.
+ * existovat i před čtením tokenu (dokumentace SDK 58, Notifications → Permissions). Existující kanál se jen přejmenuje;
+ * na iPhonu volání nic nedělá.
  */
 async function withChannel() {
   const Notifications = await import('expo-notifications');
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(cardsChannel.id, { name: cardsChannel.name, importance: Notifications.AndroidImportance.HIGH });
-  }
+  await Notifications.setNotificationChannelAsync(cardsChannel.id, { name: cardsChannel.name, importance: Notifications.AndroidImportance.HIGH });
 
   return Notifications;
 }

@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /* Napojení na `expo-notifications` (#304): nativní token zařízení, událost o něm a sestavení bez oznámení. */
 
-const native = vi.hoisted(() => ({ os: 'ios', status: 'granted', canAskAgain: true, listener: null as ((token: { data: string }) => void) | null, removed: 0, tokenReads: 0, calls: [] as unknown[] }));
+const native = vi.hoisted(() => ({ status: 'granted', canAskAgain: true, listener: null as ((token: { data: string }) => void) | null, removed: 0, tokenReads: 0, calls: [] as unknown[] }));
 const permission = async () => ({ granted: native.status === 'granted', status: native.status, canAskAgain: native.canAskAgain });
-vi.mock('react-native', () => ({ Platform: { get OS() { return native.os; } } }));
 vi.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 6 },
   setNotificationChannelAsync: async (...channel: unknown[]) => void native.calls.push(channel),
@@ -31,7 +30,7 @@ const load = () => import('./notificationsAccess');
 
 beforeEach(() => {
   vi.resetModules();
-  Object.assign(native, { os: 'ios', status: 'granted', canAskAgain: true, listener: null, removed: 0, tokenReads: 0, calls: [] });
+  Object.assign(native, { status: 'granted', canAskAgain: true, listener: null, removed: 0, tokenReads: 0, calls: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -75,20 +74,14 @@ it.each([
 
 const CHANNEL = ['cards', { name: 'Karty a upozornění od Báry', importance: 6 }];
 
-it('Android má kanál dřív než dotaz i dřív než čtení tokenu, iPhone ho nemá', async () => {
+it('Android má kanál dřív než dotaz i dřív než čtení tokenu', async () => {
   const { notificationsAccess, phonePush } = await phone();
-  native.os = 'android';
   await notificationsAccess.request();
   expect(native.calls).toEqual([CHANNEL, 'request', 'token']);
 
   native.calls = [];
   await phonePush.token();
   expect(native.calls).toEqual([CHANNEL, 'token']);
-
-  native.os = 'ios';
-  native.calls = [];
-  await notificationsAccess.request();
-  expect(native.calls).toEqual(['request', 'token']);
 });
 
 it('token ohlášený systémem se předá dál, po odhlášení odběru už ne', async () => {

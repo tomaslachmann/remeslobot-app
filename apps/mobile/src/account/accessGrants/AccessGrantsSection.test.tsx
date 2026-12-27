@@ -36,7 +36,7 @@ const phone = vi.hoisted(() => ({
 }));
 vi.mock('expo-calendar', () => ({ requestCalendarPermissions: phone.calendar }));
 vi.mock('expo-contacts', () => ({ requestPermissionsAsync: phone.contacts }));
-vi.mock('expo-notifications', () => ({ requestPermissionsAsync: phone.notifications, getPermissionsAsync: async () => {
+vi.mock('expo-notifications', () => ({ AndroidImportance: { HIGH: 6 }, setNotificationChannelAsync: async () => null, requestPermissionsAsync: phone.notifications, getPermissionsAsync: async () => {
   phone.permissionReads++;
 
   return phone.permission;

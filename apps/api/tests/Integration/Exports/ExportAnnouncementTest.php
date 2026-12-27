@@ -26,6 +26,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Push\FakePushGateway;
+use Tests\Support\Push\NotificationsGrant;
 
 /*
  * Jak se řemeslník o exportu dozví (#71): oznámení s pushem a krok v deníku, obojí jednou i při opakované úloze.
@@ -44,6 +45,7 @@ beforeEach(function () {
     $this->userId = Proposals::tradesman($this->company);
     $device = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($device, 'ios', 'token-1'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $this->userId);
     app(EventConsumers::class)->run();
     $this->export = (string) app(Actions::class)->run(Actor::tradesman($this->company->id, $this->userId), new StartExport)->data['export_id'];
     $this->build = fn () => app()->call([new BuildExport($this->company->id, $this->export), 'handle']);

@@ -11,13 +11,17 @@ export type Transcript = { readonly settled: string; readonly tentative: string 
  * mikrofon, zvuk a přepis napojí #282. Lišta jen ukazuje a hlásí stisky.
  */
 export type AskBarInput = {
-  /** Kde lišta je: rozhovor („Zeptej se Báry…“), nebo hledání v Šuplíku s malou koulí. */
+  /** Kde lišta je: rozhovor („Napiš, nebo vyfoť…“), nebo hledání v Šuplíku s malou koulí. */
   kind: AskBarKindName;
   /** Napsaný text v poli. */
   text: string;
   onChangeText: (text: string) => void;
   /** Šipka Odeslat: napsaný text, nebo nahrávání (Poslouchám, Hlasitost). */
   onSend: () => void;
+  /** Foťák v poli (návrh 29j); bez něj lišta fotku přidat neumí a foťák neukáže. */
+  onCamera?: (() => void) | undefined;
+  /** K liště je přiložená fotka: odeslat jde i bez textu. */
+  attached?: boolean;
   /** Mikrofon v klidu: začni nahrávat. */
   onMicrophonePress: () => void;
   /** Zrušit nahrávání (křížek u Hlasitosti, „přetáhni a zruš“ u Drž a mluv). */

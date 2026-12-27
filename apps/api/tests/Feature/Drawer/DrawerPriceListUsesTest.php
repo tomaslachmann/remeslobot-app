@@ -29,7 +29,7 @@ use Tests\Support\PriceList;
 use Tests\Support\Quotes;
 
 /*
- * Šuplík Ceník: „použito N×“ u položky (#1553, story #524 UC-7). Řádek položky nese pro aplikaci v `price_list_item.uses`,
+ * Šuplík Ceník: „použito N×“ u položky (#1553, story #524 UC-7) a původ ceny pro štítek „z fotky“ (#63). Řádek položky nese pro aplikaci v `price_list_item.uses`,
  * v kolika odeslaných nabídkách a vystavených dokladech firmy položka je; koncepty a dobropisy se nepočítají.
  * Počty pro celou stránku jedním dotazem. Tabulka chování z ticketu:
  * - položka ve 3 nabídkách a 1 faktuře: „použito 4×“;
@@ -106,8 +106,8 @@ it('položka ve 3 nabídkách a 1 faktuře je „použito 4×“; koncepty, dobr
 
     expect($credit->ok())->toBeTrue($credit->reason ?? '')
         ->and($response->json('items.*.address'))->toBe(["price_list/{$strips}", "price_list/{$vinyl}"])
-        ->and($response->json('items.1.price_list_item'))->toBe(['uses' => 4])
-        ->and($response->json('items.0.price_list_item'))->toBe(['uses' => 0]);
+        ->and($response->json('items.1.price_list_item'))->toBe(['uses' => 4, 'origin' => 'dictation'])
+        ->and($response->json('items.0.price_list_item'))->toBe(['uses' => 0, 'origin' => 'dictation']);
     ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
 });
 
@@ -123,9 +123,19 @@ it('celá položka dál nese jen nabídky v quotes_count a model v řádku hled�
         return [$kinds->search(new TextQuery('vinyl'), $kinds->query('price_list'), $actor)->items[0], $kinds->read("price_list/{$vinyl}", $actor)];
     });
 
-    expect($row->toArray()['price_list_item'])->toBe(['uses' => 2])
+    expect($row->toArray()['price_list_item'])->toBe(['uses' => 2, 'origin' => 'dictation'])
         ->and($row->forModel())->not->toHaveKey('price_list_item')
         ->and($item['quotes_count'] ?? null)->toBe(1);
+});
+
+it('řádek nese aplikaci, odkud je cena položky (#63): u položky z fotky „photo“', function () {
+    $row = PriceList::row($this->company, ['origin' => 'photo', 'state' => 'confirmed']);
+    PriceList::run($this->firm, new InsertRow('price_list_items', [$row]));
+
+    $response = priceListUsesPage($this)->assertOk();
+
+    expect($response->json('items.0.price_list_item'))->toBe(['uses' => 0, 'origin' => 'photo']);
+    ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
 });
 
 it('stránka 50 položek dostane počty jedním dotazem, ne 50', function () {
@@ -142,7 +152,7 @@ it('stránka 50 položek dostane počty jedním dotazem, ne 50', function () {
 
     expect($page)->toHaveCount(50)
         ->and($queries)->toBe(1)
-        ->and($page[$used]->toArray()['price_list_item'])->toBe(['uses' => 1])
+        ->and($page[$used]->toArray()['price_list_item'])->toBe(['uses' => 1, 'origin' => 'manual'])
         ->and(array_sum(array_map(fn (RecordRow $row) => $row->toArray()['price_list_item']['uses'], $page)))->toBe(1);
 });
 
@@ -157,7 +167,7 @@ it('použití v dokladech a nabídkách cizí firmy se nezapočítá ani nejde p
     $peek = CompanyContext::run($this->company, fn () => PriceListUses::of([$theirs, $mine]));
 
     expect(priceListUsesPage($this)->assertOk()->json('items'))->toHaveCount(1)
-        ->and(priceListUsesPage($this)->json('items.0.price_list_item'))->toBe(['uses' => 0])
-        ->and($foreignRows[$theirs]->toArray()['price_list_item'])->toBe(['uses' => 2])
+        ->and(priceListUsesPage($this)->json('items.0.price_list_item'))->toBe(['uses' => 0, 'origin' => 'dictation'])
+        ->and($foreignRows[$theirs]->toArray()['price_list_item'])->toBe(['uses' => 2, 'origin' => 'dictation'])
         ->and($peek)->toBe([]);
 });

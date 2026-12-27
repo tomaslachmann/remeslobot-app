@@ -10,11 +10,14 @@ import type { ProposalCards } from '@/conversation/proposals/useProposals';
  * K odpovědi je připojená nanejvýš jedna karta: ťuknutí na jinou připojí tu, ťuknutí na tutéž ji pustí.
  * Karta, která se vyřídila nebo ze seznamu zmizela, připojená není, a text pak zase patří rozhovoru.
  * Nic nečeká ve frontě: neodeslaný text zůstane v liště (ADR 0043). Není to připnutí nahoře v rozhovoru
- * (#650, `usePinnedCard`).
+ * (#650, `usePinnedCard`). Odpověď na kartu fotku nést neumí (#325): dokud je k liště přiložená (`photoAttached`),
+ * kartu připojit nejde a `refused` řekne, že o to řemeslník stál.
  */
-export function useCardReply(proposals: readonly OpenProposal[], cards: ProposalCards) {
+export function useCardReply(proposals: readonly OpenProposal[], cards: ProposalCards, photoAttached = false) {
   const [attachedId, setAttachedId] = useState<string | null>(null);
-  const attached = proposals.find(({ id, free_text_field: field }) => id === attachedId && field !== null && cards.stateOf(id).outcome === null) ?? null;
+  const [refused, setRefused] = useState(false);
+  if (refused && !photoAttached) setRefused(false);
+  const attached = photoAttached ? null : (proposals.find(({ id, free_text_field: field }) => id === attachedId && field !== null && cards.stateOf(id).outcome === null) ?? null);
   const field = attached?.free_text_field ?? null;
 
   return {
@@ -25,8 +28,10 @@ export function useCardReply(proposals: readonly OpenProposal[], cards: Proposal
     /** Připojení pro kartu návrhu: jestli je připojená a co udělá ťuknutí. */
     attachmentOf: (proposal: OpenProposal): CardReplyAttachment => ({
       attached: proposal.id === attached?.id,
-      onToggle: () => setAttachedId((current) => (current === proposal.id ? null : proposal.id)),
+      onToggle: () => (photoAttached ? setRefused(true) : setAttachedId((current) => (current === proposal.id ? null : proposal.id))),
     }),
+    /** Ťuknutí na kartu nic nepřipojilo, protože je přiložená fotka. */
+    refused,
     detach: useCallback(() => setAttachedId(null), []),
     /** Pošle text jako odpověď na připojenou kartu; `null`, když žádná připojená není. */
     send: attached === null || field === null ? null : (text: string) => cards.answer(attached, writtenChoice(field, text)),

@@ -73,6 +73,27 @@ it('nepotvrzená položka je v seznamu a vpravo má slovo stavu, potvrzená ho n
   expect(textsOf(screen)).toEqual(['Šuplík', 'Ceník', 'Pokládka vinylu', '350 Kč/m²', 'Lišty', '120 Kč/m', 'Nepotvrzeno']);
 });
 
+const from = (row: RecordRow, origin?: 'photo' | 'conversation' | 'dictation' | 'manual'): RecordRow => ({ ...row, price_list_item: { uses: 0, ...(origin === undefined ? {} : { origin }) } });
+
+it.each([
+  ['photo', 'Pokládka vinylu, 350 Kč/m², z fotky'],
+  ['conversation', 'Pokládka vinylu, 350 Kč/m²'],
+  ['dictation', 'Pokládka vinylu, 350 Kč/m²'],
+  ['manual', 'Pokládka vinylu, 350 Kč/m²'],
+  // Odpověď hledání uložená před #63 původ nemá.
+  [undefined, 'Pokládka vinylu, 350 Kč/m²'],
+] as const)('potvrzená položka s původem ceny %s se přečte „%s“', async (origin, label) => {
+  const { screen } = await openPriceList(serving(page([from(vinyl, origin)])));
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([label]);
+});
+
+it('nepotvrzená položka z fotky má jen „Nepotvrzeno“', async () => {
+  const { screen } = await openPriceList(serving(page([from(strips, 'photo')])));
+
+  expect(textsOf(screen)).toEqual(['Šuplík', 'Ceník', 'Lišty', '120 Kč/m', 'Nepotvrzeno']);
+});
+
 it('položka se tady nemění: řádek není tlačítko', async () => {
   const { screen } = await openPriceList(serving(page([vinyl, strips])));
 

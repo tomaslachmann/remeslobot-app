@@ -9,20 +9,20 @@ import type { AskFieldLook } from './askFieldLooks';
 import { hasText } from './hasText';
 import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
-type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled'> & { look: AskFieldLook };
+type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'onCamera' | 'disabled'> & { look: AskFieldLook };
 
 /**
  * Pole lišty 52: začátek podle druhu (klávesnice, nebo malá koule), nápověda a napsaný text.
- * Když píšeš, je v poli šipka Odeslat; odeslat jde i klávesou Odeslat. Kurzor je inkoustem
+ * Foťák je na konci pole (29j). Když píšeš, je v poli šipka Odeslat; odeslat jde i klávesou Odeslat. Kurzor je inkoustem
  * jako v `TextField`, ne Žárem (rozhodnutí manažera k #426 podle Q9).
  */
-export function AskField({ kind, text, onChangeText, onSend, disabled = false, look }: Props) {
+export function AskField({ kind, text, onChangeText, onSend, onCamera, disabled = false, look }: Props) {
   const { Leading, paddingStart, placeholderMaxScale } = askBarKinds[kind];
   const placeholder = askBarKinds[kind].placeholder(useAssistant());
-  const send = () => hasText(text) && onSend();
+  const send = () => look.sends && onSend();
 
   return (
-    <View style={[styles.field, frameStyle(look, { start: paddingStart, end: look.paddingEnd })]}>
+    <View style={[styles.field, frameStyle(look, { start: paddingStart, end: onCamera ? barSizes.typingPaddingEnd : look.paddingEnd })]}>
       <Leading />
       <TextInput
         maxFontSizeMultiplier={hasText(text) ? CHROME_MAX_FONT_SCALE : placeholderMaxScale}
@@ -40,6 +40,7 @@ export function AskField({ kind, text, onChangeText, onSend, disabled = false, l
         cursorColor={colors.line.strong}
         style={[styles.input, look.font]}
       />
+      {onCamera ? <IconButton kind="camera" onPress={onCamera} disabled={disabled} /> : null}
       {look.sends ? <IconButton kind="sendInline" onPress={onSend} disabled={disabled} /> : null}
     </View>
   );

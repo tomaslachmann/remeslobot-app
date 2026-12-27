@@ -13,6 +13,8 @@ import { ProtocolLink } from '@/conversation/blocks/kinds/handoverProtocol/Proto
 import { protocolHref } from '@/handover/protocolHref';
 import { OpenPaperPdf } from '@/documents/pdf/OpenPaperPdf';
 import { withOrigin } from '@/drawer/records/row/recordOrigin';
+import type { PhonePhoto } from '@/photos/PhonePhotos';
+import { useServices } from '@/services/ServicesContext';
 import { useAssistantRefresh } from '@/session/assistant/SessionAssistant';
 import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useReaderGender } from '@/session/useReaderGender';
@@ -27,6 +29,9 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '@/ui/theme';
 import { absenceTexts } from './absence/absenceTexts';
 import { useAbsence } from './absence/useAbsence';
+import { AttachedPhoto } from './composer/photo/AttachedPhoto';
+import { PhotoSheet } from './composer/photo/PhotoSheet';
+import { usePhotoAttachment } from './composer/photo/usePhotoAttachment';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
@@ -57,9 +62,9 @@ const noop = () => undefined;
 
 /** Odeslání, které začalo (ne `false`), oznámí `started`; seznam podle toho sjede dolů. */
 const sendCounted =
-  (send: (text: string) => Promise<boolean> | false, started: () => void) =>
-  (text: string) => {
-    const delivery = send(text);
+  (send: (text: string, photo: PhonePhoto | null) => Promise<boolean> | false, started: () => void) =>
+  (text: string, photo: PhonePhoto | null) => {
+    const delivery = send(text, photo);
     if (delivery !== false) started();
 
     return delivery;
@@ -95,16 +100,17 @@ function Conversation({ userId, companyId }: Props) {
   const reader = useReaderGender();
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, forgotten, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
-  const reply = useCardReply(proposals, cards);
+  const attachment = usePhotoAttachment(useServices().photos);
+  const reply = useCardReply(proposals, cards, attachment.photo !== null);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).
   const signature = useSignatureConfirmation(cards);
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
-  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(sendCounted(reply.send ?? send, () => {
+  const { shownText, waiting, onChangeText, submit, sendText, sendingPhoto } = useComposer(sendCounted(reply.send ?? send, () => {
     // Každá odeslaná zpráva (lišta, rychlá odpověď, „Ukončit“ i odpověď na kartu) umlčí čtení.
     speech.stop();
     setSent((count) => count + 1);
-  }), clearSendError, explainBusy);
+  }), attachment, clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
   const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
@@ -163,6 +169,12 @@ function Conversation({ userId, companyId }: Props) {
   const openDrawer = () => {
     Keyboard.dismiss();
     router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
+  };
+  // Klávesnice by zůstala trčet nad listem jako u šuplíku; čtení nahlas by šlo do focení.
+  const openCamera = () => {
+    speech.stop();
+    Keyboard.dismiss();
+    attachment.open();
   };
   const openCardWhenShown = useOpenWhenShown(cardLinks);
   useSentenceAnnouncement(rows, announcedCards, focused);
@@ -246,6 +258,7 @@ function Conversation({ userId, companyId }: Props) {
           <View style={styles.bar}>
             <VoicePanel state={speech.state} blocked={speechBlocked} stop={speech.stop} />
             {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
+            {attachment.photo ? <AttachedPhoto photo={attachment.photo} sending={sendingPhoto} beforeCard={reply.refused} onRemove={attachment.remove} /> : null}
             <AskBar
               kind="conversation"
               voice="idle"
@@ -256,6 +269,8 @@ function Conversation({ userId, companyId }: Props) {
                 onChangeText(text);
               }}
               onSend={() => void submit()}
+              attached={attachment.photo !== null}
+              onCamera={attachment.available && attachment.photo === null && !reply.attached ? openCamera : undefined}
               onMicrophonePress={speech.stop}
               onCancelRecording={noop}
               onLockRecording={noop}
@@ -263,6 +278,7 @@ function Conversation({ userId, companyId }: Props) {
           </View>
         </ScreenKeyboardAvoidingView>
       </SafeAreaView>
+      <PhotoSheet visible={attachment.choosing} problem={attachment.problem} onChoose={(origin) => void attachment.choose(origin)} onClose={attachment.close} />
       <SignatureSheet proposal={signature.pending} reader={reader} method={signature.method} onConfirm={signature.confirm} onClose={signature.close} />
     </View>
   );

@@ -16,11 +16,11 @@ afterEach(unmountAll);
 
 const field = (bar: Awaited<ReturnType<typeof renderBar>>) => byType(bar, 'TextInput')[0];
 
-it('v rozhovoru má lišta pole „Zeptej se Báry…“ s klávesnicí a čtečka pole přečte touto větou', async () => {
+it('v rozhovoru má lišta pole „Napiš, nebo vyfoť…“ s klávesnicí a čtečka pole přečte touto větou', async () => {
   const bar = await renderBar(barProps());
 
-  expect(field(bar).props.placeholder).toBe('Zeptej se Báry…');
-  expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Báry…');
+  expect(field(bar).props.placeholder).toBe('Napiš, nebo vyfoť…');
+  expect(field(bar).props.accessibilityLabel).toBe('Napiš, nebo vyfoť…');
   expect(visibleToReaderOf(bar)).toContain(field(bar));
   expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboardLine', 'microphone']);
 });
@@ -32,6 +32,34 @@ it('v Šuplíku má lišta malou kouli a pole „Zeptej se Báry, najde to za te
   expect(visibleToReaderOf(bar)).toContain(field(bar));
   expect(byType(bar, 'Svg').length).toBeGreaterThan(0);
   expect(visibleToReaderOf(bar).map((node) => node.props.accessibilityLabel)).not.toContain('Bára, mlčí');
+});
+
+it('foťák je v poli, jen když ho obrazovka umí, a zůstane i vedle šipky', async () => {
+  const props = barProps({ onCamera: vi.fn() });
+  const bar = await renderBar(props);
+  expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboardLine', 'camera', 'microphone']);
+  await tap(buttonNamed(bar, 'Přidat fotku'));
+  expect(props.onCamera).toHaveBeenCalledTimes(1);
+
+  const typing = await renderBar(barProps({ onCamera: vi.fn(), text: 'účtenka' }));
+  expect(byType(typing, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboardLine', 'camera', 'arrowUp', 'microphone']);
+});
+
+it('s přiloženou fotkou jde odeslat i prázdné pole, šipkou i klávesou', async () => {
+  const props = barProps({ attached: true });
+  const bar = await renderBar(props);
+  await tap(buttonNamed(bar, 'Odeslat'));
+  field(bar).props.onSubmitEditing();
+
+  expect(props.onSend).toHaveBeenCalledTimes(2);
+});
+
+it('prázdné pole bez fotky klávesa Odeslat neodešle', async () => {
+  const props = barProps({ text: '  ' });
+  const bar = await renderBar(props);
+  field(bar).props.onSubmitEditing();
+
+  expect(props.onSend).not.toHaveBeenCalled();
 });
 
 it('ťuknutí na mikrofon začne nahrávání; čtečka ohlásí „Poslouchám“ dřív, než mikrofon dostane volající', async () => {

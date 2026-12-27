@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Actions;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
@@ -11,6 +12,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -39,6 +41,9 @@ use App\Domain\Documents\Types\DocumentTypes;
  * Přidání položek z účtenky (#1464) je táž akce: volající načte položky konceptu, připojí položky se zdrojem (náklad
  * a položka účtenky) a pošle úplný seznam s verzí, kterou viděl. Zdroj položek, které v konceptu už jsou, drží akce sama
  * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
+ *
+ * Úprava, která čekala na výmaz zákazníka, se odmítne (`person_erased`, #1570), stejně jako založení nového konceptu
+ * ({@see CreateDocumentDraft}): koncept výmaz smazal a položky by zůstaly ve vstupu příkazu.
  */
 final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
@@ -53,11 +58,13 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
     /**
      * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>}
      *
-     * @throws Rejection `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
+     * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
      *                   a jejich zdrojů ({@see DraftLineSources})
      */
     public function handle(ActionContext $context): array
     {
+        // Zákazník a zakázka se zamykají před konceptem, jako u výmazu.
+        DocumentCustomer::shareForText(AggregateLookup::find(Document::class, $this->documentId));
         $document = LockedAggregate::find(Document::class, $this->documentId);
         AggregateVersion::expect($document, $this->expectedVersion);
         if ($document->state !== Document::DRAFT) {

@@ -28,14 +28,28 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 const phone = vi.hoisted(() => ({
   calendar: vi.fn(async () => ({ granted: true })),
   contacts: vi.fn(async () => ({ granted: true })),
+  notifications: vi.fn(async () => ({ granted: true })),
+  /** Co telefon odpoví na stav oznámení bez dotazu. */
+  permission: { granted: true, status: 'granted', canAskAgain: true },
+  permissionReads: 0,
+  pushToken: vi.fn(async () => ({ type: 'ios', data: 'apns-1' })),
 }));
 vi.mock('expo-calendar', () => ({ requestCalendarPermissions: phone.calendar }));
 vi.mock('expo-contacts', () => ({ requestPermissionsAsync: phone.contacts }));
+vi.mock('expo-notifications', () => ({ AndroidImportance: { HIGH: 6 }, setNotificationChannelAsync: async () => null, requestPermissionsAsync: phone.notifications, getPermissionsAsync: async () => {
+  phone.permissionReads++;
+
+  return phone.permission;
+}, getDevicePushTokenAsync: phone.pushToken }));
 
 beforeEach(() => {
   resetNativeSystem();
   phone.calendar.mockReset();
   phone.contacts.mockReset();
+  phone.notifications.mockReset().mockResolvedValue({ granted: true });
+  phone.pushToken.mockClear();
+  phone.permissionReads = 0;
+  phone.permission = { granted: true, status: 'granted', canAskAgain: true };
   installNativeProbe(() => true);
 });
 afterEach(async () => {
@@ -97,10 +111,11 @@ const confirm = async (screen: TestInstance, label: string) => {
   await press(buttonNamed(screen, 'Vypnout'));
 };
 
-it('ukáže jen kalendář a kontakty s vypínači podle stavu; oznámení, přesměrování i neznámý druh řádek nemají', async () => {
+it('ukáže oznámení, kalendář a kontakty s vypínači podle stavu; přesměrování i neznámý druh řádek nemají', async () => {
   const { screen } = await open(() => withUnknownKind);
 
   expect(switches(screen).map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked])).toEqual([
+    ['Oznámení', true],
     ['Kalendář', true],
     ['Kontakty', true],
   ]);
@@ -241,7 +256,7 @@ it('když se přístupy nenačtou, řekne to a „Zkusit znovu“ je načte', as
   await press(buttonNamed(screen, 'Zkusit znovu'));
 
   expect(textsOf(screen)).not.toContain(networkFailure.message);
-  expect(switches(screen)).toHaveLength(2);
+  expect(switches(screen)).toHaveLength(3);
 });
 
 it.each([
@@ -273,7 +288,7 @@ it('během žádosti nic nezapíše a vypínače zamkne, po zamítnutí otevře 
   phone.calendar.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   const { screen, server } = await open(() => nothingGiven, () => 'network');
   await press(switchNamed(screen, 'Kalendář'));
-  expect(switches(screen).map((node) => node.props.accessibilityState.disabled)).toEqual([true, true]);
+  expect(switches(screen).map((node) => node.props.accessibilityState.disabled)).toEqual([true, true, true]);
   expect(writes(server)).toEqual([]);
   finish({ granted: false });
   await settle();
@@ -370,4 +385,95 @@ it('souhlas telefonu sám nestačí, po odmítnutí serverem přístup zůstane 
   expect(textsOf(screen)).toContain('Tenhle přístup neznám.');
   expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
   expect(buttonNamed(screen, 'Otevřít nastavení')).toBeUndefined();
+});
+
+const notifications = (state: AccessGrant['state']): AccessGrant[] => [{ ...allGiven[0]!, state }];
+
+it('zapnutí oznámení požádá telefon, zapíše přístup a řekne si o push token', async () => {
+  let granted = false;
+  const { screen, server } = await open(
+    () => notifications(granted ? 'granted' : 'none'),
+    () => {
+      granted = true;
+
+      return { status: 200, body: { kind: 'notifications', state: 'granted', snoozed_until: null } };
+    },
+  );
+  await press(switchNamed(screen, 'Oznámení'));
+
+  expect(phone.notifications).toHaveBeenCalledOnce();
+  expect(phone.pushToken).toHaveBeenCalledOnce();
+  expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['PUT', `${GRANTS}/notifications/grant`]]);
+});
+
+it('odmítnutá oznámení: nic se nezapíše, o token si neřekne a Účet vysvětlí, co se změní a kde je povolit', async () => {
+  phone.notifications.mockResolvedValue({ granted: false });
+  const { screen, server } = await open(() => notifications('none'));
+  await press(switchNamed(screen, 'Oznámení'));
+
+  expect(writes(server)).toEqual([]);
+  expect(phone.pushToken).not.toHaveBeenCalled();
+  expect(textsOf(screen)).toContain('Telefon oznámení nepovolil, takže ti žádná nepřijdou. Povolit je můžeš v nastavení telefonu.');
+  expect(buttonNamed(screen, 'Otevřít nastavení')).toBeDefined();
+});
+
+it('povolení platí, i když telefon token nedá', async () => {
+  phone.pushToken.mockRejectedValueOnce(new Error('no aps-environment'));
+  const { screen, server } = await open(() => notifications('none'), () => ({ status: 200, body: { kind: 'notifications', state: 'granted', snoozed_until: null } }));
+  await press(switchNamed(screen, 'Oznámení'));
+
+  expect(writes(server)).toHaveLength(1);
+});
+
+it('vypnutí oznámení řekne, co přestane, a odebere přístup na serveru', async () => {
+  let revoked = false;
+  const { screen, server } = await open(
+    () => notifications(revoked ? 'revoked' : 'granted'),
+    () => {
+      revoked = true;
+
+      return { status: 200, body: { kind: 'notifications', state: 'revoked', snoozed_until: null } };
+    },
+  );
+  await press(switchNamed(screen, 'Oznámení'));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Oznámení?', 'Bára ti přestane posílat oznámení. Co je nového, uvidíš, až otevřeš aplikaci.']));
+  expect(writes(server)).toEqual([]);
+
+  await press(buttonNamed(screen, 'Vypnout'));
+  expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['DELETE', `${GRANTS}/notifications`]]);
+  const notes = ['Bára ti pošle oznámení, když od tebe něco potřebuje nebo pro tebe má zprávu.', 'Oznámení teď nechodí. Co je nového, uvidíš, až otevřeš aplikaci.', IN_PHONE_SETTINGS];
+  // Oznámení z telefonu nic nečtou: žádná věta o tom, co Bára nevidí, ani prázdný řádek místo ní.
+  expect(switchNamed(screen, 'Oznámení')?.props.accessibilityHint).toBe(notes.join(' '));
+  const texts = textsOf(screen);
+  expect(texts.slice(texts.indexOf(notes[0]!), texts.indexOf(notes[0]!) + notes.length)).toEqual(notes);
+});
+
+it('sestavení bez modulu oznámení se telefonu na jejich stav neptá', async () => {
+  installNativeProbe(() => false);
+  await open(() => notifications('granted'));
+
+  expect(phone.permissionReads).toBe(0);
+});
+
+it('oznámení vypnutá v telefonu Účet ohlásí s cestou do nastavení; povolená neříkají nic navíc', async () => {
+  phone.permission = { granted: false, status: 'denied', canAskAgain: false };
+  const off = await open(() => notifications('granted'));
+  expect(textsOf(off.screen)).toContain('Oznámení jsou v telefonu vypnutá, takže ti žádná nepřijdou. Zapneš je v nastavení telefonu.');
+  expect(buttonNamed(off.screen, 'Otevřít nastavení')).toBeDefined();
+
+  phone.permission = { granted: true, status: 'granted', canAskAgain: true };
+  const on = await open(() => notifications('granted'));
+  expect(buttonNamed(on.screen, 'Otevřít nastavení')).toBeUndefined();
+});
+
+it('telefon, který se na oznámení ještě neptal, je povolí odsud a hlášení zmizí', async () => {
+  phone.permission = { granted: false, status: 'undetermined', canAskAgain: true };
+  phone.notifications.mockImplementationOnce(async () => (phone.permission = { granted: true, status: 'granted', canAskAgain: true }));
+  const { screen } = await open(() => notifications('granted'));
+  expect(textsOf(screen)).toContain('Na tomhle telefonu ještě nemáš oznámení povolená, takže ti sem žádná nepřijdou.');
+
+  await press(buttonNamed(screen, 'Povolit'));
+
+  expect(phone.notifications).toHaveBeenCalledOnce();
+  expect(textsOf(screen)).not.toContain('Na tomhle telefonu ještě nemáš oznámení povolená, takže ti sem žádná nepřijdou.');
 });

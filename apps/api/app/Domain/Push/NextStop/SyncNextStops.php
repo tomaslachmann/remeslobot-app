@@ -18,7 +18,8 @@ use Throwable;
  * Srovná telefony členů s jejich další zastávkou (#495); plánovač ho pouští každou minutu (`push:next-stop`). Nečeká
  * na události: konec termínu, přesun, zrušení, nový den i obnova živé aktivity vyjdou z porovnání toho, co je teď,
  * s tím, co zařízení dostalo naposledy. Co a kterým kanálem odejde, rozhoduje brána platformy. Selhání jednoho
- * zařízení nebo člena nezastaví ostatní; neodeslané se zkusí za minutu znovu.
+ * zařízení nebo člena nezastaví ostatní; neodeslané se zkusí za minutu znovu. Zařízení, kterému jde zastávka na token
+ * oznámení, ji dostane jen z firem, kde má člen k oznámením přístup; po jeho odebrání se zruší.
  *
  * Posílá se po jednom, takže výpadek poskytovatele běh protáhne: po {@see self::MAX_MINUTES} skončí, ať nepřežije zámek
  * plánovače a druhý běh neposílá totéž. Pořadí členů je náhodné, aby při výpadku nečekali pokaždé titíž.
@@ -63,10 +64,11 @@ final readonly class SyncNextStops
         $now = CarbonImmutable::now();
         $stops = [];
         foreach ($companyIds as $companyId) {
-            $stops[] = CompanyContext::run($companyId, fn () => NextStop::of($userId, Company::query()->findOrFail($companyId), $now));
+            $stops[$companyId] = CompanyContext::run($companyId, fn () => NextStop::of($userId, Company::query()->findOrFail($companyId), $now));
         }
-        $stops = array_values(array_filter($stops));
-        usort($stops, fn (NextStop $a, NextStop $b) => CarbonImmutable::parse($a->startsAt) <=> CarbonImmutable::parse($b->startsAt));
+        $stops = array_filter($stops);
+        uasort($stops, fn (NextStop $a, NextStop $b) => CarbonImmutable::parse($a->startsAt) <=> CarbonImmutable::parse($b->startsAt));
+        $notified = array_filter($stops, fn (string $companyId): bool => $this->pushDevices->allowed($companyId, $userId), ARRAY_FILTER_USE_KEY);
         /** @var list<\stdClass> $devices */
         $devices = UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)->orderBy('id')
             ->get(['id', 'platform', ...NextStop::DEVICE_COLUMNS])->all());
@@ -74,7 +76,8 @@ final readonly class SyncNextStops
         foreach ($devices as $row) {
             /** @var \stdClass&object{id: string, platform: string} $row */
             try {
-                $this->syncDevice($userId, $row->id, $row->platform, NextStop::device($row), $stops[0] ?? null);
+                $mine = $this->gateways->get($row->platform)->nextStopNeedsNotifications() ? $notified : $stops;
+                $this->syncDevice($userId, $row->id, $row->platform, NextStop::device($row), array_first($mine));
             } catch (Throwable $e) {
                 Log::warning('Další zastávku se na zařízení nepodařilo poslat.', ['device_id' => $row->id, 'exception' => $e::class]);
             }

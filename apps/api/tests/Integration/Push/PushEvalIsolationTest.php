@@ -11,6 +11,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Push\FakePushGateway;
+use Tests\Support\Push\NotificationsGrant;
 
 /*
  * Eval sada push neodešle (#245): odeslání jde jobem a prázdná fronta eval izolace ho zahodí, i když eval
@@ -26,6 +27,7 @@ beforeEach(function () {
     $user = Proposals::tradesman($this->company);
     $device = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($user), new RegisterDevice($device, 'ios', 'token-1'), 'device-'.$device);
+    NotificationsGrant::give($this->company->id, $user);
     app(EventConsumers::class)->run();
     $this->room = Proposals::room($this->company);
     app(EventConsumers::class)->run();

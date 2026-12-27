@@ -39,6 +39,7 @@ const phone = vi.hoisted(() => ({
   }),
 }));
 vi.mock('expo-calendar', () => ({ requestCalendarPermissions: async () => ({ granted: true }) }));
+vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ granted: true, status: 'granted' }) }));
 vi.mock('expo-contacts', () => ({
   requestPermissionsAsync: phone.request,
   getPermissionsAsync: async () =>

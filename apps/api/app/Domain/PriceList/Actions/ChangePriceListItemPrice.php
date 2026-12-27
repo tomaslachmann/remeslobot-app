@@ -73,8 +73,7 @@ final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, Cus
             'origin' => $this->origin->value,
             'previous_origin' => $item->origin->value,
         ];
-        $item->unit_price = $this->unitPrice;
-        $item->origin = $this->origin;
+        $item->price($item->unit, $this->unitPrice, $this->origin);
         $item->save();
         $context->record(PriceListItemPriceChanged::class, $item->id, $payload);
         AggregateVersion::advance($item, $item->version);

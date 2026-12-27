@@ -2,6 +2,8 @@ import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { heardSentence, type ApiClient } from '@remeslobot/contracts';
 import { log } from '../../logging/logger.ts';
+import { attachCallMedia } from '../media/socket.ts';
+import type { Telephony } from '../telephony/telephony.ts';
 import { SpeechFailed, type SpeechSynthesizer, type SpeechUsage } from '../synthesis/speech.ts';
 import type { ReportSpeech } from './spend.ts';
 
@@ -18,7 +20,7 @@ type Reading = { entry: string; cancel: AbortController };
  * Řeč k uložené odpovědi pro aplikaci (#2446): `GET /companies/{firma}/speech/{záznam}.wav` s tokenem
  * řemeslníka. Co se smí přečíst a jakým hlasem, rozhodne API jedním dotazem; služba text jen převede.
  */
-export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampleRate: number, report: ReportSpeech) {
+export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampleRate: number, report: ReportSpeech, phone?: Telephony) {
   const bytesPerSecond = sampleRate * 2;
   const readings = new Map<string, Reading>();
 
@@ -26,6 +28,7 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     res.setHeader('Cache-Control', 'private, no-store');
     const end = (status: number) => { res.writeHead(status).end(); };
     if (req.method === 'GET' && req.url === '/health') return end(200);
+    if (phone && req.url?.startsWith('/phone/')) return phone(req, res, reserve);
     const match = route.exec(req.url ?? '');
     if (req.method !== 'GET' || !match) return end(404);
     const [company, entry] = [match[1]!, match[2]!.toLowerCase()];
@@ -44,7 +47,8 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     if (!answer) return end(502);
     const { data, response } = answer;
     if (!data) {
-      if ([401, 403, 404].includes(response.status)) return end(response.status);
+      // 422 je úsporný režim firmy (#2471, #2475), ne porucha.
+      if ([401, 403, 404, 422].includes(response.status)) return end(response.status);
       log.error('speech_api_failed', { status: response.status });
       return end(502);
     }
@@ -88,7 +92,7 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
     }
   }
 
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     const cancel = new AbortController();
     res.once('close', () => cancel.abort());
     void serve(req, res, cancel).catch((error: unknown) => {
@@ -102,6 +106,8 @@ export function voiceServer(api: ApiClient, synthesize: SpeechSynthesizer, sampl
       else res.writeHead(502).end();
     });
   });
+  const reserve = attachCallMedia(server);
+  return server;
 }
 
 /** Průběžný WAV pro přehrávač aplikace (varianta V1 #2446). Velikost dat při prvním rámci ještě není známá. */

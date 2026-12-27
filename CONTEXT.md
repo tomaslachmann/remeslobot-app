@@ -104,7 +104,7 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
 _Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`) a dalšími platnými důvody v `held_mode_reasons`, SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
@@ -584,7 +584,7 @@ E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštov
 _Kód_: AssistantAddresses
 
 **Evidence doručení**:
-Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
+Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy) nebo hovor (podle `call_id`). Opakované doručení téže zprávy nebo hovoru jde vždy do firmy, která je dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery
 
 **Původ zprávy**:
@@ -602,13 +602,13 @@ _Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 
 **Přeověření zprávy**:
-Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu).
+Kontrola těsně před odesláním, jestli čekající zpráva zákazníkovi ještě platí. Když ne, zpráva neodejde. Buď se parťák u opakování zeptá „Poslat i tak?“ (zákazník mezitím napsal), nebo zpráva neodejde ani se souhlasem, protože to, co říká, už není pravda (cena nabídky, zbytek faktury, čas termínu, verze dokumentu).
 _Kód_: Recheck, `status_reason`
 _Avoid_: validace, kontrola obsahu
 
 **Vrácená změna**:
 Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
-_Kód_: ReturnedChanges, ReturnedMatter (`quote`), ReturnedMessageQuestion
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `appointment`), ReturnedMessageQuestion
 _Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
 
 **Mluvím jen já**:
@@ -624,6 +624,10 @@ _Avoid_: odhlášení, blokace
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message
 _Avoid_: komunikace, notifikace
+
+**Hovor**:
+Jeden telefonní hovor na číslo parťáka, od začátku do konce. Patří do místnosti volajícího, kterou založí i bez zprávy; číslo volajícího se uloží jako identifikátor člověka, ne k hovoru.
+_Kód_: PhoneCall, `call_id`
 
 **Urgence**:
 Popostrčení zákazníka, který neodpověděl na nabídku nebo nepotvrdil termín.
@@ -952,12 +956,12 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Projde jen podnět z karty, kterou řemeslník sám v poslední hodině rozhodl: je vzhůru a čeká reakci (#2480). Odpověď dohody za něj ani stažení parťákem jeho čin není. Oznámení, že se dohoda po třetím „ne“ sama vypnula, i otázka „Uvolnit, nebo ještě počkat?“ v noci počkají na 6:00. Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 
 **Stráž podnětů**:
-Pojistka ceny a frekvence proti myšlení bez konce. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
+Pojistka ceny a frekvence proti myšlení bez konce a pevná hranice noci. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
 _Kód_: CueGuard
 _Avoid_: pravidlo chování, filtr podnětů
 

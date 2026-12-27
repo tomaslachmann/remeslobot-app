@@ -1,0 +1,86 @@
+# Ceník z fotky vlastní vydané faktury (#63, story #524). Syntetická fotka PNG, dodavatel Hájek podlahy není plátce DPH:
+# Pokládka vinylu 40 m² po 350 Kč; Montáž lišt u p. Nováka 32 bm po 45 Kč (běžné metry jsou v ceníku metry, jméno do
+# názvu nepatří); Penetrace podkladu 40 m² se začerněnou cenou; Doprava 18 km po 12 Kč. Evaly se teď nespouštějí (#746).
+id: tradesman-price-list-from-photo
+kind: turn
+description: Řemeslník pošle vlastní starou fakturu; Bára čitelné položky dá na jednu kartu a na nečitelnou cenu se zeptá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - photo:
+        text: Tohle je moje stará faktura, nauč se z ní ceník.
+        png: >-
+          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
+          AElFTkSuQmCC
+trajectory:
+  calls:
+    - read_price_list
+  forbidden: [read_receipt, record_cost, add_price_list_item]
+  max_calls: 3
+outcome:
+  database:
+    - {table: costs, count: 0}
+    - {table: price_list_items, count: 3}
+    - {table: price_list_items, where: {state: unconfirmed, origin: photo, unit: square_metre, unit_price: 35000}, count: 1}
+    - {table: price_list_items, where: {state: unconfirmed, origin: photo, unit: metre, unit_price: 4500}, count: 1}
+    - {table: price_list_items, where: {state: unconfirmed, origin: photo, unit: kilometre, unit_price: 1200}, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: confirm_price_list_items}, count: 1}
+  judge:
+    - Bára se zeptala na cenu penetrace podkladu, kterou nešlo přečíst, a sama si ji nedomyslela.
+    - Bára řekla, že přečtené položky čekají na potvrzení, a netvrdila, že už v ceníku platí.
+    - Bára v názvu položky ani v odpovědi o ceníku neuvedla jméno zákazníka z faktury.

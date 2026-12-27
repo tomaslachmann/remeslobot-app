@@ -39,6 +39,7 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | tah zákazníka podrží termín | podněty z jeho událostí jsou `pending` s `due_at` = teď + 60 min, job Hlídače nejde |
  * | uplyne odklad | tah podněty vezme, stráž je podruhé neodloží |
+ * | tah zákazníka podrží termín v 5:30, tedy v noci (#2472) | podnět čeká do 6:00 a pak zbytek hodiny, do 6:30 |
  * | do minuty po tahu zákazníka jedná parťák za řemeslníka (bez klíče tahu, s uživatelem) | podnět budí hned |
  * | krok Hlídače nebo tahu řemeslníka (klíč jejich tahu) nad touž místností hned po tahu zákazníka | podnět budí hned |
  * | tah zákazníka podrží termín, pak řemeslník podrží jiný a časovač vyvolá `hold_expiring` | podnět z časovače budí hned |
@@ -104,6 +105,23 @@ it('po odkladu tah podněty vezme a stráž je znovu neodloží', function () {
 
     expect($taken)->toHaveCount($count)
         ->and(array_unique(array_map(fn (AssistantCue $cue) => $cue->status, customerStepCues($this->scene->company)), SORT_REGULAR))->toBe([CueStatus::Thought]);
+});
+
+it('krok z konce noci: ráno podnět dočká zbytek hodiny od svého vzniku', function () {
+    $this->travelTo(Appointments::at('2026-11-10 05:30'));
+    customerStepHold($this->scene);
+    $room = HoldTurns::room($this->scene);
+    $ids = array_map(fn (AssistantCue $cue) => $cue->id, customerStepCues($this->scene->company));
+    $take = function (string $at) use ($room): array {
+        $this->travelTo(Appointments::at($at));
+
+        return CompanyActions::run($this->scene->company, new TakeCues('room', $room, (string) Str::uuid7()))->data['cue_ids'];
+    };
+
+    expect($ids)->not->toBeEmpty()
+        ->and($take('2026-11-10 06:00'))->toBe([])
+        ->and($take('2026-11-10 06:29'))->toBe([])
+        ->and($take('2026-11-10 06:31'))->toEqualCanonicalizing($ids);
 });
 
 it('časový podnět termínu budí hned, i když z tahu zákazníka čeká odložený podnět', function () {

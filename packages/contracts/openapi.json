@@ -2013,7 +2013,7 @@
         "/companies/{company}/conversation/entries/{entry}/speech": {
             "get": {
                 "operationId": "companies.conversation.entries.speech",
-                "description": "Vol\u00e1 slu\u017eba `voice` pod tokenem \u0159emesln\u00edka, ne\u017e text p\u0159evede na zvuk; `text` je\u0161t\u011b nese zna\u010dky tu\u010dn\u00e9ho\na seznam\u016f. Z\u00e1znam z ciz\u00edho rozhovoru, z\u00e1znam, kter\u00fd se ne\u010dte (karta, blok, text \u0159emesln\u00edka, vymazan\u00fd),\ni par\u0165\u00e1k bez vybran\u00e9ho hlasu jsou 404.",
+                "description": "Vol\u00e1 slu\u017eba `voice` pod tokenem \u0159emesln\u00edka, ne\u017e text p\u0159evede na zvuk; `text` je\u0161t\u011b nese zna\u010dky tu\u010dn\u00e9ho\na seznam\u016f. Z\u00e1znam z ciz\u00edho rozhovoru, z\u00e1znam, kter\u00fd se ne\u010dte (karta, blok, text \u0159emesln\u00edka, vymazan\u00fd),\ni par\u0165\u00e1k bez vybran\u00e9ho hlasu jsou 404. V \u00fasporn\u00e9m re\u017eimu firmy (#2471, #2475) je to odm\u00edtnut\u00ed\n`read_aloud_reduced_mode` s d\u016fvodem: text se nevyd\u00e1, tak\u017ee placen\u00e1 synt\u00e9za neza\u010dne.",
                 "summary": "Co se z ulo\u017een\u00e9 odpov\u011bdi par\u0165\u00e1ka p\u0159e\u010dte nahlas (#2446) a jak\u00fdm hlasem",
                 "tags": [
                     "Conversation"
@@ -9106,6 +9106,10 @@
                     "read_aloud": {
                         "type": "boolean",
                         "description": "Odpov\u011b\u010f par\u0165\u00e1ka jde p\u0159e\u010d\u00edst nahlas (#2446): aplikace u n\u00ed nab\u00eddne tla\u010d\u00edtko. Pole je jen tam, kde to jde; jinak chyb\u00ed."
+                    },
+                    "read_aloud_blocked": {
+                        "type": "string",
+                        "description": "Pro\u010d \u010dten\u00ed nahlas te\u010f nejde (#2471), v\u011bta pro \u0159emesln\u00edka: aplikace tla\u010d\u00edtko zablokuje a v\u011btu u n\u011bj uk\u00e1\u017ee. Plat\u00ed pro celou firmu v okam\u017eiku odpov\u011bdi, tak\u017ee rozhoduje nejnov\u011bj\u0161\u00ed z\u00e1znam, kter\u00fd aplikace m\u00e1. Pole je jen vedle `read_aloud`, a jen kdy\u017e \u010d\u00edst nejde (\u00fasporn\u00fd re\u017eim firmy, i na tvrd\u00e9m stropu \u00fatraty); jinak chyb\u00ed."
                     }
                 },
                 "required": [

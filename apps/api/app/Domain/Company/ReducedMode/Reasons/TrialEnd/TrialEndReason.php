@@ -23,4 +23,9 @@ final class TrialEndReason implements ReducedModeReason
     {
         return false;
     }
+
+    public function explanation(): string
+    {
+        return 'Skončilo zkušební období.';
+    }
 }

@@ -6,6 +6,7 @@ use App\Domain\Company\Persona\CompanyAssistant;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\Config;
  */
 final readonly class SpokenReply
 {
+    /** Kód odmítnutí čtení v úsporném režimu, stejný pro všechny důvody; důvod říká věta. */
+    public const string REDUCED_MODE = 'read_aloud_reduced_mode';
+
     private function __construct(public string $text, public string $voice, public string $language) {}
 
     /** `null`, když se záznam nečte nebo dvojice firmy hlas nemá. Volá se v kontextu firmy záznamu. */
@@ -40,5 +44,14 @@ final readonly class SpokenReply
     public static function voiceOf(string $companyId): ?string
     {
         return CompanyAssistant::of($companyId)->providerVoice;
+    }
+
+    /**
+     * Proč firma teď nečte nahlas; `null`, když číst smí. Čtení je placené volání, v úsporném režimu se proto nečte,
+     * ať je důvod jakýkoli ({@see ReducedModeInEffect}, #2471, #2475). Totéž ukáže tlačítko v aplikaci i odmítnutí.
+     */
+    public static function blockedFor(string $companyId): ?string
+    {
+        return app(ReducedModeInEffect::class)->reason($companyId)?->explanation();
     }
 }

@@ -107,13 +107,14 @@ it('ťuknutí na jinou odpověď předchozí čtení zastaví a začne nové', a
   await second.body!.cancel();
 });
 
-it.each([401, 403, 404])('odmítnutí API %i dostane telefon beze změny a nic se nesyntetizuje', async (status) => {
+it.each([401, 403, 404, 422])('odmítnutí API %i dostane telefon beze změny a nic se nesyntetizuje', async (status) => {
   const speech = vi.fn<SpeechSynthesizer>();
   const { url, report } = await listen(speech, () => Response.json({ message: 'Ne.' }, { status }));
 
   expect((await fetch(url(entry), { headers })).status).toBe(status);
   expect(speech).not.toHaveBeenCalled();
   expect(report).not.toHaveBeenCalled();
+  expect(logged().filter(({ level }) => level === 'error')).toEqual([]);
 });
 
 it('bez tokenu se na API ani neptá', async () => {
@@ -261,6 +262,18 @@ it('odmítnutý výkaz neopakuje a v logu nechá jen stav', async () => {
   await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);
   expect(send).toHaveBeenCalledTimes(1);
   expect(logged()).toEqual([{ level: 'error', event: 'speech_spend_failed', status: 401 }]);
+});
+
+it('výkaz na tělo odpovědi nečeká: zaseknuté odmítnutí ani jiný úspěch nespustí další pokus', async () => {
+  for (const status of [200, 401]) {
+    const send = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => new Response(new ReadableStream({
+      start: (body) => { init!.signal!.addEventListener('abort', () => body.error(init!.signal!.reason)); },
+    }), { status }));
+    const started = performance.now();
+    await speechReporter('http://api.test/api', 'a'.repeat(48), settings.model, send)(company, 123, 0);
+    expect(send).toHaveBeenCalledOnce();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  }
 });
 
 it('při nedostupném API výkaz po třetím pokusu vzdá, nevyhodí a selhání nechá v logu', async () => {

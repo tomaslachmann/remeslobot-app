@@ -23,4 +23,9 @@ final class HardCapReason implements ReducedModeReason
     {
         return true;
     }
+
+    public function explanation(): string
+    {
+        return 'Útrata za AI dosáhla tvrdého stropu. Začátkem dalšího měsíce se to samo vrátí.';
+    }
 }

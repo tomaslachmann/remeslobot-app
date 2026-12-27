@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -131,7 +132,7 @@ final readonly class RoomTimeline
     {
         $query = $this->without($this->messages($roomId), OutboundStatus::retracted());
         if ($jobId !== null) {
-            $query->where('job_id', $jobId);
+            $this->chapters($query)->where('job_id', $jobId);
         }
         if ($beforeId !== null) {
             $this->beforeMessage($query, $roomId, $beforeId);
@@ -149,7 +150,7 @@ final readonly class RoomTimeline
     public function since(string $roomId, ?string $jobId, CarbonImmutable $since, int $limit): array
     {
         $query = $this->messages($roomId)->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
-            ->when($jobId !== null, fn (Builder $chapter) => $chapter->where('job_id', $jobId));
+            ->when($jobId !== null, fn (Builder $all) => $this->chapters($all)->where('job_id', $jobId));
 
         return array_reverse($this->newestFirst($query, $limit));
     }
@@ -194,7 +195,7 @@ final readonly class RoomTimeline
     public function jobIds(string $roomId): array
     {
         return array_values(array_filter(
-            $this->messages($roomId)->whereNotNull('job_id')->distinct()->pluck('job_id')->all(),
+            $this->chapters($this->messages($roomId))->distinct()->pluck('job_id')->all(),
             'is_string',
         ));
     }
@@ -261,6 +262,20 @@ final readonly class RoomTimeline
     private function messages(string $roomId): Builder
     {
         return RoomMessage::query()->where('room_id', Str::isUuid($roomId) ? $roomId : null);
+    }
+
+    /**
+     * Jen zprávy v kapitolách zakázek. Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám
+     * ({@see CustomerStop::agreement()}), do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen
+     * Bářinu stranu a vypadalo by to, že zákazník neodpověděl.
+     * TODO(#137): až zakázku ponesou i příchozí zprávy, patří sem obě strany a podmínka zmizí.
+     *
+     * @param  Builder<RoomMessage>  $query
+     * @return Builder<RoomMessage>
+     */
+    private function chapters(Builder $query): Builder
+    {
+        return $query->whereNotNull('job_id')->where('held_as_assistant', false);
     }
 
     /**

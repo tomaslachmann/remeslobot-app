@@ -56,6 +56,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CustomerStep\CustomerStepGuar
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\EveningBriefing\EveningBriefingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\Night\NightGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
@@ -116,13 +117,14 @@ final class WatcherServiceProvider extends ServiceProvider
         // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228) dřív, než spouštěč podnětů probudí myslící tah.
         // Opačný směr: dohoda, podle které řemeslník třikrát za sebou zahodil krok, se sama vypne (#1219).
         $this->app->tag([RememberRejectedKind::class, DisableRejectedAgreement::class], self::CUE_PREPARATIONS);
-        // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `CollisionRetryGuard` je první: závěrečná
+        // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `NightGuard` je první: v noci
+        // jiná stráž rozhoduje jen o podnětu z karty, kterou řemeslník právě rozhodl (#2480), takže ani kód po jejím verdiktu mu sám od sebe nic nepošle (#2472). `CollisionRetryGuard` hned po ní: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah
         // (#1218), ale stropy ho posoudí dřív. Jeho odklad zapíše `batched_at`, a před stropy by je obešel (review #1375 k2, S1).
         // Totéž platí pro `UnsentAnswerGuard` (#1819).
-        $this->app->tag([CollisionRetryGuard::class, AbsenceReturnGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([NightGuard::class, CollisionRetryGuard::class, AbsenceReturnGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);

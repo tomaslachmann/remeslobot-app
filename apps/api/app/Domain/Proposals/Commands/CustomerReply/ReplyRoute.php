@@ -76,7 +76,7 @@ final readonly class ReplyRoute
         // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
         $references = $content->references();
-        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input));
+        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input), $this->jobId($proposal->turn_id));
 
         return $stop === null ? $route : null;
     }
@@ -131,6 +131,15 @@ final readonly class ReplyRoute
     public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         return $this->delivery($input, $proposal)['valid_until'] ?? null;
+    }
+
+    /**
+     * Zakázka, o které zpráva z karty mluví: ta, nad kterou běžel tah `$turnId`, který kartu založil (#137). Karta stojí nad
+     * místností, proto ji nese tah, ne karta. Ve výpisu se tah ptá jednou ({@see ScopedMemo}).
+     */
+    public function jobId(?string $turnId): ?string
+    {
+        return $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":job:{$turnId}", fn (): ?string => $this->origins->jobOf($turnId));
     }
 
     /** @param  array<string, mixed>  $input */

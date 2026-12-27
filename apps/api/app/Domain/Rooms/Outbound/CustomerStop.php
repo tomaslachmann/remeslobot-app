@@ -64,30 +64,32 @@ final readonly class CustomerStop
      * Všechna pravidla pro zařazení, zákaz první; `$topic` je téma zprávy ({@see self::agreement()}), nebo `null`.
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
+     * @param  string|null  $jobId  zakázka, o které zpráva mluví ({@see self::agreement()})
      *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = []): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = [], ?string $jobId = null): ?self
     {
-        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, also: $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
+        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, $jobId, $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
     }
 
     /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
      * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId`
-     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}).
+     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$jobId` je zakázka, kterou zpráva
+     * ponese, takže zařazení rozhodne stejně jako převzetí ({@see self::forbidding()}, #137).
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId = null): ?self
     {
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
 
         return self::released($heldAsAssistant, $allowedWhenSilent)
             ? self::refusal($roomId, $rules, $also)
-            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also);
+            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also, $jobId);
     }
 
     /**
@@ -208,8 +210,8 @@ final readonly class CustomerStop
      * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
-     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu a převzetí
-     * ze zprávy (`room_messages.job_id`). Je to zakázka zákazníka místnosti; u lidí v `$also` rozhodují jejich dohody bez ní.
+     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu, zařazení
+     * a převzetí ze zprávy (`room_messages.job_id`, #137). Je to zakázka zákazníka místnosti; u lidí v `$also` rozhodují jejich dohody bez ní.
      *
      * @param  list<string>  $also
      *

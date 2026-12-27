@@ -124,29 +124,31 @@ it('dávku bez další události probudí plánovač jednou až v jejím due_at'
         ->and(takeScheduled($company, $subject))->toEqualCanonicalizing(array_column($batch, 'cue_id'));
 });
 
-it('dávku přes půlnoc převezme jeden tah nového dne a další událost může vzbudit nový tah', function () {
+it('dávku, která dozraje v noci, převezme ráno jeden tah nového dne a další událost může vzbudit nový tah', function () {
     $company = Companies::create('Hájek podlahy');
     $subject = (string) Str::uuid7();
-    $this->travelTo(Appointments::at('2026-11-09 23:50'));
+    $this->travelTo(Appointments::at('2026-11-09 21:50'));
     foreach (range(1, 20) as $ignored) {
-        schedulerCue($company, $subject, CueKind::Event, '2026-11-09 23:50');
+        schedulerCue($company, $subject, CueKind::Event, '2026-11-09 21:50');
         takeScheduled($company, $subject);
     }
-    $batch = array_map(fn () => schedulerCue($company, $subject, CueKind::Event, '2026-11-09 23:50'), range(1, 21));
+    $batch = array_map(fn () => schedulerCue($company, $subject, CueKind::Event, '2026-11-09 21:50'), range(1, 21));
     expect(array_column($batch, 'wake'))->toBe(array_fill(0, 21, false));
 
-    $this->travelTo(Appointments::at('2026-11-10 00:19'));
-    $this->artisan('assistant:cues')->assertSuccessful();
-    expect(schedulerJobs($company, 'room', $subject))->toBe(0);
+    foreach (['2026-11-09 22:20', '2026-11-10 05:59'] as $night) {
+        $this->travelTo(Appointments::at($night));
+        $this->artisan('assistant:cues')->assertSuccessful();
+        expect(schedulerJobs($company, 'room', $subject))->toBe(0);
+    }
 
-    $this->travelTo(Appointments::at('2026-11-10 00:20'));
+    $this->travelTo(Appointments::at('2026-11-10 06:00'));
     $this->artisan('assistant:cues')->assertSuccessful();
     expect(schedulerJobs($company, 'room', $subject))->toBe(1)
         ->and(takeScheduled($company, $subject))->toEqualCanonicalizing(array_column($batch, 'cue_id'));
     $thought = CompanyContext::run($company->id, fn () => AssistantCue::ofSubject('room', $subject)->where('local_date', '2026-11-10')->get());
     expect($thought->pluck('turn_id')->unique()->count())->toBe(1)
         ->and($thought->count())->toBe(21)
-        ->and(schedulerCue($company, $subject, CueKind::Event, '2026-11-10 00:20')['wake'])->toBeTrue();
+        ->and(schedulerCue($company, $subject, CueKind::Event, '2026-11-10 06:00')['wake'])->toBeTrue();
 });
 
 it('plánovač znovu použije porady podle času firmy a vynechá den pracovního klidu', function () {

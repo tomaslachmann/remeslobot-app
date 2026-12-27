@@ -3,15 +3,19 @@
 namespace App\Domain\HandoverProtocols\Actions;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolEdited;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\Jobs\JobCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -19,7 +23,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * nahradí dosavadní). Neposlaná část zůstane. Podepsaný protokol se nemění ({@see HandoverProtocol::forChange()}).
  * Stejná hodnota není změna: bez změny akce nic nezapíše.
  */
-final readonly class EditHandoverProtocol implements CustomerNever, ExpectsVersion, FreeForUser
+final readonly class EditHandoverProtocol implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** Kódy měnitelných částí v události a výsledku. */
     public const array FIELDS = ['work', 'reservations', 'photos'];
@@ -32,6 +36,16 @@ final readonly class EditHandoverProtocol implements CustomerNever, ExpectsVersi
         public ?string $reservations = null,
         public ?array $photoFileIds = null,
     ) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of(AggregateLookup::find(HandoverProtocol::class, $this->protocolId)->job_id);
+    }
+
+    public static function personalInput(): array
+    {
+        return ['work', 'reservations'];
+    }
 
     /**
      * @throws Rejection podepsaný protokol, nic k úpravě, obsah mimo meze

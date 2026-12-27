@@ -20,4 +20,10 @@ interface ReducedModeReason extends Named
      * přepínače a důvod z útraty ho nepřepíše.
      */
     public function fromSpending(): bool;
+
+    /**
+     * Proč firma v úsporném režimu je, pro řemeslníka: slovo od slova jako na obrazovce Účet (`accountTexts.ts`
+     * v mobilu), jen bez věty o zákaznících. Stojí u toho, co v úsporném režimu nejde, třeba čtení nahlas (#2475).
+     */
+    public function explanation(): string;
 }

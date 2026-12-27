@@ -196,7 +196,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 $existing = $target ?? InvoiceJob::draft($owner);
                 // Žádné položky z volání, z nabídky ani v konceptu: `lines` null i prázdné znamená totéž.
                 $missing = $quote === null && ($said === null || $said === []) && ($existing === null || DraftLines::of($existing) === []);
-                $lines = $quote->lines ?? ($said === null || $missing ? null : SaidInvoiceLines::from($said));
+                $lines = $quote->lines ?? ($said === null || $missing ? null : SaidInvoiceLines::from($said, $existing === null ? [] : DraftLines::of($existing)));
 
                 return [$existing, $lines, SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
             });

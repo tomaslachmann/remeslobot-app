@@ -93,6 +93,12 @@ final class CachedLocation extends Model
         return self::on(Connections::RETENTION)->whereRaw('expires_at <= now()');
     }
 
+    /** Smaže paměť poloh jedné firmy (výmaz člověka, ADR 0040). Retenční role obchází RLS, proto firma výslovně. */
+    public static function forgetCompany(string $companyId): void
+    {
+        self::on(Connections::RETENTION)->where('company_id', $companyId)->delete();
+    }
+
     private static function warn(QueryException $e): void
     {
         Log::warning('Paměť poloh Google Places selhala.', ['code' => $e->getCode()]);

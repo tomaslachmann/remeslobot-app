@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $merged_into
  * @property string|null $turn_id
  * @property string $local_date
+ * @property CarbonImmutable $created_at
  */
 final class AssistantCue extends Model
 {
@@ -57,6 +58,7 @@ final class AssistantCue extends Model
             'due_at' => 'immutable_datetime',
             'batched_at' => 'immutable_datetime',
             'wake_requested_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
         ];
     }
 

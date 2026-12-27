@@ -35,7 +35,7 @@ const received = { channel: 'sms', received_at: receivedAt() };
 const STAMP = 'SMS dnes 11:02';
 
 /** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
-type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified' | 'payment'>>;
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'requested_discount_amount' | 'customer_notified' | 'payment'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti a tématu, pokud test neřekne jinak. */
 const handoff = (message?: CustomerMessage, room: string | null = null, topic: Topic = {}): OpenProposal => ({
@@ -246,6 +246,15 @@ it.each([
   ['nejvyšší sleva', 10000, 'Zákazník chce slevu 100\u00a0%. Dáš mu ji?'],
 ])('sleva s výší, %s: věta řekne požadovanou výši česky', async (_case, requested_discount_bp, sentence) => {
   const card = await about({ topic_kind: 'discount', requested_discount_bp });
+
+  expect(textsOf(card)).toEqual([sentence]);
+});
+
+it.each([
+  ['celé koruny', 50000, 'Zákazník chce slevu 500\u00a0Kč. Dáš mu ji?'],
+  ['tisíce a haléře', 123450, 'Zákazník chce slevu 1\u00a0234,50\u00a0Kč. Dáš mu ji?'],
+])('sleva v korunách, %s: věta řekne požadovanou částku', async (_case, requested_discount_amount, sentence) => {
+  const card = await about({ topic_kind: 'discount', requested_discount_bp: null, requested_discount_amount });
 
   expect(textsOf(card)).toEqual([sentence]);
 });

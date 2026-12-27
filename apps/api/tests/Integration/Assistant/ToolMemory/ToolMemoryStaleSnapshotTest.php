@@ -147,7 +147,7 @@ it('úprava položek na kartě nabídky: čtení nabídky i karta k odeslání j
 });
 
 it('koncept nabídky z draft_quote (výsledek zápisu bez adresy záznamu), pak úprava položek na kartě: koncept je v paměti dřívější stav', function () {
-    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 350, 'price_list_item_id' => null, 'vat_code' => null]];
+    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 350, 'price_list_item_id' => null, 'vat_code' => null, 'line_key' => 1]];
     ToolMemories::say($this->scene, 'Vinyl 20 metrů po 350 a pošli to Novákovi.',
         Reply::withToolCall(DraftQuoteTool::NAME, ['quote_id' => $this->quote, 'job_id' => null, 'name' => null, 'person_id' => null, 'lines' => $lines, 'valid_days' => 30], id: 'call_draft'), $this->send);
     $drafted = staleSnapshotStored($this, DraftQuoteTool::NAME);

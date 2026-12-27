@@ -3880,6 +3880,7 @@ export interface components {
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
                 requested_discount_bp?: number | null;
+                requested_discount_amount?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
                 /** Format: uuid */
@@ -3922,15 +3923,17 @@ export interface components {
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
                 requested_discount_bp?: number | null;
+                requested_discount_amount?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
                 /** Format: uuid */
                 quote_revision_id?: string | null;
                 discount_options?: {
-                    discount_bp: number;
                     payable: number;
                     currency: string;
                     tax_note: string;
+                    discount_bp?: number;
+                    discount_amount?: number;
                 }[];
                 payment?: {
                     invoice: {

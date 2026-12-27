@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDat
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopic;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Quotes\Discount\Discount;
 
 /** Termín práce, který nejde domluvit přes volné časy: řemeslník odpovídá vlastními slovy. */
 final readonly class WorkDateTopic implements HandoffTopic
@@ -24,12 +25,12 @@ final readonly class WorkDateTopic implements HandoffTopic
         return false;
     }
 
-    public function questionSuffices(?int $requestedBp): bool
+    public function questionSuffices(?Discount $requested): bool
     {
         return false;
     }
 
-    public function questionFields(?int $requestedBp, ?string $quoteId): array
+    public function questionFields(?Discount $requested, ?string $quoteId): array
     {
         return [];
     }

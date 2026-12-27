@@ -260,7 +260,7 @@ export const proposalTexts = {
     unnamed: 'Od zákazníka',
     truncated: 'Zpráva je zkrácená, celá je v historii.',
     discount: 'Zákazník chce slevu. Dáš mu ji?',
-    discountOf: (percent: string) => `Zákazník chce slevu ${percent}. Dáš mu ji?`,
+    discountOf: (discount: string) => `Zákazník chce slevu ${discount}. Dáš mu ji?`,
     complaint: 'Zákazník si stěžuje. Tady potřebuju tebe.',
     workDate: 'Zákazník řeší termín práce. Tady potřebuju tebe.',
     payment: 'Zákazník se ozval k platbě. Zaplatil?',

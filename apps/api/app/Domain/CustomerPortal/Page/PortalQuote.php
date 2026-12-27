@@ -2,6 +2,7 @@
 
 namespace App\Domain\CustomerPortal\Page;
 
+use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -126,7 +127,8 @@ final readonly class PortalQuote
         return [
             'name' => is_string($line['name'] ?? null) ? $line['name'] : '',
             'quantity' => $quantity?->withUnit($unit) ?? ($unit?->label() ?? ''),
-            'amount' => is_int($computed['total'] ?? null) ? SpokenAmount::of($computed['total'], $currency) : null,
+            // Řádek slevy má zápornou částku: s typografickým minus jako v PDF a na kartě.
+            'amount' => is_int($computed['total'] ?? null) ? str_replace('-', Typeset::MINUS, SpokenAmount::of($computed['total'], $currency)) : null,
         ];
     }
 }

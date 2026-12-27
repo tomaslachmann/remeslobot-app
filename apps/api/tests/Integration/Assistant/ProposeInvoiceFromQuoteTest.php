@@ -9,15 +9,22 @@ use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\QuoteInvoice;
+use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -38,6 +45,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 
 /*
@@ -62,6 +70,7 @@ use Tests\Support\Quotes;
  * | jméno, kterému odpovídá víc lidí | nic se nezaloží; Bára dostane kandidáty a radu, ne nesoulad (review #2032 L4) |
  * | zákazník sloučený do jiného člověka, staré `person_id` | vede na výsledného, koncept vznikne |
  * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
+ * | zakázka s přijatou nabídkou se slevou (#2444): `quote_id`, `quote_id` + položky, `job_id` bez položek, `job_id` + nadiktované položky | nic se nezaloží žádnou cestou; Bára dostane, že fakturu k takové zakázce zatím neumí |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
  * | totéž, když už na zakázce faktura je | záznam vedle nabídky nese, kolik je vyfakturováno a kolik faktur; bez faktury to pole nemá |
@@ -71,6 +80,17 @@ use Tests\Support\Quotes;
  */
 
 uses(CleanDatabase::class);
+
+/** Co Bára dostane u zakázky s přijatou nabídkou se slevou, každou cestou nástroje. */
+const DISCOUNTED_JOB_SAID = InvoiceJob::NOT_PROPOSED.'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla. Nepřipravuj ji ani z nadiktovaných položek a řekni to řemeslníkovi.';
+
+const DICTATED_LINE = ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null];
+
+/** Nabídka na práci za 12 000 Kč se slevou 500 Kč z celé nabídky. */
+function discountedQuoteContent(): QuoteContent
+{
+    return new QuoteContent([new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said')], 'net', '2026-11-05', null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+}
 
 beforeEach(function () {
     PriceList::acceptSignatures();
@@ -141,6 +161,58 @@ it('čekající koncept zakázky se použije a položky nabídky nahradí jeho p
     expect($error)->toBeFalse()
         ->and(($this->drafts)())->toBe([[$this->job, ($this->quoteLines)()]])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::DRAFT)->pluck('id')->all()))->toBe([$draft]);
+});
+
+it('zakázka s přijatou nabídkou se slevou: faktura nevznikne žádnou cestou, ani z nadiktovaných položek', function (Closure $input) {
+    $quote = ($this->quote)($this->job, content: discountedQuoteContent());
+
+    ($this->nothing)(($this->call)($input($quote, $this->job)), DISCOUNTED_JOB_SAID);
+})->with([
+    'quote_id' => [fn (string $quote, string $job) => ['quote_id' => $quote]],
+    'quote_id a položky' => [fn (string $quote, string $job) => ['quote_id' => $quote, 'lines' => [DICTATED_LINE]]],
+    'job_id bez položek' => [fn (string $quote, string $job) => ['job_id' => $job]],
+    'job_id a nadiktované položky' => [fn (string $quote, string $job) => ['job_id' => $job, 'lines' => [DICTATED_LINE]]],
+]);
+
+it('karta „Vystavit fakturu?“ založená dřív, než zákazník přijal nabídku se slevou: schválení fakturu nevystaví', function () {
+    $quote = ($this->quote)($this->job, accepted: false, content: discountedQuoteContent());
+    [, $error] = ($this->call)(['job_id' => $this->job, 'lines' => [DICTATED_LINE]]);
+    $company = $this->scene->company;
+    $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [IssueInvoiceCommand::NAME])->where('status', 'pending')->first());
+    Quotes::setState($company, $quote, Quote::ACCEPTED);
+
+    $answer = Proposals::answer($company, $this->scene->workerId, (string) $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, Issuing::SIGNED));
+    app(EventConsumers::class)->run();
+    Turns::drainEvents();
+
+    expect([$error, $answer->ok()])->toBe([false, true])
+        ->and(CompanyContext::run($company->id, fn () => Document::query()->pluck('state')->all()))->toBe([Document::DRAFT])
+        ->and(CompanyContext::run($company->id, fn () => app(FailedSteps::class)->reasons([(string) $card->id])))->toBe([(string) $card->id => ['failure_reason' => 'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla.']]);
+});
+
+it('faktura bez zakázky nejde přiřadit k zakázce s přijatou nabídkou se slevou', function () {
+    ($this->quote)($this->job, content: discountedQuoteContent());
+    $company = $this->scene->company;
+    $person = CompanyContext::run($company->id, fn () => (string) DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
+    BlindFake::knows($person, 'zákazník z přípravy testu');
+    [, $error] = ($this->call)(['person_id' => $person, 'without_job' => true, 'lines' => [DICTATED_LINE]]);
+    $draft = CompanyContext::run($company->id, fn () => (string) Document::query()->whereNull('job_id')->value('id'));
+
+    $result = CompanyActions::run($company, new AssignDocumentToJob($draft, $this->job));
+
+    expect([$error, $result->ok(), $result->reason])->toBe([false, false, 'K téhle zakázce zákazník přijal nabídku se slevou a fakturu k ní zatím vystavit neumím: sleva by v ní chyběla.'])
+        ->and(CompanyContext::run($company->id, fn () => Document::query()->find($draft)?->job_id))->toBeNull();
+});
+
+it('zakázka se dvěma nabídkami: nepřijatá se slevou fakturu nebrání, přijatá ano, i když je až druhá', function () {
+    $plain = ($this->quote)($this->job);
+    $discounted = ($this->quote)($this->job, accepted: false, content: discountedQuoteContent());
+
+    [, $error] = ($this->call)(['quote_id' => $plain]);
+    Quotes::setState($this->scene->company, $discounted, Quote::ACCEPTED);
+    $after = ($this->call)(['quote_id' => $plain]);
+
+    expect($error)->toBeFalse()->and($after)->toBe([DISCOUNTED_JOB_SAID, true]);
 });
 
 it('nabídka odeslaná, ale nepřijatá: nic se nezaloží a Bára dostane, že fakturu jde poslat s položkami', function () {

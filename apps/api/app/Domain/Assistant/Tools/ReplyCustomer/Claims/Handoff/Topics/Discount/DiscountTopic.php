@@ -10,7 +10,11 @@ use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
-use App\Domain\Quotes\Discount\DiscountedTotals;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\Discounts;
+use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use Illuminate\Support\Facades\Log;
@@ -18,11 +22,11 @@ use Illuminate\Support\Facades\Log;
 /**
  * Sleva (#64, návrh §2.2): Bára ji neslíbí ani neodmítne, rozhodne řemeslník. Tabulku voleb schválil zakladatel
  * 22. 11. 2026 („Schvaluji (Doporučeno)“): když se sleva týká odeslané nabídky, řemeslník vidí částku k zaplacení
- * po slevě, kterou zákazník chce, po polovině z ní a bez slevy (zákazník chce 10 %: po 10 %, po 5 % a bez slevy);
- * když procento neřekl, 10 % a 5 %; bez nabídky volby nejsou a odpoví vlastními slovy.
+ * po slevě, kterou zákazník chce, po polovině z ní a bez slevy (zákazník chce 10 %: po 10 %, po 5 % a bez slevy; chce
+ * 500 Kč: po 500 Kč, po 250 Kč a bez slevy, #2444); když neřekl kolik, 10 % a 5 %; bez nabídky volby nejsou a odpoví vlastními slovy.
  *
  * Volby jsou z verze, jejíž částka pro zákazníka platí ({@see QuoteClaim::standingRevision()}), a počítá je
- * {@see DiscountedTotals} ze snímku verze. Když nulová sleva nedá uložené `totals.payable`, nebo o dani nejde říct
+ * týž výpočet jako zápis verze ({@see QuoteRevision::content()}). Když verze bez nové slevy nedá uložené `totals.payable`, nebo o dani nejde říct
  * pravdivou větu ({@see TaxNote}), volby nejsou: řemeslník by viděl jiné peníze, než zákazník dostal. Verze jde
  * do otázky (`quote_revision_id`), takže nová verze je pro čekající kartu jiná věc ({@see TurnHandoff::waiting()}).
  *
@@ -52,47 +56,46 @@ final readonly class DiscountTopic implements HandoffTopic
         return false;
     }
 
-    public function questionSuffices(?int $requestedBp): bool
+    public function questionSuffices(?Discount $requested): bool
     {
         return false;
     }
 
-    public function questionFields(?int $requestedBp, ?string $quoteId): array
+    public function questionFields(?Discount $requested, ?string $quoteId): array
     {
         $quote = $quoteId === null ? null : Quote::query()->find($quoteId);
         $revision = $quote === null ? null : QuoteClaim::standingRevision($quote);
         if ($revision === null) {
             return [];
         }
-        $options = self::options($revision, $requestedBp ?? self::UNSAID_BP);
+        $options = self::options($revision, $requested ?? new PercentDiscount(self::UNSAID_BP));
 
         return ['quote_revision_id' => $revision->id, ...($options === [] ? [] : [HandoffContent::DISCOUNT_OPTIONS => $options])];
     }
 
     /**
-     * Volby s částkou: chtěná sleva, její polovina (když není nula) a bez slevy.
+     * Volby s částkou: chtěná sleva z celé nabídky, její polovina (když není nula) a bez slevy. Částku počítá týž výpočet
+     * jako zápis verze, takže řemeslník ťuká na částku, která se doopravdy zapíše.
      *
-     * @return list<array{discount_bp: int, payable: int, currency: string, tax_note: string}>
+     * @return list<array{discount_bp?: int, discount_amount?: int, payable: int, currency: string, tax_note: string}>
      */
-    private static function options(QuoteRevision $revision, int $requestedBp): array
+    private static function options(QuoteRevision $revision, Discount $requested): array
     {
-        $discounts = array_values(array_unique(array_filter([$requestedBp, intdiv($requestedBp, 2)], fn (int $bp): bool => $bp > 0)));
-
         try {
-            $whole = DiscountedTotals::of($revision, 0);
+            $content = $revision->content();
+            $whole = $content->totals();
             $note = TaxNote::of($whole->toArray());
             if ($note === null || $whole->payable !== ($revision->totals['payable'] ?? null)) {
                 Log::warning('Volby slevy nesedí se součty verze nabídky, řemeslník odpoví vlastními slovy.', ['revision_id' => $revision->id]);
 
                 return [];
             }
+            $options = [];
+            foreach (array_filter([$requested, $requested->half()]) as $discount) {
+                $options[] = [...Discounts::data($discount), 'payable' => $content->withDiscount(new AppliedDiscount($discount, new WholeQuote))->totals()->payable];
+            }
 
-            return array_map(fn (int $bp): array => [
-                'discount_bp' => $bp,
-                'payable' => $bp === 0 ? $whole->payable : DiscountedTotals::of($revision, $bp)->payable,
-                'currency' => $revision->currency,
-                'tax_note' => ltrim($note),
-            ], [...$discounts, 0]);
+            return array_map(fn (array $option): array => [...$option, 'currency' => $revision->currency, 'tax_note' => ltrim($note)], [...$options, [...Discounts::NONE, 'payable' => $whole->payable]]);
         } catch (Rejection $rejection) {
             Log::warning('Volby slevy z nabídky nejde spočítat.', ['revision_id' => $revision->id, 'code' => $rejection->reasonCode]);
 

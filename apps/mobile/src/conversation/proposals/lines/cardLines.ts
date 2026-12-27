@@ -23,10 +23,11 @@ const isUnit = (value: unknown): value is Unit => typeof value === 'string' && O
 /**
  * Položky z `preview.lines` vstupu karty tak, jak je server při úpravě chce zpět (název, množství, jednotka, cena
  * v haléřích, kód sazby). Nic se nepočítá. Co nejde přečíst, je `undefined`: karta se pak neupravuje vůbec, ať se
- * neposílá položka, kterou aplikace nechápe.
+ * neposílá položka, kterou aplikace nechápe. Řádky slev (`discount`, #2444) se neposílají: nejsou to položky a server
+ * je po úpravě dopočítá sám.
  */
 export function cardLinesOf(preview: unknown): readonly CardLine[] | undefined {
-  const items = objectsOf(objectOf(preview)?.lines);
+  const items = objectsOf(objectOf(preview)?.lines)?.filter(({ discount }) => discount !== true);
   const lines = items?.map(({ name, quantity, unit, unit_price: price, vat_code: vat }): CardLine | undefined =>
     typeof name === 'string' && typeof quantity === 'string' && isUnit(unit) && Number.isInteger(price) && typeof price === 'number' && (vat === null || typeof vat === 'string')
       ? { name, quantity, unit, unit_price: price, vat_code: vat as CardLine['vat_code'] } // kód mimo výčet (novější server) se vrací beze změny

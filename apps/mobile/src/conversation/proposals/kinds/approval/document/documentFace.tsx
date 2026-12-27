@@ -1,5 +1,5 @@
 import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
-import { documentFigures, isAmount, objectOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
+import { documentFigures, isAmount, itemsOf, objectOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 import { EditableLines } from '@/conversation/proposals/kinds/approval/document/EditableLines';
 import type { EditableCardLines } from '@/conversation/proposals/lines/cardLines';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
@@ -35,7 +35,7 @@ export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts, ed
     card: {
       // Znění zprávy je ze serveru, tatáž věta, která odejde (#2011); karta ho jen ukáže, nic neskládá.
       ...(message === undefined ? {} : { text: { title: proposalTexts.document.message, body: message } }),
-      spoken: texts.spoken(recipient, countForm(figures.lines.length, proposalTexts.document.items), value),
+      spoken: texts.spoken(recipient, countForm(itemsOf(figures.lines).length, proposalTexts.document.items), value),
       rows: [<EditableLines key="lines" figures={figures} sections={[]} editable={editable} />],
       total: { label: texts.payable, value },
     },

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complai
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopic;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Quotes\Discount\Discount;
 
 /**
  * Reklamace (#64): Bára vinu nepřizná ani neodmítne, a to hlídá kód, ne zákaz v promptu. Zákazník proto dostane
@@ -29,12 +30,12 @@ final readonly class ComplaintTopic implements HandoffTopic
         return true;
     }
 
-    public function questionSuffices(?int $requestedBp): bool
+    public function questionSuffices(?Discount $requested): bool
     {
         return false;
     }
 
-    public function questionFields(?int $requestedBp, ?string $quoteId): array
+    public function questionFields(?Discount $requested, ?string $quoteId): array
     {
         return [];
     }

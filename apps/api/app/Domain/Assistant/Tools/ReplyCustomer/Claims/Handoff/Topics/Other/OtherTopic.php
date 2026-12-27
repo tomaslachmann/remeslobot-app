@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopic;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Quotes\Discount\Discount;
 
 /** Cokoli jiného, o čem musí rozhodnout řemeslník: odpovídá vlastními slovy. */
 final readonly class OtherTopic implements HandoffTopic
@@ -25,12 +26,12 @@ final readonly class OtherTopic implements HandoffTopic
     }
 
     /** „Něco jiného“ bez slevy: druhá karta nevznikne, když se tah řemeslníka už zeptal (#830). */
-    public function questionSuffices(?int $requestedBp): bool
+    public function questionSuffices(?Discount $requested): bool
     {
-        return $requestedBp === null;
+        return $requested === null;
     }
 
-    public function questionFields(?int $requestedBp, ?string $quoteId): array
+    public function questionFields(?Discount $requested, ?string $quoteId): array
     {
         return [];
     }

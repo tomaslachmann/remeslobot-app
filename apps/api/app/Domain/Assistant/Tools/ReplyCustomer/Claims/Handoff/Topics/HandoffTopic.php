@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Quotes\Discount\Discount;
 use App\Support\Registry\Named;
 
 /**
@@ -32,16 +33,16 @@ interface HandoffTopic extends Named
      * Stačí řemeslníkovi otázka, kterou mu tah už položil (#830)? Kód otázku tahu číst neumí (ADR 0041), takže
      * jen u tématu, které se v ní nemusí objevit.
      *
-     * @param  int|null  $requestedBp  sleva, kterou zákazník chce; `null`, když ji neřekl
+     * @param  Discount|null  $requested  sleva, kterou zákazník chce; `null`, když neřekl kolik
      */
-    public function questionSuffices(?int $requestedBp): bool;
+    public function questionSuffices(?Discount $requested): bool;
 
     /**
      * Pole navíc, která dostane otázka předání pro řemeslníka (třeba volby s částkami). Nabídka už je ověřená
      * oporou tvrzení: patří zákazníkovi a odešla.
      *
-     * @param  int|null  $requestedBp  sleva, kterou zákazník chce, v setinách procenta; `null`, když ji neřekl
+     * @param  Discount|null  $requested  sleva, kterou zákazník chce; `null`, když neřekl kolik
      * @return array<string, mixed>
      */
-    public function questionFields(?int $requestedBp, ?string $quoteId): array;
+    public function questionFields(?Discount $requested, ?string $quoteId): array;
 }

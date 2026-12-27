@@ -109,7 +109,7 @@ function aroNoQuote(mixed $test): array
 /** Volání `ask_tradesman` na slevu `$discount` z nabídky `$quote`; `null` = Bára ji neřekla. */
 function aroAsk(?string $quote, ?int $discount = 1000): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => $quote], id: 'call_ask');
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount ?? 0, 'quote_id' => $quote], id: 'call_ask');
 }
 
 /**
@@ -203,6 +203,27 @@ it('táž sleva znovu, zatímco zpráva s odpovědí čeká: nová otázka nevzn
         // Fakt o odpovědi vidí tah stejně, ať řemeslník ťukl, nebo odpověděl větou.
         ->and($system)->toContain('"answers_waiting_to_send":[{"id":"'.$this->asked.'","topic_kind":"discount"')->toContain(AnswersWaiting::STATUS);
 })->with(['ťuknutím' => 'ťuknutím', 'větou' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
+
+it('sleva v korunách (#2444): táž částka znovu otázku nezaloží, jiná částka nebo procento ano', function (array $again, int $questions) {
+    $claim = fn (array $said): array => [...aroHandoff($this, null), ...$said];
+    aroAnswered($this, 'větou', $claim(['requested_discount_amount' => 500]));
+
+    aroAsksAgain($this, [$claim($again)]);
+
+    expect(aroQuestions($this))->toHaveCount($questions);
+})->with([
+    'táž částka' => [['requested_discount_amount' => 500], 1],
+    'jiná částka' => [['requested_discount_amount' => 700], 2],
+    'procento' => [['requested_discount_bp' => 1000], 2],
+]);
+
+it('sleva v korunách přes ask_tradesman: otázka ji nese v haléřích', function () {
+    $ask = Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu 500 Kč. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_amount' => 500, 'quote_id' => $this->quote], id: 'call_ask');
+
+    $question = Proposals::load($this->company, aroAsked($this, [$ask, Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]));
+
+    expect($question->payload)->toMatchArray(['requested_discount_amount' => 50000, 'quote_id' => $this->quote])->not->toHaveKey('requested_discount_bp');
+});
 
 it('sleva na jinou zakázku bez nabídky je nová otázka, i když nabídku nenesla ani první', function (bool $firstHasQuote) {
     aroAnswered($this, 'větou', $firstHasQuote ? null : aroNoQuote($this));

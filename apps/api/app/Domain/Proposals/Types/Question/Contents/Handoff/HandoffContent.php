@@ -5,7 +5,6 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
 use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CommandCall;
@@ -17,6 +16,9 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\Discounts;
+use App\Domain\Quotes\QuoteNotSaved;
 use App\Support\Registry\Named;
 
 /**
@@ -29,14 +31,14 @@ use App\Support\Registry\Named;
  * - `pending_tools`: volání nástrojů bez výsledku, co se mělo stát;
  * - `customer_notified`: dostane zákazník šablonu předání, nebo už reakci má (šablonu předání z dřívějška, na kterou
  *   pořád čeká, nebo pozdější odpověď), takže mu ji tah neposlal (#1182);
- * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
- *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
+ * - `topic_kind`, `requested_discount_bp`, `requested_discount_amount`, `quote_id`: nepovinné, když to Bára předala sama
+ *   tvrzením `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta, nebo haléře, #2444).
  *   Téma je i téma rozhodnutí karty ({@see DecisionTopic}, #1181); záloha tahu ho nemá.
  * - `done_writes`, `waiting_cards`: nepovinné (#1726), co tah před neúspěchem stihl: jedna věta pro řemeslníka na zápis, který
  *   proběhl bez bloku v rozhovoru (třeba náklad), a id karet, které tah založil a které čekají; chybí, když tah nic takového neudělal.
  * - `quote_revision_id`: nepovinná verze nabídky (#64), ze které jsou volby: nová verze je jiná věc.
  * - `discount_options`: nepovinné volby s částkou (#64), které složil modul tématu nad odeslanou nabídkou: sleva
- *   v setinách procenta (0 = bez slevy), částka k zaplacení po ní v haléřích, měna a jak je to s daní
+ *   v setinách procenta (`discount_bp`, 0 = bez slevy) nebo v haléřích (`discount_amount`), částka k zaplacení po ní v haléřích, měna a jak je to s daní
  *   (`tax_note`: „s DPH“, „bez DPH“, nebo prázdná, když daň není). Karta se podle tématu nevětví, možnosti
  *   jsou prostě tyhle volby.
  * - `payment`: nepovinné volby platby (#1522), které přidá modul tématu, když se zákazník ozval k úhradě nezaplacené
@@ -60,6 +62,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     /** Tvar polí, o jakou slevu z jaké verze nabídky zákazníkovi jde; tytéž údaje nese i otázka z `ask_tradesman` ({@see TextContent}, #1819). */
     public const array REQUEST = [
         'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
+        'requested_discount_amount' => ['type' => ['integer', 'null'], 'minimum' => 1],
         'quote_id' => PayloadSchema::NULLABLE_ID,
         'quote_revision_id' => PayloadSchema::NULLABLE_ID,
     ];
@@ -96,17 +99,13 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     private static function discountOption(): array
     {
         return PayloadSchema::object([
-            'discount_bp' => ['type' => 'integer', 'minimum' => 0, 'maximum' => self::MAX_DISCOUNT_BP],
             'payable' => ['type' => 'integer'],
             'currency' => PayloadSchema::TEXT,
             'tax_note' => PayloadSchema::TEXT,
+        ], [
+            'discount_bp' => ['type' => 'integer', 'minimum' => 0, 'maximum' => self::MAX_DISCOUNT_BP],
+            'discount_amount' => ['type' => 'integer', 'minimum' => 1],
         ]);
-    }
-
-    /** Sleva, kterou zákazník chce: `null` (částku neřekl), nebo 0,01 % až 100 % v setinách procenta. */
-    public static function validDiscount(mixed $discount): bool
-    {
-        return $discount === null || (is_int($discount) && $discount >= 1 && $discount <= self::MAX_DISCOUNT_BP);
     }
 
     /**
@@ -118,8 +117,9 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
      */
     public static function validateRequest(array $payload, string $code): void
     {
-        if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
-            throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
+        $requested = array_filter(Discounts::fields(Discounts::REQUESTED), fn (string $field): bool => isset($payload[$field]));
+        if ($requested !== [] && Discounts::of($payload, Discounts::REQUESTED) === null) {
+            throw QuoteNotSaved::because($code, 'Sleva je buď celé číslo v setinách procenta od 1 do 10000, nebo kladná částka v haléřích.');
         }
         foreach (['quote_id', 'quote_revision_id'] as $field) {
             if (array_key_exists($field, $payload)) {
@@ -129,19 +129,16 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     }
 
     /**
-     * Obsah pro model se slevou, kterou zákazník chce, v procentech (`requested_discount`, `null` = neřekl kolik).
+     * Obsah pro model se slevou, kterou zákazník chce, slovy (`requested_discount`: „10 %“, „500 Kč“; `null` = neřekl kolik).
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     public static function spokenDiscount(array $payload): array
     {
-        if (! array_key_exists('requested_discount_bp', $payload)) {
-            return $payload;
-        }
-        $discount = $payload['requested_discount_bp'];
+        $rest = array_diff_key($payload, array_flip(Discounts::fields(Discounts::REQUESTED)));
 
-        return [...array_diff_key($payload, ['requested_discount_bp' => true]), 'requested_discount' => is_int($discount) ? SpokenPercent::of($discount) : null];
+        return count($rest) === count($payload) ? $payload : [...$rest, 'requested_discount' => Discounts::of($payload, Discounts::REQUESTED)?->spoken()];
     }
 
     /**
@@ -210,13 +207,22 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             /** @var array<string, mixed> $option */
             $option = is_array($option) ? $option : [];
             PayloadSchema::only($option, self::discountOption(), $code);
-            $discount = PayloadFields::count($option, 'discount_bp', $code);
             $payable = $option['payable'];
             PayloadFields::text($option, 'currency', $code);
-            if ($discount > self::MAX_DISCOUNT_BP || ! is_int($payable) || ! is_string($option['tax_note'])) {
-                throw new Rejection($code, 'Volba slevy má slevu od 0 do 10000 setin procenta, celočíselnou částku a poznámku k dani.');
+            if ((! self::withoutDiscount($option) && Discounts::of($option) === null) || ! is_int($payable) || ! is_string($option['tax_note'])) {
+                throw QuoteNotSaved::because($code, 'Volba slevy má slevu od 0 do 10000 setin procenta nebo kladnou částku, celočíselnou částku po slevě a poznámku k dani.');
             }
         }
+    }
+
+    /**
+     * Volba „Bez slevy“.
+     *
+     * @param  array<string, mixed>  $option
+     */
+    private static function withoutDiscount(array $option): bool
+    {
+        return array_intersect_key($option, array_flip(Discounts::fields())) === Discounts::NONE;
     }
 
     /**
@@ -235,11 +241,16 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
      */
     private function discountLabels(array $payload): array
     {
-        /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
+        /** @var list<array{discount_bp?: int, discount_amount?: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
 
-        return array_map(fn (array $option): string => ($option['discount_bp'] === 0 ? 'Bez slevy' : 'Po slevě '.SpokenPercent::of($option['discount_bp']))
+        return array_map(fn (array $option): string => self::labelled(Discounts::of($option))
             .': '.SpokenAmount::of($option['payable'], $option['currency']).($option['tax_note'] === '' ? '' : ' '.$option['tax_note']), $options);
+    }
+
+    private static function labelled(?Discount $discount): string
+    {
+        return $discount === null ? 'Bez slevy' : 'Po slevě '.$discount->spoken();
     }
 
     /**
@@ -307,16 +318,17 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     public function command(array $payload, array $answer): ?CommandCall
     {
         $index = array_search($answer['option'] ?? null, $this->discountLabels($payload), true);
-        /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
+        /** @var list<array{discount_bp?: int, discount_amount?: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
         $option = is_int($index) ? $options[$index] : null;
         $quote = $payload['quote_id'] ?? null;
         $revision = $payload['quote_revision_id'] ?? null;
-        if ($option === null || $option['discount_bp'] === 0 || ! is_string($quote) || ! is_string($revision)) {
+        $discount = $option === null ? null : Discounts::of($option);
+        if ($option === null || $discount === null || ! is_string($quote) || ! is_string($revision)) {
             return PaymentChoices::command($payload, $answer);
         }
 
-        return new CommandCall(DiscountQuoteCommand::NAME, ['quote_id' => $quote, 'quote_revision_id' => $revision, 'discount_bp' => $option['discount_bp'], 'payable' => $option['payable']]);
+        return new CommandCall(DiscountQuoteCommand::NAME, ['quote_id' => $quote, 'quote_revision_id' => $revision, ...Discounts::data($discount), 'payable' => $option['payable']]);
     }
 
     /**

@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $job_id
  * @property string $state
  * @property int $version
+ * @property int|null $last_line_key poslední přidělený klíč řádku ({@see Content\QuoteLine::$key}); čerstvě založená nabídka ho ještě nenačetla
  * @property string|null $accepted_revision_id verze, kterou zákazník přijal (ADR 0006); jen ve stavu `accepted`
  * @property CarbonImmutable|null $accepted_at
  * @property string|null $decline_reason nepovinný důvod odmítnutí od zákazníka (#1542); jen ve stavu `declined`

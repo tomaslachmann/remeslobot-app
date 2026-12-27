@@ -98,6 +98,8 @@ function approvedActionClasses(): array
         // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.
         'App\Domain\Company\Actions\ConfirmSignedCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
+        // Zaplacená firma po konci zkušebního období (#2496): mezi platící ji převádí jen systém.
+        'App\Domain\Company\Actions\EndPaidTrial' => ['always_confirm', 'customer_never'],
         // Odebrání účtu (#82): účet je, kam zákazníci platí, proto stejně jako přidání a výchozí (orchestrátor 8. 12. 2026).
         'App\Domain\Company\Actions\RemoveBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\RenameCompany' => $settings,

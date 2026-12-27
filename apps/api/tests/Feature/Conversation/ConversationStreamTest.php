@@ -86,15 +86,19 @@ it('každá zpráva streamu odpovídá slovníku events/conversation.json', func
     'error' => fn () => StreamMessage::turnEvent('tah-1', new Failed(FailureCategory::Provider)),
     'entry_added' => fn () => StreamMessage::entryAdded(3),
     'proposal_raised' => fn () => StreamMessage::proposalRaised(),
+    'entries_erased' => fn () => StreamMessage::entriesErased(),
 ]);
 
-it('zpráva o novém návrhu nenese nic než druh: slovník jiná pole nepustí (ADR 0040)', function () {
-    $withData = ['type' => 'proposal_raised', 'proposal_id' => '0195aaaa-0000-7000-8000-000000000001'];
+it('zpráva o novém návrhu a o výmazu nenese nic než druh: slovník jiná pole nepustí (ADR 0040)', function (array $message, string $type, string $field) {
+    $withData = ['type' => $type, $field => '0195aaaa-0000-7000-8000-000000000001'];
     $validator = conversationValidator();
 
-    expect(StreamMessage::proposalRaised())->toBe(['type' => 'proposal_raised'])
+    expect($message)->toBe(['type' => $type])
         ->and($validator->validate(json_decode(json_encode($withData, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();
-});
+})->with([
+    'nový návrh' => fn () => [StreamMessage::proposalRaised(), 'proposal_raised', 'proposal_id'],
+    'výmaz' => fn () => [StreamMessage::entriesErased(), 'entries_erased', 'person_id'],
+]);
 
 it('slovník streamu pustí do aplikace z tahu jen přemýšlení, text_delta, done a error', function () {
     $validator = conversationValidator();

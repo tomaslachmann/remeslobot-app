@@ -7,7 +7,6 @@ use App\Domain\Files\Files;
 use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
 use Dedoc\Scramble\Attributes\Response as ResponseContent;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Mime\MimeTypes;
 
@@ -20,8 +19,6 @@ final class FileContentController extends Controller
      * `Content-Disposition: inline; filename=fotka.<přípona>`, aby náhled v telefonu neukazoval id souboru. Soubor
      * smazaný (i výmazem), ještě nezkontrolovaný, závadný nebo cizí firmy vrací stejné 404, ať odpověď neprozradí,
      * jestli existuje.
-     *
-     * @throws ModelNotFoundException
      */
     #[ResponseContent(200, mediaType: 'application/octet-stream', type: 'string', format: 'binary')]
     public function __invoke(string $company, string $file, Files $files): StreamedResponse

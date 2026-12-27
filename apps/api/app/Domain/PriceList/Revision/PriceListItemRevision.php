@@ -9,12 +9,13 @@ use App\Domain\Events\EventType;
 use App\Domain\PriceList\Actions\CorrectPriceListItem;
 use App\Domain\PriceList\Actions\EditConfirmedPriceListItem;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Units\Unit;
 
 /**
  * Nová podoba položky ceníku (název, jednotka, cena, sazba) ověřená stejně jako při přidání, a její zápis. Jediné místo
  * kontrol a zápisu pro opravu nepotvrzené ({@see CorrectPriceListItem}) i úpravu potvrzené položky
- * ({@see EditConfirmedPriceListItem}); stav položky ani její původ nemění.
+ * ({@see EditConfirmedPriceListItem}); stav položky nemění, původ jen s cenou ({@see PriceListItem::price()}).
  */
 final readonly class PriceListItemRevision
 {
@@ -45,13 +46,13 @@ final readonly class PriceListItemRevision
 
     /**
      * Zapíše novou podobu do položky pod zámkem, s událostí `$event` (předchozí i nové hodnoty, název jen jako
-     * `renamed`, ADR 0040), a posune verzi.
+     * `renamed`, ADR 0040), a posune verzi. `$origin` je původ ceny, kterou podoba přináší.
      *
      * @param  class-string<EventType>  $event
      *
      * @throws Rejection `price_list_item_exists`
      */
-    public function apply(ActionContext $context, PriceListItem $item, string $event): void
+    public function apply(ActionContext $context, PriceListItem $item, string $event, PriceListItemOrigin $origin): void
     {
         PriceListItem::assertUnique($context, $this->name, $this->unit, except: $item->id);
 
@@ -65,8 +66,7 @@ final readonly class PriceListItemRevision
             'previous_vat_code' => $item->vat_code,
         ];
         $item->name = $this->name;
-        $item->unit = $this->unit;
-        $item->unit_price = $this->unitPrice;
+        $item->price($this->unit, $this->unitPrice, $origin);
         $item->vat_code = $this->vatCode;
         $item->save();
         $context->record($event, $item->id, $payload);

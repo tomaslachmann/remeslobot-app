@@ -3203,10 +3203,12 @@ export interface components {
             /**
              * @description Jen u položky ceníku, ostatní druhy pole nemají. `uses` je, v kolika odeslaných nabídkách
              *     a vystavených dokladech (bez dobropisů) firmy položka je; koncepty se nepočítají. Aplikace ukáže
-             *     „použito N×“, nulu neukáže.
+             *     „použito N×“, nulu neukáže. `origin` je, odkud je aktuální cena; slovo k němu má aplikace a ukazuje
+             *     ho jen u ceny z fotky.
              */
             price_list_item?: {
                 uses: number;
+                origin?: components["schemas"]["PriceListItemOrigin"];
             };
             /**
              * @description Jen u nákladu, ostatní druhy pole nemají. `cost_id` je id nákladu, `total_hellers` jeho částka v nejmenší
@@ -4108,6 +4110,12 @@ export interface components {
          * @enum {string}
          */
         Platform: "ios" | "android";
+        /**
+         * PriceListItemOrigin
+         * @description Odkud je aktuální cena položky: z fotky faktury nebo nabídky, z diktátu, z rozhovoru s Bárou, nebo ji řemeslník zadal ručně v aplikaci. Stejné hodnoty hlídá CHECK `price_list_items_origin_check`.
+         * @enum {string}
+         */
+        PriceListItemOrigin: "dictation" | "conversation" | "photo" | "manual";
         /**
          * Proposer
          * @description Kdo čas termínu navrhl (`appointments.proposed_by`). Návrh se počítá jako potvrzení strany, za kterou navrhující mluví, takže termín pak čeká na druhou stranu (datový model §9.1).

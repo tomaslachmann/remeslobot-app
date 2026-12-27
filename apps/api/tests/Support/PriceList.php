@@ -156,9 +156,9 @@ final class PriceList
     }
 
     /** Oprava nepotvrzené položky ve verzi `$version` na celou novou podobu. */
-    public static function correct(Company $company, string $id, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, int $version = 1, ?Actor $actor = null): Result
+    public static function correct(Company $company, string $id, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, int $version = 1, ?Actor $actor = null, PriceListItemOrigin $origin = PriceListItemOrigin::Conversation): Result
     {
-        return self::run($company, new CorrectPriceListItem($id, $version, $name, $unit, $price, $vatCode), actor: $actor);
+        return self::run($company, new CorrectPriceListItem($id, $version, $name, $unit, $price, $vatCode, $origin), actor: $actor);
     }
 
     /**

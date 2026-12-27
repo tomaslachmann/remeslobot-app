@@ -2,9 +2,12 @@
 
 namespace App\Domain\Assistant\Rejections;
 
+use App\Domain\Assistant\TradesmanActs\RecentTradesmanAct;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
@@ -22,8 +25,9 @@ use Throwable;
 /**
  * Zpráva řemeslníkovi, že se dohoda po třetím zahozeném kroku sama vypnula ({@see DisableRejectedAgreement}): v jeho
  * rozhovoru s Bárou, nikdy v místnosti zákazníka (review #2090 S4). Dostane ji ten, kdo třetí krok zahodil, a když už není
- * členem, nejstarší vlastník jako porada ({@see Membership::eldestOwner()}). V noci, ať se spustí odkudkoli (třetí „ne“,
- * worker po výpadku), nic nepošle a odloží se na ráno ({@see QuietHours::nightOver()}, #2480). Fronta nese jen ID; komu
+ * členem, nejstarší vlastník jako porada ({@see Membership::eldestOwner()}). V noci přijde hned, jen když třetí krok právě
+ * zahodil řemeslník sám ({@see RecentTradesmanAct}, #2497). Jinak, ať se spustí odkudkoli (odpověď dohody, worker po
+ * výpadku), nic nepošle a odloží se na ráno ({@see QuietHours::nightOver()}, #2480). Fronta nese jen ID; komu
  * a s jakou větou, se zjistí až při odeslání. Dohoda, kterou mezitím smazal výmaz člověka, zprávu nedá, ani dohoda,
  * kterou řemeslník mezitím potvrdil znovu: zpráva by nebyla pravda. Opakování nic
  * nezdvojí, klíč je podle verze dohody.
@@ -50,11 +54,13 @@ final class AnnounceDisabledAgreement implements ShouldQueue
 
     public function __construct(public string $companyId, public string $declinedId, public string $ruleVersionId) {}
 
-    public function handle(NoticeOnce $notices, AssistantPersonas $personas, RulesInEffect $rules): void
+    public function handle(NoticeOnce $notices, AssistantPersonas $personas, RulesInEffect $rules, EventLog $events, RecentTradesmanAct $acts): void
     {
-        CompanyContext::run($this->companyId, function () use ($notices, $personas, $rules): void {
+        CompanyContext::run($this->companyId, function () use ($notices, $personas, $rules, $events, $acts): void {
             $now = CarbonImmutable::now();
-            if ($now->lessThan(QuietHours::nightOver(Company::current(), $now))) {
+            $declined = $events->latest(ProposalSettled::class, $this->declinedId);
+            $answersTradesman = $declined !== null && $acts->caused($declined, $now);
+            if (! $answersTradesman && $now->lessThan(QuietHours::nightOver(Company::current(), $now))) {
                 $this->againAt($now);
 
                 return;

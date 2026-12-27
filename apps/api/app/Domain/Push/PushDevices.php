@@ -7,6 +7,7 @@ use App\Domain\AccessGrants\Kinds\Notifications\NotificationsAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Push\Gateways\PushGateways;
+use App\Domain\Push\NextStop\SyncNextStops;
 use App\Domain\Users\Actions\RegisterDevice;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -20,8 +21,8 @@ use Throwable;
  * poskytovatel odmítl jako neplatný, se vymaže stejnou akcí, kterou ho aplikace nastavuje
  * ({@see RegisterDevice}), a jen když zařízení mezitím nedostalo nový.
  *
- * Jediné místo, kde se vynucuje přístup k oznámením (#304): push za firmu jde jen členovi, který ho v ní má udělený
- * ({@see NotificationsAccess}). Token ho nenahrazuje: je po uživateli napříč firmami a Android 12 a starší ho dá bez dotazu.
+ * Přístup k oznámením (#304) má jediné pravidlo, {@see self::allowed()}: push za firmu jde jen členovi, který ho v ní má
+ * udělený ({@see NotificationsAccess}). Ptá se na něj i další zastávka, která na token oznámení posílá sama ({@see SyncNextStops}). Token ho nenahrazuje: je po uživateli napříč firmami a Android 12 a starší ho dá bez dotazu.
  */
 final readonly class PushDevices
 {
@@ -34,8 +35,7 @@ final readonly class PushDevices
      */
     public function send(string $companyId, string $userId, PushMessage $message, ?string $except = null): array
     {
-        $access = CompanyContext::run($companyId, fn (): array => AccessGrants::state(NotificationsAccess::NAME, $userId));
-        if ($access['state'] !== AccessGrants::GRANTED) {
+        if (! $this->allowed($companyId, $userId)) {
             return [];
         }
         $devices = UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)
@@ -59,6 +59,12 @@ final readonly class PushDevices
         }
 
         return $results;
+    }
+
+    /** Má člen v téhle firmě udělený přístup k oznámením? */
+    public function allowed(string $companyId, string $userId): bool
+    {
+        return CompanyContext::run($companyId, fn (): array => AccessGrants::state(NotificationsAccess::NAME, $userId))['state'] === AccessGrants::GRANTED;
     }
 
     /**

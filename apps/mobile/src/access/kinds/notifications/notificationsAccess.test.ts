@@ -72,7 +72,7 @@ it.each([
   expect(await notificationsPermission()).toBe(expected);
 });
 
-const CHANNEL = ['cards', { name: 'Karty a upozornění od Báry', importance: 6 }];
+const CHANNEL = ['cards', { name: 'Karty a upozornění', importance: 6 }];
 
 it('Android má kanál dřív než dotaz i dřív než čtení tokenu', async () => {
   const { notificationsAccess, phonePush } = await phone();

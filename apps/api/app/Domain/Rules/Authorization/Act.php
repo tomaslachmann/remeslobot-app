@@ -6,8 +6,7 @@ namespace App\Domain\Rules\Authorization;
  * Úkon, o kterém rozhodují dohody ({@see Authorization::decide()}, ADR 0051). Popisuje skutečný účinek (komu co odejde
  * a čeho se týká), ne kontext přemýšlení. Skládá ho ten, kdo úkon provádí, z vlastních údajů; nikdy z textu.
  *
- * Nese jen pole, která dnes některý druh dohod čte. Činnost, jistotu rozsahu a souhlas z ADR 0051 přidají etapy, které
- * je začnou číst.
+ * Nese jen pole, která dnes některý druh dohod čte. Činnost z ADR 0051 přidá etapa, která ji začne číst.
  */
 final readonly class Act
 {
@@ -29,15 +28,26 @@ final readonly class Act
         public ?string $jobId,
         /** Chce úkon podpis řemeslníka? Pak ho povolí jen dohoda, kterou podepsal. */
         public bool $needsSignedAgreement,
+        /**
+         * Ví se, které zakázky se úkon týká (`$jobId`, nebo záznam bez zakázky)? Když ne, může se týkat kterékoli otevřené
+         * zakázky zákazníka a Bára nezíská vyšší samostatnost, než jakou má u nejpřísnější z nich (ADR 0051, invariant 2).
+         */
+        public bool $scopeCertain = true,
+        /**
+         * Souhlas řemeslníka s touhle jednou zprávou (ADR 0051, `consent`: `one_message`): zákaz, který dal on, ji nedrží.
+         * Váže se na zprávu, ke které vznikl; dává ho ten, kdo zprávu nese, nikdy model.
+         */
+        public bool $releasedByMember = false,
     ) {}
 
     /**
      * Úkon, o kterém brána rozhoduje, jestli ho Bára smí provést bez ptaní: zápis v systému v oblasti `$area`. Zprávu,
-     * která z něj vznikne, posoudí odchozí zprávy jako vlastní úkon ({@see self::initiatedMessage()}).
+     * která z něj vznikne, posoudí odchozí zprávy jako vlastní úkon ({@see self::initiatedMessage()}). Zakázku brána
+     * nezná (ptá se podle zákazníka), proto je rozsah nejistý.
      */
     public static function ofArea(string $area, ?string $customerId, bool $needsSignedAgreement = false): self
     {
-        return new self(ActEffect::Internal, ActInitiator::Assistant, $area, null, false, $customerId, [], null, $needsSignedAgreement);
+        return new self(ActEffect::Internal, ActInitiator::Assistant, $area, null, false, $customerId, [], null, $needsSignedAgreement, scopeCertain: false);
     }
 
     /**
@@ -60,6 +70,18 @@ final readonly class Act
     public static function reply(?string $customerId, array $others = []): self
     {
         return new self(ActEffect::Outward, ActInitiator::Customer, null, null, false, $customerId, $others, null, false);
+    }
+
+    /** Týž úkon, u kterého se neví, které zakázky zákazníka se týká: zpráva bez záznamu a bez zakázky. */
+    public function withUncertainScope(): self
+    {
+        return new self($this->effect, $this->initiator, $this->area, $this->topic, $this->topicTrusted, $this->customerId, $this->others, $this->jobId, $this->needsSignedAgreement, false, $this->releasedByMember);
+    }
+
+    /** Týž úkon se souhlasem řemeslníka pro tuhle jednu zprávu ({@see self::$releasedByMember}). */
+    public function withMemberRelease(): self
+    {
+        return new self($this->effect, $this->initiator, $this->area, $this->topic, $this->topicTrusted, $this->customerId, $this->others, $this->jobId, $this->needsSignedAgreement, $this->scopeCertain, true);
     }
 
     /** Je to zpráva ven, kterou Bára zahájila sama? */

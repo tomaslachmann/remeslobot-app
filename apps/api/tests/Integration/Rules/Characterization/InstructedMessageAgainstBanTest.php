@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -21,7 +22,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Dnes | Cíl | Etapa |
  * |---|---|---|---|
- * | pokyn „napiš Novákové“ proti jeho vlastnímu zákazu | nic neodejde, karta nevznikne, Bára dostane odmítnutí | `deny(releasable)`: Bára dohodu řekne | 2 (#2537) |
+ * | pokyn „napiš Novákové“ proti jeho vlastnímu zákazu | nic neodejde, karta nevznikne, Bára dostane odmítnutí se zněním dohody (do etapy 2 bez něj) | `deny(releasable)`: Bára dohodu řekne (HOTOVO) | 2 (#2537) |
  * | řemeslník na to řekne „ano, napiš jí“ a Bára to zkusí znovu | zase odmítnuto, nic neodejde: jeho „ano“ zprávu nepustí | „ano“ pustí tuhle jednu zprávu (`one_message`) | 2 (#2537) |
  */
 
@@ -46,16 +47,21 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
+// Od etapy 2 (#2537): odmítnutí jmenuje dohodu, která zprávu drží, ať ji Bára řemeslníkovi řekne.
 // DNES, změní etapa 2 (#2537): zákaz řemeslníka dnes na pokyn pustit nejde, jeho „ano“ nic nezmění.
-it('scénář 24: pokyn „napiš Novákové“ proti vlastnímu zákazu Bára odmítne a jeho „ano, napiš jí“ zprávu nepustí', function () {
+it('scénář 24: pokyn „napiš Novákové“ proti vlastnímu zákazu Bára odmítne se zněním dohody a jeho „ano, napiš jí“ zprávu nepustí', function () {
     $write = WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => INSTRUCTED_TEXT]);
 
     $first = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [$write, Reply::withText('Paní Novákové podle naší dohody sama nepíšu. Mám jí i tak napsat?')]);
     $second = TradesmanTurns::ask($this->scene, 'Ano, napiš jí.', [WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => INSTRUCTED_TEXT], 'call_again'), Reply::withText('Nejde to, platí naše dohoda.')]);
     WriteCustomerScene::drain();
 
-    expect(ReplyTurns::results($first))->toBe([[TradesmanWriting::NEVER, true]])
-        ->and(ReplyTurns::results($second))->toBe([[TradesmanWriting::NEVER, true]])
+    $refused = TradesmanWriting::NEVER.sprintf(AgreementReasons::MET, implode(', ', [
+        sprintf(AgreementReasons::ITEM, 'Sama nezahajuj zprávy o ostatním.', 'Jana Nováková, +420 777 555 444'),
+        sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.', 'celá firma'),
+    ]));
+    expect(ReplyTurns::results($first))->toBe([[$refused, true]])
+        ->and(ReplyTurns::results($second))->toBe([[$refused, true]])
         ->and(WriteCustomerScene::sent($this->scene))->toBe([])
         ->and(WriteCustomerScene::cards($this->scene))->toBe([]);
 })->group('agreements-today');

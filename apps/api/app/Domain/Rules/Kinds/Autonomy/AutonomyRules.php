@@ -37,15 +37,20 @@ final readonly class AutonomyRules implements AreaGrants
     public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans) {}
 
     /**
-     * Dohoda, která rozhoduje o úkonu oblasti `$area` pro zákazníka `$personId`, nebo `null`, když se na oblast žádná
-     * nevztahuje nebo se povolení dát nedá (viz třída). Vlastní zpráva má i téma `$topic` (#2023) a rozhoduje o ní
-     * nejkonkrétnější dohoda, která se tématu týká ({@see governing()}). Ve firmě z `CompanyContext::run()` volajícího.
+     * Vrstvy dohod o samostatnosti pro zákazníka `$personId`, u úkonu o zakázce i s dohodami na jejím rozsahu (`$jobId`);
+     * `null`, když se povolení dát nedá (viz třída). Kdo z nich o úkonu rozhoduje, říká {@see governing()}. Ve firmě
+     * z `CompanyContext::run()` volajícího.
+     *
+     * @return list<RuleInEffect>|null
      */
-    public function governingFor(?string $personId, string $area, ?string $topic): ?RuleInEffect
+    public function layersFor(?string $personId, ?string $jobId = null): ?array
     {
         $target = $personId === null ? new RuleTarget : $this->customer($personId);
+        if ($target === null) {
+            return null;
+        }
 
-        return $target === null ? null : $this->governing($this->rules->layered(AutonomyKind::NAME, $target), $area, $topic);
+        return $this->rules->layered(AutonomyKind::NAME, $jobId === null ? $target : $target->forJob($jobId));
     }
 
     /**
@@ -230,6 +235,24 @@ final readonly class AutonomyRules implements AreaGrants
         $spoken = $this->deciding($layers, (string) $topic);
 
         return $own === null || $spoken === null ? $own : self::stricter($spoken, $own);
+    }
+
+    /**
+     * Dohody z vrstev `$layers`, které o úkonu oblasti `$area` s tématem `$topic` mluví, od nejkonkrétnější: ty, mezi
+     * kterými se rozhoduje ({@see governing()}; `decides`), i ty, které přebila konkrétnější dohoda. Důvody rozhodnutí
+     * je jmenují všechny (ADR 0051, scénář 12).
+     *
+     * @param  list<RuleInEffect>  $layers
+     * @return list<array{rule: RuleInEffect, decides: bool}>
+     */
+    public function met(array $layers, string $area, ?string $topic): array
+    {
+        $about = $this->crosses($area, $topic) ? [$area, (string) $topic] : [$topic ?? $area];
+        $deciding = array_map(fn (string $each): ?RuleInEffect => $this->deciding($layers, $each), $about);
+        $spoken = array_merge(...array_map(fn (string $each): array => $this->areas->covering($each), $about));
+        $met = array_filter($layers, fn (RuleInEffect $rule): bool => array_any($spoken, fn (string $each): bool => AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), $each)));
+
+        return array_values(array_map(fn (RuleInEffect $rule): array => ['rule' => $rule, 'decides' => in_array($rule, $deciding, true)], $met));
     }
 
     /** Je téma `$topic` mimo oblast úkonu `$area`: není to ona ani její část ({@see MessageAreas::covering()})? */

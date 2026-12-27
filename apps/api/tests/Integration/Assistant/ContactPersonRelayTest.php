@@ -326,7 +326,9 @@ it('zákaz zákazníka zastaví i zprávu jí a výsledek řekne, čí je', func
 
     [$result] = ($this->ask)([($this->write)()]);
 
-    expect($result)->toBe([$text.CustomerBans::CONTACT_TOO.($this->owner)(), true])
+    // Za větou zákazu z dohody jdou dohody, které se u zprávy potkaly (#2537); jejich znění drží charakterizace.
+    expect($result[0])->toStartWith($text.CustomerBans::CONTACT_TOO.($this->owner)())
+        ->and($result[1])->toBeTrue()
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with([
     'nepište mi' => [fn (object $test) => relayRefuses($test, 'zákazník'), TradesmanWriting::REFUSED],

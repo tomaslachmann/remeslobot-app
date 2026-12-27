@@ -85,6 +85,19 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Na kterých rozsazích typu `$scopeType` (uložené `scope_id`) teď platí dohoda druhu `$kind`: pro úkon, u kterého se
+     * neví, kterého z nich se týká (zakázky zákazníka, ADR 0051, invariant 2).
+     *
+     * @return list<string>
+     */
+    public function scopesWith(string $kind, string $scopeType): array
+    {
+        $rows = array_filter($this->candidates($this->kinds->get($kind)->name(), null), fn (object $row): bool => $row->scope_type === $scopeType);
+
+        return array_values(array_unique(array_map(fn (object $row): string => $row->scope_id, $rows)));
+    }
+
+    /**
      * Kdy se naposled změnila dohoda druhu v oblasti `$topic` (dohoda bez oblasti mluví o všech) na každém rozsahu,
      * kde kdy nějaká byla: začátek nebo konec platnosti kterékoli verze, i ukončené dohody. Co se stalo před změnou,
      * o nové dohodě nic neříká (#264: schválení před zrušením dohody ji znovu nedoloží, ani pro užší rozsah).

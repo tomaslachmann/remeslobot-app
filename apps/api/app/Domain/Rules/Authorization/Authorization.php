@@ -32,7 +32,7 @@ final readonly class Authorization
             $execution = $says !== null && ($execution === null || $says->stricterThan($execution)) ? $says : $execution;
             $informs = $judgement->inform;
             $inform = $informs !== null && ($inform === null || $informs->louderThan($inform)) ? $informs : $inform;
-            $reasons[] = $judgement->reason;
+            $reasons = [...$reasons, $judgement->reason, ...$judgement->others];
         }
 
         return new Decision($execution ?? Decision::unvoiced($act)->execution, $inform ?? Inform::Alert, $reasons);

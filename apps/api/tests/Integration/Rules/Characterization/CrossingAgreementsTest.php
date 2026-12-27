@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -29,7 +30,7 @@ use Tests\Support\Rules;
  *
  * | Scénář | Dnes | Cíl | Etapa |
  * |---|---|---|---|
- * | 12: se zákazem na zakázce | nic neodejde, Bára dostane větu zákazu; kontrola neběží, karta nevznikne | `deny`; důvody jmenují všechny čtyři dohody | 2 (#2537) |
+ * | 12: se zákazem na zakázce | nic neodejde, Bára dostane větu zákazu a k ní všechny čtyři dohody; kontrola neběží, karta nevznikne (do etapy 2 jen větu zákazu) | `deny`; důvody jmenují všechny čtyři dohody (HOTOVO) | 2 (#2537) |
  * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
  * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
@@ -69,17 +70,22 @@ function crossingSent(Company $company, string $room): array
     return array_values(array_map(fn ($message) => $message->body, array_filter(Outbound::outgoing($company, $room), fn ($message) => $message->template === null)));
 }
 
-// DNES, změní etapa 2 (#2537): rozhodnutí dnes jmenuje jen dohodu, která zastavila, ne všechny, které se potkaly.
-it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce, i když ji ostatní dohody dovolují', function () {
+// Od etapy 2 (#2537): odmítnutí jmenuje všechny čtyři dohody, které se u zprávy potkaly, ne jen tu, která zastavila.
+it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce, i když ji ostatní dohody dovolují, a odmítnutí jmenuje všechny čtyři dohody', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
 
     $model = crossingOwnText($this->company, $this->job, stopped: true);
 
-    expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.'), true])
+    $met = sprintf(AgreementReasons::MET, implode(', ', [
+        sprintf(AgreementReasons::ITEM, 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.', 'Jan Novák, +420 777 123 456'),
+        sprintf(AgreementReasons::OVERRULED, 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.', 'celá firma'),
+        sprintf(AgreementReasons::ITEM, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.', 'celá firma'),
+    ]));
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.').$met, true])
         ->and(crossingSent($this->company, $this->room))->toBe([])
         ->and(QuoteFollowUps::cards($this->company))->toBe([]);
-})->group('agreements-today');
+})->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.
 it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda, se zprávami se kříží a platí přísnější z obou', function (?string $novak, array $sent, array $cards) {

@@ -337,7 +337,10 @@ it('„ukaž mi to nejdřív“ zákaz neobejde: zákaz kontaktu, „nikdy nezah
 
     $model = wctAsk($this->scene, [wctWrite(input: [TradesmanWriting::SHOW_FIRST => true]), Reply::withText('Paní Novákové sama nepíšu.')]);
 
-    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
+    // Za větou zákazu z dohody jdou dohody, které se u zprávy potkaly (#2537); jejich znění drží charakterizace.
+    expect(ReplyTurns::results($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith($refusal)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(wctChecks($model))->toBe(0)
         ->and(Outbound::proposals($this->scene->company))->toBe([])
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);

@@ -276,7 +276,10 @@ it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou �
 
     $model = wcaAsk($this->scene, [wcaWrite(), Reply::withText('Paní Novákové sama nepíšu, napiš jí prosím sám.')]);
 
-    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
+    // Za větou zákazu z dohody jdou dohody, které se u zprávy potkaly (#2537); jejich znění drží charakterizace.
+    expect(ReplyTurns::results($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith($refusal)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and($refusal)->not->toContain('draft_customer_message')
         ->and(wcaChecks($model))->toBe(0)
         ->and(wcaCards($this->scene))->toBe([])

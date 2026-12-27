@@ -19,7 +19,6 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -27,7 +26,7 @@ use App\Support\Tenancy\CompanyContext;
  * modelu ({@see TemplateDraft::reachableFocus()}; kdo ještě nenapsal, dostane místnost na zapsaný kontakt, #1936).
  * Zpráva jde s původem `assistant`, takže ji drží strop zahajovaných zpráv a tiché hodiny. Nejvýš jedna zpráva nebo
  * karta na tah i dohromady se šablonou a tím tah končí ({@see TemplateGuards::already()}). Před kontrolou zastaví zprávu
- * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ a tvrdý strop útraty ({@see TemplateGuards::initiating()}). Když
+ * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ a tvrdý strop útraty ({@see TemplateGuards::initiatingOwnText()}). Když
  * nejkonkrétnější dohoda o tématu nebo o zprávách říká „zeptej se“ nebo žádná není ({@see OwnTextAgreement}), vznikne
  * z téhož ověřeného znění karta ({@see needsApproval()}, #1281 A4), stejně jako v rozhovoru s řemeslníkem: o odeslání
  * nebo kartě rozhoduje dohoda, ne model. Při úrovni „udělá a dá vědět“ dostane řemeslník po předání oznámení s textem
@@ -94,7 +93,7 @@ final readonly class WatcherWriting implements CustomerWriting
 
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
-        return $this->guards->initiating($run->turn, $target['room_id'], CustomerStop::agreementTopic(null, $topic), $target['job_id']);
+        return $this->guards->initiatingOwnText($run->turn, $target['room_id'], app(OwnTextAgreement::class)->decision($run, $target, $topic));
     }
 
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
@@ -105,12 +104,12 @@ final readonly class WatcherWriting implements CustomerWriting
 
     /**
      * Ke schválení jde zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí, i když firma žádnou
-     * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::refusal()}). Tiché hodiny ani strop
+     * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::needsApproval()}). Tiché hodiny ani strop
      * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
-        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic) !== null;
+        return app(OwnTextAgreement::class)->needsApproval($run, $target, $topic);
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

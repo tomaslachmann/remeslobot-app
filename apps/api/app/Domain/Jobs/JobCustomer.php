@@ -29,6 +29,21 @@ final class JobCustomer
         return $personId !== null && Job::query()->whereKey($jobId)->where('customer_person_id', $personId)->exists();
     }
 
+    /**
+     * Které ze zakázek `$jobIds` jsou otevřené zakázky člověka `$personId` ({@see JobStatusPolicy::openStatuses()}), podle
+     * ID. Jen pro čtení, bez zámku.
+     *
+     * @param  list<string>  $jobIds
+     * @return list<string>
+     */
+    public static function openAmong(array $jobIds, string $personId): array
+    {
+        /** @var list<string> $ids */
+        $ids = Job::query()->whereKey($jobIds)->where('customer_person_id', $personId)->whereIn('status', app(JobStatusPolicy::class)->openStatuses())->orderBy('id')->pluck('id')->all();
+
+        return $ids;
+    }
+
     /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
     public static function erased(string $jobId): bool
     {

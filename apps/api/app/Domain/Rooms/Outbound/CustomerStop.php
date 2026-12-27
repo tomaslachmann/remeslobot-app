@@ -16,6 +16,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -87,9 +88,11 @@ final readonly class CustomerStop
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
 
-        return self::released($heldAsAssistant, $allowedWhenSilent)
-            ? self::refusal($roomId, $rules, $also)
-            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also, $jobId);
+        $released = self::released($heldAsAssistant, $allowedWhenSilent);
+
+        return self::refusal($roomId, $rules, $also)
+            ?? self::agreement($roomId, $rules, self::agreementTopic($template, self::storedTopic($template, $topic)), $jobId, $also, $released)
+            ?? ($released ? null : self::silent($roomId, $allowedWhenSilent, $also));
     }
 
     /**
@@ -130,8 +133,7 @@ final readonly class CustomerStop
         $also = app(StopPeople::class)->ofMessage($message);
 
         return self::refusal($message->room_id, $rules, $also)
-            ?? (self::released($message->held_as_assistant, $message->allowed_when_silent) ? null
-                : self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id, $also));
+            ?? self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id, $also, self::released($message->held_as_assistant, $message->allowed_when_silent));
     }
 
     /**
@@ -211,19 +213,30 @@ final readonly class CustomerStop
      * nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Pojistky ji dostanou od nástroje, zařazení
      * a převzetí ze zprávy (`room_messages.job_id`, #137). Rozhodují dohody na jednom místě
      * ({@see Authorization}; jak zákaz drží zakázku a lidi v `$also`, říká `NeverInitiateJudge`); větu „proč“ dává dohoda,
-     * která zakázala.
+     * která zakázala. Zprávu, kterou řemeslník svým „ano“ jednou pustil (`$released`, {@see self::released()}), zákaz
+     * z dohody nedrží; říká to úkon ({@see Act::$releasedByMember}).
      *
      * @param  list<string>  $also
      *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null, array $also = []): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null, array $also = [], bool $released = false): ?self
     {
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $decision = app(Authorization::class)->decide(Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId));
-        $forbids = $decision->execution === Execution::Deny ? $decision->reason(Execution::Deny) : null;
+        $act = Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId);
+
+        return self::forbidden(app(Authorization::class)->decide($released ? $act->withMemberRelease() : $act));
+    }
+
+    /**
+     * Zastavení zprávy, kterou rozhodnutí dohod `$decision` zakazuje, nebo `null`: pro toho, kdo o zprávě rozhodl sám nad
+     * celým úkonem (vlastní text Báry, `OwnTextAgreement`). Větu „proč“ dává první dohoda, která zakázala.
+     */
+    public static function forbidden(Decision $decision): ?self
+    {
+        $forbids = $decision->denial();
 
         return $forbids === null ? null
             : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, $forbids->personId);

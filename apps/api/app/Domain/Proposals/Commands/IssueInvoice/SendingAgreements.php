@@ -5,12 +5,11 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\People\Merge\PersonMerge;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
 
 /**
  * Co na odeslání faktury, kterou parťák vystaví sám podle dohody, říkají dohody o psaní zákazníkovi (#1617). Jediné místo
@@ -24,14 +23,17 @@ use App\Domain\Rules\RuleTarget;
  */
 final readonly class SendingAgreements
 {
-    public function __construct(private NeverInitiateRules $bans) {}
+    public function __construct(private Authorization $agreements) {}
 
-    /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
+    /**
+     * Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? Rozhodují
+     * dohody na jednom místě ({@see Authorization}) o zprávě o penězích, kterou parťák zahajuje sám, se zakázkou faktury.
+     */
     public function forbids(Document $invoice): bool
     {
-        $customer = Person::query()->with('roles')->find(PersonMerge::currentId(DocumentCustomer::of($invoice)));
+        $act = Act::initiatedMessage(null, MoneyArea::NAME, true, PersonMerge::currentId(DocumentCustomer::of($invoice)), jobId: $invoice->job_id);
 
-        return $this->bans->forbidding(RuleTarget::forCustomer($customer, $invoice->job_id), MoneyArea::NAME) !== null;
+        return $this->agreements->decide($act)->denial() !== null;
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

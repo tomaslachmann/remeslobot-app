@@ -8,6 +8,7 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 
 /**
  * Rozhodnutí dohod o úkonu, který popisuje jen typ akce: povolení oblastí pro bránu ({@see AreaPermissions}) i pro
@@ -25,26 +26,25 @@ final readonly class TypeAuthorization implements AreaPermissions
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
-        return $this->decide($actor, $type, $personId)->allowed();
+        return $this->decide($actor, $type, fn (string $area, bool $needsSignature): Act => Act::ofArea($area, $personId, $needsSignature))->allowed();
     }
 
     /**
-     * Rozhodnutí o úkonu typu `$type` pro zákazníka `$personId`. `$initiatedMessage` říká, že úkon je zpráva zákazníkovi,
-     * kterou Bára zahajuje sama, s tématem `$topic`, které u vlastního textu označila ona (#2023).
+     * Rozhodnutí o úkonu typu `$type`. Úkon složí volající z oblasti typu a z toho, jestli typ chce podpis: brána zápis
+     * v systému ({@see Act::ofArea()}), nástroj zprávu, kterou Bára zahajuje sama, se vším, co o ní ví (téma, zakázka,
+     * dotčení lidé, jistota rozsahu; {@see Act::initiatedMessage()}).
      *
      * @param  class-string  $type
+     * @param  Closure(string, bool): Act  $act
      */
-    public function decide(Actor $actor, string $type, ?string $personId, bool $initiatedMessage = false, ?string $topic = null): Decision
+    public function decide(Actor $actor, string $type, Closure $act): Decision
     {
         $area = $this->types->of($type)?->name();
         $needsSignature = is_a($type, RequiresSignature::class, true);
         if ($area === null || $actor->companyId === null || ($needsSignature && ! is_a($type, GrantReplacesSignature::class, true))) {
             return Decision::withoutAgreement();
         }
-        $act = $initiatedMessage
-            ? Act::initiatedMessage($area, $topic, false, $personId, needsSignedAgreement: $needsSignature)
-            : Act::ofArea($area, $personId, $needsSignature);
 
-        return CompanyContext::run($actor->companyId, fn (): Decision => $this->authorization->decide($act));
+        return CompanyContext::run($actor->companyId, fn (): Decision => $this->authorization->decide($act($area, $needsSignature)));
     }
 }

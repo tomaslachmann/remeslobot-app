@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Guards;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -23,6 +24,7 @@ use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -54,6 +56,12 @@ final readonly class TemplateGuards
 
     /** TODO(#746): nový text pro model bez evalu. */
     public const string AGREEMENT = 'S řemeslníkem máš dohodu „%s“, takže tomuhle zákazníkovi tuhle zprávu sama nezahajuješ (agreement_forbids): nic neodešlo. Řemeslníkovi se ozvi oznámením, nebo mlč.';
+
+    /**
+     * Zákaz platí jen u jedné ze zakázek zákazníka a zpráva zakázku nenese (ADR 0051, scénář 14): `%1$s` je věta dohody,
+     * `%2$s` pro koho platí (zakázka). TODO(#746): nový text pro model bez evalu.
+     */
+    public const string WHICH_JOB = 'U jedné ze zakázek tohohle zákazníka máš s řemeslníkem dohodu „%1$s“ (platí pro: %2$s), podle které o ní sama nepíšeš, a tahle zpráva neříká, které zakázky se týká (agreement_forbids): nic neodešlo. Řemeslníka se zeptej, které zakázky se zpráva týká, nebo mu to oznam, nebo mlč.';
 
     public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
@@ -111,12 +119,43 @@ final readonly class TemplateGuards
     public function initiating(AssistantTurn $turn, string $room, ?string $topic, ?string $jobId): ?string
     {
         $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
-        if (CustomerStop::refusal($room, $origin) !== null) {
+
+        return $this->stopped($turn, $room, fn (): ?string => ($agreement = CustomerStop::agreement($room, $origin, $topic, $jobId)) === null ? null : sprintf(self::AGREEMENT, $agreement->sentence));
+    }
+
+    /**
+     * Totéž pro vlastní text, o kterém dohody rozhodly jednou nad celým úkonem (`$decision`, `OwnTextAgreement::decision()`;
+     * ADR 0051): zákaz se čte z něj. Věta jmenuje i ostatní dohody, které se u zprávy potkaly (scénář 12), a u zákazu,
+     * který platí jen na některé ze zakázek zákazníka, řekne, že se neví, které se zpráva týká (scénář 14).
+     */
+    public function initiatingOwnText(AssistantTurn $turn, string $room, Decision $decision): ?string
+    {
+        return $this->stopped($turn, $room, function () use ($decision): ?string {
+            $forbids = $decision->denial();
+            if ($forbids === null) {
+                return null;
+            }
+            $reasons = app(AgreementReasons::class);
+
+            return ($decision->asksScope() ? sprintf(self::WHICH_JOB, $forbids->rule->sentence, $reasons->scope($forbids)) : sprintf(self::AGREEMENT, $forbids->rule->sentence))
+                .$reasons->met($decision, $forbids);
+        });
+    }
+
+    /**
+     * Pořadí pojistek zahajované zprávy: zákaz kontaktu, zákaz z dohod (`$agreement` vrátí větu, nebo `null`), „mluvím
+     * jen já“, tvrdý strop.
+     *
+     * @param  \Closure(): ?string  $agreement
+     */
+    private function stopped(AssistantTurn $turn, string $room, \Closure $agreement): ?string
+    {
+        if (CustomerStop::refusal($room, app(MessageOrigins::class)->of(InitiatedBy::Assistant)) !== null) {
             return self::REFUSED;
         }
-        $agreement = CustomerStop::agreement($room, $origin, $topic, $jobId);
-        if ($agreement !== null) {
-            return sprintf(self::AGREEMENT, $agreement->sentence);
+        $forbidden = $agreement();
+        if ($forbidden !== null) {
+            return $forbidden;
         }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;

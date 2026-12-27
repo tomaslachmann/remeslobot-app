@@ -67,10 +67,19 @@ final readonly class TradesmanStops
      */
     public function forbidden(string $room, ?string $jobId, array $also = []): ?CustomerStop
     {
-        $assistant = $this->origins->of(InitiatedBy::Assistant);
+        return $this->refused($room, $also)
+            ?? CustomerStop::agreement($room, $this->origins->of(InitiatedBy::Assistant), null, $jobId, $also);
+    }
 
-        return CustomerStop::refusal($room, $assistant, $also)
-            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also);
+    /**
+     * Zákaz kontaktu u zákazníka místnosti `$room` a u lidí v `$also`, nebo `null`: „nepište mi“ řekl zákazník a dohody
+     * řemeslníka o něm nerozhodují.
+     *
+     * @param  list<string>  $also
+     */
+    public function refused(string $room, array $also = []): ?CustomerStop
+    {
+        return CustomerStop::refusal($room, $this->origins->of(InitiatedBy::Assistant), $also);
     }
 
     /** Tiché hodiny nebo denní strop pro zprávu z vlastní iniciativy do místnosti `$room`: kód, nebo `null`. */

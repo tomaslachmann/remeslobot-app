@@ -4,7 +4,10 @@ namespace App\Domain\Rules\Authorization;
 
 use App\Domain\Rules\RuleInEffect;
 
-/** Dohoda, která o úkonu rozhodla ({@see Decision::$reasons}): co říká a komu z dotčených lidí patří. */
+/**
+ * Dohoda, která se s úkonem potkala ({@see Decision::$reasons}): co o něm říká a komu z dotčených lidí patří. Karta
+ * a odmítnutí z nich berou „proč“ a jmenují všechny (ADR 0051, scénář 12).
+ */
 final readonly class Reason
 {
     public function __construct(
@@ -12,7 +15,14 @@ final readonly class Reason
         public ?Execution $says,
         /** Dohoda s kanonickou větou, ze které karta a odmítnutí berou „proč“. */
         public RuleInEffect $rule,
-        /** Člověk úkonu, pro kterého dohoda rozhodla; `null` u úkonu bez člověka. */
+        /** Člověk úkonu, pro kterého dohoda mluví; `null` u úkonu bez člověka. */
         public ?string $personId,
+        /** O úkonu mluví, ale nerozhodla: přebila ji konkrétnější dohoda téhož druhu (ADR 0051, invariant 6). */
+        public bool $overruled = false,
+        /**
+         * Dohoda platí jen u jedné z možných zakázek zákazníka a neví se, které se úkon týká ({@see Act::$scopeCertain};
+         * ADR 0051, invariant 2).
+         */
+        public bool $scopeUncertain = false,
     ) {}
 }

@@ -32,7 +32,7 @@ use Tests\Support\Rules;
  * | úkon z brány o termínech | firma „dej vědět“ | povoleno | oznámení | dohoda firmy |
  * | úkon z brány o termínech | firma „sama“ | povoleno | oznámení (úkon z brány se oznamuje vždy) | dohoda firmy |
  * | zpráva, kterou Bára zahájila, o nabídce | firma „sama“ | povoleno | jen deník | dohoda firmy |
- * | úkon z brány o termínech | firma „dej vědět“, Novák „zeptej se“ | zeptá se | oznámení | dohoda Nováka |
+ * | úkon z brány o termínech | firma „dej vědět“, Novák „zeptej se“ | zeptá se | oznámení | dohoda Nováka a přebitá dohoda firmy |
  * | úkon s podpisem o penězích | nepodepsaná dohoda „dej vědět“ | zeptá se | oznámení | žádné |
  * | zpráva, která už čeká (bez oblasti), o termínu (téma z kódu) | Novák: o penězích nepiš | povoleno: zákaz ji nedrží | | žádné |
  * | zahájená zpráva, téma označil model | Novák: o penězích nepiš | zakázáno | | zákaz Nováka |
@@ -98,7 +98,9 @@ it('konkrétnější „zeptej se“ u člověka přebije povolení firmy a dův
     $decision = authorizationDecide($this->company, Act::ofArea('appointments', $this->novak));
 
     expect($decision->execution)->toBe(Execution::RequireApproval)
-        ->and(authorizationReasons($decision))->toBe([['RequireApproval', 'Ve věcech o termínech se nejdřív zeptej.', $this->novak]])
+        // Důvody jmenují i dohodu firmy, kterou Novákova přebila (scénář 12); rozhodla jen jeho.
+        ->and(authorizationReasons($decision))->toBe([['RequireApproval', 'Ve věcech o termínech se nejdřív zeptej.', $this->novak], ['Allow', 'Ve věcech o termínech jednej sama a dej vědět.', $this->novak]])
+        ->and($decision->reason(Execution::Allow))->toBeNull()
         ->and($decision->reason(Execution::RequireApproval)?->rule->scopeType)->toBe('person')
         ->and(authorizationDecide($this->company, Act::ofArea('appointments', $other))->allowed())->toBeTrue();
 });
@@ -129,7 +131,7 @@ it('brána: úkon s podpisem, který povolení smí nahradit, pustí jen podepsa
 
     expect($gate->granted($assistant, HoldAppointment::class, $this->novak))->toBeTrue()
         ->and($gate->granted($assistant, $signed::class, $this->novak))->toBeFalse()
-        ->and($gate->decide($assistant, $signed::class, $this->novak))->toEqual(Decision::withoutAgreement())
+        ->and($gate->decide($assistant, $signed::class, fn (string $area, bool $needsSignature): Act => Act::ofArea($area, $this->novak, $needsSignature)))->toEqual(Decision::withoutAgreement())
         ->and($gate->granted(Actor::user((string) Str::uuid7()), HoldAppointment::class, $this->novak))->toBeFalse()
         ->and($gate->granted($assistant, ChangePriceListItemPrice::class, $this->novak))->toBeFalse();
 });

@@ -210,7 +210,7 @@ it('platba před ohlášením konce zkušebního období je beze slova, i nad st
     trialRun('2026-11-25 11:00');
     trialWebhook(FakeGateway::PAID, '2026-11-25 12:00', moment: $paid);
 
-    expect(trialMode())->toBe($capped ? [CompanyMode::Reduced, 'hard_cap'] : [CompanyMode::Trial, null])
+    expect(trialMode())->toBe($capped ? [CompanyMode::Reduced, 'hard_cap'] : [CompanyMode::Active, null])
         ->and(trialTexts())->toBe([]);
 })->with(['před koncem' => '2026-11-20 09:00', 'po konci, před během příkazu' => '2026-11-25 10:45'])->with(['pod stropem' => false, 'nad stropem' => true]);
 
@@ -236,7 +236,7 @@ it('firma, která zaplatila ještě ve zkušebním období, do úsporného reži
     trialRun('2026-11-25 11:00');
     trialRun('2027-02-01 09:00');
 
-    expect(trialMode())->toBe([CompanyMode::Trial, null])
+    expect(trialMode())->toBe([CompanyMode::Active, null])
         ->and(trialSwitches())->toBe([])
         ->and(trialTexts())->toBe([]);
 });

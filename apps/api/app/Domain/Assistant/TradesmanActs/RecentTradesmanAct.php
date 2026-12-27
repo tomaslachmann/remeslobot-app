@@ -24,8 +24,22 @@ final readonly class RecentTradesmanAct
 
     public function caused(StoredEvent $event, CarbonImmutable $now): bool
     {
-        $actedAt = TradesmanInApp::of($event) !== null ? $event->occurredAt : $this->decisions->behind($event) ?? $this->instructions->behind($event);
+        $actedAt = $this->actedAt($event);
 
         return $actedAt !== null && $now->lessThan($actedAt->addMinutes(Config::integer('assistant.cues.customer_step_minutes')));
+    }
+
+    /**
+     * Kdy to řemeslník udělal, rozhodl nebo řekl; `null`, když událost jeho čin není. Čin není nikdy novější než událost: další
+     * zpráva, kterou tah vzal až po úkonu, starší úkon neomladí.
+     */
+    private function actedAt(StoredEvent $event): ?CarbonImmutable
+    {
+        $inApp = TradesmanInApp::of($event) === null ? null : $event->occurredAt;
+        $actedAt = $inApp
+            ?? $this->decisions->behind($event)
+            ?? $this->instructions->behind($event);
+
+        return $actedAt === null ? null : min($actedAt, $event->occurredAt);
     }
 }

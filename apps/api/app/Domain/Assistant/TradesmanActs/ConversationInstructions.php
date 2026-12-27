@@ -2,63 +2,86 @@
 
 namespace App\Domain\Assistant\TradesmanActs;
 
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\InvocationKeys;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TradesmanDecisions;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\Answer;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
  * Udělala to Bára na pokyn řemeslníka v rozhovoru (#2504; zakladatel 27. 12. 2026: „Hned, do hodiny (Recommended)“)?
- * Z aktéra to poznat nejde: za člena jedná i krok Hlídače po jeho odpovědi na kartu. Řekne to klíč příkazu, který událost
- * zapsal: nese tah ({@see TurnKey}), nebo rovnou zprávu, na kterou tah odpovídal ({@see InvocationKeys::fromMessage()}).
- * Příkaz karty, kterou za řemeslníka schválila dohoda, nese kartu a ta svůj tah. Pokyn je jen záznam jeho rozhovoru:
+ * Z aktéra to poznat nejde: za člena jedná i krok Hlídače po jeho odpovědi na kartu. Řekne to karta, kterou za něj Bára
+ * vyřídila (podle jeho věty nebo podle dohody), jinak klíč příkazu, který událost zapsal: nese tah ({@see TurnKey}), nebo
+ * rovnou zprávu, na kterou tah odpovídal ({@see InvocationKeys::fromMessage()}). Pokyn je jen záznam jeho rozhovoru:
  * tah v jiném režimu (Hlídač, porada, zákazník, diktát, hledání) ani příkaz bez klíče ho nemá.
  */
 final readonly class ConversationInstructions
 {
-    public function __construct(private TradesmanDecisions $decisions, private TurnOrigins $origins) {}
+    public function __construct(private TradesmanDecisions $decisions, private TurnOrigins $origins, private EntryKinds $kinds) {}
 
-    /**
-     * Kdy řemeslník dal pokyn, ze kterého událost vznikla, nebo `null`. Tah mohl za běhu vzít i pozdější zprávu:
-     * pokyn není nikdy novější než úkon, takže další zpráva starší úkon neomladí. Čte ve firmě z kontextu.
-     */
+    /** Kdy řemeslník dal pokyn, ze kterého událost vznikla, nebo `null`. Čte ve firmě z kontextu. */
     public function behind(StoredEvent $event): ?CarbonImmutable
     {
+        $card = $this->decisions->card($event);
+        if ($card !== null) {
+            return $this->behindCard($card);
+        }
         $key = InvocationKeys::of($event->causationId) ?? '';
-        $turnId = TurnKey::turnId($key) ?? $this->decisions->agreedInTurn($event);
-        $saidAt = $turnId === null ? self::saidInMessage($event, $key) : $this->saidInTurn($turnId);
+        $turnId = TurnKey::turnId($key);
 
-        return $saidAt === null ? null : min($saidAt, $event->occurredAt);
+        return $turnId === null ? $this->saidIn($event->actorId, InvocationKeys::messageId($key)) : $this->saidInTurn($turnId);
     }
 
-    /** Čas poslední zprávy, kterou tah rozhovoru `$turnId` vzal; tah v jiném režimu `null` ({@see TurnOrigins::conversationOwner()}). */
+    /** Pokyn za kartou, kterou vyřídila Bára: jeho věta, nebo tah, který založil kartu schválenou dohodou. */
+    private function behindCard(Proposal $card): ?CarbonImmutable
+    {
+        $answer = $card->answer ?? [];
+
+        return Answer::byAgreement($answer) && $card->turn_id !== null
+            ? $this->saidInTurn($card->turn_id)
+            : $this->saidIn($card->answered_by, Answer::entryOf($answer));
+    }
+
+    /** Pokyn, na který tah rozhovoru `$turnId` odpovídal naposledy; tah v jiném režimu `null` ({@see TurnOrigins::conversationOwner()}). */
     private function saidInTurn(string $turnId): ?CarbonImmutable
     {
         $owner = $this->origins->conversationOwner($turnId);
 
-        return $owner === null ? null : self::saidAt($owner, TurnRecord::query()->find($turnId, ['last_input_id'])?->last_input_id);
+        return $owner === null ? null : $this->saidIn($owner, TurnRecord::query()->find($turnId, ['last_input_id'])?->last_input_id);
     }
 
-    /** Čas zprávy, kterou nese klíč příkazu Báry jednající za člena; zpráva musí být z jeho rozhovoru. */
-    private static function saidInMessage(StoredEvent $event, string $key): ?CarbonImmutable
+    /** Pokyn v záznamu `$entryId` rozhovoru uživatele `$userId`; `null`, když to záznam jeho rozhovoru není. */
+    private function saidIn(?string $userId, ?string $entryId): ?CarbonImmutable
     {
-        return $event->actorKind === ActorKind::Assistant->value && $event->actorId !== null
-            ? self::saidAt($event->actorId, InvocationKeys::messageId($key))
+        return $userId !== null && $entryId !== null && Str::isUuid($entryId)
+            ? UserContext::run($userId, fn (): ?CarbonImmutable => $this->saidAt(ConversationEntry::query()->find($entryId)))
             : null;
     }
 
-    /** Čas záznamu `$entryId` v rozhovoru uživatele `$userId`; `null`, když to záznam jeho rozhovoru není. */
-    private static function saidAt(string $userId, ?string $entryId): ?CarbonImmutable
+    /**
+     * Kdy řemeslník řekl nebo rozhodl to, co nese vstup tahu `$entry`. Zpráva je jeho slovo v okamžiku zápisu. Výsledek karty
+     * (i slova napsaná do karty) se zapíše až po vyřízení, po výpadku třeba o hodiny později: platí okamžik, kdy kartu
+     * rozhodl. Kartu, kterou za něj vyřídila Bára, odpověděl až její tah: platí věta, podle které to udělala, u dohody vstup
+     * před výsledkem.
+     */
+    private function saidAt(?ConversationEntry $entry): ?CarbonImmutable
     {
-        return $entryId !== null && Str::isUuid($entryId)
-            ? UserContext::run($userId, fn (): ?CarbonImmutable => ConversationEntry::query()->find($entryId)?->created_at)
-            : null;
+        $card = $entry?->proposal_id === null ? null : Proposal::query()->find($entry->proposal_id);
+        $answer = $card->answer ?? [];
+
+        return match (true) {
+            $entry === null => null,
+            Answer::byAgreement($answer) => $this->saidAt($this->kinds->inputs(ConversationEntry::query())->where('seq', '<', $entry->seq)->orderByDesc('seq')->first()),
+            Answer::entryOf($answer) !== null => $this->saidAt(ConversationEntry::query()->find(Answer::entryOf($answer))),
+            default => min($entry->created_at, $card->answered_at ?? $entry->created_at),
+        };
     }
 }

@@ -36,14 +36,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # failures.json z jobu api; když spadlo něco jiného, artefakt není a krok nic nestáhne.
+      # failures.json z jobu api a ze skupin Integration, každý ve vlastní podsložce; když spadlo něco
+      # jiného, artefakt není a krok nic nestáhne.
       - uses: actions/download-artifact@v4
         if: needs.suite.result != 'success'
         # Tiket musí vzniknout i bez přehledu.
         continue-on-error: true
         with:
-          pattern: test-failures-${{ github.run_attempt }}
-          merge-multiple: true
+          pattern: test-failures-${{ github.run_attempt }}*
           path: nightly-results
       - name: Tiket s výsledkem
         env:

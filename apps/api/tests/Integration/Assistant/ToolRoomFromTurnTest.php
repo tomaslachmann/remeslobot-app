@@ -43,7 +43,7 @@ const TOOL_ARGUMENTS = [
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'proposal_ids', 'question', 'topic_kind'],
     // Nabídku z `quote_id` (#1819) ověří kód proti zákazníkovi místnosti tahu, cizí se bere jako neřečená.
-    'ask_tradesman' => ['options', 'question', 'quote_id', 'replaces', 'requested_discount_bp', 'topic_kind', 'waiting_for'],
+    'ask_tradesman' => ['options', 'question', 'quote_id', 'replaces', 'requested_discount_amount', 'requested_discount_bp', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
     'assign_document_to_job' => ['document_number', 'job_id'],
     // Kalkulačka (#1890): jen režim řemeslníka, čisté počítání z částek, žádný zákazník ani místnost.
@@ -82,7 +82,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1514): koncept ověří kód ve firmě tahu (RLS), zakázka ani zákazník jen zúží, které koncepty se nabídnou; místnost neurčují.
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
     // Jen režim řemeslníka (#47): nabídku z `quote_id` ověří kód ve firmě tahu (RLS) a osoba je zákazník její zakázky; místnost neurčuje.
-    'discount_quote' => ['discount_percent', 'from', 'quote_id', 'said'],
+    'discount_quote' => ['amount_vat', 'discount_amount', 'discount_percent', 'from', 'line_key', 'quote_id', 'remove', 'said'],
     // Jen režim řemeslníka (#1578): zakázku z `job_id` ověří kód ve firmě tahu; osoba je její zákazník, místnost žádná, nic neodchází.
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
     // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
@@ -90,7 +90,7 @@ const TOOL_ARGUMENTS = [
     'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'format', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
-    'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
+    'draft_quote' => ['job_id', 'lines', 'lines.line_key', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
     // Jen režim řemeslníka (#525): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     // Základ cen (#526) je údaj firmy tahu, ne člověka.
     'edit_price_list_item' => ['name', 'price_basis', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],

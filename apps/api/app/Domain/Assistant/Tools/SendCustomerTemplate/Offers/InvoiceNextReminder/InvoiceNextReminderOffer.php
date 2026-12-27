@@ -2,11 +2,13 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextReminder;
 
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AskedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonInterface;
 
 /**
@@ -15,7 +17,7 @@ use Carbon\CarbonInterface;
  * jen opačná podmínka: k faktuře už musí připomínka zákazníkovi odejít a žádná nesmí čekat na odeslání. Kdy ji
  * připravit, rozhoduje Bára; kód dny ani pořadí nepočítá, jen drží, že nejde o první.
  */
-final readonly class InvoiceNextReminderOffer implements HeldOffer
+final readonly class InvoiceNextReminderOffer implements AskedOffer, HeldOffer
 {
     /** TODO(#746): text pro model bez evalu. */
     public const string NONE_SENT = 'K faktuře %s ještě žádná připomínka neodešla; připrav první (invoice_reminder). Nic neodešlo.';
@@ -63,6 +65,11 @@ final readonly class InvoiceNextReminderOffer implements HeldOffer
     public function waitingQuestion(array $ids): ?Proposal
     {
         return $this->first->waitingQuestion($ids);
+    }
+
+    public function sentAbout(RoomMessage $message): ?string
+    {
+        return $this->first->sentAbout($message);
     }
 
     public function supersededSince(array $ids, CarbonInterface $since): ?string

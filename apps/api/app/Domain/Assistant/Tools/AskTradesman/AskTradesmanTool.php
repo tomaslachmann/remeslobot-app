@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Units\Money\MoneyInput;
 
 /**
  * Otázka řemeslníkovi z rozhovoru se zákazníkem `ask_tradesman(question, options)` (návrh §1.4, #345,
@@ -75,11 +76,6 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
         .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
-    /** Tytéž údaje jako u tvrzení `handoff`: podle nich kód pozná žádost, na kterou řemeslník už odpověděl (#1819). */
-    private const string DISCOUNT_PROPERTIES = '"requested_discount_bp":{"type":["integer","null"],"description":"Jen u topic_kind discount. '
-        .HandoffClaim::DISCOUNT_DESCRIPTION.' Procento napiš i do question."},'
-        .'"quote_id":{"type":["string","null"],"description":"Jen u topic_kind discount. '.HandoffClaim::QUOTE_DESCRIPTION.'"}';
-
     /** Odkazy na čekající otázku (#397), jen v rozhovoru se zákazníkem. */
     private const string PENDING_PROPERTIES = '"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions s replaceable: tu nová otázka nahradí a řemeslník uvidí jen ji. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové; u otázky bez textu (tvoje předání) to vezmi z rozhovoru. Otázku bez replaceable nahradit nejde a jiná věc je samostatná otázka."},'
         .'"waiting_for":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, na kterou se zákazník jen ptá a nic nového nepřinesl. Pošli samostatně, bez question a replaces."}';
@@ -101,7 +97,15 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).','.self::DISCOUNT_PROPERTIES.','.self::PENDING_PROPERTIES.'}}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).','.self::discountProperties().','.self::PENDING_PROPERTIES.'}}');
+    }
+
+    /** Tytéž údaje jako u tvrzení `handoff`, i nula jako „neřekl“: podle nich kód pozná žádost, na kterou řemeslník už odpověděl (#1819). */
+    private static function discountProperties(): string
+    {
+        return '"requested_discount_bp":{"type":"integer","description":"Jen u topic_kind discount. '.HandoffClaim::DISCOUNT_DESCRIPTION.' Procento napiš i do question."},'
+            .MoneyInput::field('requested_discount_amount', 'Jen u topic_kind discount. '.HandoffClaim::AMOUNT_DESCRIPTION.' Částku napiš i do question.').','
+            .'"quote_id":{"type":["string","null"],"description":"Jen u topic_kind discount. '.HandoffClaim::QUOTE_DESCRIPTION.'"}';
     }
 
     public function riskType(): string

@@ -116,7 +116,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 
-    public const string ONE_HANDOFF = 'Řemeslníkovi předej v jedné odpovědi jen jednu věc, nic neodešlo. Pošli jedno tvrzení handoff: vyber, o čem má rozhodnout, a slevu, kterou zákazník chce, dej do requested_discount_bp.';
+    public const string ONE_HANDOFF = 'Řemeslníkovi předej v jedné odpovědi jen jednu věc, nic neodešlo. Pošli jedno tvrzení handoff: vyber, o čem má rozhodnout, a slevu, kterou zákazník chce, dej do requested_discount_bp, nebo do requested_discount_amount.';
 
     /** Zpráva řemeslníkovi u odpovědi, která odešla bez ptaní, podle rodu persony: ženský, mužský tvar. */
     private const array NOTICE = ['Zákazníkovi jsem rovnou odpověděla: „%s“', 'Zákazníkovi jsem rovnou odpověděl: „%s“'];

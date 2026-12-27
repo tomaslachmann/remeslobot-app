@@ -336,5 +336,6 @@ it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreement
     expect($body['autonomy'])->toBe($record['autonomy'])
         ->and($body['never_initiate'])->toBe($record['never_initiate'])
         ->and($body['agreements'])->toBe($record['agreements'])
-        ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková']);
+        // Potvrzení přijetí je částí zpráv: dohoda o zprávách platí i pro ně (ADR 0044, #56).
+        ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková', 'message_receipts' => 'Jana Nováková']);
 });

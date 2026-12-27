@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\FollowUp;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Quotes\Discount\Discounts;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -12,8 +13,8 @@ use App\Support\Tenancy\CompanyContext;
  * #2361): druhá otázka by se ho ptala na to, co už rozhodl, a hrozila by druhá sleva.
  *
  * Na rozdíl od otázky, která teprve čeká, vyřízená novou věc nepokryje: další tah po ní už nevznikne. Proto platí jen
- * přesná shoda a každá pochybnost vede k nové otázce: totéž téma, totéž procento slevy v obou žádostech a tatáž verze téže
- * nabídky. Bez procenta („a pátek by šel?“, sleva v korunách) nebo bez nabídky (sleva na jinou práci) je
+ * přesná shoda a každá pochybnost vede k nové otázce: totéž téma, tatáž sleva (procento nebo částka) v obou žádostech a tatáž verze
+ * téže nabídky. Bez výše slevy („a pátek by šel?“) nebo bez nabídky (sleva na jinou práci) je
  * žádost vždy nová: čeho se týká, kód neodhaduje. Text kód nečte (ADR 0041) a druh první otázky nerozhoduje.
  */
 final readonly class AnsweredRequest
@@ -34,7 +35,7 @@ final readonly class AnsweredRequest
      */
     public function of(AssistantTurn $turn, array $request, ?string $withdrawn = null): ?Proposal
     {
-        if (! isset($request['requested_discount_bp'], $request['quote_revision_id'])) {
+        if (Discounts::of($request, Discounts::REQUESTED) === null || ! isset($request['quote_revision_id'])) {
             return null;
         }
 
@@ -52,7 +53,7 @@ final readonly class AnsweredRequest
         $topic = $this->answers->topic($answer);
 
         return $topic !== null && $topic === ($request['topic_kind'] ?? null)
-            && ($answer->payload['requested_discount_bp'] ?? null) === $request['requested_discount_bp']
+            && Discounts::of($answer->payload, Discounts::REQUESTED) == Discounts::of($request, Discounts::REQUESTED)
             && ($answer->payload['quote_revision_id'] ?? null) === $request['quote_revision_id'];
     }
 }

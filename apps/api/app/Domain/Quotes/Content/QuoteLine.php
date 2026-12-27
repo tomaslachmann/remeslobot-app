@@ -13,7 +13,11 @@ use InvalidArgumentException;
  * Vstup položky. Původ je metadata bez odlišného chování, nikoli varianta výpočtu. Položka z ceníku nebo s řečenou
  * cenou smí nést ID položky ceníku (#1295, #1224), ze kterého se počítá, v kolika odeslaných nabídkách položka ceníku
  * je. Sazba je odhad (`$vatEstimated`) jako u položky konceptu faktury (#1528): takovou verzi `SendQuote` neodešle.
- * Položka snížená slevou drží cenu za jednotku před ní (`$priceBeforeDiscount`, jen `DiscountedTotals`), jinak `null`.
+ * Klíč řádku (`$key`, `quote_lines.line_key`) je číslo položky stálé v celé nabídce: položka si ho nese mezi verzemi,
+ * i když změní název, cenu nebo místo, a smazané číslo se znovu nepoužije; položka bez klíče je nová a číslo jí přidělí
+ * zápis verze (`QuoteRevision::write()`). Drží se jím sleva na položku (#2444).
+ * Řádek slevy ({@see self::discount()}) položka není: tvoří ho jen kód (`DiscountLines`), volající ho v položkách poslat
+ * nesmí a {@see self::forTotals()} ho odmítne.
  * Položku z věty řemeslníka sestaví a ocení koncept faktury (`DraftLine::quoteLine()`), druhý převod nabídka nemá.
  */
 final readonly class QuoteLine
@@ -33,6 +37,9 @@ final readonly class QuoteLine
      */
     public const array LISTED_ORIGINS = [self::FROM_PRICE_LIST, 'said'];
 
+    /** Původ řádku slevy; stejnou hodnotu dovoluje CHECK `quote_lines_origin_check`, mezi původy položek není. */
+    public const string DISCOUNT = 'discount';
+
     public function __construct(
         public string $name,
         public string $quantity,
@@ -43,8 +50,20 @@ final readonly class QuoteLine
         public string $origin,
         public ?string $priceListItemId = null,
         public bool $vatEstimated = false,
-        public ?int $priceBeforeDiscount = null,
+        public ?int $key = null,
     ) {}
+
+    /** Táž položka s klíčem řádku `$key`. */
+    public function withKey(?int $key): self
+    {
+        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $key);
+    }
+
+    /** Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá. */
+    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode): self
+    {
+        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT);
+    }
 
     /**
      * Má položka název do {@see self::NAME_LIMIT} znaků a známý původ? Jediná kontrola pro položku nabídky i položku

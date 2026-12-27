@@ -376,6 +376,18 @@ it('čeká karta na 20 % a zákazník napíše 30 %: řemeslník dostane novou k
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
+it('čeká karta na slevu a zákazník řekne jinou v korunách (#2444): každá výše je nová karta', function () {
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'Tak aspoň pětistovku dolů.');
+    foreach ([500, 700, 700] as $amount) {
+        FakeModel::swap([ReplyTurns::call('Zeptám se.', [[...handoffClaim('discount', null), 'requested_discount_amount' => $amount]])]);
+        Turns::run($company, $room);
+        Rooms::sms($company, '+420777123456', 'Tak aspoň sedm stovek.');
+    }
+
+    expect(array_map(fn (array $handoff) => $handoff['payload']['requested_discount_amount'] ?? null, Turns::handoffs($company)))->toBe([null, 50000, 70000]);
+});
+
 it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
@@ -480,10 +492,11 @@ it('nástroj nabízí tvrzení handoff s tématem a slevou a řekne Báře, že 
     $handoff = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['handoff']));
 
     expect($handoff)->toHaveCount(1)
-        ->and($handoff[0]['required'])->toBe(['kind', 'topic_kind', 'requested_discount_bp', 'quote_id'])
+        ->and($handoff[0]['required'])->toBe(['kind', 'topic_kind', 'requested_discount_bp', 'requested_discount_amount', 'quote_id'])
         ->and($handoff[0]['additionalProperties'])->toBeFalse()
         ->and($handoff[0]['properties']['topic_kind']['enum'])->toBe(HandoffContent::TOPICS)
-        ->and($handoff[0]['properties']['requested_discount_bp']['type'])->toBe(['integer', 'null'])
+        ->and($handoff[0]['properties']['requested_discount_bp']['type'])->toBe('integer')
+        ->and($handoff[0]['properties']['requested_discount_amount']['type'])->toBe('number')
         ->and($definition->description)->toContain('tvrzení handoff');
 });
 
@@ -496,5 +509,7 @@ it('obsah předání drží téma a slevu ve tvaru', function (array $fields) {
     'sleva nula' => [['requested_discount_bp' => 0]],
     'sleva přes sto procent' => [['requested_discount_bp' => 10001]],
     'sleva jako text' => [['requested_discount_bp' => '2000']],
+    'nula korun' => [['requested_discount_amount' => 0]],
+    'procenta i koruny' => [['requested_discount_bp' => 1000, 'requested_discount_amount' => 50000]],
     'nabídka mimo UUID' => [['quote_id' => 'x']],
 ]);

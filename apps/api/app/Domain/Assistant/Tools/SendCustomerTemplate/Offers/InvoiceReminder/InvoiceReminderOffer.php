@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AskedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
@@ -16,6 +17,7 @@ use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
@@ -34,7 +36,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class InvoiceReminderOffer implements HeldOffer
+final readonly class InvoiceReminderOffer implements AskedOffer, HeldOffer
 {
     /** TODO(#746): text pro model bez evalu. */
     public const string NOT_OPEN = 'Doklad %s není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
@@ -111,6 +113,12 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     public function waitingQuestion(array $ids): ?Proposal
     {
         return $this->returned->waitingOn($ids['invoice'] ?? '');
+    }
+
+    /** Připomínka faktury, první i další. */
+    public function sentAbout(RoomMessage $message): ?string
+    {
+        return ReminderMessageKey::documentId((string) $message->idempotency_key);
     }
 
     public function supersededSince(array $ids, CarbonInterface $since): ?string

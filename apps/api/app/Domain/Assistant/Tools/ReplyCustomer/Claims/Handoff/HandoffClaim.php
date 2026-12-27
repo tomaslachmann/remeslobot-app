@@ -19,7 +19,10 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Quotes\Discount\Discount;
+use App\Domain\Quotes\Discount\Discounts;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -60,7 +63,10 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
     /** Popis pole `requested_discount_bp`; tentýž údaj s týmž rozsahem nese otázka `ask_tradesman` (#1819). TODO(#746): bez evalu. */
-    public const string DISCOUNT_DESCRIPTION = 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když žádné procento neřekl, třeba chce slevu v korunách, null.';
+    public const string DISCOUNT_DESCRIPTION = 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když procenta neřekl, 0.';
+
+    /** Popis pole `requested_discount_amount`; tentýž údaj nese otázka `ask_tradesman` (#2444). TODO(#746): bez evalu. */
+    public const string AMOUNT_DESCRIPTION = 'Kolik slevy zákazník chce, když ji řekl v penězích („sleva pět stovek“ → 500), ať to řemeslník vidí přesně. Jen částka, o kterou má cena klesnout, ne cena po slevě. Když částku neřekl, 0. Nikdy obojí najednou s procenty.';
 
     /** Popis pole `quote_id`; tentýž údaj s týmž ověřením nese otázka `ask_tradesman` (#1819). */
     public const string QUOTE_DESCRIPTION = 'id odeslané nabídky tohoto zákazníka, které se věc týká, třeba sleva z nabídky. Když se žádné nabídky netýká, null.';
@@ -85,9 +91,10 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
                     .'Za {claim:n} se doplní celá část věty i s věcí a jménem řemeslníka: discount „na slevu se zeptám pana Hájka“, complaint „reklamaci předám panu Hájkovi“, work_date „na termín práce se zeptám pana Hájka“, payment „o platbě dám vědět panu Hájkovi“, other „na to se zeptám pana Hájka“. Věc ani jméno kolem {claim:n} nepiš, třeba „Vyjde to orientačně {claim:1}, {claim:2}.“',
             ],
             'requested_discount_bp' => [
-                'type' => ['integer', 'null'],
+                'type' => 'integer',
                 'description' => self::DISCOUNT_DESCRIPTION.' Slevu neslibuj ani neodmítej.',
             ],
+            'requested_discount_amount' => MoneyInput::schema(self::AMOUNT_DESCRIPTION),
             'quote_id' => [
                 'type' => ['string', 'null'],
                 'description' => self::QUOTE_DESCRIPTION,
@@ -161,7 +168,8 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
 
         return [
             'topic_kind' => $claim['topic_kind'],
-            'requested_discount_bp' => $discount,
+            'requested_discount_bp' => null,
+            ...Discounts::data($discount, Discounts::REQUESTED),
             'quote_id' => $quote,
             ...($topic?->questionFields($discount, $quote) ?? []),
             ...($topic instanceof CustomerTopic && is_string($customer) ? $topic->customerFields($customer) : []),
@@ -184,7 +192,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
                 : null;
             $topic = $this->topic(['topic_kind' => null, ...$input], $quote === null ? [] : ['content' => ['quote_id' => $quote->id]]);
 
-            return array_filter(array_intersect_key($topic, ['requested_discount_bp' => true, 'quote_id' => true, 'quote_revision_id' => true]), fn (mixed $value): bool => $value !== null);
+            return array_filter(array_intersect_key($topic, [...array_fill_keys(Discounts::fields(Discounts::REQUESTED), true), 'quote_id' => true, 'quote_revision_id' => true]), fn (mixed $value): bool => $value !== null);
         });
     }
 
@@ -207,14 +215,16 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     }
 
     /**
-     * Sleva, kterou zákazník chce, z tvrzení nebo ze vstupu `ask_tradesman` ({@see self::requestOf()}); mimo rozsah se bere jako neřečená.
+     * Sleva, kterou zákazník chce, z tvrzení nebo ze vstupu `ask_tradesman` ({@see self::requestOf()}); mimo rozsah se bere jako neřečená,
+     * stejně jako procenta a koruny najednou. Částku posílá model v korunách, dál jde v haléřích.
      *
      * @param  array<string, mixed>  $claim
      */
-    private static function discount(array $claim): ?int
+    private static function discount(array $claim): ?Discount
     {
-        $discount = $claim['requested_discount_bp'] ?? null;
+        $said = ['requested_discount_bp' => $claim['requested_discount_bp'] ?? null, 'requested_discount_amount' => MoneyInput::minorUnits($claim['requested_discount_amount'] ?? null)];
 
-        return is_int($discount) && HandoffContent::validDiscount($discount) ? $discount : null;
+        // Nula je „neřekl“: obě pole jsou v nástroji povinná.
+        return Discounts::of(array_filter($said), Discounts::REQUESTED);
     }
 }

@@ -1,5 +1,5 @@
 import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
-import { documentFigures, isAmount, objectOf, objectsOf, type DocumentFigure } from '@/conversation/proposals/kinds/approval/document/documentFigures';
+import { documentFigures, isAmount, itemsOf, objectOf, objectsOf, type DocumentFigure } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 import { figureList, type DocumentSection } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
 import { EditableLines } from '@/conversation/proposals/kinds/approval/document/EditableLines';
 import { editableOf } from '@/conversation/proposals/lines/cardLines';
@@ -90,7 +90,7 @@ export function invoiceFace(input: ProposalAnswer, assistant: Assistant): Comman
 
   return {
     card: {
-      spoken: texts.spoken(name, countForm(figures.lines.length, proposalTexts.document.items), value),
+      spoken: texts.spoken(name, countForm(itemsOf(figures.lines).length, proposalTexts.document.items), value),
       lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel, preview.unsent, assistant), ...payment]),
       ...(notes.reasons.length > 0 ? { text: { title: notes.title, body: notes.reasons.join('\n') } } : {}),
       rows: [<EditableLines key="lines" figures={figures} sections={sections} editable={editableOf(input)} />],

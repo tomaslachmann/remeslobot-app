@@ -188,6 +188,11 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($owner instanceof ToolOutcome || CompanyContext::run($company, fn () => ErasedCustomerDocuments::ownedBy($owner))) {
             return $owner instanceof ToolOutcome ? $owner : ToolOutcome::error(InvoiceJob::ERASED);
         }
+        // Zakázka s přijatou nabídkou se slevou: faktura se zatím nepřipraví žádnou cestou, ani z nadiktovaných položek.
+        $discounted = $owner instanceof Job ? CompanyContext::run($company, fn () => InvoiceJob::discounted($owner->id)) : null;
+        if ($discounted !== null) {
+            return $discounted;
+        }
         // Položky i podmínky se ověří dřív, než se cokoli zapíše.
         $said = $call->input['lines'] ?? null;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);

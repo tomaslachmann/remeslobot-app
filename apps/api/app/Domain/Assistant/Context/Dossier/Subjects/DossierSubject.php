@@ -34,4 +34,10 @@ interface DossierSubject extends Named
      * @throws ModelNotFoundException subjekt ve firmě není (cizí firma, neexistuje): 404
      */
     public function focus(string $subjectId): array;
+
+    /**
+     * Zakázka, které subjekt je: tu nese zpráva zákazníkovi z tahu nad ním (`room_messages.job_id`, #137) a skládá se
+     * z ní i `job_id` ohniska. Subjekt, který zakázkou není, `null`. Nic nečte.
+     */
+    public function jobId(string $subjectId): ?string;
 }

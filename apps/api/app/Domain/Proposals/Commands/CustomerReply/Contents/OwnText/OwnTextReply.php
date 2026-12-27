@@ -10,7 +10,9 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Commands\OffersAutonomy;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -33,7 +35,8 @@ use App\Domain\Rooms\RoomCustomer;
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
- * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). U zprávy kontaktní osobě drží její zákazy i zákazy
+ * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). Text z myšlení nad zakázkou drží i dohody na jejím
+ * rozsahu ({@see ReplyRoute::jobId()}, #137). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
  * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
@@ -69,6 +72,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
             allowedWhenSilent: false,
             topic: CustomerStop::agreementTopic(null, $topic),
             also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
+            jobId: app(ReplyRoute::class)->jobId(Proposal::query()->find($command->proposalId)?->turn_id),
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 

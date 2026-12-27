@@ -31,6 +31,11 @@ final readonly class CompanyDossier implements DossierSubject
         return CueSubject::COMPANY;
     }
 
+    public function jobId(string $subjectId): ?string
+    {
+        return null;
+    }
+
     public function focus(string $subjectId): array
     {
         $company = Company::current();
@@ -50,7 +55,7 @@ final readonly class CompanyDossier implements DossierSubject
             ],
             'subject_ids' => [$company->id],
             'person_id' => null,
-            'job_id' => null,
+            'job_id' => $this->jobId($subjectId),
             'room_id' => null,
             // Vyřízené karty a kroky jsou z rozhovoru vlastníka, kterému porada píše; čekající karty porada čte ze všech rozhovorů.
             'proposal_subject' => $owner === null ? null : new SubjectRef(ConversationSubject::NAME, $owner),

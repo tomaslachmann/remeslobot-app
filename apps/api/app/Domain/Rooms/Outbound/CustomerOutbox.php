@@ -225,16 +225,17 @@ final readonly class CustomerOutbox
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
      * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
+     * @param  string|null  $jobId  zakázka, o které zpráva mluví (myšlení nad zakázkou, #137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
      */
-    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false): Result
+    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false, ?string $jobId = null): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow) {
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow, $jobId) {
             $route = $this->routes->choose($companyId, $roomId, $content->partOfConversation(), $replyTo, $via, $reachableOnly);
 
             return $route instanceof RefuseOutbound
                 ? $route
-                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $this->personas->of($companyId), $waitsForWindow);
+                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $this->personas->of($companyId), $waitsForWindow, $jobId);
         });
 
         return $message instanceof RefuseOutbound

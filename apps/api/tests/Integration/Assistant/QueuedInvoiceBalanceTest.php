@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -63,13 +64,13 @@ use Tests\Support\Rooms;
  * | připomínka: částečná platba nebo dobropis | neodejde | jednou se dozví, že neodešla a kolik zbývá |
  * | připomínka: celá zaplacená | neodejde | nic |
  * | připomínka: platba a ráno její storno | sama neodejde; po „ano“ odejde táž, po „ne“ ne | jednou se zeptá, ani po dalším stornu znovu |
- * | připomínka: po ní už jiná k téže faktuře odešla nebo čeká, pak storno | neodejde, ani po „ano“ na starší otázku | neptá se; na kartě uslyší proč |
+ * | připomínka: po ní už jiná k téže faktuře odešla nebo čeká, pak storno | neodejde | neptá se; co když otázka už čeká, je v `ReturnedReminderQuestionTest` |
  * | připomínka: zastavila ji platba, pak na otázku k platbě řekl „Zatím nepřipomínat“ a platbu stornoval | neodejde | neptá se |
  * | připomínka: platbu zapsala odpověď „Zaplatil“ na otázku k platbě a pak ji stornoval | sama neodejde; po „ano“ odejde táž | zeptá se stejně: jak platba vznikla, pravidlo nemění |
  * | připomínka: na otázku k platbě řekl „Zatím nepřipomínat“, pozdější platba a storno | neodejde | neptá se: nezastavila ji platba |
  * | připomínka, kterou Bára zahájila sama: platba a storno | neodejde | neptá se: neschválil ji; po „Nezaplatil, připomeň“ už ano |
  * | otázka čeká, přijde další platba nebo otázka k platbě a řemeslník řekne „ano“ | nový pokus nevznikne | karta řekne proč |
- * | otázka čeká, „Nezaplatil, připomeň“ pustí tutéž připomínku, ta odejde a pak řekne „ano“ | podruhé neodejde | uslyší proč |
+ * | otázka čeká a „Nezaplatil, připomeň“ pustí tutéž připomínku | odejde jednou | otázka se stáhne; když na ni stihl říct „ano“, uslyší proč |
  * | po „ano“ se zákazník ozve k platbě, než připomínka odejde | neodejde | rozhodne na nové otázce |
  * | storno platby na jiné faktuře; událost zpracovaná v cizí firmě | neodejde | neptá se |
  */
@@ -552,24 +553,8 @@ it('zastavenou připomínku po stornu nenabídne, když po ní jiná k téže fa
     'sama se zastavila, zákazník ji nemá' => [OutboundStatus::Withdrawn, 1],
 ]);
 
-it('otázka čeká a mezitím odejde jiná připomínka: po „ano“ stará neodejde a karta řekne proč', function () {
-    $queued = queuedBalanceReminder($this);
-    $payment = ($this->pay)(500000);
-    ($this->morning)($queued);
-    ($this->reverse)($payment);
-    [$offer] = ($this->offers)();
-    queuedBalanceAnotherReminder($this);
-    Outbound::dispatch('2026-11-24 09:00');
-
-    ($this->answer)($offer->id, ['decision' => 'approve']);
-    Outbound::dispatch('2026-11-24 09:10');
-
-    expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Neodešla, protože k téže faktuře mezitím odešla nebo čeká na odeslání jiná připomínka.')
-        ->and(array_map(fn (RoomMessage $message): ?OutboundStatus => $message->status, Outbound::outgoing($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
-});
-
 // Znění zakladatel 27. 12. 2026: „Znění v první osobě“. Čte ho model a Bára ho řemeslníkovi převypráví.
-it('otázka čeká a „Nezaplatil, připomeň“ mezitím pustí tutéž připomínku: po „ano“ podruhé neodejde a důvod je v první osobě', function () {
+it('otázka čeká a „Nezaplatil, připomeň“ mezitím pustí tutéž připomínku: otázka se stáhne; po „ano“ na poslední chvíli podruhé neodejde a důvod je v první osobě', function (bool $answered) {
     $queued = queuedBalanceReminder($this);
     Outbound::at('2026-11-23 23:10');
     $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
@@ -583,18 +568,24 @@ it('otázka čeká a „Nezaplatil, připomeň“ mezitím pustí tutéž připo
     $again = InvoiceReminders::question($this->company, $this->room, $this->invoice);
     InvoiceReminders::consume();
     Outbound::at('2026-11-24 08:45');
-    ($this->answer)($again, ['option' => PaymentChoices::REMIND]);
+    expect(Proposals::answer($this->company, $this->tradesman, $again, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
+    if ($answered) {
+        // Odpověděl na obojí dřív, než se první odpověď vyřídila.
+        expect(Proposals::answer($this->company, $this->tradesman, $offer->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    }
+    InvoiceReminders::consume();
     Outbound::dispatch('2026-11-24 09:00');
     $sent = Outbound::message($this->company, $queued->id);
-
-    ($this->answer)($offer->id, ['decision' => 'approve']);
     Outbound::dispatch('2026-11-24 09:10');
 
     expect($sent->status)->toBe(OutboundStatus::Sent)
-        ->and(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Znovu jde poslat jen zprávu, o které nevím, jestli došla, nebo kterou jsem stáhla s otázkou na tebe.')
-        ->and(Outbound::outgoing($this->company, $this->room))->toHaveCount(1)
+        ->and(Proposals::load($this->company, $offer->id)->status)->toBe($answered ? ProposalStatus::Answered : ProposalStatus::Withdrawn);
+    if ($answered) {
+        expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Znovu jde poslat jen zprávu, o které nevím, jestli došla, nebo kterou jsem stáhla s otázkou na tebe.');
+    }
+    expect(Outbound::outgoing($this->company, $this->room))->toHaveCount(1)
         ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Sent)->attempt->toBe($sent->attempt);
-});
+})->with(['na otázku neodpověděl' => [false], 'odpověděl na obojí naráz' => [true]]);
 
 it('připomínku zastavila platba: po stornu rozhoduje, co řemeslník naposled řekl na otázku k platbě téhle faktury', function (array $options, int $offers) {
     $other = InvoiceReminders::issued($this->company, Quotes::load($this->company, $this->quote)->job_id);

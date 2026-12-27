@@ -15,6 +15,7 @@ use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
@@ -32,7 +33,10 @@ use Illuminate\Database\Eloquent\Builder;
  * - čeká ve frontě: dostane souhlas k okamžiku odpovědi (`confirmed_at`), takže ji před odesláním nezastaví to, co
  *   zákazník napsal a na co řemeslník právě odpověděl;
  * - stáhlo ji před odesláním přeověření, protože otázka čekala ({@see PaymentQuestionRecheck}): zařadí se jako nový
- *   pokus s oknem na vrácení a tichými hodinami jako každé zařazení ({@see RequeueMessage::confirmedAttempt()}).
+ *   pokus s oknem na vrácení a tichými hodinami jako každé zařazení ({@see RequeueMessage::confirmedAttempt()});
+ * - stáhla ji změna, kterou řemeslník vzal zpět (platba a její storno, ADR 0050), a dnes zase platí
+ *   ({@see Rechecks::holdsAgain()}): odejde stejně, i když se na ni Bára ještě ptá. Pokyn „připomeň“ je i odpověď na tuhle
+ *   otázku (#2479; zásada zakladatele 27. 12. 2026: výslovný pokyn je souhlas).
  * Souhlas platí od odpovědi, ne od provedení ({@see RequeueMessage::confirmedSince()}): co zákazník napíše mezitím, zastaví
  * připomínku, kterou Bára poslala sama; schválenou na kartě zastaví jen nová otázka na platbu nebo fakta faktury. Pustí se jen připomínka, jejíž text z faktury pořád vychází ({@see InvoiceStillOpenRecheck}): po částečné
  * platbě stará částka neodejde. Před odesláním se přeověří znovu jako každá zpráva.
@@ -76,8 +80,8 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
         if ($this->documentId === null) {
             return [self::RELEASED => false, self::STOPPED => $this->stop($context, PaymentQuestionRecheck::NAME)];
         }
-        $latest = $this->reminders()->orderByDesc('created_at')->orderByDesc('id')->value('id');
-        $message = is_string($latest) ? LockedAggregate::find(RoomMessage::class, $latest) : null;
+        $candidate = $this->candidate();
+        $message = $candidate === null ? null : LockedAggregate::find(RoomMessage::class, $candidate->id);
         if ($message !== null && $this->releasable($message)) {
             $now = app(RoomTimeline::class)->clock();
             $since = RequeueMessage::confirmedSince($this->proposalId, $now);
@@ -94,11 +98,23 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
         return [self::RELEASED => false, self::STOPPED => $this->stop($context, app(InvoiceStillOpenRecheck::class)->name())];
     }
 
-    /** Čeká schválená připomínka na odeslání (ve frontě, nebo ji zastavila jen otázka na platbu) a platí ještě její text? */
+    /**
+     * Připomínka faktury, o které odpověď rozhoduje: zastavená, která dnes zase platí a žádná jiná po ní nešla, jinak poslední.
+     * Na zastavenou se Bára může ptát, i když po ní vznikla novější, která taky neodešla.
+     */
+    private function candidate(): ?RoomMessage
+    {
+        $reminders = $this->reminders()->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        return $reminders->first(fn (RoomMessage $message): bool => app(Rechecks::class)->holdsAgain($message)) ?? $reminders->first();
+    }
+
+    /** Čeká připomínka na odeslání (ve frontě, zastavila ji jen otázka na platbu, nebo dnes zase platí) a vychází z faktury její text? */
     private function releasable(RoomMessage $message): bool
     {
         $waits = $message->status === OutboundStatus::Queued
-            || ($message->status === OutboundStatus::Withdrawn && $message->status_reason === PaymentQuestionRecheck::NAME);
+            || ($message->status === OutboundStatus::Withdrawn && $message->status_reason === PaymentQuestionRecheck::NAME)
+            || app(Rechecks::class)->holdsAgain($message);
 
         return $waits && app(InvoiceStillOpenRecheck::class)->stillValid($message);
     }

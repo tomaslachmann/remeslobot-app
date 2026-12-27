@@ -5,7 +5,9 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextRemi
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use Carbon\CarbonInterface;
 
 /**
  * Další připomínka platby faktury z myšlení ({@see InvoiceNextReminderTemplate}, #1522; zakladatel 23. 12. 2026:
@@ -56,6 +58,16 @@ final readonly class InvoiceNextReminderOffer implements HeldOffer
     public function held(array $focus): ?string
     {
         return $this->first->held($focus);
+    }
+
+    public function waitingQuestion(array $ids): ?Proposal
+    {
+        return $this->first->waitingQuestion($ids);
+    }
+
+    public function supersededSince(array $ids, CarbonInterface $since): ?string
+    {
+        return $this->first->supersededSince($ids, $since);
     }
 
     public function jobId(array $ids): ?string

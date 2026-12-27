@@ -2,8 +2,10 @@
 
 namespace App\Domain\Proposals\Commands\ResendMessage\Returned;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -15,12 +17,14 @@ use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChanges;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Database\Eloquent\Builder;
+use LogicException;
 use RuntimeException;
 
 /**
@@ -74,6 +78,39 @@ final readonly class ReturnedMessageQuestion
     }
 
     /**
+     * Nejstarší čekající otázka na některou ze zpráv `$messages`, po jejímž „ano“ by zpráva odešla ({@see Rechecks::holdsAgain()});
+     * jinak `null`. Otázka, která už nic nepošle, se nepočítá.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     */
+    public function waitingAmong(Builder $messages): ?Proposal
+    {
+        $waiting = self::questions()->whereIn('status', ProposalStatus::open())->orderBy('created_at')->orderBy('id')->get();
+        if ($waiting->isEmpty()) {
+            return null;
+        }
+        $found = $messages->whereKey($waiting->map(self::messageId(...))->all())->get()->keyBy('id');
+
+        // Přeověření až při volání: sahají na scoped služby a otázku drží registr, který žije celý běh workeru.
+        return $waiting->first(function (Proposal $card) use ($found): bool {
+            $message = $found->get(self::messageId($card));
+
+            return $message !== null && app(Rechecks::class)->holdsAgain($message);
+        });
+    }
+
+    /**
+     * Stáhne čekající otázku na zprávu `$messageId`, kterou řemeslník mezitím pustil jinou odpovědí: zpráva už jde a na
+     * „ano“ by nebylo co poslat (#2479). Otázku, na kterou stihl odpovědět, nechá být.
+     */
+    public function withdraw(Actor $actor, string $messageId, string $idempotencyKey): void
+    {
+        foreach (self::questions()->where('payload->command->input->message_id', $messageId)->whereIn('status', ProposalStatus::open())->get() as $card) {
+            app(Actions::class)->run($actor, new WithdrawProposal($card->id, anyOpen: true), "{$idempotencyKey}:returned_question:{$card->id}");
+        }
+    }
+
+    /**
      * Otázky na zprávu `$message`, které čekají nebo na které řemeslník řekl ne. Schválená se nepočítá: zpráva pak odešla,
      * nebo ji zastavila další změna.
      *
@@ -81,8 +118,20 @@ final readonly class ReturnedMessageQuestion
      */
     private static function asked(RoomMessage $message): Builder
     {
-        return Proposal::query()->where('type', ApprovalType::NAME)
-            ->where('payload->command->type', ResendMessageCommand::NAME)->where('payload->command->input->message_id', $message->id)
+        return self::questions()->where('payload->command->input->message_id', $message->id)
             ->where(fn (Builder $card) => $card->whereIn('status', ProposalStatus::open())->orWhere('outcome', SettlementOutcome::Declined));
+    }
+
+    /** @return Builder<Proposal> */
+    private static function questions(): Builder
+    {
+        return Proposal::query()->where('type', ApprovalType::NAME)->where('payload->command->type', ResendMessageCommand::NAME);
+    }
+
+    private static function messageId(Proposal $question): string
+    {
+        $id = data_get($question->payload, 'command.input.message_id');
+
+        return is_string($id) ? $id : throw new LogicException("Otázka {$question->id} nenese zprávu.");
     }
 }

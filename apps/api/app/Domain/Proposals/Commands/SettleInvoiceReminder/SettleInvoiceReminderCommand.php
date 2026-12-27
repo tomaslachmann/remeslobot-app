@@ -12,6 +12,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -24,7 +25,8 @@ use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
  * který odpověděl. Vstup je faktura z karty po „Nezaplatil, připomeň“ (pustí se schválená připomínka; není-li,
  * vznikne hned karta s připomínkou ke schválení, {@see self::card()}), nebo `null` po každé jiné odpovědi (co čeká ve
  * frontě, neodejde). Místnost zákazníka je subjekt karty. Podpis zařízení se nežádá: pustí se jen zpráva, kterou už
- * jednou schválil, a novou teprve schválí.
+ * jednou schválil, a novou teprve schválí. Čeká-li na puštěnou připomínku otázka po stornu platby, stáhne se: odpověděl na
+ * ni právě tímhle ({@see ReturnedMessageQuestion::withdraw()}, #2479).
  */
 final readonly class SettleInvoiceReminderCommand implements DeferredCommand
 {
@@ -36,7 +38,7 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
     /** Klíč výsledku: kolik připomínek, které čekaly na odeslání, se stáhlo. */
     public const string STOPPED = SettleInvoiceReminder::STOPPED;
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private ReturnedMessageQuestion $returned) {}
 
     public function name(): string
     {
@@ -68,6 +70,9 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
         $input = $command->input;
         $result = $this->actions->run($actor, new SettleInvoiceReminder($command->subject->id, $command->proposalId, $input['document_id']), $command->idempotencyKey);
 
+        if ($result->ok() && is_string($result->data['message_id'] ?? null)) {
+            $this->returned->withdraw(Actor::assistantFor($command->companyId, $command->approvedBy), $result->data['message_id'], $command->idempotencyKey);
+        }
         if ($input['document_id'] !== null && $result->ok() && ($result->data[self::RELEASED] ?? false) !== true) {
             try {
                 $this->card($command, $input['document_id']);

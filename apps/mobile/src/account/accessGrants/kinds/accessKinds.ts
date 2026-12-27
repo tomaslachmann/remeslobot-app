@@ -1,13 +1,13 @@
 import type { AccessGrant, AccessKindModule } from './accessKind';
 import { calendarKind } from './calendar/calendarKind';
 import { contactsKind } from './contacts/contactsKind';
+import { notificationsKind } from './notifications/notificationsKind';
 
 /**
  * Registr druhů přístupu v Účtu: nový druh je nový modul a řádek tady. Účet ukáže jen druhy, které dnes něco dělají.
- * TODO(#33): oznámení přibudou, až bude v mobilu push (`expo-notifications`); do té doby by vypínač nic neříkal.
  * TODO(#492): přesměrování hovorů přibude s průvodcem; server stav nikde nečte, vypínač by byl jen příznak.
  */
-const modules: readonly AccessKindModule[] = [calendarKind, contactsKind];
+const modules: readonly AccessKindModule[] = [notificationsKind, calendarKind, contactsKind];
 
 /** Modul druhu `name`; druh, který aplikace nezná (novější server), nemá nic. */
 export const accessKindOf = (name: string): AccessKindModule | undefined => modules.find((module) => module.name === name);

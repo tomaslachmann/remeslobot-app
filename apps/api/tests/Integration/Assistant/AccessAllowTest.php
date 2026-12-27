@@ -29,8 +29,8 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „Povolit“ ťuknutím (kalendář, kontakty) | stav „uděleno“, karta vyřízená |
- * | oznámení a přesměrování hovorů | karta „Povolit“ nenabízí: ťuknutí je neplatná odpověď, Bára dostane, že povolit nejde |
+ * | „Povolit“ ťuknutím (oznámení, kalendář, kontakty) | stav „uděleno“, karta vyřízená |
+ * | přesměrování hovorů | karta „Povolit“ nenabízí: ťuknutí je neplatná odpověď, Bára dostane, že povolit nejde |
  * | „Povolit“ větou | neplatná odpověď, karta čeká, stav se nezmění |
  * | `allow` odpovězený jádrem jako věta Báry (mimo filtr odpovědí větou) | příkaz karty ho odmítne, stav zůstane „nabídnuto“ |
  * | přístup už udělen | věta pro Báru s pravdivým faktem, karta nevznikne |
@@ -43,15 +43,15 @@ beforeEach(fn () => AccessScene::install($this));
 
 afterEach(fn () => Turns::repairInserts());
 
-it('„Povolit“ ťuknutím u kalendáře i kontaktů udělí přístup a kartu vyřídí', function (string $access) {
+it('„Povolit“ ťuknutím u oznámení, kalendáře i kontaktů udělí přístup a kartu vyřídí', function (string $access) {
     ($this->offer)($access);
     ($this->answer)(($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
 
     expect(($this->state)($access))->toBe('granted')
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Answered->value);
-})->with(['calendar', 'contacts']);
+})->with(['notifications', 'calendar', 'contacts']);
 
-it('„Povolit“ u oznámení a přesměrování karta nenabízí: odpověď je neplatná a Bára dostane, že povolit nejde', function (string $access) {
+it('„Povolit“ u přesměrování karta nenabízí: odpověď je neplatná a Bára dostane, že povolit nejde', function (string $access) {
     [$said] = ($this->offer)($access);
     $answered = Proposals::answer($this->company, $this->worker, ($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
     Turns::drainEvents();
@@ -60,7 +60,7 @@ it('„Povolit“ u oznámení a přesměrování karta nenabízí: odpověď je
         ->and($answered->rejectionCode(''))->toBe('invalid_answer')
         ->and(($this->state)($access))->toBe('offered')
         ->and(($this->cards)()[0]['outcome'])->toBeNull();
-})->with(['notifications', 'call_forwarding']);
+})->with(['call_forwarding']);
 
 it('„povol“ větou nic neudělí: smí jen ťuknutí v telefonu, karta čeká a přístup zůstane nabídnutý', function () {
     ($this->offer)();

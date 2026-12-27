@@ -35,6 +35,11 @@ final readonly class FcmGateway implements PushGateway
         return self::post(self::payload($message, $token));
     }
 
+    public function nextStopNeedsNotifications(): bool
+    {
+        return true;
+    }
+
     public function nextStop(array $device, ?NextStop $stop): ?array
     {
         $token = $device['push_token'];

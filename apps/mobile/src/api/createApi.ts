@@ -1,4 +1,4 @@
-import { createApiClient, type ApiClient } from '@remeslobot/contracts';
+import { createApiClient, type ApiClient, type paths } from '@remeslobot/contracts';
 import { authMiddleware } from './authMiddleware';
 import { idempotencyMiddleware } from './idempotency/idempotencyMiddleware';
 import { interruptedWriteRetry } from './interruptedWrites/interruptedWriteRetry';
@@ -19,6 +19,15 @@ export type ApiDependencies = {
  */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/** Strop odeslání fotky do rozhovoru: má jednotky MB a na slabém signálu na stavbě by se do 30 s nevešla. */
+export const PHOTO_TIMEOUT_MS = 120_000;
+
+const PHOTO_PATH = '/companies/{company}/conversation/files/{entry}' satisfies keyof paths;
+const PHOTO_URL = new RegExp(`${PHOTO_PATH.replace(/\{\w+\}/g, '[^/]+')}$`);
+
+/** Podle adresy, ne podle značky na požadavku: opakování přerušeného zápisu posílá jeho kopii. */
+const timeoutOf = (input: RequestInfo | URL): number => (PHOTO_URL.test(input instanceof Request ? input.url : String(input)) ? PHOTO_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+
 /**
  * Po stropu požadavek přeruší, volající dostane stejné selhání jako při výpadku sítě. Přeruší ho
  * i signál volajícího. Vlastní `AbortController`: `AbortSignal.timeout` neumí zrušit časovač
@@ -32,7 +41,7 @@ function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     if (callerSignal?.aborted) abort();
     callerSignal?.addEventListener('abort', abort);
-    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(abort, timeoutOf(input));
     try {
       const response = await fetch(input, { ...init, signal: controller.signal });
       await response.clone().arrayBuffer();

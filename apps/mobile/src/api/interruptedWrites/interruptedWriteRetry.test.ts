@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer } from '@/api/answer';
 import { createApi, REQUEST_TIMEOUT_MS } from '@/api/createApi';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
+import { multipartForm } from '@/api/multipart/multipartForm';
 import { networkFailure } from '@/api/rejection';
 import { MAX_WRITE_ATTEMPTS, RETRY_WINDOW_MS, SIGNAL_SETTLE_MS } from './interruptedWriteRetry';
 
@@ -404,4 +405,21 @@ describe('zápisy, které se opakují', () => {
       ['/companies/c-1/conversation/messages/entry-1', '{"text":"Ahoj"}'],
     ]);
   });
+  it('fotka Báře: klíčem je ID záznamu v adrese a jde znovu celá', async () => {
+    const client = server('network', { status: 200, body: written });
+    const requests = await retried(client, () =>
+      answer(
+        client.api.PUT('/companies/{company}/conversation/files/{entry}', {
+          params: { path: { ...COMPANY, entry: 'entry-1' } },
+          body: { file: 'photo.jpg' },
+          ...multipartForm({ text: 'Účtenka' }, { name: 'photo.jpg', type: 'image/jpeg', bytes: new Uint8Array([1, 2]) }),
+        }),
+      ),
+    );
+
+    expect(requests.map(({ path }) => path)).toEqual(['/companies/c-1/conversation/files/entry-1', '/companies/c-1/conversation/files/entry-1']);
+    expect(requests[1]?.body).toBe(requests[0]?.body);
+    expect(requests[1]?.body).toContain('Účtenka');
+  });
+
 });

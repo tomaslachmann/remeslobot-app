@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Document;
 use App\Domain\Events\EventConsumers;
@@ -39,6 +40,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | karta, podle které se nic nevystavilo (odmítnutá, koncept trvá) | beze změny |
  * | zákazník, který vymazaný není | karta i vstup důvod drží |
  * | týž zákazník se vymaže až po vystavení | důvod zmizí i ze vstupu vystavení a odmítnutého pokusu; na dokladu zůstane |
+ * | odmítnutý pokus o vystavení, koncept dobropisu ještě trvá, nebo ho řemeslník zahodil | po výmazu důvod ve vstupu není (#1570) |
  * | přímé vystavení vymazanému bez karty | důvod ve vstupu není |
  * | výmaz souběžný s vystavením | vystavení počká na výmaz a důvod po sobě smaže |
  */
@@ -113,6 +115,20 @@ it('u zákazníka, který vymazaný není, karta i vstup důvod drží; pozděj�
         ->and(($this->kept)())->toBe(0)
         ->and(DocumentDrafts::load($this->company, $credit)->correction_reason)->toBe(CORRECTION_NAME);
 });
+
+it('důvod z odmítnutého pokusu zmizí i u konceptu, který výmaz smaže nebo který řemeslník zahodil dřív', function (bool $discarded) {
+    $invoice = CreditNotes::invoice($this->company);
+    $credit = ($this->credit)($invoice);
+    expect(($this->issue)($credit, payable: -1)->rejectionCode('ok'))->toBe('total_changed')
+        ->and(($this->kept)())->toBe(1);
+    if ($discarded) {
+        expect(CompanyActions::run($this->company, new DeleteDocumentDraft($credit, 1))->ok())->toBeTrue();
+    }
+
+    ($this->erase)($invoice);
+
+    expect(($this->kept)())->toBe(0);
+})->with(['koncept trvá' => false, 'koncept zahozený' => true]);
 
 it('přímé vystavení vymazanému důvod ve vstupu nenechá, ostatní pole ano', function () {
     $invoice = CreditNotes::invoice($this->company);

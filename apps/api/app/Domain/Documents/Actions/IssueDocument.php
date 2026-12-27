@@ -10,7 +10,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\LockedAggregate;
-use App\Domain\Actions\PersonalInput;
+use App\Domain\Actions\PersonalReason;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
@@ -41,7 +41,7 @@ use Carbon\CarbonImmutable;
  * spočítá obsah znovu k dni plnění z okamžiku vystavení a se zvolenými platebními podmínkami; jiná částka skončí
  * `total_changed`, jiný rozpis při stejné částce `preview_changed`. Úprava konceptu posune verzi, takže starý
  * souhlas na nový obsah nepřejde (konflikt verze). Položka s odhadnutou sazbou a koncept bez položek se nevystaví
- * (`document_incomplete`).
+ * (`document_incomplete`); důvod takové položky jmenuje, proto při výmazu zákazníka zmizí ({@see PersonalReason}).
  *
  * Otázka „ceník se změnil“ (#99) u konceptu nenastává: položka konceptu drží cenu, kterou řemeslník viděl, a pozdější
  * změna ceníku ji nemění. Novou cenou ceníku se počítá jen po úpravě konceptu (`ReviseInvoiceDraft`).
@@ -58,7 +58,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea, PersonalInput
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea, PersonalReason
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích

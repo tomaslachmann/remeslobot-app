@@ -120,7 +120,7 @@ final class ReceiptOutcomeText
         Receipts::NOT_A_RECEIPT => 'Na fotce není účtenka ani faktura za nákup, náklad se nezapsal.',
         Receipts::OWN_DOCUMENT => 'Doklad na fotce vystavila sama firma (dodavatel má její IČO), není to nákup. Náklad se nezapsal ani nezměnil.',
         Receipts::UNREADABLE => 'Účtenku z fotky se nepodařilo přečíst, náklad se nezapsal. Požádej řemeslníka o ostřejší fotku celé účtenky.',
-        // TODO(#325): mobil převede fotku z iPhonu (HEIC) při nahrání na JPEG; do té doby jen tahle rada.
+        // Aplikace si o fotku z iPhonu řekne jako JPEG (#325); HEIC sem přijde, jen když ho telefon i tak vydá.
         Receipts::UNSUPPORTED_IMAGE => 'Tenhle formát fotky (třeba HEIC z iPhonu) zatím přečíst neumím, náklad se nezapsal. Požádej řemeslníka o fotku jako JPEG nebo snímek obrazovky.',
         Receipts::OWNER_REQUIRED => 'Náklady firmy zapisuje jen její vlastník, účtenka se nezapsala. Řekni to řemeslníkovi.',
         Receipts::ATTACHMENT_CONFLICT => 'Nic se nezměnilo: tenhle náklad už doklad má, nebo patří k jiné zakázce, než jsi poslala. Zavolej read_receipt jen s file_id: vrátí náklady, ke kterým fotka může patřit.',

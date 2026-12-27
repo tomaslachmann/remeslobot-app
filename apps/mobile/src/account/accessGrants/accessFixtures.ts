@@ -2,7 +2,7 @@ import type { AccessGrant } from './kinds/accessKind';
 
 const grant = (kind: string, state: AccessGrant['state'], scope: AccessGrant['scope'] = 'member', snoozed_until: string | null = null): AccessGrant => ({ kind, state, snoozed_until, scope });
 
-/** Server vrací všechny druhy; Účet ukáže jen kalendář a kontakty (oznámení a přesměrování hovorů dnes nic nedělají). */
+/** Server vrací všechny druhy; Účet ukáže oznámení, kalendář a kontakty (přesměrování hovorů dnes nic nedělá). */
 export const allGiven: AccessGrant[] = [grant('notifications', 'granted'), grant('calendar', 'granted'), grant('contacts', 'granted'), grant('call_forwarding', 'none', 'company')];
 
 /** Nový člověk: nic nenabídnuto, kalendář odmítnutý „Teď ne“. */

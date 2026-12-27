@@ -129,7 +129,6 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         if ($since === null || ($this->reasonSince !== null && ! $since->equalTo(CarbonImmutable::parse($this->reasonSince)))) {
             return;
         }
-        // TODO(#316): výstup z `trial_end` po zaplacení má dostat cílový stav `active` jako výstup z `payment_failed`.
         $before = $company->previous_mode ?? throw new LogicException('Úsporný režim bez uloženého stavu před ním (CHECK companies_mode_reason_check).');
         $after = $this->to === null ? $before : CompanyMode::from($this->to);
 

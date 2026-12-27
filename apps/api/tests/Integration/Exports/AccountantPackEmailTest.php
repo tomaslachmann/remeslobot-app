@@ -74,7 +74,8 @@ use Tests\Support\Proposals;
  * | balík vyprší mezi kartou a souhlasem | nic neodejde, odkaz nevznikne |
  * | mezi kartou a souhlasem doklad nebo náklad přibyde, opraví se, nebo zruší | nic neodejde, sestaví se nový balík a ten odejít jde |
  * | karta nad balíkem z doby před koncem měsíce schválená po něm | nic neodejde: nový se sestaví; už připravený se řekne, další nevznikne; už odeslaný také |
- * | mezi kartou a souhlasem přibyde náklad jiného měsíce; část balíku se nesložila | není změna, e-mail odejde |
+ * | karta nad balíkem, od kterého vznikl novější hotový téhož měsíce, i když se nic nezměnilo; i prošlá karta | nic neodejde, řekne, že nový už je připravený |
+ * | mezi kartou a souhlasem přibyde náklad nebo balík jiného měsíce; část balíku se nesložila; novější se nepodařil | není změna, e-mail odejde |
  * | výmaz zákazníka: neodeslaný, odeslaný, právě připravovaný balík | zahodí se i s archivem; zůstane; skončí jako nepřipravený a řekne to |
  * | účetní přijde mezi kartou a souhlasem o kontakt (nepište mi) | nic neodejde, platnost balíku se nezmění |
  * | role účetní zmizí před odesláním | e-mail neodejde |
@@ -359,6 +360,24 @@ it('karta nad balíkem z doby před koncem měsíce po něm schválit nejde, i k
     }, 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.', 3, 0],
 ]);
 
+it('karta nad balíkem, od kterého vznikl novější, neodejde, i když se nic nezměnilo; prošlá taky řekne, že nový čeká', function (string $made, string $approved) {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    Outbound::at($made);
+    $newer = AccountantPacks::pack($this->company, '2026-10-01');
+    Outbound::at($approved);
+    CreditNotes::approveCard($this->company, $card, null);
+
+    expect(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Balík mezitím zastaral a nový už je připravený. Když mi řekneš, pošlu ho účetní.')
+        ->and(CompanyContext::run($this->company->id, fn () => CompanyExport::query()->count()))->toBe(2);
+
+    AccountantPacks::send($this->company, $this->accountant, $newer);
+})->with([
+    'starší ještě platí' => ['2026-11-10 10:00', '2026-11-12 10:00'],
+    'oba vznikly ve stejnou vteřinu' => ['2026-11-03 10:00', '2026-11-03 10:05'],
+    'starší už vypršel' => ['2026-11-10 10:00', '2026-11-18 10:00'],
+]);
+
 it('jediný náklad měsíce se mezi kartou a souhlasem zrušil: nic neodejde a řekne, že není co poslat', function () {
     $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
     Outbound::at('2026-11-05 10:00');
@@ -369,7 +388,7 @@ it('jediný náklad měsíce se mezi kartou a souhlasem zrušil: nic neodejde a 
         ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: Za říjen 2026 nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný.');
 });
 
-it('co balík nemění, poslání nebrání: náklad jiného měsíce, část balíku, která se nesložila', function (Closure $given) {
+it('co balík nemění, poslání nebrání: náklad nebo balík jiného měsíce, neúspěšný novější, část balíku, která se nesložila', function (Closure $given) {
     $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
     Outbound::at('2026-11-05 10:00');
     $given($this->company, $this->export);
@@ -379,6 +398,8 @@ it('co balík nemění, poslání nebrání: náklad jiného měsíce, část ba
     expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
 })->with([
     'náklad jiného měsíce' => [fn (Company $company) => AccountantPacks::cost($company, '2026-11-04')],
+    'hotový balík jiného měsíce' => [fn (Company $company) => AccountantPacks::ready($company, '2026-09-01')],
+    'novější balík se nepodařil' => [fn (Company $company) => new BuildExport($company->id, (string) packEmailDone($company, new StartExport(ExportKinds::ACCOUNTANT, LocalDate::fromString('2026-10-01')))->data['export_id'])->failed(new RuntimeException('disk'))],
     'část, která se nesložila' => [fn (Company $company, string $export) => DB::connection(Connections::OWNER)->table('company_export_items')->where('export_id', $export)->delete()],
 ]);
 

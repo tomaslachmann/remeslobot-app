@@ -19,6 +19,7 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\DecidedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Holds\HoldsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\JobReminders\JobRemindersFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\JobSubject\JobSubjectFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
@@ -66,11 +67,11 @@ final class EvalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class], self::KINDS);
         // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími a zprávami,
-        // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, Minule až po zprávách, změny po Minule,
+        // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, připomínky zakázky až po termínech, Minule až po zprávách, změny po Minule,
         // podnět až nad hotovou složkou.
         $this->app->tag([
             MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, JobRemindersFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);

@@ -3,8 +3,10 @@
 namespace App\Domain\Company\ReducedMode;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Support\Registry\NamedRegistry;
+use Closure;
 use Throwable;
 
 /**
@@ -22,10 +24,36 @@ final class ReducedModeReasons extends NamedRegistry
      */
     public function fromSpending(): array
     {
-        return array_values(array_map(
-            fn (ReducedModeReason $reason) => $reason->name(),
-            array_filter($this->all(), fn (ReducedModeReason $reason) => $reason->fromSpending()),
-        ));
+        return $this->namesOf(fn (ReducedModeReason $reason) => $reason->fromSpending());
+    }
+
+    /**
+     * Jména důvodů, které ukončí přijatá platba ({@see ReducedModeReason::fromSubscription()}).
+     *
+     * @return list<string>
+     */
+    public function fromSubscription(): array
+    {
+        return $this->namesOf(fn (ReducedModeReason $reason) => $reason->fromSubscription());
+    }
+
+    /**
+     * Jména důvodů z předplatného, které firmu v úsporném režimu právě drží, i když se ukazuje jiný.
+     *
+     * @return list<string>
+     */
+    public function subscriptionReasonsOf(Company $company): array
+    {
+        return array_values(array_intersect($this->fromSubscription(), [$company->mode_reason, ...array_keys($company->held_mode_reasons ?? [])]));
+    }
+
+    /**
+     * @param  Closure(ReducedModeReason): bool  $matches
+     * @return list<string>
+     */
+    private function namesOf(Closure $matches): array
+    {
+        return array_values(array_map(fn (ReducedModeReason $reason) => $reason->name(), array_filter($this->all(), $matches)));
     }
 
     protected function kind(): string

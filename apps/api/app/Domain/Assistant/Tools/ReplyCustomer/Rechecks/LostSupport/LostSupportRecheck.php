@@ -9,10 +9,11 @@ use App\Domain\Rooms\Outbound\Rechecks\RechecksEveryOrigin;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Zpráva s tvrzením (cena nabídky) čeká na odeslání, po souhlasu „Ráno v …“, „Poslat znovu?“ i „Poslat i tak?“, a údaj
+ * Zpráva s tvrzením (cena nabídky, zůstatek faktury) čeká na odeslání, po souhlasu „Ráno v …“, „Poslat znovu?“ i „Poslat i tak?“, a údaj
  * mezitím ztratil oporu: neodejde (zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“). Co je bez opory, říká
  * jen {@see ReplyClaims::lostSupport()}, stejně jako u nedoručené zprávy posílané znovu; zprávu drží jen druhy tvrzení
- * {@see ExplainsLostSupport}. Řemeslníkovi to řekne modul druhu.
+ * {@see ExplainsLostSupport}. Řemeslníkovi to řekne modul druhu
+ * ({@see LostSupportNotice}).
  *
  * Rozhoduje dnešní stav, ne kdy se změnil: starou cenu nepustí ani pozdější souhlas s opakováním. Rozhodnutí
  * „Nepřeověřovat“ (18. 11. 2026) platí dál pro to, že zákazník mezitím napsal.
@@ -35,7 +36,7 @@ final readonly class LostSupportRecheck implements ExplainsStop, RechecksEveryOr
     /** TODO(#746): text pro model bez evalu. */
     public function whyNotSent(): string
     {
-        return 'Neodešla, protože údaj v ní mezitím přestal platit, třeba cena nabídky, kterou řemeslník změnil.';
+        return 'Neodešla, protože údaj v ní mezitím přestal platit, třeba cena nabídky, kterou řemeslník změnil, nebo kolik zbývá zaplatit na faktuře.';
     }
 
     /** Tvrzení se berou z kontejneru až u zprávy, která nějaká nese: přeověření se skládají při každém převzetí zprávy. */

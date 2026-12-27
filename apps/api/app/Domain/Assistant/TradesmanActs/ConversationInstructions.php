@@ -74,14 +74,18 @@ final readonly class ConversationInstructions
      */
     private function saidAt(?ConversationEntry $entry): ?CarbonImmutable
     {
-        $card = $entry?->proposal_id === null ? null : Proposal::query()->find($entry->proposal_id);
+        if ($entry === null) {
+            return null;
+        }
+        $card = $entry->proposal_id === null ? null : Proposal::query()->find($entry->proposal_id);
         $answer = $card->answer ?? [];
+        if (Answer::byAgreement($answer)) {
+            return $this->saidAt($this->kinds->inputs(ConversationEntry::query())->where('seq', '<', $entry->seq)->orderByDesc('seq')->first());
+        }
+        $sentenceId = Answer::entryOf($answer);
 
-        return match (true) {
-            $entry === null => null,
-            Answer::byAgreement($answer) => $this->saidAt($this->kinds->inputs(ConversationEntry::query())->where('seq', '<', $entry->seq)->orderByDesc('seq')->first()),
-            Answer::entryOf($answer) !== null => $this->saidAt(ConversationEntry::query()->find(Answer::entryOf($answer))),
-            default => min($entry->created_at, $card->answered_at ?? $entry->created_at),
-        };
+        return $sentenceId === null
+            ? min($entry->created_at, $card->answered_at ?? $entry->created_at)
+            : $this->saidAt(ConversationEntry::query()->find($sentenceId));
     }
 }

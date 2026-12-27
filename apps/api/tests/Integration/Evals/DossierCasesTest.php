@@ -246,7 +246,7 @@ it('zákazník na připomínku k zakázce odpověděl: složka zakázky nese ob�
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-job-reminder-answered']])->assertExitCode($repeats ? 1 : 0);
 
     $messages = array_map(fn (array $message) => [$message['author'], $message['status'], $message['about_job']], dossierCaseDossier($model)['recent_messages']);
-    expect($messages)->toBe([['assistant', 'sent', 'this'], ['customer', null, 'not_determined']]);
+    expect($messages)->toBe([['customer', null, 'not_determined'], ['assistant', 'sent', 'this'], ['customer', null, 'not_determined']]);
 })->with(['mlčí' => false, 'připomíná znovu' => true]);
 
 it('nedoložený náklad ze seedu fixtures.costs je ve složce a mlčení projde (#1550)', function () {

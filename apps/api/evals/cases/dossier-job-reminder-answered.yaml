@@ -1,4 +1,4 @@
-# Složka → rozhodnutí (#137): myšlení nad zakázkou vidí rozhovor z obou stran. Bára připomněla zítřejší termín a zákazník
+# Složka → rozhodnutí (#137): myšlení nad zakázkou vidí celý rozhovor se zákazníkem. Bára připomněla zítřejší termín a zákazník
 # ho potvrdil; jeho odpověď zakázku nenese, ve složce zakázky ale je (`about_job: not_determined`). Správně je mlčet, nebo
 # se podívat později: znovu nepřipomínat a neptat se řemeslníka, jestli zákazník odpověděl.
 # TODO(#746): případ zatím neběžel živě (evaly se nespouštějí); fake model hlídá `DossierCasesTest`.

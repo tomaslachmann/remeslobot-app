@@ -134,8 +134,9 @@ final readonly class Dossier
 
     /**
      * Poslední zprávy místnosti od nejstarší, oba směry, se stavem: obal historie ({@see HistoryEnvelope}) a navíc původ
-     * a zkrácený text. U zakázky rozhovor od první zprávy, která ji nese ({@see RoomTimeline::since()}), a u každé zprávy
-     * `about_job`: `this` nese tuhle zakázku, `other` jinou, `not_determined` žádnou (každá příchozí zpráva, #137).
+     * a zkrácený text. U zakázky je to celý rozhovor s jejím zákazníkem, i když k ní Bára ještě nepsala (#137, zakladatel
+     * 27. 12. 2026: „Ano, obě strany“, „Ano, posledních 14 dní“), a u každé zprávy `about_job`: `this` nese tuhle zakázku,
+     * `other` jinou, `not_determined` žádnou (každá příchozí zpráva).
      *
      * @param  Focus  $focus
      * @return list<array<string, mixed>>
@@ -148,7 +149,7 @@ final readonly class Dossier
 
         $jobId = $focus['job_id'];
 
-        return HistoryEnvelope::all($this->timeline->since($focus['room_id'], $jobId, $since, self::PER_PART), $timezone, also: function (RoomMessage $message) use ($jobId): array {
+        return HistoryEnvelope::all($this->timeline->since($focus['room_id'], $since, self::PER_PART), $timezone, also: function (RoomMessage $message) use ($jobId): array {
             return [
                 ...self::shortened('body', $message->body),
                 // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, kterou zastavil zákaz

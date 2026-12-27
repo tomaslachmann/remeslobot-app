@@ -14,26 +14,24 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
 use Tests\Support\Rooms;
 
 /*
- * Rozhovor se zákazníkem ve složce zakázky (#137; zakladatel 27. 12. 2026: „Ano, obě strany (Recommended)“). Odpověď
- * zákazníka zakázku nenese, proto složka ukáže celý rozhovor místnosti od první zprávy, která ji nese, a u každé zprávy
- * `about_job`.
+ * Rozhovor se zákazníkem ve složce zakázky (#137; zakladatel 27. 12. 2026: „Ano, obě strany (Recommended)“ a „Ano,
+ * posledních 14 dní (Recommended)“). Složka zakázky ukáže tytéž zprávy jako složka místnosti jejího zákazníka a u každé
+ * navíc `about_job`.
  *
  * | Zprávy místnosti | Složka zakázky |
  * |---|---|
- * | žádná zakázku nenese | prázdná |
- * | zpráva zakázky a odpověď zákazníka | obě: `this`, `not_determined` |
- * | zpráva před první zprávou zakázky | není |
- * | zpráva jiné zakázky téhož zákazníka po ní | je, `other` |
+ * | žádná zakázku nenese | jsou, `not_determined` |
+ * | zpráva téhle zakázky, jiné zakázky, odpověď zákazníka | `this`, `other`, `not_determined` |
  * | víc než strop | posledních `PER_PART` |
- * | zpráva zakázky starší než okno, odpověď v okně | jen odpověď |
+ * | zpráva starší než okno | není |
  * | jiný zákazník téže firmy | jeho zprávy nejsou |
- * | zakázka přešla od jiného zákazníka, který ji ve zprávě měl | rozhovor nového zákazníka ta zpráva neotevře |
+ * | zakázka přešla na jiného zákazníka | rozhovor nového zákazníka, ne původního |
+ * | zákazník bez místnosti, vymazaný zákazník | prázdná |
  * | cizí firma | 404 |
- * | vymazaný zákazník | prázdná |
- * | složka místnosti | beze změny, bez `about_job` |
  */
 
 uses(CleanDatabase::class);
@@ -57,31 +55,26 @@ beforeEach(function () {
     );
 });
 
-it('bez zprávy, která zakázku nese, je rozhovor ve složce zakázky prázdný', function () {
-    ($this->wrote)('Dobrý den, kdy přijedete?');
-    ($this->about)(Jobs::create($this->scene->company, $this->scene->customerId));
+it('bez zprávy, která zakázku nese, je rozhovor ve složce taky', function () {
+    ($this->wrote)('Ano, termín platí.');
 
-    expect(($this->seen)())->toBe([]);
+    expect(($this->seen)())->toContain(['Ano, termín platí.', 'not_determined']);
 });
 
-it('rozhovor od první zprávy zakázky má obě strany a u každé zprávy, jestli zakázku nese', function () {
-    $other = Jobs::create($this->scene->company, $this->scene->customerId);
-    ($this->wrote)('Dobrý den, píšu poprvé.');
+it('rozhovor je stejný jako ve složce místnosti a u každé zprávy říká, jestli zakázku nese', function () {
     ($this->about)($this->scene->jobId);
     ($this->wrote)('Ano, platí.');
-    ($this->about)($other);
-    ($this->wrote)('To taky.');
-    ($this->about)($this->scene->jobId);
+    ($this->about)(Jobs::create($this->scene->company, $this->scene->customerId));
 
+    $job = Dossiers::of($this->scene->company, CueSubject::JOB, $this->scene->jobId)['recent_messages'];
     $room = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room)['recent_messages'];
 
-    expect(($this->seen)())->toBe([['assistant', 'this'], ['Ano, platí.', 'not_determined'], ['assistant', 'other'], ['To taky.', 'not_determined'], ['assistant', 'this']])
-        ->and(array_column($room, 'body'))->toContain('Dobrý den, píšu poprvé.')
+    expect(array_slice(($this->seen)(), -3))->toBe([['assistant', 'this'], ['Ano, platí.', 'not_determined'], ['assistant', 'other']])
+        ->and(array_map(fn (array $message) => array_diff_key($message, ['about_job' => true]), $job))->toBe($room)
         ->and(array_column($room, 'about_job'))->toBe([]);
 });
 
 it('drží strop počtu zpráv: nejnovější zůstanou', function () {
-    ($this->about)($this->scene->jobId);
     foreach (range(1, Dossier::PER_PART + 1) as $number) {
         ($this->wrote)("Zpráva {$number}");
     }
@@ -93,7 +86,7 @@ it('drží strop počtu zpráv: nejnovější zůstanou', function () {
         ->and(end($seen))->toBe('Zpráva '.(Dossier::PER_PART + 1));
 });
 
-it('zpráva zakázky starší než okno v něm není, odpověď po ní ano', function () {
+it('zpráva starší než okno v rozhovoru není, odpověď po ní ano', function () {
     $old = ($this->about)($this->scene->jobId);
     Dossiers::patchMessage($old, ['created_at' => now()->subDays(Dossier::DAYS + 1)->format('Y-m-d H:i:s.uP')]);
     ($this->wrote)('Omlouvám se, odpovídám až teď.');
@@ -103,24 +96,24 @@ it('zpráva zakázky starší než okno v něm není, odpověď po ní ano', fun
 });
 
 it('zprávy jiného zákazníka ve složce nejsou a zakázku cizí firma nenajde', function () {
-    ($this->about)($this->scene->jobId);
     Rooms::sms($this->scene->company, '+420602999888', 'Píše někdo jiný.');
 
-    expect(($this->seen)())->toBe([['assistant', 'this']])
+    expect(array_column(($this->seen)(), 0))->not->toContain('Píše někdo jiný.')
         ->and(fn () => Dossiers::of(Companies::create('Cizí firma'), CueSubject::JOB, $this->scene->jobId))->toThrow(ModelNotFoundException::class);
 });
 
-it('zakázka přešla na jiného zákazníka: zpráva z místnosti původního jeho rozhovor neotevře', function () {
+it('zakázka přešla na jiného zákazníka: složka ukáže rozhovor nového, ne původního', function (bool $wrote) {
     ($this->about)($this->scene->jobId);
-    $other = $this->scene->otherCustomer()->customerId;
     ($this->wrote)('Ano, platí.');
-    Rooms::sms($this->scene->company, '602111222', 'Dobrý den, mám dotaz k jiné věci.');
+    $other = People::create($this->scene->company, 'Karel Dvořák', '+420602333444');
+    if ($wrote) {
+        Rooms::sms($this->scene->company, '+420602333444', 'Dobrý den, tady Dvořák.');
+    }
     $change = Jobs::run($this->scene->company, new ChangeJobCustomer($this->scene->jobId, $other, Jobs::load($this->scene->company, $this->scene->jobId)->version));
 
     expect($change->ok())->toBeTrue()
-        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, Dossiers::room($this->scene->company, $other))['recent_messages'], 'body'))->toContain('Dobrý den, mám dotaz k jiné věci.')
-        ->and(($this->seen)())->toBe([]);
-});
+        ->and(($this->seen)())->toBe($wrote ? [['Dobrý den, tady Dvořák.', 'not_determined']] : []);
+})->with(['nový zákazník psal' => true, 'nový zákazník místnost nemá' => false]);
 
 it('po výmazu zákazníka ve složce zakázky nezůstane nic z rozhovoru', function () {
     ($this->about)($this->scene->jobId);

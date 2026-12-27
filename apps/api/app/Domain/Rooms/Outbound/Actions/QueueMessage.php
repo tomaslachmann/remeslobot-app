@@ -10,7 +10,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
@@ -99,7 +98,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public bool $heldAsAssistant = false,
         /** Nedoručená zpráva, kterou tahle posílá znovu jinudy ({@see self::ALREADY_RESENT}, #2064). */
         public ?string $resendOf = null,
-        /** Zakázka, o které zpráva mluví (myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. Zakázku jiného zákazníka zpráva neponese. */
+        /** Zakázka, o které zpráva mluví (myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
     ) {}
 
@@ -164,9 +163,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
 
         $message = RoomMessage::query()->create([
             'room_id' => $room->id,
-            // Zakázka, která mezitím přešla na jiného zákazníka, do téhle místnosti nepatří. Přejde-li až po zařazení, převzetí
-            // její dohody nebere ({@see CustomerStop::agreement()}).
-            'job_id' => JobCustomer::jobOf($this->jobId, $room->person_id),
+            'job_id' => $this->jobId,
             'direction' => MessageDirection::Outbound,
             'author_kind' => $this->author,
             'channel' => app(Channels::class)->get($this->channel)->name(),

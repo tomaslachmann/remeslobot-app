@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
+use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
@@ -69,9 +70,10 @@ use Tests\Support\Rules;
  * | totéž, ale myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
  * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
  * | karta z myšlení nad místností | po schválení odejde bez zakázky |
- * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ukáže zprávu i odpověď zákazníka na ni |
- * | zakázka přejde na jiného zákazníka před schválením karty | zpráva původnímu odejde bez zakázky, drží ji jen jeho dohody |
- * | zakázka přejde na jiného zákazníka po zařazení, povolení na ní, zákaz na původním | převzetí ji stáhne, cizí povolení ji nepustí |
+ * | další myšlení nad zakázkou, která zprávu nese | složka zakázky ukáže zprávu (`this`) i odpověď zákazníka |
+ * | zakázka přejde na jiného zákazníka (po zařazení i před schválením karty), zákaz na ní zadaný před převodem i po něm | zákaz drží dál, výsledek úkonu zprávu jmenuje |
+ * | totéž bez dohod | zpráva odejde a zakázku nese |
+ * | zakázka přejde na jiného zákazníka po zařazení, povolení na ní, zákaz na původním | nezařadí se / převzetí ji stáhne, cizí povolení ji nepustí |
  * | zákaz na zakázce o penězích, zákaz na člověku bez tématu, připomínka termínu z myšlení nad zakázkou | zastaví zákaz člověka |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý 3. 11. 2026 10:00 (odchozí zprávy).
@@ -339,7 +341,7 @@ it('zpráva z myšlení nad zakázkou: složka zakázky i místnosti ukáže i o
     $sent = jobScopeMessages($scene);
 
     expect(array_column($sent, 'job_id'))->toBe([$scene->jobId])
-        ->and(array_map(fn (array $message) => [$message['body'], $message['about_job']], Dossiers::of($scene->company, 'job', $scene->jobId)['recent_messages']))
+        ->and(array_slice(array_map(fn (array $message) => [$message['body'], $message['about_job']], Dossiers::of($scene->company, 'job', $scene->jobId)['recent_messages']), -2))
         ->toBe([[$sent[0]->body, 'this'], ['Ano, zítra v devět platí.', 'not_determined']])
         ->and(array_slice(array_column(Dossiers::of($scene->company, 'room', $room)['recent_messages'], 'body'), -2))->toBe([$sent[0]->body, 'Ano, zítra v devět platí.']);
 })->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME])->with(['bez karty' => false, 'schválená karta' => true]);
@@ -360,7 +362,7 @@ function jobScopeMoveJob(Appointments $scene, string $job): void
     expect(Jobs::run($scene->company, new ChangeJobCustomer($job, $other, Jobs::load($scene->company, $job)->version))->ok())->toBeTrue();
 }
 
-it('zakázka přešla na jiného zákazníka před schválením: zpráva původního ji nenese a její dohody o ní nerozhodnou', function (?bool $jobForbids, bool $customerForbids, array $queued) {
+it('zakázka přešla na jiného zákazníka před schválením karty: zpráva původního ji nese dál a rozhodnou zákazy obou', function (?bool $jobForbids, bool $customerForbids, bool $queued) {
     GrantedAreas::install(messages: false);
     [$scene] = jobScopeQueue('2026-11-09 10:00');
     $job = jobScopeMovable($scene);
@@ -374,12 +376,34 @@ it('zakázka přešla na jiného zákazníka před schválením: zpráva původn
 
     jobScopeApprove($scene);
 
-    expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe($queued);
+    expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe($queued ? [$job] : []);
 })->with([
-    'bez dohod' => [null, false, [null]],
-    'zákaz na zakázce, která už je jiného' => [true, false, [null]],
-    'povolení na ní nepřebije zákaz původního zákazníka' => [false, true, []],
+    'bez dohod' => [null, false, true],
+    'zákaz na zakázce, která už je jiného' => [true, false, false],
+    'povolení na ní nepřebije zákaz původního zákazníka' => [false, true, false],
 ]);
+
+it('zákaz na zakázce drží zprávu o ní i po převodu na jiného zákazníka a řemeslník se to dozví', function (bool $banFirst, bool $card) {
+    $card ? GrantedAreas::install(messages: false) : GrantedAreas::install();
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    $job = jobScopeMovable($scene);
+    if ($card) {
+        jobScopeApprove($scene);
+    }
+    $steps = [
+        fn () => Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => true]),
+        fn () => jobScopeMoveJob($scene, $job),
+    ];
+    foreach ($banFirst ? $steps : array_reverse($steps) as $step) {
+        $step();
+    }
+    $note = CompanyContext::run($scene->company->id, fn () => app(StoppedQueue::class)->note());
+
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(jobScopeMessages($scene)[0])->job_id->toBe($job)->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::AGREEMENT_FORBIDS)
+        ->and($note)->toContain('prosím o fotky podlahy');
+})->with(['zákaz před převodem' => true, 'zákaz po převodu' => false])->with(['bez karty' => false, 'schválená karta' => true]);
 
 it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zprávu původního při převzetí nepustí', function (bool $moved, OutboundStatus $status) {
     GrantedAreas::install();

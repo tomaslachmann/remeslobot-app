@@ -438,6 +438,11 @@ Jedna práce nebo materiál v ceníku s jednotkou a cenou („pokládka vinylu, 
 _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
+**Ceník z fotky**:
+Položky, které parťák přečetl z fotky faktury nebo nabídky, kterou řemeslník sám vydal. Zapíšou se nepotvrzené a řemeslník je potvrdí najednou jednou kartou s jedním podpisem; do té doby neplatí. Co nejde přečíst, se nezapíše a parťák se zeptá. Účtenka ani faktura za nákup sem nepatří, z těch je náklad. Dokud je cena z fotky, nese položka v šuplíku i po potvrzení štítek „z fotky“.
+_Kód_: PricePhotoReader, původ `photo`
+_Avoid_: import ceníku, sken
+
 **Jednotka**:
 V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, kterou jde běžně přepočítat, parťák ji přepočte a řekne to; když ji přepočítat nejde, zeptá se, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V Zápisníku je jednotka nepovinná, ze stejného seznamu, a na doklad se nepřenáší.
 _Kód_: Unit

@@ -48,7 +48,7 @@ use Tests\Support\Subscriptions;
  * | Dohoda | Potvrzení přijetí |
  * |---|---|
  * | výchozí „jednej sama“ | odejde a řemeslník dostane jedno oznámení s textem zprávy |
- * | „jednej sama“ o potvrzení, nebo o zprávách | odejde, oznámení ne |
+ * | k tomu „nedávej vědět“ o potvrzení, nebo o zprávách (zúžená dohoda o komunikaci) | odejde, oznámení ne |
  * | „zeptej se“ o potvrzení, o zprávách, ve všem, u tohohle zákazníka, nebo žádná dohoda | jen karta; po schválení odejde |
  * | o zprávách „zeptej se“, potom o potvrzení „jednej sama“ | odejde: platí poslední slovo |
  * | „zeptej se“ u jiného zákazníka | odejde |
@@ -150,8 +150,8 @@ it('výchozí dohoda: potvrzení odejde bez ptaní a řemeslník dostane jedno o
         ->and(receiptDelivered($this->company, $this->customer['room']))->toBe(OutboundStatus::Sent);
 });
 
-it('„jednej sama“: potvrzení odejde a oznámení řemeslník nedostane', function (string $area) {
-    receiptAgree($this->company, 'act', $area, $this->agreed[$area]);
+it('k výchozí dohodě „o zprávách, které píšeš sama, mi nedávej vědět“: potvrzení odejde a oznámení řemeslník nedostane', function (string $area) {
+    Rules::agreeInitiatedNotify($this->company, 'log', $area);
 
     receiptThinking($this->company, $this->customer['room']);
 

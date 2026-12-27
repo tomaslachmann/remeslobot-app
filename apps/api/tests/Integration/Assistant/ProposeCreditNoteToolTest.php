@@ -170,6 +170,20 @@ it('faktura se slevou: výpis jmenuje řádek slevy a řekne, jak ho opravit; ce
         ->and($whole)->toBe([($this->pending)('-4 700 Kč'), false]);
 });
 
+it('faktura se slevou po dobropisu půlky práce i půlky slevy: výpis řekne, co zbývá z položky i z řádku slevy', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    DocumentDrafts::withDocumentDetails($company);
+    $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
+    // 4 h po 650 Kč a půlka slevy 500 Kč: −2 600 + 250.
+    expect(CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '4'), CreditNotes::quantity(2, '0.5')], -235000)->ok())->toBeTrue();
+
+    [[$listing]] = ($this->call)([]);
+
+    expect($listing)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 0.5 paušál za -250 Kč.');
+});
+
 it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblastí; souhlas s podpisem vystaví −650 Kč', function (bool $granted) {
     GrantedAreas::install($granted);
     ($this->issueInvoice)();

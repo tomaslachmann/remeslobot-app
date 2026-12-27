@@ -4,6 +4,7 @@ namespace App\Domain\Subscriptions;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Arrears\Notices\AlreadyRestricted\AlreadyRestrictedNotice;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
 use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
@@ -11,6 +12,7 @@ use App\Domain\Subscriptions\Arrears\Notices\Failed\FailedNotice;
 use App\Domain\Subscriptions\Arrears\Notices\Overdue\OverdueNotice;
 use App\Domain\Subscriptions\Arrears\Notices\Restored\RestoredNotice;
 use App\Domain\Subscriptions\Arrears\Notices\Restricted\RestrictedNotice;
+use App\Domain\Subscriptions\Arrears\Notices\TrialEnded\TrialEndedNotice;
 use App\Domain\Subscriptions\Arrears\UnpaidSubscriptionsCommand;
 use App\Domain\Subscriptions\Events\ArrearsNotified;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
@@ -46,7 +48,7 @@ final class SubscriptionsServiceProvider extends ServiceProvider
 
     public const string BILLING_PERIODS = 'subscriptions.billing_periods';
 
-    /** Věty o nezaplaceném předplatném ({@see ArrearsNotice}). */
+    /** Věty o nezaplaceném předplatném a konci zkušebního období ({@see ArrearsNotice}). */
     public const string ARREARS_NOTICES = 'subscriptions.arrears_notices';
 
     /** Tarif a období platby nové firmy ({@see StartSubscription::forNewCompany()}): jediný tarif, měsíční platba. */
@@ -73,7 +75,7 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         BillingPeriods::bind($this->app, self::BILLING_PERIODS);
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
-        $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
+        $this->app->tag([TrialEndedNotice::class, FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, AlreadyRestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
         ArrearsNoticeKinds::bind($this->app, self::ARREARS_NOTICES);
 
         $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class, OverageCapChanged::class], EventsServiceProvider::TYPES);

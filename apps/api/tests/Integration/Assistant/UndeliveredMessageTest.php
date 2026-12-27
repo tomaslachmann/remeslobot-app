@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -21,6 +22,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
@@ -50,6 +52,8 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\Undelivered;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\InvoiceReminders;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -479,6 +483,25 @@ it('nedoručená s cenou nabídky: jiným kanálem odejde, jen dokud cena platí
         expect(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     }, ReplyClaims::NO_LONGER_HOLDS],
 ]);
+
+// Zakladatel 25. 12. 2026 k faktuře (#2448): „Stejně jako u nabídky (Doporučeno)“.
+it('nedoručená se zůstatkem faktury: jiným kanálem odejde, jen dokud zůstatek platí', function (?int $paid) {
+    [$company, $customer] = Undelivered::shop();
+    Issuing::bankAccount($company);
+    $invoice = InvoiceReminders::issued($company, Jobs::create($company, $customer['person']));
+    $failed = Undelivered::message($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['body' => 'Faktura 2026000001 je na 12 400 Kč.', 'claims' => [['kind' => 'invoice', 'invoice_id' => $invoice, 'stated' => ['outstanding' => '12 400 Kč']]]]);
+    if ($paid !== null) {
+        expect(CompanyActions::run($company, new RecordManualPayment($invoice, $paid), actor: Outbound::tradesman($company))->ok())->toBeTrue();
+    }
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ...($paid === null ? [] : [ReplyTurns::silent()])]);
+
+    expect(array_map(fn (RoomMessage $message) => $message->body, undeliveredOwn($company, $customer['room'])))->toBe($paid === null ? ['Faktura 2026000001 je na 12 400 Kč.'] : []);
+    if ($paid !== null) {
+        expect(ReplyTurns::results($model)[0])->toBe([sprintf(UndeliveredResend::OUTDATED, InvoiceClaim::OUTDATED), true]);
+    }
+})->with(['beze změny' => [null], 'zapsaná platba' => [500000]]);
 
 // Zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“: tvrzení jde s kartou až ke zprávě a cena se ověří před odesláním.
 it('nedoručená s cenou nabídky přes kartu: po schválení odejde, jen když řemeslník nabídku mezitím nezměnil', function (bool $edited, OutboundStatus $status, ?string $reason) {

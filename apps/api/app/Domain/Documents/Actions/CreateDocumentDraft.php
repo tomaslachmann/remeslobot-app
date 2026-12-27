@@ -13,6 +13,7 @@ use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 
 /**
@@ -24,7 +25,8 @@ use App\Domain\People\Merge\UnmergedPerson;
  * který to dovolí ({@see DocumentType::allowsWithoutJob()}, jinak `job_required`); sloučený člověk se odmítne kódem
  * `person_merged` jako u jiných zápisů přes člověka. Typ, který opravuje jiný doklad (dobropis), musí odkazovat na
  * vystavený doklad opravovaného typu se stejným zařazením (táž zakázka, nebo týž člověk); ostatní typy na nic
- * neodkazují. K vymazanému člověku (`person_erased`) jde založit jen koncept, který opravuje jeho vystavený doklad (#297).
+ * neodkazují. K vymazanému člověku ani k jeho zakázce (`person_erased`) nejde založit nic než koncept, který opravuje jeho
+ * vystavený doklad (#297): nevystavené koncepty mu výmaz smazal (#1570).
  */
 final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeForUser
 {
@@ -64,10 +66,12 @@ final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeF
         if (($this->jobId === null) === ($this->personId === null)) {
             throw new Rejection('owner_required', 'Doklad musí patřit buď zakázce, nebo člověku, ne oběma a ne nikomu.');
         }
-        if ($this->jobId !== null) {
-            return ['job_id' => AggregateLookup::find(Job::class, $this->jobId)->id, 'person_id' => null];
-        }
         // Opravit vystavený doklad jde i po výmazu zákazníka (#297): odběratele dá snímek opravovaného dokladu, ne člověk.
+        if ($this->jobId !== null) {
+            $job = $type->corrects() === null ? JobCustomer::shareForText($this->jobId) : AggregateLookup::find(Job::class, $this->jobId);
+
+            return ['job_id' => $job->id, 'person_id' => null];
+        }
         $person = $type->corrects() === null ? UnmergedPerson::share((string) $this->personId) : UnmergedPerson::shareEvenErased((string) $this->personId);
         if (! $type->allowsWithoutJob()) {
             throw new Rejection('job_required', 'Tenhle typ dokladu patří vždy k zakázce.');

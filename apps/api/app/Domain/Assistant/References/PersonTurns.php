@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\References;
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Company\Membership;
-use App\Domain\Documents\Document;
 use App\Domain\Jobs\PersonErasure\JobTenure;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Proposals\PersonErasure\References\CardReference;
@@ -97,8 +96,8 @@ final readonly class PersonTurns
     }
 
     /**
-     * Zakázky `$jobIds` a věci, které s nimi přecházejí na jiného zákazníka: nabídky a dokumenty ({@see ReferencesOfJobs},
-     * stejně jako u návrhů), termíny a doklady zakázky.
+     * Zakázky `$jobIds` a věci, které s nimi přecházejí na jiného zákazníka: nabídky, doklady a dokumenty
+     * ({@see ReferencesOfJobs}, stejně jako u návrhů) a termíny zakázky.
      *
      * @param  list<string>  $jobIds
      * @return list<string>
@@ -108,10 +107,8 @@ final readonly class PersonTurns
         $things = array_map(fn (CardReference $reference): array => $reference instanceof ReferencesOfJobs ? $reference->idsOfJobs($jobIds) : [], $this->things->all());
         /** @var list<string> $appointments */
         $appointments = Appointment::query()->whereIn('job_id', $jobIds)->orderBy('id')->pluck('id')->all();
-        /** @var list<string> $documents */
-        $documents = Document::query()->whereIn('job_id', $jobIds)->orderBy('id')->pluck('id')->all();
 
-        return array_merge($jobIds, $appointments, $documents, ...$things);
+        return array_merge($jobIds, $appointments, ...$things);
     }
 
     /** @return list<array{list<string>, InvocationPeriod}> */

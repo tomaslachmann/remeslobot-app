@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\DraftHandoverProtocol\HandoverSources;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftTarget;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
@@ -28,6 +29,7 @@ use App\Domain\Drawer\Records\Jobs\JobAcceptedQuotes;
 use App\Domain\Drawer\Records\Jobs\JobInvoiceDraft;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\Job;
@@ -76,7 +78,8 @@ use Tests\Support\Quotes;
  * | karta platby a storna | bez „od …“ a bez „člověk bez jména a kontaktu“: doklad určuje číslo |
  * | nová faktura k jeho zakázce | nevznikne ani koncept; výsledek řekne, co nejde a že jde faktura bez zakázky na nového zákazníka z nově zadaných údajů |
  * | `job_work_balance` u jeho zakázky | nic nespočítá a řekne, kolik dokladů v tom chybí; detail zakázky v aplikaci částky má dál |
- * | rozdělaný koncept faktury jeho zakázky (`invoice_id`, čtení zakázky) | Bára nedostane položky ani radu poslat ho znovu |
+ * | rozdělaný koncept faktury jeho zakázky (`invoice_id`, čtení zakázky) | výmaz ho smazal (#1570), Bára ho nenajde |
+ * | koncept psaný pro předchozího zákazníka, který u jeho zakázky zůstal | Bára nedostane položky ani radu poslat ho znovu |
  * | podklady protokolu jeho zakázky | bez položek přijaté nabídky |
  * | upomínka k jeho nezaplacené faktuře | tah nad zakázkou se nespustí, složka fakturu nenese, nic nevznikne ani neodejde |
  */
@@ -264,6 +267,9 @@ it('rozdělaný koncept faktury, vyfakturovanou částku ani položky přijaté 
     $company = $this->scene->company;
     $draft = DocumentDrafts::create($company, job: $this->job);
     BlindFake::knows($draft, 'koncept z přípravy testu; Bára ho má z dřívějšího výsledku propose_invoice');
+    $kept = DocumentDrafts::create($company);
+    BlindFake::knows($kept, 'koncept předchozího zákazníka z přípravy testu; Bára ho má z dřívějšího výsledku propose_invoice');
+    expect(CompanyActions::run($company, new ChangeJobCustomer((string) DocumentDrafts::load($company, $kept)->job_id, $this->person, 1))->ok())->toBeTrue();
     $quote = CompanyActions::string(CompanyActions::run($company, new CreateQuote($this->job, Quotes::content('Obklad koupelny')))->data['quote_id'] ?? null, 'Nabídka nevznikla.');
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     Quotes::setState($company, $quote, Quote::ACCEPTED);
@@ -279,6 +285,6 @@ it('rozdělaný koncept faktury, vyfakturovanou částku ani položky přijaté 
     $input = ['invoice_id' => $draft, 'version' => 999, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
 
     expect($read())->toBe([[], false])
-        ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input]))->toBe([[InvoiceJob::ERASED, true]])
+        ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input], [ProposeInvoiceTool::NAME, [...$input, 'invoice_id' => $kept]]))->toBe([[InvoiceDraftTarget::NOT_FOUND, true], [InvoiceJob::ERASED, true]])
         ->and(($this->cards)())->toBe([]);
 });

@@ -27,7 +27,8 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * Šev 1 (#1570, díl „doklady“): redakce vstupů příkazů dokladů přes `ErasePerson`. Doklad sám se výmazem nemění.
+ * Šev 1 (#1570, díl „doklady“): redakce vstupů příkazů dokladů přes `ErasePerson`. Vystavený doklad se výmazem nemění,
+ * nevystavený koncept zmizí (`ErasePersonDraftsTest`).
  *
  * | Vstup příkazu | Po výmazu zákazníka |
  * |---|---|

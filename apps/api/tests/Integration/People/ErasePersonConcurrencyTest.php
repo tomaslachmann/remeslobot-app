@@ -5,6 +5,8 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Documents\Actions\ReviseInvoiceDraft;
+use App\Domain\Documents\Document;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
@@ -21,6 +23,9 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Contacts\ContactQuestions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\DraftRevisions;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
@@ -44,6 +49,8 @@ use Tests\Support\Rules;
  * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí `person_erased`, popis se nevrátí ani nezůstane ve vstupu příkazu |
  * | odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, během výmazu | počká a důvod se do vstupu příkazu neuloží |
  * | úprava dokumentu během výmazu zákazníka | počká a skončí `person_erased`, název se do vstupu příkazu neuloží |
+ * | nový koncept faktury a úprava konceptu během výmazu zákazníka | počkají a skončí `person_erased`, položky se do vstupu příkazu neuloží |
+ * | vystavení drží koncept, na který výmaz čeká | výmaz počká, vystavený doklad zůstane |
  * | záznam Zápisníku o člověku během výmazu | počká a skončí `person_erased`, text se do vstupu příkazu neuloží |
  * | výmaz, zatímco se k záznamu o člověku doplňuje další | počká a smaže záznam i s oběma vazbami |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
@@ -72,6 +79,8 @@ const ERASURE_SCRIPT = <<<'PHP'
         'cost_text' => new App\Domain\Costs\Actions\CorrectCost($argv[4], 1, description: 'cesta k Horákové, druhá'),
         'quote_decline' => new App\Domain\Quotes\Actions\DeclineQuote($argv[4], '0190a000-0000-7000-8000-000000000002', 'Horáková na to nemá.'),
         'paper_edit' => new App\Domain\Papers\Actions\EditPaper($argv[4], 1, title: 'Záruka Horáková'),
+        'invoice_draft' => new App\Domain\Documents\Actions\CreateDocumentDraft($argv[4], 'invoice'),
+        'invoice_lines' => new App\Domain\Documents\Actions\ReviseInvoiceDraft($argv[4], 2, [new App\Domain\Documents\Drafts\DraftLine('Dlažba Horáková', '1', App\Domain\Units\Unit::Piece, 10000, null, 'said', null, false)]),
         'note' => new App\Domain\Notebook\Actions\AddNotebookEntry('Nápady', 'Horáková chce plot', null, null, null, 'conversation', personIds: [$id]),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
@@ -401,4 +410,47 @@ it('výmaz počká na zápis, který k témuž záznamu Zápisníku právě dopl
     expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
         ->and($owner->table('notebook_entries')->count())->toBe(0)
         ->and($owner->table('notebook_entry_people')->count())->toBe(0);
+});
+
+it('nový koncept faktury a úprava konceptu souběžné s výmazem zákazníka počkají a odmítnou se', function (string $action) {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id);
+    $draft = Issuing::draft($company, [DraftRevisions::line()], DocumentDrafts::create($company, job: $job));
+
+    // Koncept výmaz smaže; úprava ho už přečetla a čeká na zákazníka dřív, než by koncept zamkla (jinak deadlock).
+    $results = erasureRace($company->id, $id, [$action], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $action === 'invoice_draft' ? $job : $draft, function ($owner) use ($draft): void {
+        $owner->statement("set local lock_timeout = '500ms'");
+        $owner->table('document_lines')->where('document_id', $draft)->delete();
+        $owner->table('documents')->where('id', $draft)->delete();
+    });
+
+    expect(array_column($results, 'code'))->toBe(['person_erased'])
+        ->and(DB::connection(Connections::OWNER)->table('documents')->count())->toBe(0);
+    if ($action === 'invoice_lines') {
+        $inputs = DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', ReviseInvoiceDraft::class)->orderBy('id')->pluck('input');
+        expect(json_decode($inputs->last(), true)['lines'])->toBeNull();
+    }
+})->with(['invoice_draft', 'invoice_lines']);
+
+it('výmaz počká na rozběhnuté vystavení konceptu a vystavený doklad nechá', function () {
+    [$company] = Companies::two();
+    // Řada faktur už existuje, vystavení z ní vezme další číslo.
+    DocumentDrafts::take($company);
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $draft = Issuing::draft($company, [DraftRevisions::line()], DocumentDrafts::create($company, job: Jobs::create($company, $id)));
+
+    $results = erasureRace($company->id, $id, ['erase'],
+        fn ($owner) => $owner->select('select id from documents where id = ? for no key update', [$draft]),
+        whileWaiting: function ($owner) use ($draft): void {
+            $owner->statement('set local session_replication_role = replica');
+            $owner->update('update documents set '.DocumentDrafts::issued(['series_id' => '(select id from number_series limit 1)', 'number' => '2']).' where id = ?', [$draft]);
+        });
+
+    expect(array_column($results, 'outcome'))->toBe(['ok'])
+        ->and(DocumentDrafts::load($company, $draft)->state)->toBe(Document::ISSUED)
+        ->and(DraftRevisions::stored($company, $draft))->toHaveCount(1);
 });

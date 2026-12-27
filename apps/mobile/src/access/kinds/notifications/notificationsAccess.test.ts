@@ -2,10 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /* Napojení na `expo-notifications` (#304): nativní token zařízení, událost o něm a sestavení bez oznámení. */
 
-const native = vi.hoisted(() => ({ status: 'granted', listener: null as ((token: { data: string }) => void) | null, removed: 0 }));
+const native = vi.hoisted(() => ({ status: 'granted', listener: null as ((token: { data: string }) => void) | null, removed: 0, tokenReads: 0 }));
 vi.mock('expo-notifications', () => ({
   getPermissionsAsync: async () => ({ granted: native.status === 'granted', status: native.status }),
-  getDevicePushTokenAsync: async () => ({ type: 'ios', data: 'apns-1' }),
+  requestPermissionsAsync: async () => ({ granted: native.status === 'granted', status: native.status }),
+  getDevicePushTokenAsync: async () => {
+    native.tokenReads++;
+
+    return { type: 'ios', data: 'apns-1' };
+  },
   addPushTokenListener: (listener: (token: { data: string }) => void) => {
     native.listener = listener;
 
@@ -17,7 +22,7 @@ const load = () => import('./notificationsAccess');
 
 beforeEach(() => {
   vi.resetModules();
-  Object.assign(native, { status: 'granted', listener: null, removed: 0 });
+  Object.assign(native, { status: 'granted', listener: null, removed: 0, tokenReads: 0 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -34,6 +39,17 @@ it('token dá jen telefon s povolenými oznámeními', async () => {
 
   native.status = 'denied';
   expect(await phonePush.token()).toBeNull();
+});
+
+it('po povolení si řekne o token, po odmítnutí ne', async () => {
+  const { notificationsAccess } = await phone();
+  native.status = 'denied';
+  expect(await notificationsAccess.request()).toBe('denied');
+  expect(native.tokenReads).toBe(0);
+
+  native.status = 'granted';
+  expect(await notificationsAccess.request()).toBe('granted');
+  expect(native.tokenReads).toBe(1);
 });
 
 it('nezeptaný telefon není odmítnutý', async () => {

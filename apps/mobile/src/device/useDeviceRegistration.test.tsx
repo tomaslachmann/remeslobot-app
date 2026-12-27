@@ -29,7 +29,9 @@ function Registered() {
 /** Přihlášený telefon s klíčem; `failures` PUT registrace selže tolikrát po sobě. Token hlásí po každém čtení jako skutečný telefon. */
 async function phone(failures: number, token: string | null = null) {
   const push = { token, listeners: new Set<(token: string) => void>() };
-  const report = () => push.token !== null && push.listeners.forEach((listener) => listener(push.token as string));
+  // Strop hlášení: registrace, která by se tokenem spouštěla dokola, test shodí počtem, ne zaseknutím.
+  let reports = 0;
+  const report = () => push.token !== null && ++reports <= 10 && push.listeners.forEach((listener) => listener(push.token as string));
   let left = failures;
   const fake = fakeServices(() => (left-- > 0 ? 'network' : { status: 200, body: { id: 'device-1' } }));
   fake.services.signer = { supported: true, publicKey: async () => 'spki-1', sign: async () => 'sig' };
@@ -113,6 +115,18 @@ it('oznámení povolená nebo vypnutá v nastavení telefonu se projeví po náv
   await foreground();
 
   expect(tokens()).toEqual([null, 'apns-1', null]);
+});
+
+it('odchod do pozadí o token nežádá, zeptá se až návrat', async () => {
+  const { tokens, push } = await phone(0);
+  push.token = 'apns-1';
+  await act(async () => focusManager.setFocused(false));
+  await settle();
+  expect(tokens()).toEqual([null]);
+
+  await act(async () => focusManager.setFocused(true));
+  await settle();
+  expect(tokens()).toEqual([null, 'apns-1']);
 });
 
 it('registrace s tokenem, která neprošla, se neopakuje dokola; počká na návrat do popředí', async () => {

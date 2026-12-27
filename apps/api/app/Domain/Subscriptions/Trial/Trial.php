@@ -2,13 +2,15 @@
 
 namespace App\Domain\Subscriptions\Trial;
 
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\EndTrial;
 use App\Domain\Subscriptions\CalendarMonth;
+use App\Domain\Subscriptions\Subscription;
 use Carbon\CarbonImmutable;
 
 /**
  * Zkušební období (CONTEXT: Zkušební období): měsíc zdarma s limitem 30 minut hovorů, které
  * parťák vyřídí (vize §9 pro veřejný launch, spec #1). Jeho konec převádí firmu do úsporného
- * režimu (#316).
+ * režimu ({@see EndTrial}, #316).
  */
 final class Trial
 {
@@ -18,5 +20,16 @@ final class Trial
     public static function endsAt(CarbonImmutable $start): CarbonImmutable
     {
         return CalendarMonth::after($start);
+    }
+
+    /**
+     * Skončilo do `$now` zkušební období firmě, která předplatné nemá? Kdo aspoň jednou zaplatil, předplatné má. Komu
+     * platba neprošla, tomu běží lhůty nezaplaceného předplatného a úsporný režim začne až po nich (#320).
+     */
+    public static function endedWithoutSubscription(Subscription $subscription, CarbonImmutable $now): bool
+    {
+        return $subscription->trial_ends_at?->lessThanOrEqualTo($now) === true
+            && $subscription->last_paid_at === null
+            && $subscription->payment_failed_at === null;
     }
 }

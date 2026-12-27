@@ -8,6 +8,7 @@ use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
+use App\Domain\Subscriptions\Arrears\Notices\NoticeOccasion;
 use Closure;
 
 /**
@@ -25,9 +26,14 @@ final readonly class CappedNotice implements ArrearsNotice
         return self::NAME;
     }
 
+    public function occasion(): NoticeOccasion
+    {
+        return NoticeOccasion::Paid;
+    }
+
     public function sentence(Company $company, ?Arrears $arrears): ?Closure
     {
-        if ($arrears !== null || $this->cap->state($company->id) !== SpendingCapState::Hard) {
+        if ($this->cap->state($company->id) !== SpendingCapState::Hard) {
             return null;
         }
 

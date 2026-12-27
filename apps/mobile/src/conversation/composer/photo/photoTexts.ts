@@ -13,7 +13,7 @@ export const photoTexts = {
     sending: 'Posílám fotku…',
     remove: 'Odebrat fotku',
     /** Ťuknutí na kartu návrhu, když je přiložená fotka: odpověď na kartu fotku nést neumí. */
-    beforeCard: 'Nejdřív fotku pošli, nebo ji odeber. Pak odpovíš na kartu.',
+    beforeCard: 'K téhle odpovědi fotku přidat nejde. Pošli ji zvlášť, nebo ji odeber.',
   },
   unreadable: 'Fotku se nepodařilo načíst. Odeber ji a přidej znovu.',
   tooLarge: 'Fotka je větší než 20 MB. Odeber ji a vyber menší.',

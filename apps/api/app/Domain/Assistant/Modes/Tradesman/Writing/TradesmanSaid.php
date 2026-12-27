@@ -160,8 +160,8 @@ final readonly class TradesmanSaid
         $ids = array_map(fn (ConversationEntry $entry): string => $entry->id, $entries);
         $cards = [];
         foreach ($ids === [] ? [] : Proposal::query()->whereIn('answer->'.Answer::ENTRY, $ids)->orderBy('id')->get() as $card) {
-            $entryId = $card->answer[Answer::ENTRY] ?? null;
-            if (is_string($entryId)) {
+            $entryId = Answer::entryOf($card->answer ?? []);
+            if ($entryId !== null) {
                 $cards[$entryId][] = $card;
             }
         }

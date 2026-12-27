@@ -17,6 +17,12 @@ final class InvocationKeys
         return implode(':', [$operation, $messageId, ...$parts]);
     }
 
+    /** Zpráva z klíče {@see self::fromMessage()}; u klíče jiného tvaru to zpráva není, ověří ji ten, kdo ji čte. */
+    public static function messageId(string $key): ?string
+    {
+        return explode(':', $key, 3)[1] ?? null;
+    }
+
     /** Klíč příkazu `$invocationId`, nebo `null`, když ho nemá nebo záznam není. Čte ve firmě z `CompanyContext::run()` volajícího. */
     public static function of(string $invocationId): ?string
     {

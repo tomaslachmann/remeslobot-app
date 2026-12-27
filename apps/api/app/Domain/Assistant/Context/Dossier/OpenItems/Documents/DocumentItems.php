@@ -9,6 +9,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;

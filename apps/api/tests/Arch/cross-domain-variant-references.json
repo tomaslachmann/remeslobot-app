@@ -216,7 +216,6 @@
         "app/Domain/Drawer/Searches/DrawerSearch.php": {"Assistant/Subjects/DrawerSearch": ["name"]},
         "app/Domain/Drawer/Sections/Agreements/Agreements.php": {"Proposals/Commands/AgreeRule": ["name"], "Rules/Kinds/Autonomy": ["used", "used"]},
         "app/Domain/Drawer/Sections/Agreements/FixedBoundaries.php": {"Rooms/Outbound/Limits/Initiated": ["used"]},
-        "app/Domain/Drawer/Sections/Money/Debtors.php": {"Assistant/Context/Dossier/OpenItems/Documents": ["used"]},
         "app/Domain/Email/Ses/Status/SesStatusReceipts.php": {"Rooms/Channels/Email": ["used"]},
         "app/Domain/Evals/Kinds/ChangeSentence/ChangeSentencePlay.php": {"Assistant/Modes/Tradesman": ["used"]},
         "app/Domain/Evals/Kinds/Turn/Fixtures/Changes/ChangesFixture.php": {"Conversation/Kinds/ProposalRef": ["name"]},

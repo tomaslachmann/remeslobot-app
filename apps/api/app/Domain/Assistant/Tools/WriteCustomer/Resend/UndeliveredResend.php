@@ -38,7 +38,7 @@ use Carbon\CarbonImmutable;
  * zprávy), s jejími tvrzeními a tématem. Model text nepíše a `text` z volání se nebere, takže tudy jiný text neodejde.
  * Kontrola tvrzení se proto nepouští: znění už jednou prošlo cestou zprávy Báry (kontrola, šablona, nebo souhlas
  * řemeslníka) a odešlo; nové v něm není nic. Výjimka je cena nabídky, kterou řemeslník mezitím upravuje nebo
- * změnil: ta už oporu nemá a zpráva s ní znovu neodejde ({@see ReplyClaims::lostSupport()}).
+ * změnil, a zůstatek faktury, který se změnil platbou: ty už oporu nemají a zpráva s nimi znovu neodejde ({@see ReplyClaims::lostSupport()}).
  *
  * Jestli ji chtěl poslat řemeslník, řekne z jeho slov táž otázka kontrole jako u nové zprávy ({@see AsksCheck}, #2064; zakladatel
  * 23. 12. 2026: „Odejít hned, je to můj pokyn (Doporučeno)“): jen odpověď, nálezy se neberou ({@see ClaimCheck::answersOnly()}).

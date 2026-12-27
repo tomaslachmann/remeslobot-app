@@ -42,20 +42,32 @@ final class Rechecks extends NamedRegistry
      */
     public function holdsAgain(RoomMessage $message): bool
     {
-        $recheck = $message->status === OutboundStatus::Withdrawn ? $this->find((string) $message->status_reason) : null;
-
-        return $recheck !== null && ! $recheck->askOnRetry() && ($recheck instanceof HoldsAgain ? $recheck->holdsAgain($message) : $recheck->stillValid($message));
+        return $this->withoutQuestion($message) !== null && $this->whyStale($message) === null;
     }
 
     /**
      * Stáhlo zprávu `$message` přeověření bez otázky „Poslat i tak?“ a její obsah pořád neplatí? Taková neodejde ani
-     * s novým souhlasem řemeslníka: přeověření by ji stáhlo znovu.
+     * s novým souhlasem řemeslníka: přeověření by ji stáhlo znovu. Vrátí proč, větou pro kartu; jinak `null`.
      */
-    public function stillStale(RoomMessage $message): bool
+    public function whyStale(RoomMessage $message): ?string
+    {
+        $recheck = $this->withoutQuestion($message);
+        if ($recheck instanceof HoldsAgain) {
+            return $recheck->whyNotAgain($message);
+        }
+        if ($recheck === null || $recheck->stillValid($message)) {
+            return null;
+        }
+
+        return $recheck instanceof ExplainsStop ? $recheck->whyNotSent() : HoldsAgain::STALE;
+    }
+
+    /** Přeověření, které zprávu `$message` stáhlo a na „Poslat i tak?“ se neptá; jinak `null`. */
+    private function withoutQuestion(RoomMessage $message): ?Recheck
     {
         $recheck = $message->status === OutboundStatus::Withdrawn ? $this->find((string) $message->status_reason) : null;
 
-        return $recheck !== null && ! $recheck->askOnRetry() && ! $this->holdsAgain($message);
+        return $recheck === null || $recheck->askOnRetry() ? null : $recheck;
     }
 
     protected function kind(): string

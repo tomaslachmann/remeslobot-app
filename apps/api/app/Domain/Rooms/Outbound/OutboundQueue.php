@@ -57,6 +57,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $references['link']->ref ?? null,
             $message->content->heldAsAssistant(),
             $references['resend_of'] ?? null,
+            $message->jobId,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

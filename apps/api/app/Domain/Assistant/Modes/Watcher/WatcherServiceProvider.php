@@ -118,7 +118,7 @@ final class WatcherServiceProvider extends ServiceProvider
         // Opačný směr: dohoda, podle které řemeslník třikrát za sebou zahodil krok, se sama vypne (#1219).
         $this->app->tag([RememberRejectedKind::class, DisableRejectedAgreement::class], self::CUE_PREPARATIONS);
         // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `NightGuard` je první: v noci
-        // nerozhoduje žádná jiná stráž, takže ani kód po jejím verdiktu řemeslníkovi nic nepošle (#2472). `CollisionRetryGuard` hned po ní: závěrečná
+        // jiná stráž rozhoduje jen o podnětu z karty, kterou řemeslník právě rozhodl (#2480), takže ani kód po jejím verdiktu mu sám od sebe nic nepošle (#2472). `CollisionRetryGuard` hned po ní: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah

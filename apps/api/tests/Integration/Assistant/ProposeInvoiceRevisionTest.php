@@ -75,6 +75,9 @@ use Tests\Support\Proposals;
  * | neznámé, cizí invoice_id nebo invoice_id dobropisu | nic se nezmění, Bára dostane, že fakturu nenajde |
  * | obnovený tah úpravy | tatáž karta a částka i s konceptem, druhá verze se nezapíše |
  * | obnovený tah po vystavení | výsledek koncept nenese |
+ * | řádek konceptu na položku mezitím vyřazenou z ceníku (#524), opis nebo nová cena | řádek zůstane se svou cenou (i řečenou dřív) a sazbou; nová cena je řečená |
+ * | nový odkaz na vyřazenou položku (i druhý řádek na tutéž) nebo jiná jednotka u jejího řádku | nic se nezmění; Bára dostane důvod |
+ * | víc řádků konceptu na tutéž vyřazenou položku | `RetiredItemLinesTest` |
  */
 
 uses(CleanDatabase::class);
@@ -282,6 +285,86 @@ it('opis výsledku beze změny (položka ceníku i volná): verze se neposune a 
     expect([$text, $error])->toBe([($this->pending)(2220000)."\n\n".($this->facts)($id), false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 2, 'prices' => [35000, 1800000]]])
         ->and(($this->cards)())->toBe([['pending', 2220000]]);
+});
+
+it('řádek konceptu na vyřazenou položku ceníku drží při úpravě větou svou cenu i sazbu, nová cena je řečená (#524)', function () {
+    $company = $this->scene->company;
+    PriceList::vatPayer($company, true);
+    $item = (string) PriceList::add($company, vatCode: 'standard')->data['item_id'];
+    PriceList::confirm($company, $item);
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára ji má z hledání');
+    // Dva řádky na tutéž položku se stejným názvem: s cenou ceníku a s řečenou; rozliší je jen cena.
+    $listed = ['name' => 'Pokládka vinylu', 'quantity' => '12', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null];
+    $this->lines = [[...$listed, 'quantity' => '2', 'unit_price' => 300], $listed];
+    $id = ($this->drafted)();
+    expect(PriceList::retire($company, $item)->ok())->toBeTrue();
+    $stored = fn (): array => CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $id)->orderBy('position')
+        ->get(['quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id'])->map(fn (object $row) => array_values((array) $row))->all());
+    $line = fn (string $quantity, int $price, string $origin): array => [$quantity, 'square_metre', $price, 'standard', $origin, $item];
+    expect($stored())->toBe([$line('2.000', 30000, 'said'), $line('12.000', 35000, 'price_list')]);
+
+    // Řádky v opačném pořadí, ID velkými písmeny, bez sazby; k tomu nová volná položka.
+    $sent = [...$listed, 'price_list_item_id' => strtoupper($item)];
+    $this->lines = [
+        [...$sent, 'quantity' => '13', 'unit' => 'square_metre', 'unit_price' => 350],
+        [...$sent, 'quantity' => '3', 'unit_price' => 300],
+        ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => 'standard'],
+    ];
+    [, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
+
+    expect($error)->toBeFalse()
+        ->and(array_slice($stored(), 0, 2))->toBe([$line('13.000', 35000, 'price_list'), $line('3.000', 30000, 'said')]);
+
+    // Bez řečené ceny rozhodne stejné množství a cena zůstane; nová řečená cena se zapíše jako řečená.
+    $this->lines = [[...$sent, 'quantity' => '13'], [...$sent, 'quantity' => '3', 'unit_price' => 320]];
+    [, $error] = ($this->call)(['invoice_id' => $id, 'version' => 3, 'job_id' => null]);
+
+    expect($error)->toBeFalse()
+        ->and($stored())->toBe([$line('13.000', 35000, 'price_list'), $line('3.000', 32000, 'said')]);
+});
+
+it('nový odkaz na vyřazenou položku a jiná jednotka u jejího řádku neprojdou (#524)', function (Closure $lines, int $position, string $said) {
+    $company = $this->scene->company;
+    $item = PriceList::confirmedItem($company);
+    $other = PriceList::confirmedItem($company, 'Lišty', 9000);
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára ji má z hledání');
+    BlindFake::knows($other, 'položka ceníku z přípravy testu; Bára ji má z hledání');
+    $listed = ['name' => 'Pokládka vinylu', 'quantity' => '12', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null];
+    $this->lines = [$listed];
+    $id = ($this->drafted)();
+    expect(PriceList::retire($company, $item)->ok())->toBeTrue()
+        ->and(PriceList::retire($company, $other)->ok())->toBeTrue();
+    $this->lines = $lines($listed, $other);
+
+    [$text, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toContain("Položka {$position}: {$said}")
+        ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 2, 'prices' => [35000]]]);
+})->with([
+    'jiná vyřazená položka místo té v konceptu' => [fn (array $line, string $other) => [[...$line, 'price_list_item_id' => $other]], 1, 'v ceníku firmy ji nenajdu'],
+    'druhý řádek na tutéž' => [fn (array $line) => [$line, $line], 2, 'v ceníku firmy ji nenajdu'],
+    'jiná jednotka' => [fn (array $line) => [[...$line, 'unit' => 'metre']], 1, 'položka ceníku je v jednotce'],
+]);
+
+it('řádek konceptu na vyřazenou položku neztratí příznak odhadnuté sazby (#524)', function () {
+    $company = $this->scene->company;
+    PriceList::vatPayer($company, true);
+    $item = (string) PriceList::add($company, vatCode: 'standard')->data['item_id'];
+    PriceList::confirm($company, $item);
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára ji má z hledání');
+    $this->lines = [['name' => 'Pokládka vinylu', 'quantity' => '12', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null]];
+    $id = ($this->drafted)();
+    $old = CompanyContext::run($company->id, fn () => DraftLines::of(Document::query()->findOrFail($id)))[0];
+    $estimated = new DraftLine($old->name, $old->quantity, $old->unit, $old->unitPrice, $old->vatCode, $old->origin, $old->priceListItemId, vatEstimated: true);
+    expect(DraftRevisions::revise($company, $id, 2, [$estimated])->ok())->toBeTrue()
+        ->and(PriceList::retire($company, $item)->ok())->toBeTrue();
+    $this->lines = [[...$this->lines[0], 'quantity' => '13']];
+
+    [, $error] = ($this->call)(['invoice_id' => $id, 'version' => 3, 'job_id' => null]);
+
+    expect($error)->toBeFalse()
+        ->and(CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $id)->pluck('vat_estimated')->all()))->toBe([true]);
 });
 
 it('opis bez zdroje u přeúčtované položky: zdroj drží server, verze se neposune a nic se nezapíše (#1464)', function () {

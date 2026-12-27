@@ -128,6 +128,7 @@ services:
     environment:
       <<: *process-environment
       VOICE_SPEND_SECRET: ${VOICE_SPEND_SECRET:-}
+      VOICE_REQUEST_SECRET: ${VOICE_REQUEST_SECRET:-}
     command: php artisan serve --host=0.0.0.0 --port=8000
     ports:
       - "8000:8000"
@@ -191,6 +192,7 @@ services:
       PORT: "8084"
       API_URL: http://api:8000/api
       VOICE_SPEND_SECRET: ${VOICE_SPEND_SECRET:-}
+      VOICE_REQUEST_SECRET: ${VOICE_REQUEST_SECRET:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
       NODE_ENV: ${NODE_ENV:-production}
       VOICE_RECORD_CALLS: ${VOICE_RECORD_CALLS:-false}

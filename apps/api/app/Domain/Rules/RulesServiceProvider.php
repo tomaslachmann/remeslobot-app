@@ -20,6 +20,8 @@ use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
+use App\Domain\Rules\Kinds\WeekendReminders\WeekendRemindersKind;
+use App\Domain\Rules\Kinds\WeekendReminders\WeekendRemindersRules;
 use App\Domain\Rules\PersonErasure\RulesErasureStep;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
@@ -45,13 +47,14 @@ final class RulesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, ToneKind::class, FreeKind::class], self::KINDS);
+        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, WeekendRemindersKind::class, ToneKind::class, FreeKind::class], self::KINDS);
         $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
 
         RuleKinds::bind($this->app, self::KINDS);
         $this->app->bind(AreaPermissions::class, AutonomyRules::class);
         $this->app->bind(AreaGrants::class, AutonomyRules::class);
         $this->app->bind(ReplyAgreements::class, CustomerRepliesRules::class);
+        $this->app->bind(WeekendReminderAgreement::class, WeekendRemindersRules::class);
         ScopeTypes::bind($this->app, self::SCOPES);
 
         $this->app->tag([RuleAgreed::class, RuleEnded::class], EventsServiceProvider::TYPES);

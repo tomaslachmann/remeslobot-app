@@ -47,7 +47,7 @@ use LogicException;
  * Podle druhu návrhu ani příkazu se nevětví.
  *
  * Příkaz po krocích ({@see StepwiseCommand}, #352, D7) provede po jednom kroku příkazu: každý ve vlastní
- * transakci konzumenta s klíčem `proposal:{id}:command` (první) a `proposal:{id}:command:{n}` (další). Po kroku
+ * transakci konzumenta s vlastním klíčem ({@see CommandKey}). Po kroku
  * příkazu, za kterým další čeká, zapíše krok deníku `did` s příkazem kroku a jeho záznamem (D7: nic se neztratí
  * potichu, deník i myšlení vidí, že dřívější krok platí; review #1319 S2) a `proposal.command_step_executed`; další
  * krok příkazu provede až na tu událost. Návrh vyřídí po posledním kroku příkazu, nebo po prvním, který neprošel
@@ -117,7 +117,7 @@ final readonly class ProposalExecutor implements Consumer
         }
         $steps = $this->stepsOf($settlement->command);
         $call = $steps[$step] ?? throw new LogicException("Návrh {$proposal->id} nemá krok příkazu {$step}.");
-        $executed = $this->execute($proposal, $call, $step === 0 ? "proposal:{$proposal->id}:command" : "proposal:{$proposal->id}:command:{$step}");
+        $executed = $this->execute($proposal, $call, CommandKey::of($proposal->id, $step));
         $order = count($steps) > 1 ? ['step' => $step] : [];
 
         if ($executed->result->ok() && isset($steps[$step + 1])) {

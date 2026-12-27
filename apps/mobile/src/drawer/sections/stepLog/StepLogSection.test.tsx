@@ -148,9 +148,12 @@ it.each([
   expect(rows(screen)).toEqual(['15:07, Návrh pro Horákovou, navrhla, schválil jsi ty']);
 });
 
-it('potvrzení položky ceníku je „Uložení do ceníku“ s ikonou ceníku, ne „Krok“; zamítnuté má stejný název a „zamítl jsi“ (#1552)', async () => {
+it.each([
+  ['položky (#1552)', 'confirm_price_list_item'],
+  ['položek z fotky (#63)', 'confirm_price_list_items'],
+])('potvrzení %s je „Uložení do ceníku“ s ikonou ceníku, ne „Krok“; zamítnuté má stejný název a „zamítl jsi“', async (_, command) => {
   const confirmation = (id: string, kind: DrawerStep['kind'], outcome: 'approved' | 'declined') =>
-    step({ id, kind, command: 'confirm_price_list_item', proposal: { id, type: 'approval', outcome } });
+    step({ id, kind, command, proposal: { id, type: 'approval', outcome } });
   const { screen } = await openLog(serving([confirmation('s-3', 'did', 'approved'), confirmation('s-2', 'proposed', 'declined'), confirmation('s-1', 'discarded', 'declined')]));
 
   expect(rows(screen)).toEqual(['15:07, Uložení do ceníku, schválil jsi ty', '15:07, Uložení do ceníku, navrhla, zamítl jsi', '15:07, Uložení do ceníku, zahodila, zamítl jsi']);

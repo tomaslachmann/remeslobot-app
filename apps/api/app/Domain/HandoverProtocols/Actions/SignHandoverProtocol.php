@@ -6,9 +6,11 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -20,6 +22,7 @@ use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatures;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,7 +37,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Podepisuje se jen v aplikaci člena firmy: zákazník přes odkaz ani parťák sám ne (hranice v #1951). Podepsaný
  * protokol se nepodepíše znovu bez ohledu na verzi (druhý podpis je vždy odmítnutí, ne konflikt).
  */
-final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersion, FreeForUser
+final readonly class SignHandoverProtocol implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** Text odmítnutí druhého podpisu (kód {@see HandoverProtocol::SIGNED}). */
     public const string SIGNED_MESSAGE = 'Protokol už je podepsaný.';
@@ -53,6 +56,16 @@ final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersi
         public string $signatureFileId,
         public ?string $reservations = null,
     ) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of(AggregateLookup::find(HandoverProtocol::class, $this->protocolId)->job_id);
+    }
+
+    public static function personalInput(): array
+    {
+        return ['reservations'];
+    }
 
     /**
      * @throws Rejection jinde než v aplikaci člena firmy, už podepsaný, soubor podpisu chybí nebo patří jinam,

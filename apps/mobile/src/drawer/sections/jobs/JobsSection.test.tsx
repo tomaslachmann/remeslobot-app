@@ -337,12 +337,12 @@ it('když první čtení spadne, přihrádka to řekne bez prázdného stavu a �
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
 });
-
+/** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Penězům jen počet bez dluhu, ze kterého dlaždice Peníze údaj neskládá. */
 /** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Dohodám počet, který dlaždice Dohody zatím neumí říct. */
 const whole = (count?: number) =>
   show(<WholeDrawerScreen companyId={COMPANY} />, () => ({
     status: 200,
-    body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'agreements', count: 62 }, count === undefined ? { name: 'jobs' } : { name: 'jobs', count }] },
+    body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'money', count: 62 }, count === undefined ? { name: 'jobs' } : { name: 'jobs', count }] },
   }));
 
 it.each([
@@ -361,7 +361,7 @@ it('bez počtu ze serveru má dlaždice Zakázky jen název; počet u přihrádk
   const { screen } = await whole();
 
   expect(buttonNamed(screen, 'Zakázky')).toBeDefined();
-  expect(buttonNamed(screen, 'Dohody')).toBeDefined();
+  expect(buttonNamed(screen, 'Peníze')).toBeDefined();
 });
 
 /** Dnešek firmy ve vstupu do šuplíku: úterý 10. 11. 2026. */

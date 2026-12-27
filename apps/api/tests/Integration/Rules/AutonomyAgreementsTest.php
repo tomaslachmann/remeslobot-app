@@ -23,6 +23,8 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
+use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
@@ -270,7 +272,11 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
     }
 
-    expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, $topic))->toBe($expected);
+    $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, initiatedMessage: true, topic: $topic);
+
+    expect(($decision->reasons[0] ?? null)?->rule->params['level'])->toBe($expected)
+        ->and($decision->allowed())->toBe(in_array($expected, ['do_and_tell', 'alone'], true))
+        ->and($decision->inform)->toBe($expected === 'alone' ? Inform::Log : Inform::Alert);
 })->with([
     'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
     'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],

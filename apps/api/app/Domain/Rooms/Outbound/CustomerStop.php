@@ -2,7 +2,6 @@
 
 namespace App\Domain\Rooms\Outbound;
 
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -15,9 +14,9 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\ReplyAgreements;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Execution;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -170,22 +169,18 @@ final readonly class CustomerStop
 
     /**
      * Chce řemeslník Bářinu odpověď na vstup `$replyToId` v místnosti `$roomId` nejdřív vidět (#1446)? Jedna definice pro bránu
-     * tahu, která ji pošle na kartu, i pro frontu ({@see self::unshown()}). Stačí dohoda, která platí pro jednoho z nich: příjemce
-     * (kontaktní osobu, {@see StopPeople}), nebo zákazníka místnosti.
+     * tahu, která ji pošle na kartu, i pro frontu ({@see self::unshown()}). Rozhodují dohody ({@see Authorization}) pro
+     * příjemce (kontaktní osobu, {@see StopPeople}) i zákazníka místnosti; větu „proč“ dává dohoda, která rozhodla.
      *
      * @throws ModelNotFoundException
      */
     public static function shownFirst(string $roomId, ?string $replyToId): ?self
     {
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, heldAsAssistant: false);
-        foreach ([...self::people($also), RoomCustomer::person($roomId)] as $person) {
-            $rule = app(ReplyAgreements::class)->shownFirst($person);
-            if ($rule !== null) {
-                return new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$rule->sentence}", $rule->sentence, $person?->id);
-            }
-        }
+        $asks = app(Authorization::class)->decide(Act::reply(RoomCustomer::of($roomId), $also))->reason(Execution::RequireApproval);
 
-        return null;
+        return $asks === null ? null
+            : new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$asks->rule->sentence}", $asks->rule->sentence, $asks->personId);
     }
 
     /**
@@ -213,9 +208,9 @@ final readonly class CustomerStop
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
      * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku dává záznam, o kterém zpráva je (termín, faktura,
      * nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Pojistky ji dostanou od nástroje, zařazení
-     * a převzetí ze zprávy (`room_messages.job_id`, #137). Zákaz na zakázce drží zprávu o ní, i když zakázka mezitím přešla na jiného zákazníka (`ChangeJobCustomer`). Povolení na ní platí, jen dokud
-     * patří zákazníkovi místnosti ({@see JobCustomer::is()}): cizí zakázka jeho zákaz nepřebije, proto rozhodnou i jeho dohody
-     * bez ní. U lidí v `$also` rozhodují jen jejich dohody bez zakázky.
+     * a převzetí ze zprávy (`room_messages.job_id`, #137). Rozhodují dohody na jednom místě
+     * ({@see Authorization}; jak zákaz drží zakázku a lidi v `$also`, říká `NeverInitiateJudge`); větu „proč“ dává dohoda,
+     * která zakázala.
      *
      * @param  list<string>  $also
      *
@@ -226,18 +221,10 @@ final readonly class CustomerStop
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $customer = RoomCustomer::person($roomId);
-        $rules = app(NeverInitiateRules::class);
-        foreach ([...self::people($also), $customer] as $person) {
-            $about = $person === $customer ? $jobId : null;
-            $forbidding = $rules->forbidding(RuleTarget::forCustomer($person, $about), $topic)
-                ?? ($about === null || JobCustomer::is($about, $person?->id) ? null : $rules->forbidding(RuleTarget::forCustomer($person), $topic));
-            if ($forbidding !== null) {
-                return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence, $person?->id);
-            }
-        }
+        $forbids = app(Authorization::class)->decide(Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId))->reason(Execution::Deny);
 
-        return null;
+        return $forbids === null ? null
+            : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, $forbids->personId);
     }
 
     /**

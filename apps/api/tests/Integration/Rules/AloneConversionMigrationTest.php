@@ -7,6 +7,7 @@ use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +17,6 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Database\OwnerMigration;
 use Tests\Support\People;
-use Tests\Support\Rules;
-
 /*
  * Převod úrovně `alone` (ADR 0051, oddíl Převod `alone`; scénář 50; #2537). Dohody v původním tvaru jsou surové řádky
  * pod schématem před migrací; po migraci o nich rozhoduje dnešní kód. Sloupec „Dnes“ tabulky v ADR je chování před
@@ -40,9 +39,22 @@ use Tests\Support\Rules;
  * | C | `do_and_tell` dá vědět | `act`, žádná dohoda `notify`, oznámení |
  */
 
+use Tests\Support\Rules;
+
 uses(CleanDatabase::class);
 
 const TWO_LEVELS = '2027_02_28_100000_two_autonomy_levels_and_notify';
+
+/** Firma s výchozími dohodami, jak je zapíše registrace. */
+function companyWithDefaults(string $name): Company
+{
+    $company = Companies::create($name);
+    foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
+        Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
+    }
+
+    return $company;
+}
 
 /** Přepíše platnou dohodu o samostatnosti firmy v oblasti `$area` na úroveň a větu ze starého schématu. */
 function oldCompanyLevel(Company $company, string $area, string $level, string $sentence): void
@@ -87,7 +99,7 @@ afterEach(function () {
 });
 
 it('firma s alone: po převodu rozhoduje každý řádek tabulky stejně jako před ním', function () {
-    $a = Companies::create('Hájek podlahy');
+    $a = companyWithDefaults('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420601000001');
     $dvorak = People::create($a, 'Petr Dvořák', '+420601000002');
     $svoboda = People::create($a, 'Eva Svobodová', '+420601000003');
@@ -123,7 +135,7 @@ it('firma s alone: po převodu rozhoduje každý řádek tabulky stejně jako p�
         ->toBe(array_map(fn (array $row): array => [$row[1], $row[2]], array_values(array_filter(agreementsAfter($a), fn (array $row): bool => $row[0] === 'autonomy'))));
 });
 
-it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které vznikla, a platí od převodu', function () {
+it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které vznikla, a platí stejně dlouho jako ona', function () {
     $a = Companies::create('Hájek podlahy');
     OwnerMigration::down(TWO_LEVELS);
     $source = oldAutonomy($a, 'alone', 'money', 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.');
@@ -132,15 +144,15 @@ it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které v
 
     $owner = DB::connection(Connections::OWNER);
     $old = $owner->selectOne('select origin, confirmed_by, confirmed_at, params from rule_versions where id = ?', [$source]);
-    $twin = $owner->selectOne("select v.origin, v.confirmed_by, v.confirmed_at, v.params, v.supersedes_id, lower(v.valid_during) >= now() - interval '1 minute' as fresh, r.state, r.version from rule_versions v join rules r on r.id = v.rule_id where v.company_id = ? and v.kind = 'notify' and v.params->>'topic' = 'money'", [$a->id]);
+    $twin = $owner->selectOne("select v.origin, v.confirmed_by, v.confirmed_at, v.params, v.supersedes_id, v.valid_during = (select o.valid_during from rule_versions o where o.id = ?) as same_validity, r.state, r.version from rule_versions v join rules r on r.id = v.rule_id where v.company_id = ? and v.kind = 'notify' and v.params->>'topic' = 'money'", [$source, $a->id]);
     expect([$twin->origin, $twin->confirmed_by, $twin->confirmed_at])->toBe([$old->origin, $old->confirmed_by, $old->confirmed_at])
         ->and(json_decode((string) $twin->params, true))->toEqual(['mode' => 'log', 'topic' => 'money', 'initiated_only' => true])
         ->and(json_decode((string) $old->params, true))->toEqual(['level' => 'act', 'topic' => 'money'])
-        ->and([$twin->supersedes_id, $twin->fresh, $twin->state, $twin->version])->toBe([null, true, 'active', 1]);
+        ->and([$twin->supersedes_id, $twin->same_validity, $twin->state, $twin->version])->toBe([null, true, 'active', 1]);
 });
 
 it('firma s alone ve všem a novější užší dohodou: v užší oblasti oznámení, jinde jen deník, úkon z brány oznámení', function () {
-    $b = Companies::create('Novotný elektro');
+    $b = companyWithDefaults('Novotný elektro');
     $person = People::create($b, 'Jan Novák', '+420601000001');
     OwnerMigration::down(TWO_LEVELS);
     oldAutonomy($b, 'alone', null, 'Ve všem jednej sama.', since: '2026-10-01 00:00+00');
@@ -160,7 +172,7 @@ it('firma s alone ve všem a novější užší dohodou: v užší oblasti ozná
 });
 
 it('firma bez alone: do_and_tell je act bez „a dej vědět“, dohoda o komunikaci nevznikne a ukončené verze se převedou taky', function () {
-    $c = Companies::create('Veselý malby');
+    $c = companyWithDefaults('Veselý malby');
     $with = Companies::create('Hájek podlahy');
     OwnerMigration::down(TWO_LEVELS);
     $before = agreementsAfter($c);

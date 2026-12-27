@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
  * - Co `alone` říkala navíc (o zprávě zákazníkovi, kterou Bára zahájila sama, nedávat vědět), nese nová dohoda `notify`
  *   `log` se zúžením `initiated_only` na téže oblasti a rozsahu. Ve firmě s aspoň jednou platnou `alone` dostane každá
  *   jiná platná dohoda o samostatnosti výslovné `notify` `alert` s týmž zúžením: bez něj by ji obecnější ticho přebilo.
- *   Nové dohody přebírají původ a potvrzení dohody, ze které vznikly, a platí od převodu.
+ *   Nové dohody přebírají původ, potvrzení i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu rozhoduje
+ *   novější, pořadí se tak zachová.
  *
  * Verze dohod zamyká trigger, proto se na dobu převodu vypne (vlastník tabulky). Karty s návrhem dohody, které při
  * převodu čekají, se nemění (jejich obsah je podepsaný otiskem).
@@ -63,7 +64,7 @@ return new class extends Migration
                 v.scope_type, v.scope_id,
                 'O zprávách' || {$about} || ', které zákazníkům píšeš ' || case when v.assistant_gender = 'male' then 'sám' else 'sama' end || ', '
                     || case when v.params->>'level' = 'alone' then 'mi nedávej vědět.' else 'mi dávej vědět.' end,
-                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, now(), now(), tstzrange(now(), upper(v.valid_during), '[)')
+                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, now(), now(), v.valid_during
             from source v
             SQL);
         $this->relevel(

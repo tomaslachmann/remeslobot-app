@@ -16,20 +16,22 @@ use Tests\Support\Rules;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533): oznámení po úkonu z brány („proveď a oznam“), když si zákazník
- * v rozhovoru vybere termín. Brána dnes `alone` a `act` nerozlišuje: řemeslník dostane oznámení vždy, ať je
+ * v rozhovoru vybere termín. Brána před etapou 2 úrovně `alone` a `do_and_tell` nerozlišovala: řemeslník dostane oznámení vždy, ať je
  * „sama“ dohoda firmy, člověka, nebo obojí. Bez dohody a s „zeptej se“ drží `AutonomyAgreementsTest` (podržení čeká).
  *
  * Zakladatel 27. 12. 2026 k převodu `alone`: „Ne, úkony z brány oznamovat“ (ADR 0051, Převod `alone`; scénář 50). Dohoda
  * `notify` vzniklá převodem je zúžená na zprávy, které Bára zahájila sama (`initiated_only`), a úkonu z brány se netýká.
  * Etapa 2 proto žádný řádek změnit nesmí.
  *
- * | Firma | Zákazník | Dnes | Po převodu (etapa 2, #2537) |
+ * | Firma před etapou 2 | Zákazník před etapou 2 | Před etapou 2 | Po převodu (etapa 2, #2537) |
  * |---|---|---|---|
- * | `act` | – | domluveno, oznámení i push | stejně |
+ * | `do_and_tell` | – | domluveno, oznámení i push | stejně |
  * | `alone` | – | domluveno, oznámení i push | stejně |
- * | `alone` | `act` | domluveno, oznámení i push | stejně |
- * | `act` | `alone` | domluveno, oznámení i push | stejně |
+ * | `alone` | `do_and_tell` | domluveno, oznámení i push | stejně |
+ * | `do_and_tell` | `alone` | domluveno, oznámení i push | stejně |
  * | – | `alone` | domluveno, oznámení i push | stejně |
+ *
+ * Nezúžená dohoda o komunikaci (`notify` `quiet` nebo `log` pro všechno, co Bára udělá) úkon z brány ztiší: nové v etapě 2.
  */
 
 uses(CleanDatabase::class);
@@ -43,19 +45,31 @@ beforeEach(function () {
 
 afterEach(fn () => HoldTurns::repair());
 
-// DRŽÍ i po etapě 2 (#2537): úkon z brány se oznamuje i při „sama“ (zakladatel 27. 12. 2026).
-it('zákazník si vybere termín a termíny smí Bára sama: termín je domluvený a řemeslník dostane oznámení při každé úrovni', function (?string $company, ?string $person) {
-    foreach (['company' => $company, 'person' => $person] as $scope => $level) {
-        if ($level !== null) {
-            Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, $scope, $scope === 'person' ? $this->scene->customerId : null, Rules::COMPOSED, ['level' => $level, 'area' => 'appointments']));
-        }
-    }
+/** Domluvení termínu, který si zákazník scény vybral v rozhovoru; vrátí telefon řemeslníka. */
+function gateNoticeHold(Appointments $scene): TradesmanPhone
+{
     Proposals::registerTestModules();
     Turns::registerTestModules();
     Queue::fake();
-    $phone = TradesmanPhone::of($this->scene->company->id, $this->scene->workerId);
+    $phone = TradesmanPhone::of($scene->company->id, $scene->workerId);
 
-    HoldTurns::turn($this->scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $this->scene->jobId));
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    return $phone;
+}
+
+// DRŽÍ i po etapě 2 (#2537): úkon z brány se oznamuje i při „sama“ (zakladatel 27. 12. 2026). Vstupy jsou dohody po
+// převodu: `false` = strana dohodu nemá, `null` = „jednej sama“ bez dohody o komunikaci, jinak k ní zúžené `notify`.
+it('zákazník si vybere termín a termíny smí Bára sama: termín je domluvený a řemeslník dostane oznámení, ať zúžená dohoda o komunikaci říká cokoli', function (string|false|null $company, string|false|null $person) {
+    foreach (['company' => $company, 'person' => $person] as $scope => $notify) {
+        if ($notify !== false) {
+            $scopeId = $scope === 'person' ? $this->scene->customerId : null;
+            Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, $scope, $scopeId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+            $notify === null ?: Rules::agreeInitiatedNotify($this->scene->company, $notify, 'appointments', $scope, $scopeId);
+        }
+    }
+
+    $phone = gateNoticeHold($this->scene);
 
     expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
@@ -63,9 +77,35 @@ it('zákazník si vybere termín a termíny smí Bára sama: termín je domluven
         ->and(HoldTurns::questions($this->scene))->not->toContain('appointment_request')
         ->and($phone->buzzed())->toHaveCount(1);
 })->with([
-    'firma „dej vědět“' => ['act', null],
-    'firma „sama“' => ['act', null],
-    'firma „sama“, zákazník „dej vědět“' => ['act', 'act'],
-    'firma „dej vědět“, zákazník „sama“' => ['act', 'act'],
-    'jen zákazník „sama“' => [null, 'act'],
+    'firma „sama“' => [null, false],
+    'firma „sama“ a „nedávej vědět“' => ['log', false],
+    'firma „sama“ a „nedávej vědět“, zákazník „sama“ a „dávej vědět“' => ['log', 'alert'],
+    'firma „sama“ a „dávej vědět“, zákazník „sama“ a „nedávej vědět“' => ['alert', 'log'],
+    'jen zákazník „sama“ a „nedávej vědět“' => [false, 'log'],
 ])->group('agreements-kept');
+
+// Nové v etapě 2 (#2537): dohoda o komunikaci, která není zúžená na zprávy zahájené Bárou, platí i pro úkon z brány.
+it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, co Bára udělá: termín je domluvený, oznámení nevznikne a v deníku krok zůstane', function (string $mode, ?string $area) {
+    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => $mode, ...($area === null ? [] : ['about' => $area])]));
+
+    $phone = gateNoticeHold($this->scene);
+
+    expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
+        ->and(HoldTurns::otherProposals($this->scene))->toBe([])
+        ->and($phone->buzzed())->toHaveCount(0);
+})->with([
+    '„o termínech mi nedávej vědět“' => ['log', 'appointments'],
+    '„ničím mě neruš“' => ['quiet', null],
+]);
+
+it('dohoda o komunikaci v jiné oblasti se úkonu o termínu netýká: oznámení vznikne', function () {
+    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'money']));
+
+    $phone = gateNoticeHold($this->scene);
+
+    expect(HoldTurns::otherProposals($this->scene))->toHaveCount(1)
+        ->and($phone->buzzed())->toHaveCount(1);
+});

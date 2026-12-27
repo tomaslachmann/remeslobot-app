@@ -363,19 +363,15 @@ it('nová firma: tah řemeslníka nese co smí sama podle výchozích dohod, obl
         ->and(mb_strlen((string) json_encode($autonomy, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(400);
 });
 
-it('po změně a ukončení dohody o oblasti vidí další tah novou úroveň, pak oblast chybí', function () {
+it('po ukončení dohody o oblasti ji další tah nevidí', function () {
     $scene = Appointments::scene();
     $id = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']));
     $before = tradesmanAutonomy($scene)['money'];
     $this->travel(1)->minutes();
-    $alone = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money'], supersedes: $id));
-    $this->travel(1)->minutes();
-    $changed = tradesmanAutonomy($scene, 'A teď?')['money'];
-    $this->travel(1)->minutes();
 
-    CompanyActions::run($scene->company, new EndRule($alone), actor: Rules::tradesman($scene->company));
+    CompanyActions::run($scene->company, new EndRule($id), actor: Rules::tradesman($scene->company));
 
-    expect([$before, $changed, tradesmanAutonomy($scene, 'A co teď?')])->toBe(['act', 'act', []]);
+    expect([$before, tradesmanAutonomy($scene, 'A co teď?')])->toBe(['act', []]);
 });
 
 it('dohoda pro jednoho zákazníka v autonomy firmy není', function () {

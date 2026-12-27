@@ -113,12 +113,11 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
 it('podpis chce jen karta, která povoluje peníze', function (array $params, bool $signature) {
     expect(autonomyCard($this->scene, $params)->requires_signature)->toBe($signature);
 })->with([
-    'peníze: udělá a dá vědět' => [['level' => 'act', 'area' => 'money'], true],
-    'peníze: sama' => [['level' => 'act', 'area' => 'money'], true],
+    'peníze: jedná sama' => [['level' => 'act', 'area' => 'money'], true],
     've všem: sama' => [['level' => 'act'], true],
     'peníze: zeptej se' => [['level' => 'ask', 'area' => 'money'], false],
     've všem: zeptej se' => [['level' => 'ask'], false],
-    'termíny: udělá a dá vědět' => [['level' => 'act', 'area' => 'appointments'], false],
+    'termíny: jedná sama' => [['level' => 'act', 'area' => 'appointments'], false],
     'zprávy: sama' => [['level' => 'act', 'area' => 'messages'], false],
 ]);
 

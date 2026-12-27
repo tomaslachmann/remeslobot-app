@@ -240,6 +240,8 @@ it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o 
     $wider === 'money' ? agreedOwnTextMoney($this->company, 'ask') : agreedOwnTextLevel($this->company, $defaults, $wider, 'ask');
     Outbound::at('2026-11-09 10:02');
     Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => $topic]));
+    // Ticho, které dřív nesla úroveň `alone`, nese po převodu zúžená dohoda o komunikaci v téže oblasti (ADR 0051).
+    Rules::agreeInitiatedNotify($this->company, 'log', $topic);
 
     agreedOwnTextThought($this->company, $this->customer['room'], $topic);
 

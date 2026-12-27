@@ -13,20 +13,20 @@ use Tests\Support\Rules;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533): oznámení po zprávě, kterou Bára zahájila sama šablonou
- * (připomenutí nabídky), když se potká dohoda firmy a dohoda člověka s různou úrovní samostatnosti. Dnes o oznámení
- * rozhodne úroveň nejkonkrétnější dohody o oblasti: `alone` mlčí, `act` dá vědět. Jednu dohodu na jednom rozsahu
+ * (připomenutí nabídky), když se potká dohoda firmy a dohoda člověka s různou úrovní samostatnosti. Před etapou 2 o oznámení
+ * rozhodla úroveň nejkonkrétnější dohody o oblasti: `alone` mlčela, `do_and_tell` dala vědět. Jednu dohodu na jednom rozsahu
  * drží `QuoteFollowUpTest` („připomenutí odejde samo a řemeslník se o něm dozví podle dohody, ledaže je „sama““).
  *
  * Převod `alone` (ADR 0051, scénář 50) musí každý řádek zachovat, včetně push: konkrétnější dohoda dostane výslovné
  * `notify` `alert`, aby nezdědila firemní `log`.
  *
- * | Firma | Novák | Dnes | Po převodu (etapa 2, #2537) |
+ * | Firma před etapou 2 | Novák před etapou 2 | Před etapou 2 | Po převodu (etapa 2, #2537) |
  * |---|---|---|---|
- * | `alone` | `act` | odejde, oznámení i push | stejně (u Nováka výslovné `notify` `alert`) |
- * | `act` | `alone` | odejde, bez oznámení i push | stejně (`act` + `notify` `log` u Nováka) |
+ * | `alone` | `do_and_tell` | odejde, oznámení i push | stejně (u Nováka výslovné `notify` `alert`) |
+ * | `do_and_tell` | `alone` | odejde, bez oznámení i push | stejně (`act` + `notify` `log` u Nováka) |
  * | `alone` | `ask` | karta s push, nic neodejde | stejně |
- * | `alone` ve všem | `act` jen o nabídkách | odejde, oznámení i push | stejně |
- * | `act` ve všem | `alone` o penězích (širší oblast) | odejde, bez oznámení i push | stejně |
+ * | `alone` ve všem | `do_and_tell` jen o nabídkách | odejde, oznámení i push | stejně |
+ * | `do_and_tell` ve všem | `alone` o penězích (širší oblast) | odejde, bez oznámení i push | stejně |
  */
 
 uses(CleanDatabase::class);

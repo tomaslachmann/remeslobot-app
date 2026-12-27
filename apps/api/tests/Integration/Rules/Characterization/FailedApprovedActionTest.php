@@ -15,12 +15,12 @@ use Tests\Support\Rules;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533; ADR 0051, Převod `alone`, řádek „schválený úkon se nepovedl“):
- * dohoda „ve všem jednej sama“ (`alone`) neztiší zprávu o tom, že se schválený úkon nepovedl. Bez dohody drží
+ * dohoda „ve všem jednej sama“ bez dání vědět (před etapou 2 úroveň `alone`, po ní `act` a zúžené `notify` `log`) neztiší zprávu o tom, že se schválený úkon nepovedl. Bez dohody drží
  * `CardDecisionTurnTest` („schváleno a odmítnuté akcí…“).
  *
  * | Situace | Dnes | Po převodu (etapa 2, #2537) |
  * |---|---|---|
- * | firma `alone` ve všem, řemeslník schválí kartu a úkon se neprovede | karta skončí „neprovedeno“, výsledek s důvodem je v rozhovoru a Bára dostane tah, aby to řekla | stejně (DRŽÍ) |
+ * | firma „sama“ a „nedávej vědět“ ve všem, řemeslník schválí kartu a úkon se neprovede | karta skončí „neprovedeno“, výsledek s důvodem je v rozhovoru a Bára dostane tah, aby to řekla | stejně (DRŽÍ) |
  */
 
 uses(CleanDatabase::class);
@@ -41,6 +41,8 @@ it('firma „ve všem jednej sama“ a schválený úkon se nepovedl: výsledek 
     if ($level !== null) {
         $this->travel(1)->minutes();
         Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level]));
+        // Po převodu (etapa 2, #2537) nese ticho úrovně `alone` zúžená dohoda o komunikaci.
+        Rules::agreeInitiatedNotify($company, 'log', null);
     }
     TradesmanTurns::ask($this->scene, 'Přesuň Nováka na středu.', [Reply::withText('Dám ti to ke schválení.')]);
     $turn = CompanyContext::run($company->id, fn () => TurnRecord::query()->sole()->id);
@@ -58,4 +60,4 @@ it('firma „ve všem jednej sama“ a schválený úkon se nepovedl: výsledek 
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
         ->and([count($idle->prompts()), count($model->prompts())])->toBe([0, 1])
         ->and(json_encode($model->prompts()[0]->messages, JSON_UNESCAPED_UNICODE))->toContain('Testovací příkaz odmítnut.');
-})->with(['„ve všem jednej sama“ (`alone`)' => ['act'], 'bez vlastní dohody (srovnání)' => [null]])->group('agreements-kept');
+})->with(['„ve všem jednej sama“ a „nedávej vědět“ (dřív `alone`)' => ['act'], 'bez vlastní dohody (srovnání)' => [null]])->group('agreements-kept');

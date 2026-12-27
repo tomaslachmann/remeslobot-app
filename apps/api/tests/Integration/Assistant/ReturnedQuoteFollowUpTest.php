@@ -326,7 +326,7 @@ it('řemeslník řekne „připomeň mu to“: zpráva odejde, ať otázka ček�
         ->and(array_column(($this->waiting)(), 'id'))->toBe($declined ? [] : [$question->id]);
 })->with(['otázka čeká' => [false], 'předtím řekl „ne“' => [true]]);
 
-// Zakladatel 27. 12. 2026: „Ano, nová věta (Recommended)“.
+// Zakladatel 27. 12. 2026: „Ano, nové znění (Recommended)“.
 it('karta vznikla těsně před otázkou, napřed „ano“ na otázku: odejde jen původní nabídka a schválená karta řekne proč', function (bool $sent) {
     [$card, $question] = returnedQuoteRace($this, returnedQuoteHalted($this));
     Outbound::at('2026-11-23 10:15');
@@ -338,7 +338,7 @@ it('karta vznikla těsně před otázkou, napřed „ano“ na otázku: odejde j
     ($this->answer)($card->id, 'approve');
     Outbound::dispatch('2026-11-23 10:30');
 
-    expect(returnedQuoteSpokenCard($this, $card))->toBe('Schváleno, ale nešlo to: Neodešla, protože zákazník tutéž nabídku mezitím dostal nebo mu právě odchází.')
+    expect(returnedQuoteSpokenCard($this, $card))->toBe('Schváleno, ale nešlo to: Neodešla, protože tahle nabídka zákazníkovi mezitím odešla nebo čeká na odeslání.')
         ->and(($this->messages)())->toBe([RETURNED_FIRST_SENT, [QuoteSentTemplate::NAME, OutboundStatus::Sent]]);
 })->with(['nabídka čeká na odeslání' => [false], 'nabídka odešla' => [true]]);
 

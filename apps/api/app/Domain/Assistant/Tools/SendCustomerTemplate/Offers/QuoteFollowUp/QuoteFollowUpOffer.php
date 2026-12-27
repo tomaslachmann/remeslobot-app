@@ -47,7 +47,7 @@ final readonly class QuoteFollowUpOffer implements AskedOffer, LinkedOffer
     public const string NO_LINK = 'Zákazník k nabídce %s nedostal odkaz, nebo už neplatí, takže připomenutí poslat nejde; nic neodešlo. Napiš mu vlastními slovy (write_customer), nebo se zeptej řemeslníka.';
 
     /** Důvod pro řemeslníka u schválené karty, kterou předběhla původní nabídka; schválil zakladatel 27. 12. 2026 (#2522). */
-    public const string OVERTAKEN = 'Neodešla, protože zákazník tutéž nabídku mezitím dostal nebo mu právě odchází.';
+    public const string OVERTAKEN = 'Neodešla, protože tahle nabídka zákazníkovi mezitím odešla nebo čeká na odeslání.';
 
     /** Kolik čekajících nabídek subjektu se při ověření prohlédne; stejný řád jako část složky. */
     private const int LIMIT = 50;

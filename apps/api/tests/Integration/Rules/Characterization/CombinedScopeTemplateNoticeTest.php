@@ -1,11 +1,12 @@
 <?php
 
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
+use App\Domain\Company\Membership;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
-use Tests\Support\Proposals;
 use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
@@ -45,7 +46,7 @@ it('firma a Novák mají o připomínání nabídek různou úroveň: o zprávě
     Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, $company, supersedes: $this->agreed[$company['area'] ?? ''] ?? null));
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, $person));
 
-    $phone = TradesmanPhone::of(Proposals::tradesman($this->company));
+    $phone = TradesmanPhone::of($this->company->id, CompanyContext::run($this->company->id, fn () => Membership::activeUserIds())[0]);
     QuoteFollowUps::thought($this->company, $this->job, $quote);
     $queued = QuoteFollowUps::sent($this->company, $this->room);
     $notice = $queued === [] ? null : sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::TEMPLATE_SENT), 'připomenutí nabídky', 'Jan Novák', $queued[0]->body);

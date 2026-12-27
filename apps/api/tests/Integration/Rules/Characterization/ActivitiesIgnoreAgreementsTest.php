@@ -64,7 +64,7 @@ it('oznámení řemeslníkovi zabzučí v telefonu v sobotu večer i při dohod�
     Queue::fake();
     Rules::id(Rules::agree($this->company, $kind, 'company', null, $sentence, $params));
     $this->travelTo(CarbonImmutable::parse('2026-10-24 19:30Z'));
-    $phone = TradesmanPhone::of($this->owner);
+    $phone = TradesmanPhone::of($this->company->id, $this->owner);
 
     Proposals::raise($this->company, 'notice', ['text' => 'Balík pro účetní za září je připravený.'], Proposals::room($this->company));
 

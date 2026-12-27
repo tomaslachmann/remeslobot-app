@@ -53,7 +53,7 @@ it('zákazník si vybere termín a termíny smí Bára sama: termín je domluven
     Proposals::registerTestModules();
     Turns::registerTestModules();
     Queue::fake();
-    $phone = TradesmanPhone::of($this->scene->workerId);
+    $phone = TradesmanPhone::of($this->scene->company->id, $this->scene->workerId);
 
     HoldTurns::turn($this->scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $this->scene->jobId));
 

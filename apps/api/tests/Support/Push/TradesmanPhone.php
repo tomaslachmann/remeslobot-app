@@ -19,13 +19,17 @@ final class TradesmanPhone
 {
     private function __construct(private FakePushGateway $ios) {}
 
-    /** Zaregistruje uživateli `$userId` zařízení; konzument push začíná „teď“, dřívější návrhy nezabzučí. */
-    public static function of(string $userId): self
+    /**
+     * Zaregistruje uživateli `$userId` firmy `$companyId` zařízení a povolí na něm oznámení (#304); konzument push
+     * začíná „teď“, dřívější návrhy nezabzučí.
+     */
+    public static function of(string $companyId, string $userId): self
     {
         $ios = new FakePushGateway('ios');
         app()->instance(PushGateways::class, new PushGateways([$ios, new FakePushGateway('android')]));
         $device = (string) Str::uuid7();
         app(Actions::class)->run(Actor::user($userId), new RegisterDevice($device, 'ios', 'token-'.$device), 'device-'.$device);
+        NotificationsGrant::give($companyId, $userId);
         self::consume();
 
         return new self($ios);

@@ -2,6 +2,7 @@
 
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -12,7 +13,6 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
-use Tests\Support\Proposals;
 use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
@@ -60,13 +60,18 @@ it('sobota a Bára připomíná sama: zpráva čeká na pondělní okno a řemes
         ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
 })->group('agreements-kept');
 
-/** Co řemeslník firmy `$company` dostal: karty a záznamy v rozhovoru. @return array{list<array{string, mixed}>, int} */
+/** Jediný člen firmy scény. */
+function weekendTradesman(Company $company): string
+{
+    return CompanyContext::run($company->id, fn () => Membership::activeUserIds())[0];
+}
+
+/** Co řemeslník firmy `$company` dostal: karty a záznamy v rozhovoru. @return array{list<array{string, mixed}>, list<string>} */
 function weekendTold(Company $company): array
 {
     Turns::drainEvents();
-    $owner = Proposals::tradesman($company);
 
-    return [QuoteFollowUps::cards($company), UserContext::run($owner, fn () => CompanyContext::run($company->id, fn () => ConversationEntry::query()->count()))];
+    return [QuoteFollowUps::cards($company), UserContext::run(weekendTradesman($company), fn () => CompanyContext::run($company->id, fn () => ConversationEntry::query()->orderBy('seq')->pluck('kind')->all()))];
 }
 
 // DNES, změní etapa 2 (#2537; chyba #2547): stažení zákazem řemeslníkovi kód nic neřekne (scénář 21: Bára řekne proč).
@@ -76,8 +81,8 @@ it('scénář 21: sobotní připomenutí čeká na pondělí a v neděli přibud
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
     Outbound::at('2026-11-29 12:00');
     Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => $topic]));
+    $phone = TradesmanPhone::of($this->company->id, weekendTradesman($this->company));
     $before = weekendTold($this->company);
-    $phone = TradesmanPhone::of(Proposals::tradesman($this->company));
     $cues = fn (): int => CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('subject_id', $this->room)->count());
     $cuesBefore = $cues();
     Outbound::dispatch('2026-11-30 08:05');

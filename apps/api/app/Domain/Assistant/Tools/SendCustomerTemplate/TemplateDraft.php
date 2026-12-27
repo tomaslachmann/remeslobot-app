@@ -266,6 +266,15 @@ final readonly class TemplateDraft implements ApprovedTemplates
         return ['key' => $approved['offer']->messageKey($approved['ids'], $key), 'valid_until' => $approved['valid_until']];
     }
 
+    public function jobId(array $reply): ?string
+    {
+        $template = $reply['template'] ?? null;
+        /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
+        $ids = $reply['ids'] ?? [];
+
+        return is_string($template) ? $this->offers->find($template)?->jobId($ids) : null;
+    }
+
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
      * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak `null` (zmizelý tah, subjekt, šablona mimo

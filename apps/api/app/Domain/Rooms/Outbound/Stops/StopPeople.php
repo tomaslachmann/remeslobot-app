@@ -17,9 +17,9 @@ use App\Support\Tenancy\CompanyContext;
  * jeho věc včetně kontaktní osoby, i když ještě nepsala (zakladatel 23. 12. 2026: „Ano, obojí (Doporučeno)“). Jedna
  * definice pro volání nástroje, schválení karty, zařazení i převzetí.
  *
- * Zpráva nenese, které věci se týká. U textu z `write_customer` ({@see self::ofText()}) proto drží zákazy všech zákazníků,
+ * Zpráva nemusí nést, které věci se týká. U textu z `write_customer` ({@see self::ofText()}) proto drží zákazy všech zákazníků,
  * za které příjemce píše. Ve frontě ({@see self::ofQueued()}) jsou i zprávy o jeho vlastní věci (termín, připomínka), tak se
- * tam zákazníci přidají jen k příjemci, který sám zákazník není. TODO(#137): s `job_id` u odchozích zpráv rozhodne zakázka.
+ * tam zákazníci přidají jen k příjemci, který sám zákazník není. TODO(#137): u zprávy s `job_id` by mohla rozhodnout zakázka.
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího.
  */

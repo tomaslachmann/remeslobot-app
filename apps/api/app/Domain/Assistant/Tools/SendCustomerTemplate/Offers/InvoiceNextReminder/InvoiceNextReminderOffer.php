@@ -70,6 +70,11 @@ final readonly class InvoiceNextReminderOffer implements HeldOffer
         return $this->first->sentSince($ids, $since);
     }
 
+    public function jobId(array $ids): ?string
+    {
+        return $this->first->jobId($ids);
+    }
+
     public function messageKey(array $ids, string $key): string
     {
         return $this->first->messageKey($ids, $key);

@@ -29,9 +29,8 @@ use App\Support\Tenancy\CompanyContext;
  * modelu tu nezbývá co rozhodnout. První, nebo další připomínka, pozná se podle toho, jestli k faktuře už nějaká je.
  *
  * Zprávu, kterou by po schválení zastavilo nastavení zákazníka (zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“),
- * odmítne hned stejným pravidlem jako zařazení ({@see CustomerStop::queued()}), ať karta neslibuje, co neodejde. Dohodu
- * „nikdy nezahajuj“ na zakázce faktury zařazení nezná, zpráva z rozhovoru zakázku nenese (TODO(#137)), proto se tu na ni
- * ptá zvlášť jako pojistka tahu nad zakázkou ({@see TemplateGuards::initiating()}).
+ * odmítne hned stejným pravidlem jako zařazení ({@see CustomerStop::queued()}), i se zakázkou faktury, ať karta neslibuje, co
+ * neodejde.
  * Pojistky iniciativy modelu (stejná šablona jednou za den, tvrdý strop útraty, denní strop karet; {@see TemplateGuards})
  * tu neplatí: o připomínku si řekl řemeslník. Druhou připomínku téže faktury, která už čeká na
  * odeslání, odmítne nabídka sama.
@@ -74,7 +73,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
     /**
      * Navíc proti portu i tvrzení šablony, ať ji jde rovnou poslat (`remind_invoice` s dohodou, která to dovolí).
      *
-     * @return array{question: string, text: string, template: string, ids: array<string, string>, claims: list<TemplateClaim>}
+     * @return array{question: string, text: string, template: string, ids: array<string, string>, claims: list<TemplateClaim>, job_id: string|null}
      *
      * @throws Rejection
      */
@@ -89,8 +88,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
             }
             $document = Document::query()->find($documentId);
             $origin = $this->origins->of(InitiatedBy::Assistant);
-            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null, replyToId: null)
-                ?? ($document?->job_id === null ? null : CustomerStop::agreement($focus['room_id'], $origin, CustomerStop::topicOf($offer->name()), $document->job_id));
+            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null, replyToId: null, jobId: $document?->job_id);
             if ($stop !== null) {
                 throw self::refused($stop->text);
             }
@@ -106,7 +104,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
                 throw new Rejection(self::QUESTION_WAITS, sprintf(self::REFUSED, $held), $this->waitingQuestion($focus['room_id'], $documentId));
             }
 
-            return ['question' => $this->drafts->question($companyId), 'text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids, 'claims' => $draft['claims']];
+            return ['question' => $this->drafts->question($companyId), 'text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids, 'claims' => $draft['claims'], 'job_id' => $document?->job_id];
         });
     }
 

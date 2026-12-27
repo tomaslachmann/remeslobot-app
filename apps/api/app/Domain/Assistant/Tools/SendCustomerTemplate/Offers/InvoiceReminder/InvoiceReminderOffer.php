@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderClaim;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
@@ -15,6 +16,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Str;
 
 /**
  * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b; {@see InvoiceReminderTemplate}). Kdy ji
@@ -73,7 +75,8 @@ final readonly class InvoiceReminderOffer implements HeldOffer
 
     /**
      * Tvrzení připomínky faktury `$ids['invoice']` zákazníka z ohniska, nebo proč ji připomenout nejde (text pro model).
-     * Sdílí ho nabídka další připomínky.
+     * V myšlení nad zakázkou jen faktura té zakázky (nebo bez zakázky), stejně jako termín a nabídka: zpráva pak mluví o téže
+     * zakázce, podle které o ní rozhodly dohody (#137). Sdílí ho nabídka další připomínky.
      *
      * @param  array<string, string>  $ids
      * @param  Focus  $focus
@@ -82,6 +85,9 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     {
         $id = $ids['invoice'] ?? '';
         $document = $focus['person_id'] === null ? null : RemindableInvoice::find($id, $focus['person_id']);
+        if ($focus['job_id'] !== null && ! in_array($document?->job_id, [null, $focus['job_id']], true)) {
+            $document = null;
+        }
 
         return ($document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()))) ?? sprintf(self::NOT_OPEN, $id);
     }
@@ -109,6 +115,11 @@ final readonly class InvoiceReminderOffer implements HeldOffer
     public function sentSince(array $ids, CarbonInterface $since): bool
     {
         return app(DocumentReminders::class)->since($ids['invoice'] ?? '', $since);
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return Str::isUuid($ids['invoice'] ?? '') ? Document::query()->find($ids['invoice'])?->job_id : null;
     }
 
     public function messageKey(array $ids, string $key): string

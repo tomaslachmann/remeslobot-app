@@ -251,15 +251,13 @@ final readonly class ConversationTurnSubject implements TurnSubject
     }
 
     /**
-     * Vstupy rozhovoru po `$afterId` do `$untilId` (včetně) v pořadí `seq`: co napsal řemeslník a výsledky karet, které tah spouštějí.
+     * Vstupy rozhovoru ({@see EntryKinds::inputs()}) po `$afterId` do `$untilId` (včetně) v pořadí `seq`.
      *
      * @return Builder<ConversationEntry>
      */
     private function taken(?string $afterId, ?string $untilId): Builder
     {
-        $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orWhere(
-            fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
-        ))->orderBy('seq');
+        $query = $this->kinds->inputs(ConversationEntry::query())->orderBy('seq');
         $this->bound($query, '>', $afterId);
         $this->bound($query, '<=', $untilId);
 

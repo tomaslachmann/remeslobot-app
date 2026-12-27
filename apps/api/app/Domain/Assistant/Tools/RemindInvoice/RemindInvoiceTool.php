@@ -172,6 +172,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
         return self::sent($run, $person, new ToolHandover(
             template: new ToolTemplate($draft['template'], $draft['claims'], $this->key($run, $draft['document'])),
             destination: new ReplyDestination($draft['room'], $origin, TradesmanWriting::NOT_SENT),
+            jobId: $draft['job_id'],
         ));
     }
 
@@ -180,7 +181,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
      * nevznikne (doklad není, zákazník vymazaný nebo bez kontaktu, zákaz, zaplaceno, čeká otázka na platbu), či že táž
      * připomínka už na jeho ano čeká. Čte ve firmě tahu.
      *
-     * @return array{document: string, room: string, template: string, claims: list<TemplateClaim>, card: Deferral}|ToolOutcome
+     * @return array{document: string, room: string, template: string, claims: list<TemplateClaim>, job_id: string|null, card: Deferral}|ToolOutcome
      */
     private function draft(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
@@ -217,6 +218,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
                 'room' => $room,
                 'template' => $draft['template'],
                 'claims' => $draft['claims'],
+                'job_id' => $draft['job_id'],
                 'card' => SendCustomerTemplateTool::card($room, $question, $draft['text'], $draft['template'], $draft['ids']),
             ];
         });

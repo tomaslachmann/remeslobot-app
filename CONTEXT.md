@@ -67,7 +67,7 @@ _Kód_: PrivacyNotice (dokument k přečtení ReadableDocument), zobrazení Docu
 _Avoid_: souhlas se zpracováním údajů
 
 **Předplatné**:
-To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům.
+To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům. Firma, která zaplatila už ve zkušebním období, se vede jako platící od jeho konce.
 _Kód_: Subscription
 _Avoid_: billing, fakturace
 
@@ -101,7 +101,7 @@ _Avoid_: platební brána v textech pro řemeslníka
 
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí. Firma, která do jeho konce nezaplatila, přejde do úsporného režimu a Bára to řemeslníkovi jednou řekne; když platba neprošla, až po lhůtách nezaplaceného předplatného. Po platbě po ohlášeném konci jednou řekne, že přišla, a když firmu drží strop útraty, proč šetří dál. S vypnutými platbami jeho konec nic nezmění.
-_Kód_: Trial, EndTrial
+_Kód_: Trial, EndTrial, EndPaidTrial (firma, která zaplatila)
 
 **Úsporný režim**:
 Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící), i po konci zkušebního období. Tvrdý strop jiný důvod nepřepíše.
@@ -956,7 +956,7 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Projde jen podnět z toho, co řemeslník sám v poslední hodině udělal: rozhodl kartu (#2480), nebo něco změnil přímo v aplikaci (#2497). Je vzhůru a čeká reakci. Odpověď dohody za něj, stažení parťákem ani to, co Bára udělá na jeho pokyn v rozhovoru, jeho čin není. Oznámení, že se dohoda po třetím „ne“ sama vypnula, přijde v noci hned jen na „ne“, které právě řekl sám; jinak počká na 6:00, stejně jako otázka „Uvolnit, nebo ještě počkat?“. Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Projde jen podnět z toho, co řemeslník sám v poslední hodině udělal: rozhodl kartu (#2480), něco změnil přímo v aplikaci (#2497), nebo to v rozhovoru řekl Báře a ta to udělala (#2504); hodina běží od chvíle, kdy to udělal, rozhodl nebo řekl, ne od zpracování. Je vzhůru a čeká reakci. Odpověď dohody na kartu, kterou nezaložil jeho pokyn, stažení parťákem ani krok Báry z myšlení jeho čin není. Oznámení, že se dohoda po třetím „ne“ sama vypnula, přijde v noci hned jen na „ne“, které právě řekl sám; jinak počká na 6:00, stejně jako otázka „Uvolnit, nebo ještě počkat?“. Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 

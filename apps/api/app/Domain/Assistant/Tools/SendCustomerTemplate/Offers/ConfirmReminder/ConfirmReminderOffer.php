@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ConfirmReminder
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Side;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AwaitingAppointment;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 
 /**
@@ -40,6 +41,11 @@ final readonly class ConfirmReminderOffer implements TemplateOffer
         $claim = $this->appointments->claim($id, $focus, Side::Customer);
 
         return $claim === null ? sprintf(self::NOT_AWAITING, $id) : [$claim];
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
     }
 
     public function messageKey(array $ids, string $key): string

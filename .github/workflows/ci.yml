@@ -8,6 +8,9 @@ on:
     branches: [main]
   # Ruční běh (třeba ověření runnerů po změně infrastruktury). Pouští celou sadu testů.
   workflow_dispatch:
+  # Noční běh celé sady nad main (nightly-api-suite.yml, #2532) volá tytéž joby. Událost je pak
+  # `schedule` nebo `workflow_dispatch` volajícího, takže rozsah testů vyjde na celou sadu.
+  workflow_call:
 
 # Nový push do PR zruší rozběhnutý starý běh téže větve (#1237). Běhy na main a ruční běhy se
 # nikdy neruší (revert červeného main potřebuje výsledek každého), proto mají vlastní skupinu

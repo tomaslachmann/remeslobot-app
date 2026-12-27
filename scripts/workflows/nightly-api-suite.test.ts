@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+
+type Step = { uses?: string; with?: Record<string, unknown> };
+type Workflow = {
+  on: Record<string, unknown>;
+  permissions?: Record<string, string>;
+  jobs: Record<string, { if?: string; uses?: string; secrets?: unknown; permissions?: Record<string, string>; steps?: Step[] }>;
+};
+
+const read = (name: string): Workflow => parse(readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8')) as Workflow;
+const nightly = read('nightly-api-suite.yml');
+const ci = read('ci.yml');
+
+test('noční běh jde plánem i ručně, jen nad main, a volá joby z ci.yml bez tajemství', () => {
+  assert.deepEqual(Object.keys(nightly.on).sort(), ['schedule', 'workflow_dispatch']);
+  assert.ok('workflow_call' in ci.on);
+  assert.equal(nightly.jobs.suite?.uses, './.github/workflows/ci.yml');
+  assert.equal(nightly.jobs.suite?.secrets, undefined);
+  for (const job of Object.values(nightly.jobs)) assert.match(job.if ?? '', /github\.ref == 'refs\/heads\/main'/);
+});
+
+test('zápis do tiketů má jen job report', () => {
+  assert.deepEqual(nightly.permissions, { contents: 'read' });
+  assert.equal(nightly.jobs.suite?.permissions, undefined);
+  assert.deepEqual(nightly.jobs.report?.permissions, { contents: 'read', issues: 'write' });
+});
+
+test('report stahuje artefakt pod jménem, pod kterým ho job api nahrává', () => {
+  const artifact = (steps: Step[] | undefined, action: string) => steps?.find((step) => step.uses?.startsWith(action))?.with;
+  assert.equal(
+    artifact(nightly.jobs.report?.steps, 'actions/download-artifact')?.pattern,
+    artifact(ci.jobs.api?.steps, 'actions/upload-artifact')?.name,
+  );
+});

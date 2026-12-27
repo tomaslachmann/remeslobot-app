@@ -32,6 +32,10 @@ const conditions: Record<string, Condition> = {
   'always()': () => true,
   'cancelled()': (state) => state.cancelled,
   '!cancelled()': (state) => !state.cancelled,
+  'failure() || cancelled()': (state) => state.failed || state.cancelled,
+  // Integration v jobu api: na Actions celou sadu pouští job integration, který lokální CI
+  // vynechává (workflow.ts), takže tady běží vždy.
+  "!cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push')": (state) => !state.cancelled,
 };
 
 const EXPRESSION = /\$\{\{\s*(.*?)\s*\}\}/g;

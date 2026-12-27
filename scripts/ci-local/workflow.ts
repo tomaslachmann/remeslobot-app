@@ -150,9 +150,17 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
   };
 }
 
+// Celá sada Integration rozdělená na runnery GitHubu (#2555). Lokálně ji celou pouští job api.
+const SHARDED_JOB = 'integration';
+const SHARDED_IF = "${{ github.event_name != 'pull_request' && github.event_name != 'push' }}";
+
 // Lokální režim nepoužívá GitHub kontext ani výstupy filtru. Pro tento známý filtr
 // zvolí bezpečný výsledek: všechny joby běží, stejně jako při chybě filtru.
-function localJobs(jobs: Raw): [string, unknown][] {
+function localJobs(all: Raw): [string, unknown][] {
+  const { [SHARDED_JOB]: sharded, ...jobs } = all;
+  if (sharded !== undefined && object(sharded, `jobs.${SHARDED_JOB}`).if !== SHARDED_IF) {
+    throw new Error(`jobs.${SHARDED_JOB}: lokální CI vynechá jen job mimo PR a push.`);
+  }
   if (jobs.changes === undefined) return Object.entries(jobs);
   const changes = object(jobs.changes, 'jobs.changes');
   const outputs = object(changes.outputs, 'jobs.changes.outputs');

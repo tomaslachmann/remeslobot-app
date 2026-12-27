@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readFailures } from '../ci/failures-file.ts';
+import { readResults } from '../ci/failures-file.ts';
 import type { Failure, ParentState } from './decide.ts';
 
 const WORKFLOW = 'CI';
@@ -43,7 +43,7 @@ export function failures(repo: string, id: string, attempt: number): Failure[] {
   const directory = mkdtempSync(join(tmpdir(), 'red-main-'));
   const download = run('gh', ['run', 'download', id, '--repo', repo, '--name', `test-failures-${attempt}`, '--dir', directory]);
   if (!download.ok) return [];
-  return readFailures(directory);
+  return readResults(directory).failures;
 }
 
 const SETTLE_POLLS = 60;

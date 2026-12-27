@@ -14,7 +14,6 @@ use App\Domain\Documents\Events\DocumentAssignedToJob;
 use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventType;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
@@ -24,15 +23,15 @@ use App\Domain\People\Person;
  * vstupů příkazů.
  *
  * Nevystavený koncept, faktury i dobropisu, se smaže i s položkami stejně jako na pokyn řemeslníka ({@see DeleteDocumentDraft};
- * zakladatel 27. 12. 2026: „Ano, smazat (Recommended)“). U zakázky, která mezi zákazníky přešla, rozhoduje, pro koho se
- * naposled psal ({@see DraftsOfPersons}), stejně jako u konceptu nabídky. Souběžné vystavení drží řádek konceptu: buď
+ * zakladatel 27. 12. 2026: „Ano, smazat (Recommended)“). Které koncepty to jsou, říká {@see DraftsOfPersons}. Souběžné vystavení drží řádek konceptu: buď
  * doběhne a doklad zůstane, nebo počká a koncept už nenajde. Založení a úprava čekají na zákazníka nebo zakázku a pak se
  * odmítnou ({@see ReviseInvoiceDraft}).
  *
  * Důvod opravy zmizí ze vstupů, které dobropisy vystavily nebo zkusily vystavit ({@see CorrectionReasons}), i u konceptu,
  * který řemeslník dřív zahodil. Zakázka s vystaveným dokladem na jiného zákazníka nepřejde, období tu proto netřeba.
  *
- * Položky konceptu ({@see ReviseInvoiceDraft}) a odběratel z karty ({@see IssueDocument}, #1570) zmizí i u konceptu, který
+ * Položky konceptu ({@see ReviseInvoiceDraft}), odběratel z karty a důvod odmítnutého vystavení, který položky jmenuje
+ * ({@see IssueDocument}, #1570), zmizí i u konceptu, který
  * mezitím někdo smazal (zná ho už jen log událostí), a u zakázky, která s konceptem přešla na jiného zákazníka, ze vstupů
  * z doby, kdy byla vymazaného ({@see JobTenures}). Co je na vystaveném dokladu, drží jeho položky, snímek a pečeť.
  */
@@ -60,19 +59,18 @@ final readonly class DocumentsErasureStep implements ErasureStep
         foreach ($assigned as $documentId => $event) {
             self::redactDrafts($context, [$documentId], new InvocationPeriod(until: $event->id));
         }
-        self::deleteDrafts($context, $personIds, $written);
+        self::deleteDrafts($context, $written);
     }
 
     /**
-     * @param  non-empty-list<string>  $personIds
+     * Zakázky, současné i ty, které přešly na jiného zákazníka, už drží předchozí kroky: zakázka se zamyká před konceptem.
+     *
      * @param  list<string>  $documentIds
      *
      * @throws Rejection
      */
-    private static function deleteDrafts(ActionContext $context, array $personIds, array $documentIds): void
+    private static function deleteDrafts(ActionContext $context, array $documentIds): void
     {
-        // Zakázky se zamykají před koncepty, jako u úpravy. Ty, které přešly na jiného zákazníka, zamkl předem krok zakázek.
-        JobCustomer::lockJobsOf($personIds);
         $drafts = Document::query()->whereKey($documentIds)->where('state', Document::DRAFT)->orderBy('id')->lockForUpdate()->get();
         foreach ($drafts as $draft) {
             // Vnitřek akce, ne `Actions::run`: smazání je součást běžícího výmazu a jeho záznamu příkazu.

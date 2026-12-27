@@ -5,7 +5,6 @@ namespace App\Domain\Jobs\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\InvocationInput;
-use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Actions\PersonalInput;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventType;
@@ -139,26 +138,24 @@ final readonly class JobsErasureStep implements ErasureStep, LocksBeforeErasure
     {
         $former = $this->tenures->formerOfPersons($personIds);
         // Zámek i tady: zakázka mohla na jiného zákazníka přejít až po {@see self::lock()}.
-        $jobs = $this->reassigned($personIds)->lock('for no key update')->get()->keyBy('id');
-        foreach ($former as $tenure) {
-            foreach ($jobs->only($tenure->jobIds) as $job) {
-                if ($this->wroteDuring($tenure->period, $job, JobRenamed::class)) {
-                    $job->title = Job::ERASED_TITLE;
-                }
-                if ($this->wroteDuring($tenure->period, $job, JobSiteSet::class, ['verified' => 'false'])) {
-                    $job->fill(['job_site_address' => null, 'job_site_place_id' => null, 'job_site_offered_place_ids' => null]);
-                }
-                if ($job->isDirty()) {
-                    AggregateVersion::advance($job, $job->version);
-                    $job->save();
-                }
-                foreach (EnquiryBrief::query()->where('job_id', $job->id)->get() as $brief) {
-                    // Zápis se přepisuje celý: období řekne čas posledního přepsání (událost `job.brief_kept` text nenese).
-                    // UUID nese milisekundy: o přepsání v téže milisekundě jako převod zakázky by rozhodla náhoda, ale zápis
-                    // i převod drží zámek zakázky, takže k tomu prakticky nedojde.
-                    if ($brief->updated_at !== null && $tenure->period->covers((string) Str::uuid7($brief->updated_at))) {
-                        $brief->delete();
-                    }
+        $jobs = $this->reassigned($personIds)->lock('for no key update')->get();
+        foreach ($jobs as $job) {
+            if ($this->wroteDuring($former, $job, JobRenamed::class)) {
+                $job->title = Job::ERASED_TITLE;
+            }
+            if ($this->wroteDuring($former, $job, JobSiteSet::class, ['verified' => 'false'])) {
+                $job->fill(['job_site_address' => null, 'job_site_place_id' => null, 'job_site_offered_place_ids' => null]);
+            }
+            if ($job->isDirty()) {
+                AggregateVersion::advance($job, $job->version);
+                $job->save();
+            }
+            foreach (EnquiryBrief::query()->where('job_id', $job->id)->get() as $brief) {
+                // Zápis se přepisuje celý: období řekne čas posledního přepsání (událost `job.brief_kept` text nenese).
+                // UUID nese milisekundy: o přepsání v téže milisekundě jako převod zakázky by rozhodla náhoda, ale zápis
+                // i převod drží zámek zakázky, takže k tomu prakticky nedojde.
+                if ($brief->updated_at !== null && JobTenures::covers($former, $job->id, (string) Str::uuid7($brief->updated_at))) {
+                    $brief->delete();
                 }
             }
         }
@@ -166,17 +163,19 @@ final readonly class JobsErasureStep implements ErasureStep, LocksBeforeErasure
     }
 
     /**
-     * Vznikl dnešní text zakázky v `$period`? Naposled ho napsala poslední událost `$change`, a když žádná není, založení.
+     * Vznikl dnešní text zakázky v některém z `$tenures`? Naposled ho napsala poslední událost `$change`, a když žádná není,
+     * založení.
      *
+     * @param  list<JobTenure>  $tenures
      * @param  class-string<EventType>  $change
      * @param  array<string, string>  $payload
      */
-    private function wroteDuring(InvocationPeriod $period, Job $job, string $change, array $payload = []): bool
+    private function wroteDuring(array $tenures, Job $job, string $change, array $payload = []): bool
     {
         $changes = $this->events->matching($change, $payload, $job->id);
         $written = end($changes) ?: $this->events->latest(JobCreated::class, $job->id);
 
-        return $written !== null && $period->covers($written->id);
+        return $written !== null && JobTenures::covers($tenures, $job->id, $written->id);
     }
 
     /**

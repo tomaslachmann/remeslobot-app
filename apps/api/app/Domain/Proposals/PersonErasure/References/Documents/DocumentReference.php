@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * nesou `document_id`, storno platby `payment_id`. Vystavené doklady výmaz nemění (účetní doklad zůstává, ADR 0040).
  *
  * Nevystavený koncept maže krok dokladů dřív, než krok návrhů karty hledá, a smaže ho i řemeslník; smazaný proto řekne log
- * událostí. Smazaný koncept psaný pro vymazaného ({@see DraftsOfPersons}) vezme s sebou všechny své karty, i z doby, kdy
+ * událostí. Smazaný koncept vymazaného ({@see DraftsOfPersons}) vezme s sebou všechny své karty, i z doby, kdy
  * zakázka patřila jinému zákazníkovi. Koncept, který zůstal, ne: jeho karty najde jen {@see self::idsOfJobs()} a krok
  * návrhů z nich vezme ty z doby vymazaného (#1570).
  */

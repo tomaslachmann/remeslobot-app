@@ -98,6 +98,6 @@ final readonly class HandoverProtocolsErasureStep implements ErasureStep
         );
         $written = end($edits) ?: $this->events->latest(HandoverProtocolDrafted::class, $protocol->id);
 
-        return $written !== null && array_any($tenures, fn (JobTenure $tenure): bool => in_array($protocol->job_id, $tenure->jobIds, true) && $tenure->period->covers($written->id));
+        return $written !== null && JobTenures::covers($tenures, $protocol->job_id, $written->id);
     }
 }

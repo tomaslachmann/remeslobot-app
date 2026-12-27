@@ -7,16 +7,13 @@ use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Seal\SealChain;
-use App\Domain\Documents\Snapshot\RequiredDetails;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
-use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -40,7 +37,6 @@ use Tests\Support\Proposals;
  * | faktura u zakázky i přímo na člověka, zákazník vymazaný | dobropis vystavený, odběratel přesně jako na faktuře; faktura beze změny, řetěz pečetí celý |
  * | vymazaný po vystavení dobropisu | pořád bez jména, fakturačních údajů a kontaktů |
  * | nová faktura vymazanému nebo k jeho zakázce | nevznikne ani koncept |
- * | koncept psaný pro předchozího zákazníka, který u zakázky vymazaného zůstal (#1570) | vystavit nejde, chybí odběratel |
  * | dobropis pod sloučeným člověkem | `person_merged` jako dřív |
  * | zákazník, který vymazaný není, se mezitím přejmenoval | odběratel dobropisu je dnešní jméno jako dřív |
  * | jiná firma | 404, nic nevznikne |
@@ -107,20 +103,14 @@ it('dobropis k faktuře vymazaného se vystaví s odběratelem z faktury a vymaz
     'přímo na člověka' => ['personInvoice', 'Petr Svoboda'],
 ]);
 
-it('nová faktura vymazanému nevznikne ani nejde vystavit', function () {
+it('nová faktura vymazanému ani k jeho zakázce nevznikne', function () {
     [$jobInvoice, $customer] = ($this->jobInvoice)();
     [, $person] = ($this->personInvoice)();
     ($this->erase)($customer);
     ($this->erase)($person);
-    // Koncept předchozího zákazníka u zakázky, která k vymazanému přešla, výmaz nechá.
-    $draft = DocumentDrafts::create($this->company);
-    $next = People::create($this->company, 'Jana Horáková', '+420777100302');
-    expect(CompanyActions::run($this->company, new ChangeJobCustomer((string) DocumentDrafts::load($this->company, $draft)->job_id, $next, 1))->ok())->toBeTrue();
-    ($this->erase)($next);
 
     expect(CompanyActions::run($this->company, CreateDocumentDraft::forPerson($person, InvoiceType::NAME))->rejectionCode('ok'))->toBe(UnmergedPerson::ERASED)
-        ->and(CompanyActions::run($this->company, new CreateDocumentDraft(DocumentDrafts::load($this->company, $jobInvoice)->job_id, InvoiceType::NAME))->rejectionCode('ok'))->toBe(UnmergedPerson::ERASED)
-        ->and(CompanyActions::run($this->company, new IssueDocumentContent($draft))->rejectionCode('ok'))->toBe(RequiredDetails::BUYER_NAME_MISSING);
+        ->and(CompanyActions::run($this->company, new CreateDocumentDraft(DocumentDrafts::load($this->company, $jobInvoice)->job_id, InvoiceType::NAME))->rejectionCode('ok'))->toBe(UnmergedPerson::ERASED);
 });
 
 it('dobropis pod starým ID sloučeného člověka se dál odmítne', function () {

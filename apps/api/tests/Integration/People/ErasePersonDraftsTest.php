@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
@@ -13,6 +14,7 @@ use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -31,6 +33,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
 
 /*
@@ -48,9 +51,10 @@ use Tests\Support\Quotes;
  * | u zakázky, kde je vymazaný jen kontaktní osobou | beze změny |
  * | psaný pro vymazaného u zakázky, která přešla na jiného zákazníka | zmizí i s kartami z doby nového zákazníka |
  * | tentýž koncept, který řemeslník po přepsání upravil | zůstane i se svou pozdější kartou, karta z doby vymazaného se vyprázdní |
- * | psaný pro předchozího zákazníka u zakázky, která přešla k vymazanému | zůstane, upravený pro vymazaného zmizí |
+ * | psaný pro předchozího zákazníka u zakázky, která přešla k vymazanému, i přímo na něj a k ní přiřazený | zmizí i s kartou z doby předchozího: je o něm, nebo k ničemu |
  * | psaný přímo na vymazaného, přiřazený k zakázce, která pak přešla na jiného | zmizí |
- * | nový koncept nebo úprava po výmazu | `person_erased`, text nezůstane ani ve vstupu příkazu; koncept dobropisu založit jde |
+ * | psaný pro vymazaného, po přechodu vystavený novému zákazníkovi | doklad i karta z doby nového zákazníka zůstanou |
+ * | nový koncept po výmazu | `person_erased`; koncept dobropisu založit jde |
  * | opakovaný výmaz | nic nezmění |
  */
 
@@ -59,6 +63,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     Queue::fake([RenderQuotePdf::class]);
     Proposals::registerTestModules();
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     $this->company = Companies::create('Hájek podlahy');
     DocumentDrafts::withDocumentDetails($this->company);
     Issuing::bankAccount($this->company);
@@ -142,13 +147,17 @@ it('karta vystavení nad konceptem se stáhne a vyprázdní, i když nese jen ID
     foreach ($cards as $card) {
         expect(($this->card)($card))->toMatchArray([0 => ProposalStatus::Pending])->and(($this->card)($card)[1])->not->toBe('');
     }
+    $sign = fn (string $card): DeviceSignature => new DeviceSignature(Proposals::load($this->company, $card)->payload_hash, Issuing::SIGNED);
+    $before = array_map($sign, $cards);
 
     ($this->ok)(new ErasePerson($this->jana));
     ($this->ok)(new ErasePerson($creditCustomer));
 
-    foreach ($cards as $card) {
+    foreach ($cards as $i => $card) {
         expect(($this->card)($card))->toBe([ProposalStatus::Withdrawn, ''])
-            ->and(Proposals::answer($this->company, $this->tradesman, $card, ['decision' => 'approve'])->ok())->toBeFalse();
+            // Podpis karty, jak ji telefon ukázal před výmazem, i podpis dnešního prázdného obsahu.
+            ->and(Proposals::answer($this->company, $this->tradesman, $card, ['decision' => 'approve'], $before[$i])->rejectionCode(''))->toBe('payload_changed')
+            ->and(Proposals::answer($this->company, $this->tradesman, $card, ['decision' => 'approve'], $sign($card))->rejectionCode(''))->toBe('already_decided');
     }
     expect(($this->card)($kept)[0])->toBe(ProposalStatus::Pending)
         ->and(Quotes::load($this->company, $quote)->state)->toBe(Quote::ACCEPTED)
@@ -191,21 +200,34 @@ it('u zakázky přepsané na jiného zákazníka zmizí jen koncept, který se o
         ->and(($this->card)($cards['upravený'][1])[0])->toBe(ProposalStatus::Pending);
 });
 
-it('u zakázky, která k vymazanému přešla, zůstane jen koncept psaný pro předchozího zákazníka a upravit nejde', function () {
-    $drafts = [];
-    foreach (['nedotčený', 'upravený'] as $what) {
-        $drafts[$what] = ($this->draft)($job = Jobs::create($this->company, $this->petr), "Pro Malého {$what}");
-        ($this->move)($job, $this->jana);
-    }
-    ($this->write)($drafts['upravený'], 'Pro Horákovou');
+it('u zakázky, která k vymazanému přešla od jiného zákazníka, zmizí i koncept psaný před přechodem', function () {
+    $job = Jobs::create($this->company, $this->petr);
+    // Zakázka založená omylem na Petra: položka jmenuje Janu, ještě než jí zakázka patří.
+    $card = ($this->issueCard)(($this->draft)($job, 'Koupelna u Horákové'));
+    $assigned = ($this->direct)($this->petr, 'Přímo pro Malého');
+    ($this->ok)(new AssignDocumentToJob($assigned, $job));
+    ($this->direct)($this->petr, 'Jiná práce Malého');
+    ($this->move)($job, $this->jana);
 
     ($this->ok)(new ErasePerson($this->jana));
 
-    expect(documentLineNames($this))->toBe(['Pro Malého nedotčený']);
-    $revised = DraftRevisions::revise($this->company, $drafts['nedotčený'], 2, [DraftRevisions::line(name: 'Pro Horákovou po výmazu')]);
-    expect($revised->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
-        ->and(documentLineNames($this))->toBe(['Pro Malého nedotčený'])
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->whereRaw("input::text like '%po výmazu%'")->count()))->toBe(0);
+    expect(documentLineNames($this))->toBe(['Jiná práce Malého'])
+        ->and(CompanyActions::count($this->company, 'documents'))->toBe(1)
+        ->and(($this->card)($card))->toBe([ProposalStatus::Withdrawn, '']);
+});
+
+it('koncept psaný pro vymazaného a vystavený až novému zákazníkovi zůstane i s jeho kartou', function () {
+    $draft = ($this->draft)($job = Jobs::create($this->company, $this->jana), 'Práce');
+    ($this->move)($job, $this->petr);
+    $card = ($this->issueCard)($draft);
+    expect(Issuing::run($this->company, Issuing::action($this->company, $draft))->ok())->toBeTrue();
+    $before = ($this->card)($card);
+
+    ($this->ok)(new ErasePerson($this->jana));
+
+    expect(documentLineNames($this))->toBe(['Práce'])
+        ->and($before[1])->not->toBe('')
+        ->and(($this->card)($card))->toBe($before);
 });
 
 it('po výmazu nový koncept faktury k zakázce ani na člověka nevznikne, koncept dobropisu k vystavené faktuře ano', function () {

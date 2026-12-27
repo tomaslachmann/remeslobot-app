@@ -78,8 +78,7 @@ use Tests\Support\Quotes;
  * | karta platby a storna | bez „od …“ a bez „člověk bez jména a kontaktu“: doklad určuje číslo |
  * | nová faktura k jeho zakázce | nevznikne ani koncept; výsledek řekne, co nejde a že jde faktura bez zakázky na nového zákazníka z nově zadaných údajů |
  * | `job_work_balance` u jeho zakázky | nic nespočítá a řekne, kolik dokladů v tom chybí; detail zakázky v aplikaci částky má dál |
- * | rozdělaný koncept faktury jeho zakázky (`invoice_id`, čtení zakázky) | výmaz ho smazal (#1570), Bára ho nenajde |
- * | koncept psaný pro předchozího zákazníka, který u jeho zakázky zůstal | Bára nedostane položky ani radu poslat ho znovu |
+ * | rozdělaný koncept faktury jeho zakázky, i psaný pro předchozího zákazníka (`invoice_id`, čtení zakázky) | výmaz ho smazal (#1570), Bára ho nenajde |
  * | podklady protokolu jeho zakázky | bez položek přijaté nabídky |
  * | upomínka k jeho nezaplacené faktuře | tah nad zakázkou se nespustí, složka fakturu nenese, nic nevznikne ani neodejde |
  */
@@ -285,6 +284,6 @@ it('rozdělaný koncept faktury, vyfakturovanou částku ani položky přijaté 
     $input = ['invoice_id' => $draft, 'version' => 999, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
 
     expect($read())->toBe([[], false])
-        ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input], [ProposeInvoiceTool::NAME, [...$input, 'invoice_id' => $kept]]))->toBe([[InvoiceDraftTarget::NOT_FOUND, true], [InvoiceJob::ERASED, true]])
+        ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input], [ProposeInvoiceTool::NAME, [...$input, 'invoice_id' => $kept]]))->toBe([[InvoiceDraftTarget::NOT_FOUND, true], [InvoiceDraftTarget::NOT_FOUND, true]])
         ->and(($this->cards)())->toBe([]);
 });

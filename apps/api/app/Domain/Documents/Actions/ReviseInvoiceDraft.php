@@ -42,8 +42,8 @@ use App\Domain\Documents\Types\DocumentTypes;
  * a položka účtenky) a pošle úplný seznam s verzí, kterou viděl. Zdroj položek, které v konceptu už jsou, drží akce sama
  * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
  *
- * Koncept vymazaného zákazníka upravit nejde (`person_erased`, #1570), stejně jako mu založit nový ({@see CreateDocumentDraft}):
- * zůstat u jeho zakázky může jen koncept psaný pro předchozího zákazníka.
+ * Úprava, která čekala na výmaz zákazníka, se odmítne (`person_erased`, #1570), stejně jako založení nového konceptu
+ * ({@see CreateDocumentDraft}): koncept výmaz smazal a položky by zůstaly ve vstupu příkazu.
  */
 final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {

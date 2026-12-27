@@ -6,22 +6,21 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
+use App\Domain\Assistant\TradesmanActs\RecentTradesmanAct;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
-use App\Domain\Proposals\TradesmanDecisions;
 use App\Domain\Rooms\Outbound\QuietHours;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Config;
 
 /**
  * V noci (22:00–06:00 času firmy, {@see QuietHours::nightOver()}) řemeslníkovi od Hlídače nepřijde nic, co není odpovědí
- * na jeho vlastní čin (#2472, #2480). Podnět proto v noci nevezme tah a počká na ráno, ať vznikl z čehokoli; ráno ho
+ * na jeho vlastní čin (#2472, #2480, #2497). Podnět proto v noci nevezme tah a počká na ráno, ať vznikl z čehokoli; ráno ho
  * posoudí ostatní stráže (zakladatel 26. 12. 2026: „Ano, všechny do rána (Doporučeno)“).
  *
- * Projde jen podnět z karty, kterou řemeslník sám právě rozhodl ({@see TradesmanDecisions::behind()}): je vzhůru a čeká
- * reakci (zakladatel 26. 12. 2026: „Vyřídit hned“). „Právě“ je `assistant.cues.customer_step_minutes`, tatáž doba, po
- * které `UnsentAnswerGuard` bere řemeslníka jako mlčícího: připomenutí po mlčení i podnět, který se zdržel déle, tak
- * počká na ráno. Ostatní stráže platí i pro něj, každá svou lhůtu počítá sama.
+ * Projde jen podnět z události, kterou řemeslník sám právě způsobil ({@see RecentTradesmanAct}): rozhodl kartu
+ * (zakladatel 26. 12. 2026: „Vyřídit hned“), nebo něco udělal přímo v aplikaci (zakladatel 27. 12. 2026: „Hned, do hodiny
+ * (Recommended)“). Připomenutí po mlčení i podnět, který se zdržel déle, počká na ráno. Ostatní stráže platí i pro něj,
+ * každá svou lhůtu počítá sama.
  *
  * V registru je první, protože řemeslníkovi píše i kód po verdiktu jiné stráže: oznámení o nevyřešené srážce
  * (`CollisionRetries`) a o změně termínu, jejíž podnět stráž zahodila nebo sloučila do porady (`SkippedCueCovers`).
@@ -30,7 +29,7 @@ use Illuminate\Support\Facades\Config;
  */
 final readonly class NightGuard implements CueGuard
 {
-    public function __construct(private EventLog $events, private TradesmanDecisions $decisions) {}
+    public function __construct(private EventLog $events, private RecentTradesmanAct $acts) {}
 
     public function name(): string
     {
@@ -52,8 +51,7 @@ final readonly class NightGuard implements CueGuard
     private function answersTradesman(AssistantCue $cue, CarbonImmutable $now): bool
     {
         $event = $this->events->findById($cue->source_ref);
-        $decidedAt = $event === null ? null : $this->decisions->behind($event);
 
-        return $decidedAt !== null && $now->lessThan($decidedAt->addMinutes(Config::integer('assistant.cues.customer_step_minutes')));
+        return $event !== null && $this->acts->caused($event, $now);
     }
 }

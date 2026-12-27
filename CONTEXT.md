@@ -101,7 +101,7 @@ _Avoid_: platební brána v textech pro řemeslníka
 
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí. Firma, která do jeho konce nezaplatila, přejde do úsporného režimu a Bára to řemeslníkovi jednou řekne; když platba neprošla, až po lhůtách nezaplaceného předplatného. Po platbě po ohlášeném konci jednou řekne, že přišla, a když firmu drží strop útraty, proč šetří dál. S vypnutými platbami jeho konec nic nezmění.
-_Kód_: Trial, EndTrial
+_Kód_: Trial, EndTrial, EndPaidTrial (firma, která zaplatila)
 
 **Úsporný režim**:
 Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící), i po konci zkušebního období. Tvrdý strop jiný důvod nepřepíše.

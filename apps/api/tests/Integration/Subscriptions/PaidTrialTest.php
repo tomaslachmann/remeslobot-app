@@ -98,8 +98,8 @@ it('zaplacená firma je přesně koncem zkušebního období platící, jednou a
     expect(paidTrialMode())->toBe([CompanyMode::Trial, null])
         ->and(paidTrialAccount()->payment->trialEndsAt)->not->toBeNull();
 
+    $version = Companies::find($this->company->id)->version + 1;
     paidTrialRun('2026-11-25 10:30');
-    $version = Companies::find($this->company->id)->version;
     paidTrialRun('2026-11-25 11:30');
 
     expect(paidTrialMode())->toBe([CompanyMode::Active, null])

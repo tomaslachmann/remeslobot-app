@@ -42,7 +42,8 @@ final readonly class Act
 
     /**
      * Zpráva zákazníkovi, kterou Bára zahajuje sama. `$area` je oblast typu, když se rozhoduje i o tom, jestli ji smí
-     * poslat bez ptaní; zpráva, která už vznikla (fronta), ji nemá a ptá se jen, jestli ji nedrží zákaz.
+     * poslat bez ptaní; zpráva, která už vznikla (fronta), ji nemá a ptá se jen, jestli ji nedrží zákaz
+     * ({@see Decision::unvoiced()}).
      *
      * @param  list<string>  $others
      */

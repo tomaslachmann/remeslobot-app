@@ -177,7 +177,8 @@ final readonly class CustomerStop
     public static function shownFirst(string $roomId, ?string $replyToId): ?self
     {
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, heldAsAssistant: false);
-        $asks = app(Authorization::class)->decide(Act::reply(RoomCustomer::of($roomId), $also))->reason(Execution::RequireApproval);
+        $decision = app(Authorization::class)->decide(Act::reply(RoomCustomer::of($roomId), $also));
+        $asks = $decision->execution === Execution::RequireApproval ? $decision->reason(Execution::RequireApproval) : null;
 
         return $asks === null ? null
             : new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$asks->rule->sentence}", $asks->rule->sentence, $asks->personId);
@@ -221,7 +222,8 @@ final readonly class CustomerStop
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $forbids = app(Authorization::class)->decide(Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId))->reason(Execution::Deny);
+        $decision = app(Authorization::class)->decide(Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId));
+        $forbids = $decision->execution === Execution::Deny ? $decision->reason(Execution::Deny) : null;
 
         return $forbids === null ? null
             : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, $forbids->personId);

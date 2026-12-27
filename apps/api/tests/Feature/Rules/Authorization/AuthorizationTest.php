@@ -34,13 +34,15 @@ use Tests\Support\Rules;
  * | zpráva, kterou Bára zahájila, o nabídce | firma „sama“ | povoleno | jen deník | dohoda firmy |
  * | úkon z brány o termínech | firma „dej vědět“, Novák „zeptej se“ | zeptá se | oznámení | dohoda Nováka |
  * | úkon s podpisem o penězích | nepodepsaná dohoda „dej vědět“ | zeptá se | oznámení | žádné |
- * | zahájená zpráva o termínu (téma z kódu) | Novák: o penězích nepiš | zákaz nemluví | | žádné |
+ * | zpráva, která už čeká (bez oblasti), o termínu (téma z kódu) | Novák: o penězích nepiš | povoleno: zákaz ji nedrží | | žádné |
  * | zahájená zpráva, téma označil model | Novák: o penězích nepiš | zakázáno | | zákaz Nováka |
  * | zahájená zpráva o nabídce | firma „sama“ o nabídkách, Novák: nepiš | zakázáno, přísnější vyhrává | jen deník | zákaz i dohoda firmy |
  * | zahájená zpráva o zakázce | zákaz na zakázce | zakázáno | | zákaz zakázky |
  * | zahájená zpráva kontaktní osobě | zákaz u kontaktní osoby | zakázáno | | zákaz s člověkem, kterému patří |
  * | odpověď zákazníkovi | Novák „odpovědi napřed ukaž“ | zeptá se | | dohoda Nováka |
- * | odpověď zákazníkovi | firma „odpovídej rovnou“ | druh nemluví: bez dohody | | žádné |
+ * | odpověď zákazníkovi | firma „odpovídej rovnou“ | povoleno | | dohoda firmy |
+ * | odpověď zákazníkovi; zpráva, která už čeká | žádná | povoleno: úkon bez oblasti se na samostatnost neptá | | žádné |
+ * | zahájená zpráva o nabídce | firma „zeptej se“ o nabídkách, Novák: nepiš | zakázáno: zákaz je přísnější než „zeptej se“ | | zákaz i dohoda firmy |
  * | typ s podpisem, který povolení smí nahradit | nepodepsaná dohoda o jeho oblasti | brána nepovolí | | žádné |
  * | úkon z brány | Novák: nepiš, „odpovědi napřed ukaž“ | bez dohody: zákaz zpráv ani dohoda o odpovědích o něm nemluví | | žádné |
  */
@@ -137,7 +139,7 @@ it('zákaz „nikdy nezahajuj“ zakáže zahájenou zprávu svého tématu; té
 
     $decision = authorizationDecide($this->company, Act::initiatedMessage(null, $topic, $trusted, $this->novak));
 
-    expect($decision->execution)->toBe($denied ? Execution::Deny : Execution::RequireApproval)
+    expect($decision->execution)->toBe($denied ? Execution::Deny : Execution::Allow)
         ->and(authorizationReasons($decision))->toBe($denied ? [['Deny', 'Sama nezahajuj zprávy o penězích.', $this->novak]] : []);
 })->with([
     'termín, téma z kódu' => ['appointments', true, false],
@@ -156,6 +158,27 @@ it('zákaz a povolení se potkají: platí přísnější a důvody jmenují ob�
         ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'Allow'])
         ->and($decision->reason(Execution::Deny)?->rule->kind)->toBe('never_initiate')
         ->and($decision->reason(Execution::Allow)?->rule->kind)->toBe('autonomy');
+});
+
+it('zákaz je přísnější než „zeptej se“: zahájená zpráva se zákazem u člověka a „zeptej se“ o oblasti je zakázaná', function () {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']);
+    Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
+    $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
+
+    $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
+
+    expect($decision->execution)->toBe(Execution::Deny)
+        ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'RequireApproval'])
+        ->and(authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $other))->execution)->toBe(Execution::RequireApproval);
+});
+
+it('úkon bez oblasti, o kterém žádná dohoda nemluví, smí proběhnout: odpověď zákazníkovi i zpráva, která už čeká', function () {
+    $reply = authorizationDecide($this->company, Act::reply($this->novak));
+    $queued = authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak));
+
+    expect([$reply->execution, $reply->reasons])->toBe([Execution::Allow, []])
+        ->and([$queued->execution, $queued->reasons])->toBe([Execution::Allow, []])
+        ->and(authorizationDecide($this->company, Act::initiatedMessage('appointments', 'appointments', true, $this->novak))->execution)->toBe(Execution::RequireApproval);
 });
 
 it('zákaz na zakázce drží zahájenou zprávu o ní, zprávu bez zakázky ne', function () {
@@ -188,13 +211,19 @@ it('odpověď zákazníkovi chce řemeslník nejdřív vidět jen podle dohody o
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
     $shown = authorizationDecide($this->company, Act::reply($this->novak));
+    $straight = authorizationDecide($this->company, Act::reply($other));
 
     expect($shown->execution)->toBe(Execution::RequireApproval)
         ->and($shown->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
         ->and($shown->reason(Execution::RequireApproval)?->rule->kind)->toBe('customer_replies')
-        ->and(authorizationDecide($this->company, Act::reply($other))->reasons)->toBe([])
+        ->and($straight->execution)->toBe(Execution::Allow)
+        ->and(authorizationReasons($straight))->toBe([['Allow', $straight->reasons[0]->rule->sentence, $other]])
+        ->and($straight->reasons[0]->rule->scopeType)->toBe('company')
         ->and(authorizationDecide($this->company, Act::reply($other, [$this->novak]))->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
-        ->and(authorizationDecide($this->company, Act::reply(null))->reasons)->toBe([]);
+        // „Rovnou“ u příjemce nepřebije „napřed ukaž“ u zákazníka.
+        ->and(authorizationDecide($this->company, Act::reply($this->novak, [$other]))->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
+        ->and(authorizationDecide($this->company, Act::reply($this->novak, [$other]))->execution)->toBe(Execution::RequireApproval)
+        ->and(authorizationDecide($this->company, Act::reply(null))->execution)->toBe(Execution::Allow);
 });
 
 it('každý druh mluví jen o svém úkonu: zákaz zpráv ani dohoda o odpovědích nerozhodují o úkonu z brány', function () {

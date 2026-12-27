@@ -15,12 +15,16 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
+use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\QuietHours;
 use Carbon\CarbonImmutable;
 
 /**
  * Zákazník nepotvrdil do lhůty: časovač zapíše událost `appointment.unconfirmed` s verzí termínu. Jestli ho Bára uvolní,
  * nebo se řemeslníka zeptá „Uvolnit, nebo ještě počkat?“, rozhodne podle dohody konzument té události
  * ({@see UnconfirmedAppointments}, zakladatel 23. 12. 2026).
+ * V noci událost nevznikne a časovač počká na ráno ({@see QuietHours::nightOver()}): řemeslníkovi v noci nepřijde otázka
+ * ani oznámení (zakladatel 26. 12. 2026: „Ano, držet i je (Doporučeno)“, #2480).
  * Termín, který už začal, i přesun, jehož původní termín už začal, se uvolní rovnou
  * ({@see Appointment::awaitsAtMostUntil()}); jinak se uvolní v tu chvíli, pokud ho do té doby
  * nikdo nepotvrdí ani neprodlouží ({@see ReleaseUnconfirmed}).
@@ -55,6 +59,15 @@ final readonly class EscalateUnconfirmed implements Timer
         // Stejně přesun, jehož původní termín začal: původní platí dál (zakladatel 23. 12. 2026).
         if ($now >= $appointment->awaitsAtMostUntil()) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));
+
+            return;
+        }
+        // V noci se řemeslníka neptá ani mu neoznamuje uvolnění: rozhodne se až ráno (#2480). Začne-li termín dřív, uvolní se jeho začátkem.
+        $morning = min(QuietHours::nightOver(Company::current(), $now), $appointment->awaitsAtMostUntil());
+        if ($now < $morning) {
+            $appointment->fill(['timer_at' => $morning]);
+            AggregateVersion::advance($appointment, $appointment->version);
+            $appointment->save();
 
             return;
         }

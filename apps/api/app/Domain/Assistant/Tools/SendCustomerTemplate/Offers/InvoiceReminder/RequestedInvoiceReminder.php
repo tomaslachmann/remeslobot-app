@@ -29,8 +29,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Zprávu, kterou by po schválení zastavilo nastavení zákazníka (zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“),
  * odmítne hned stejným pravidlem jako zařazení ({@see CustomerStop::queued()}), ať karta neslibuje, co neodejde. Dohodu
- * „nikdy nezahajuj“ na zakázce faktury zařazení nezná (TODO(#137)), proto se tu na ni ptá zvlášť jako pojistka tahu nad
- * zakázkou ({@see TemplateGuards::initiating()}).
+ * „nikdy nezahajuj“ na zakázce faktury zařazení nezná, zpráva z rozhovoru zakázku nenese (TODO(#137)), proto se tu na ni
+ * ptá zvlášť jako pojistka tahu nad zakázkou ({@see TemplateGuards::initiating()}).
  * Pojistky iniciativy modelu (stejná šablona jednou za den, tvrdý strop útraty, denní strop karet; {@see TemplateGuards})
  * tu neplatí: o připomínku si řekl řemeslník. Druhou připomínku téže faktury, která už čeká na
  * odeslání, odmítne nabídka sama.

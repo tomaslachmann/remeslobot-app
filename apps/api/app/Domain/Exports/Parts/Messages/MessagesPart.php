@@ -30,7 +30,7 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Výmaz člověka (#296) smaže zprávy z jeho místnosti a v cizí místnosti nahradí text jeho zpráv a odpovědí na ně
  * (krok `rooms`). Tahle část je vynechá úplně, i zprávy k jeho zakázce v místnosti někoho jiného, které výmaz nemění.
- * TODO(#1569): až bude rozhodnuto o zprávách k jeho zakázce (`job_id` dnes nic nezapisuje) a pravidlo bude jedno v kroku
+ * TODO(#1569): až bude rozhodnuto o zprávách k jeho zakázce (`job_id` nese zpráva z myšlení nad zakázkou, #137) a pravidlo bude jedno v kroku
  * výmazu, {@see self::withoutErased()} i podmínka u místností odsud zmizí. Výmaz má taky zahodit hotové a rozdělané
  * archivy firmy, jinak v nich jeho texty zůstanou až do konce platnosti (24 hodin). Zprávu vymazaného v místnosti bez
  * člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.

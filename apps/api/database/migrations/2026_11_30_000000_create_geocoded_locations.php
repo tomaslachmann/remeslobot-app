@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * získat, proto technický log mimo `Actions::run`; prošlé řádky maže retenční role a řádky
  * zanikají s firmou.
  *
- * TODO(#296): výmaz kohokoli ve firmě smaže paměť poloh celé firmy, vazbu na člověka nemá (ADR 0040).
+ * Výmaz kohokoli ve firmě smaže paměť poloh celé firmy, vazbu na člověka nemá (ADR 0040).
  */
 return new class extends Migration
 {

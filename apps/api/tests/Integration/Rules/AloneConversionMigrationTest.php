@@ -2,6 +2,9 @@
 
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
@@ -14,9 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
-use Tests\Support\CompanyActions;
-use Tests\Support\Database\OwnerMigration;
-use Tests\Support\People;
 /*
  * Převod úrovně `alone` (ADR 0051, oddíl Převod `alone`; scénář 50; #2537). Dohody v původním tvaru jsou surové řádky
  * pod schématem před migrací; po migraci o nich rozhoduje dnešní kód. Sloupec „Dnes“ tabulky v ADR je chování před
@@ -39,11 +39,17 @@ use Tests\Support\People;
  * | C | `do_and_tell` dá vědět | `act`, žádná dohoda `notify`, oznámení |
  */
 
+use Tests\Support\CompanyActions;
+use Tests\Support\Database\OwnerMigration;
+use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
 const TWO_LEVELS = '2027_02_28_100000_two_autonomy_levels_and_notify';
+
+const OLD_LEVEL_CARDS = '2027_02_28_100100_withdraw_rule_cards_with_old_autonomy_levels';
 
 /** Firma s výchozími dohodami, jak je zapíše registrace. */
 function companyWithDefaults(string $name): Company
@@ -214,3 +220,24 @@ it('návrat migrace vrátí alone i do_and_tell s větami a dohody o komunikaci 
         ->and(DB::connection(Connections::OWNER)->table('rule_versions')->where('kind', 'notify')->count())->toBe(0)
         ->and((string) DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'rule_versions_enforced_overlap'"))->not->toContain('notify');
 });
+
+// Zakladatel 27. 12. 2026: „Stáhnout při převodu (Recommended)“.
+it('čekající karta s návrhem dohody na staré úrovni se při převodu stáhne; karta s úrovní, kterou kód zná, čeká dál', function (string $level) {
+    $company = Companies::create('Hájek podlahy');
+    $card = fn (array $params): string => Proposals::approval($company, Proposals::room($company), ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'autonomy', 'scope_type' => 'company', 'sentence' => 'Dělej to sama.', 'params' => $params]], text: null);
+    $old = $card(['level' => 'act', 'area' => 'appointments']);
+    $known = $card(['level' => 'act', 'area' => 'messages']);
+    $decided = $card(['level' => 'act', 'area' => 'papers']);
+    $owner = DB::connection(Connections::OWNER);
+    $owner->update("update proposals set payload = jsonb_set(payload, '{command,input,params,level}', to_jsonb(?::text)) where id in (?, ?)", [$level, $old, $decided]);
+    Proposals::answer($company, Proposals::tradesman($company), $decided, ['decision' => 'decline']);
+
+    OwnerMigration::up(OLD_LEVEL_CARDS);
+    OwnerMigration::up(OLD_LEVEL_CARDS);
+
+    $after = fn (string $id): array => [Proposals::load($company, $id)->status, Proposals::load($company, $id)->withdrawal['reason'] ?? null];
+    expect($after($old))->toBe([ProposalStatus::Withdrawn, SystemWithdrawal::NAME])
+        ->and($after($known))->toBe([ProposalStatus::Pending, null])
+        ->and($after($decided)[0])->not->toBe(ProposalStatus::Withdrawn)
+        ->and((string) $owner->scalar("select relforcerowsecurity from pg_class where relname = 'proposals'"))->toBe('1');
+})->with(['„sama“ bez oznámení' => ['alone'], '„udělej a dej vědět“' => ['do_and_tell']]);

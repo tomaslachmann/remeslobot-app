@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  *   Nové dohody přebírají původ, potvrzení i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu rozhoduje
  *   novější, pořadí se tak zachová.
  *
- * Verze dohod zamyká trigger, proto se na dobu převodu vypne (vlastník tabulky). Karty s návrhem dohody, které při
- * převodu čekají, se nemění (jejich obsah je podepsaný otiskem).
+ * Verze dohod zamyká trigger, proto se na dobu převodu vypne (vlastník tabulky). Karty s návrhem dohody na staré
+ * úrovni, které při převodu čekají, stáhne následující migrace (jejich obsah je podepsaný otiskem, převést nejde).
  */
 return new class extends Migration
 {

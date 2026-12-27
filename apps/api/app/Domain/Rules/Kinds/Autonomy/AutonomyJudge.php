@@ -8,10 +8,10 @@ use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\Judgement;
-use App\Domain\Rules\Authorization\PossibleJobs;
 use App\Domain\Rules\Authorization\Reason;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
+use App\Domain\Rules\Scopes\Job\PossibleJobs;
 
 /**
  * Co o úkonu říká dohoda o samostatnosti ({@see AutonomyKind}, #1446): smí ho Bára provést sama, nebo se má zeptat.

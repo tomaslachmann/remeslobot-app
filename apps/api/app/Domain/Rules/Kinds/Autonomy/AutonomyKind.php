@@ -30,9 +30,10 @@ use LogicException;
  * platí pro všechny. Oblast se ukládá jako `topic`, protože `EXCLUDE` (`rule_version_topic()`) drží na rozsahu jednu
  * dohodu v každé oblasti a pro koho platí, rozhoduje nejkonkrétnější vrstva, která se na oblast vztahuje
  * ({@see AreaAgreements}). Z věty ji Bára posílá jako `area` (jméno `topic` nese už „nikdy nezahajuj“ a dva
- * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Na rozsahu zakázky
- * jde domluvit jen „zeptej se“ (ADR 0051, scénář 15): úkon, který zakázku nenese (brána se ptá podle zákazníka), se
- * řídí nejpřísnější dohodou otevřených zakázek zákazníka a povolení na zakázce by nepoužil ({@see self::unproposable()}).
+ * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Dohoda na rozsahu
+ * zakázky řídí úkon o ní (ADR 0051, scénář 15). Úkon, který zakázku nenese (brána se ptá podle zákazníka), se řídí
+ * nejpřísnější dohodou otevřených zakázek zákazníka a povolení na zakázce nepoužije; z věty proto Bára na zakázce
+ * navrhne jen „zeptej se“ ({@see self::unproposable()}).
  *
  * `alone` povolí úkon stejně jako `do_and_tell`: podržení termínu z brány dá řemeslníkovi vědět vždy. Rozlišuje je oznámení
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i šablonou (#56): při `alone`
@@ -41,6 +42,9 @@ use LogicException;
 final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
+
+    /** Proč Bára z věty nenavrhne povolení jen pro jednu zakázku ({@see self::unproposable()}). TODO(#746): text pro model bez evalu. */
+    public const string ALLOW_ON_JOB = 'povolení jen pro jednu zakázku zatím neumím: u úkonů, kde zakázku neznám, by ses ptala dál. U jedné zakázky jde domluvit jen „zeptej se“. Řekni to řemeslníkovi.';
 
     public const string ASK = 'ask';
 
@@ -189,12 +193,12 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     /**
      * Povolení jen pro jednu zakázku Bára z věty nenabízí: úkon z brány zakázku nenese a u nejistého rozsahu se povolení
-     * užšího rozsahu nepoužije (ADR 0051, invariant 2), takže by se ptala dál. TODO(#746): text pro model bez evalu.
+     * užšího rozsahu nepoužije (ADR 0051, invariant 2), takže by se ptala dál.
      */
     public function unproposable(array $params, ScopeType $scope): ?string
     {
         return $scope->name() === JobScopeType::NAME && self::grants(self::levelOf($params))
-            ? 'jednat sama jen u jedné zakázky zatím neumím, ptala by ses dál; u jedné zakázky jde domluvit jen „zeptej se“. Řekni to řemeslníkovi.'
+            ? self::ALLOW_ON_JOB
             : null;
     }
 

@@ -10,6 +10,7 @@ use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Decision;
+use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 
@@ -70,7 +71,8 @@ final readonly class OwnTextAgreement
         }
         $decision = $this->decision($run, $target, $topic);
 
-        return ! $decision->allowed() && ($decision->reasons !== [] || ! $this->permissions->granted($run->actor(), InitiatedText::class, $target['person_id']));
+        return $decision->execution === Execution::RequireApproval
+            && ($decision->reasons !== [] || ! $this->permissions->granted($run->actor(), InitiatedText::class, $target['person_id']));
     }
 
     /**

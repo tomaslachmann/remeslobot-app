@@ -9,10 +9,10 @@ use App\Domain\Rules\Authorization\ActPeople;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\Judgement;
-use App\Domain\Rules\Authorization\PossibleJobs;
 use App\Domain\Rules\Authorization\Reason;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
+use App\Domain\Rules\Scopes\Job\PossibleJobs;
 
 /**
  * Co o úkonu říká dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}, #260): zprávu, kterou Bára zákazníkovi zahajuje

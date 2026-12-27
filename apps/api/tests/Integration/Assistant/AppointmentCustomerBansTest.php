@@ -245,7 +245,10 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
         Reply::withText('Nepíšu mu.'),
     ]);
 
-    expect(ReplyTurns::results($model))->toBe([[$reason, true]])
+    // Za větou zákazu z dohody jdou dohody, které se u zprávy potkaly (#2537); jejich znění drží charakterizace.
+    expect(ReplyTurns::results($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith($reason)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
 

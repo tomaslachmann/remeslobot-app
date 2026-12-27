@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Domain\Rules\Authorization;
+namespace App\Domain\Rules\Scopes\Job;
 
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\Scopes\Job\JobScopeType;
 
 /**
  * Zakázky, kterých se může týkat úkon s nejistým rozsahem ({@see Act::$scopeCertain}; ADR 0051, invariant 2): otevřené

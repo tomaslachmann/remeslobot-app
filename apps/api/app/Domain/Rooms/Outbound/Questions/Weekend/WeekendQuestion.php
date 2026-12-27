@@ -21,8 +21,9 @@ use App\Domain\Rules\WeekendReminderAgreement;
  * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů. Stejné
  * pravidlo platí i pro potvrzení termínu zákazníkovi (#673).
  * Jedna otázka na firmu: další nezaloží otevřená otázka, odpověď, která se ještě neprovedla, ani dohoda z odpovědi
- * ({@see WeekendReminderAgreement}; tu čte i okno, {@see WeekendWindow::wider()}). Když řemeslník dohodu ukončí, Bára se při dalším
- * zdržení zeptá znovu, jak karta ukončení říká (#1619).
+ * ({@see WeekendReminderAgreement}; tu čte i okno, {@see WeekendWindow::wider()}). Když řemeslník dohodu ukončí, Bára se
+ * zeptá znovu, jak karta ukončení říká (#1619), i na zprávu, na kterou se už ptala (zakladatel 27. 12. 2026: „Zeptat se
+ * znovu (Recommended)“): klíč otázky proto nese i dohodu, která skončila naposled.
  */
 final readonly class WeekendQuestion implements WithdrawalQuestion
 {
@@ -53,13 +54,14 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
         if ($this->proposals->unsettled(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME]) || $this->agreement->allowed() !== null) {
             return null;
         }
+        $ended = $this->agreement->lastVersion();
 
         return $this->proposals->raise(Actor::assistant($message->company_id), new RaiseProposal(
             QuestionType::NAME,
             RoomSubject::NAME,
             $message->room_id,
             ['kind' => WeekendRemindersContent::NAME],
-            $this->keyPrefix($message->id).$attempt,
+            $this->keyPrefix($message->id).($ended === null ? '' : "{$ended}:").$attempt,
         ));
     }
 }

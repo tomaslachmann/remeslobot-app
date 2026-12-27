@@ -10,6 +10,7 @@ import { buttonNamed, byType, labelledOf, readableOf, renderNative, tap, textsOf
 import { provideServices } from '@/testSupport/servicesMock';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
+import { WholeDrawerScreen } from '../../whole/WholeDrawerScreen';
 import { emptyAgreements, fullAgreements, rule, waitingRule } from './agreementsFixtures';
 import type { DrawerAgreements } from './agreementsParts';
 
@@ -238,4 +239,24 @@ it('když čtení spadne, přihrádka to řekne místo oddílů a jde to zkusit 
   expect(textsOf(screen)).toContain(networkFailure.message);
   expect(headingsOf(screen)).toEqual(['Dohody']);
   expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
+});
+
+it.each([
+  [0, 'zatím žádná'],
+  [1, '1 dohoda'],
+  [2, '2 dohody'],
+  [4, '4 dohody'],
+  [5, '5 dohod'],
+  [12, '12 dohod'],
+])('dlaždice Dohody v celém šuplíku řekne počet platných dohod ze serveru (%i) slovy „%s“, i čtečce', async (count, words) => {
+  const { services } = fakeServices(() => ({ status: 200, body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'agreements', count }] } }));
+  provideServices(services);
+  const screen = await renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <WholeDrawerScreen companyId={COMPANY} />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  expect(buttonNamed(screen, `Dohody, ${words}`)).toBeDefined();
 });

@@ -206,8 +206,7 @@ const TEXT_WITHOUT_PERSON = [
  * akce sem nepatří, dostane rovnou {@see PersonalInput} a krok výmazu své domény.
  */
 const TEXT_TO_REDACT = [
-    // TODO(#1570): čeká na rozhodnutí zakladatele, jestli má výmaz kohokoli smazat text všech diktátů firmy (jako shrnutí a
-    // hledání v šuplíku). Podle ID člověka v diktátu se dřívější stavy ve vstupech nenajdou.
+    // TODO(#1570): diktát zakladatel 27. 12. 2026 odložil jako tvrdou podmínku („Odložit, tvrdá podmínka“). Podle ID člověka v diktátu se dřívější stavy ve vstupech nenajdou.
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],

@@ -52,3 +52,11 @@ it('přepsané zakázky se zamykají dřív než dohody, paměť a záznamy Záp
         ->and($memories)->toBeInt()->toBeGreaterThan($jobs)
         ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
 });
+
+it('koncepty dokladů se mažou až po zámku zakázek a dřív, než krok návrhů hledá jejich karty (#1570)', function () {
+    $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
+    $documents = array_search('documents', $names, true);
+
+    expect($documents)->toBeInt()->toBeGreaterThan((int) array_search('jobs', $names, true))
+        ->toBeLessThan((int) array_search('proposals', $names, true));
+});

@@ -114,6 +114,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetTradesmanSalutation' => $settings,
         // Přepínač úsporného režimu (#1118): přepíná systém, parťák ho jen navrhne, zákazník nikdy.
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
+        // Konec zkušebního období (#316): do úsporného režimu převádí jen systém.
+        'App\Domain\Company\ReducedMode\Reasons\TrialEnd\EndTrial' => ['always_confirm', 'customer_never'],
         // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
         'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
         // Zpráva zadržená z čísla v kontaktech člena (#238): čeká na jeho odpověď a po ní zmizí.

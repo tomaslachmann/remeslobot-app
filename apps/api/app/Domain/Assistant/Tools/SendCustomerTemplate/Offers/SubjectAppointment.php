@@ -35,4 +35,16 @@ final readonly class SubjectAppointment
 
         return $this->jobs->ofPerson($personId, $appointment->job_id) !== null && $appointment->startsAt() > CarbonImmutable::now() ? $appointment : null;
     }
+
+    /**
+     * Zakázka termínu z `$ids` ({@see TemplateOffer::jobId()}).
+     *
+     * @param  array<string, string>  $ids
+     */
+    public static function jobId(array $ids): ?string
+    {
+        $id = $ids['appointment'] ?? '';
+
+        return Str::isUuid($id) ? Appointment::query()->find($id)?->job_id : null;
+    }
 }

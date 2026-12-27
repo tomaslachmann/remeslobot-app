@@ -60,6 +60,11 @@ final readonly class ReceiptConfirmationOffer implements TemplateOffer
         return $this->owed->owedInitiated($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id) ? [] : self::NOTHING_TO_CONFIRM;
     }
 
+    public function jobId(array $ids): ?string
+    {
+        return null;
+    }
+
     public function messageKey(array $ids, string $key): string
     {
         return $key;

@@ -28,4 +28,11 @@ interface ApprovedTemplates
      * @return array{key: string, valid_until: CarbonImmutable|null}
      */
     public function delivery(string $companyId, string $proposalId, string $key, array $reply): array;
+
+    /**
+     * Zakázka záznamu, o kterém šablona odpovědi `$reply` mluví, nebo `null` (#137). Čte ve firmě volajícího.
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public function jobId(array $reply): ?string;
 }

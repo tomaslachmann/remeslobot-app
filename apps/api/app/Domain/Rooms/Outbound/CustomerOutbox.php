@@ -225,7 +225,7 @@ final readonly class CustomerOutbox
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
      * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
-     * @param  string|null  $jobId  zakázka, o které zpráva mluví (myšlení nad zakázkou, #137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
+     * @param  string|null  $jobId  zakázka, o které zpráva mluví (#137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
      */
     public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false, ?string $jobId = null): Result
     {

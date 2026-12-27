@@ -77,6 +77,12 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
         }
     }
 
+    protected function jobId(array $input): string
+    {
+        /** @var array{appointment_id: string} $input ověřený vstup */
+        return AggregateLookup::find(Appointment::class, $input['appointment_id'])->job_id;
+    }
+
     protected function refusal(ApprovedCommand $command): ?string
     {
         return self::stands($command->input['appointment_id'] ?? null);

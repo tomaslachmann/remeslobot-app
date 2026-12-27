@@ -60,8 +60,8 @@ final readonly class TradesmanStops
 
     /**
      * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
-     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId` i zákaz na jejím rozsahu (#260 b2).
-     * TODO(#137): zpráva z rozhovoru zakázku nenese, zařazení se ptá bez ní; proto tu drží zákaz se zakázkou i bez ní.
+     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
+     * jejím rozsahu (#260 b2). Zpráva ji nese dál, takže zařazení i převzetí rozhodnou stejně (#137).
      *
      * @param  list<string>  $also
      */
@@ -70,8 +70,7 @@ final readonly class TradesmanStops
         $assistant = $this->origins->of(InitiatedBy::Assistant);
 
         return CustomerStop::refusal($room, $assistant, $also)
-            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also)
-            ?? ($jobId === null ? null : CustomerStop::agreement($room, $assistant, null, also: $also));
+            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also);
     }
 
     /** Tiché hodiny nebo denní strop pro zprávu z vlastní iniciativy do místnosti `$room`: kód, nebo `null`. */

@@ -72,6 +72,11 @@ final readonly class EndedTimeNoticeReply implements ReplyContent
         ];
     }
 
+    public function jobId(array $reply): string
+    {
+        return self::appointment(self::appointmentId($reply))->job_id;
+    }
+
     /** @param  array<string, mixed>  $reply */
     private static function appointmentId(array $reply): string
     {

@@ -42,6 +42,12 @@ final readonly class WrittenReply implements ReplyContent
         return ['key' => $command->idempotencyKey, 'valid_until' => null];
     }
 
+    /** Odpověď a diktát řemeslníka dohoda „nikdy nezahajuj“ nedrží. */
+    public function jobId(array $reply): ?string
+    {
+        return null;
+    }
+
     /** @param  array<string, mixed>  $reply */
     private static function hasClaims(array $reply): bool
     {

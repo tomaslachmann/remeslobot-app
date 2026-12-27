@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
+namespace App\Domain\Documents\Messages\Reminder;
 
-use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,14 +31,7 @@ final readonly class DocumentReminders
         }
         // Klíč nese ID malými písmeny; klíčem se vrátí ID dokladu, jak ho dal volající.
         $byDocument = array_combine(array_map(ReminderMessageKey::keyed(...), $documentIds), $documentIds);
-        $messages = RoomMessage::query()
-            ->where('direction', MessageDirection::Outbound->value)
-            ->whereNotNull('template')
-            ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, $statuses ?? OutboundStatus::left()))
-            // Přes index nad ID faktury z klíče (#53, review #2074 L4).
-            ->whereIn(DB::raw(ReminderMessageKey::DOCUMENT_SQL), array_keys($byDocument))
-            ->orderBy('created_at')->orderBy('id')
-            ->get();
+        $messages = self::messages(array_keys($byDocument), $statuses ?? OutboundStatus::left())->orderBy('created_at')->orderBy('id')->get();
         $reminders = [];
         foreach ($messages as $message) {
             $id = ReminderMessageKey::documentId((string) $message->idempotency_key);
@@ -54,5 +47,39 @@ final readonly class DocumentReminders
         }
 
         return array_map(fn (array $list) => array_slice($list, -$limit), $reminders);
+    }
+
+    /**
+     * Stavy připomínky, kterou zákazník má, mohl dostat, nebo která na odeslání čeká.
+     *
+     * @return list<OutboundStatus>
+     */
+    public static function leftOrWaiting(): array
+    {
+        return [...OutboundStatus::left(), OutboundStatus::Queued];
+    }
+
+    /** Vznikla po připomínce `$reminder` k téže faktuře jiná, která odešla, mohla odejít, nebo čeká na odeslání? */
+    public function followed(RoomMessage $reminder): bool
+    {
+        $documentId = ReminderMessageKey::documentId((string) $reminder->idempotency_key);
+
+        return $documentId !== null && self::messages([$documentId], self::leftOrWaiting())
+            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$reminder->id])->exists();
+    }
+
+    /**
+     * @param  list<string>  $keyedIds  ID dokladů, jak je nese klíč ({@see ReminderMessageKey::keyed()})
+     * @param  list<OutboundStatus>  $statuses
+     * @return Builder<RoomMessage>
+     */
+    private static function messages(array $keyedIds, array $statuses): Builder
+    {
+        return RoomMessage::query()
+            ->where('direction', MessageDirection::Outbound->value)
+            ->whereNotNull('template')
+            ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, $statuses))
+            // Přes index nad ID faktury z klíče (#53, review #2074 L4).
+            ->whereIn(DB::raw(ReminderMessageKey::DOCUMENT_SQL), $keyedIds);
     }
 }

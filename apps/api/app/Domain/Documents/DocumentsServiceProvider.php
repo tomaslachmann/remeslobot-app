@@ -20,6 +20,7 @@ use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
 use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\Outdated\OutdatedReminderNotices;
 use App\Domain\Documents\Messages\Reminder\Qr\InvoiceReminderQr;
 use App\Domain\Documents\Messages\Reminder\Subject\InvoiceReminderSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
@@ -88,6 +89,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         // Připomínka platby faktury (#53), další po ní (#1522) a jejich přeověření před odesláním: zaplacené se nepřipomíná a otázka řemeslníkovi, jestli zákazník zaplatil, má přednost (#1522).
         $this->app->tag([InvoiceReminderTemplate::class, InvoiceNextReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([InvoiceStillOpenRecheck::class, PaymentQuestionRecheck::class], RoomsServiceProvider::RECHECKS);
+        $this->app->tag([OutdatedReminderNotices::class], EventsServiceProvider::CONSUMERS);
         // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
         $this->app->bind(self::NEXT_REMINDER_SUBJECT, fn () => new InvoiceReminderSubject(InvoiceNextReminderTemplate::NAME));
         $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class, self::NEXT_REMINDER_SUBJECT], RoomsServiceProvider::TEMPLATE_SUBJECTS);

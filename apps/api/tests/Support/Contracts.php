@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
 
 /**
@@ -24,6 +25,19 @@ final class Contracts
         $validator->resolver()?->registerPrefix('https://contract.remeslobot/', self::root());
 
         return $validator;
+    }
+
+    /**
+     * Chyby proti definici kontraktu telefonu (#1008), třeba `open-call#request`.
+     *
+     * @return array<string, mixed> chyby podle cesty, prázdné = odpovídá
+     */
+    public static function phoneErrors(string $definition, mixed $data): array
+    {
+        [$file, $name] = explode('#', $definition);
+        $error = self::validator()->validate($data, "https://contract.remeslobot/phone/{$file}.json#/\$defs/{$name}")->error();
+
+        return $error === null ? [] : (new ErrorFormatter)->format($error);
     }
 
     private static function root(): string

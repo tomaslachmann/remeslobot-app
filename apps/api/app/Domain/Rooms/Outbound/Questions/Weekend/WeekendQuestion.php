@@ -14,19 +14,21 @@ use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\WeekendReminderAgreement;
 
 /**
  * Připomínka termínu neodešla, protože řemeslník má v okně zpráv víkend výslovně zakázaný
  * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů. Stejné
  * pravidlo platí i pro potvrzení termínu zákazníkovi (#673).
- * Jedna otázka na firmu: otevřená nebo zodpovězená otázka další nezaloží, i když se odpověď
- * ještě neprovedla; po provedené odpovědi se už neptá ani okno ({@see WeekendWindow::wider()}).
+ * Jedna otázka na firmu: další nezaloží otevřená otázka, odpověď, která se ještě neprovedla, ani dohoda z odpovědi
+ * ({@see WeekendReminderAgreement}; tu čte i okno, {@see WeekendWindow::wider()}). Když řemeslník dohodu ukončí, Bára se při dalším
+ * zdržení zeptá znovu, jak karta ukončení říká (#1619).
  */
 final readonly class WeekendQuestion implements WithdrawalQuestion
 {
     public const string NAME = WeekendRemindersContent::NAME;
 
-    public function __construct(private Proposals $proposals) {}
+    public function __construct(private Proposals $proposals, private WeekendReminderAgreement $agreement) {}
 
     public function name(): string
     {
@@ -47,8 +49,8 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
     {
         // Jedna otázka na firmu hlídaná doménově: klíč je za zprávu, druhá místnost by s pevným
         // klíčem narazila na konflikt klíče a zasekla konzumenta (review #186, kolo 5, B-1).
-        // Počítá se i zodpovězená: zdržení zapsané před provedením odpovědi se už neptá (kolo 6, S-1).
-        if ($this->proposals->wasAsked(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME])) {
+        // Počítá se i odpověď před provedením a po něm: zdržení zapsané dřív se už neptá (kolo 6, S-1).
+        if ($this->proposals->unsettled(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME]) || $this->agreement->allowed() !== null) {
             return null;
         }
 

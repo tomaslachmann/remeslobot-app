@@ -42,6 +42,8 @@ export type StreamContext = {
   resumeTurn: (turnId: string) => void;
   /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
   refreshProposals: () => void;
+  /** Výmaz člověka smazal obsah záznamů, které aplikace už má (#1569): rozhovor načte znovu ze serveru. */
+  reloadConversation: () => void;
   /** Karta žádá o podpis (#1810): obnoví výpis a pak nabídne list s podpisem, jen když je aplikace na popředí v rozhovoru (#1811). */
   signatureRequested: (proposalId: string) => void;
   /** Přemýšlení nad odpovědí (#705). */
@@ -96,6 +98,11 @@ const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {
     dispatch(turnHandlers, event, { ...context, turnId });
   },
   proposal_raised: (_, { refreshProposals }) => refreshProposals(),
+  // Smazané záznamy mají `seq` pod kurzorem, dočtení by je nenašlo. Karty vymazaného zmizely z výpisu.
+  entries_erased: (_, { reloadConversation, refreshProposals }) => {
+    reloadConversation();
+    refreshProposals();
+  },
   // Žádost o podpis (#1810): žádost čte aplikace z obnoveného výpisu, zpráva nese jen kartu.
   signature_requested: ({ proposal_id: proposalId }, { signatureRequested }) => signatureRequested(proposalId),
 };

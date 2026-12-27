@@ -1,0 +1,49 @@
+name: Nahrání událostí Realtime
+
+# Jedna krátká placená relace OpenAI Realtime se smyšlenými údaji pro kontraktové testy adaptéru mozku
+# hovoru (#251). Běží jen ručně a jen z main; každé spuštění stojí peníze (řádově centy, stropy jsou
+# v recording/record.ts). Repo je veřejné, artifact si tedy může stáhnout kdokoli přihlášený: skript
+# proto zapíše jen povolená pole (recording/redact.ts). Do repa se nahrávka necommituje,
+# nejdřív ji zkontroluje člověk.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-realtime-events
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: ${{ github.repository == 'tomaslachmann/remeslobot-app' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --filter @remeslobot/gateway
+      # Klíč má jen tenhle krok, ne instalace ani akce třetích stran.
+      - name: Nahrávka relace
+        timeout-minutes: 3
+        working-directory: apps/gateway
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set +x
+          node src/voice/brain/openai-realtime/recording/main.ts "$RUNNER_TEMP/realtime-events.jsonl"
+      # I neúplná nahrávka stála peníze a může stačit.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: realtime-events
+          path: ${{ runner.temp }}/realtime-events.jsonl
+          if-no-files-found: ignore
+          # Veřejně stažitelný: po stažení ho z běhu hned smazat, den je jen pojistka.
+          retention-days: 1

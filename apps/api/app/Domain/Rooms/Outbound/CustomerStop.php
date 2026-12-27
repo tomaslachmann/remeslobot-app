@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -64,30 +65,32 @@ final readonly class CustomerStop
      * Všechna pravidla pro zařazení, zákaz první; `$topic` je téma zprávy ({@see self::agreement()}), nebo `null`.
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
+     * @param  string|null  $jobId  zakázka, o které zpráva mluví ({@see self::agreement()})
      *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = []): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = [], ?string $jobId = null): ?self
     {
-        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, also: $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
+        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, $jobId, $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
     }
 
     /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
      * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId`
-     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}).
+     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$jobId` je zakázka, kterou zpráva
+     * ponese, takže zařazení rozhodne stejně jako převzetí ({@see self::forbidding()}, #137).
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId = null): ?self
     {
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
 
         return self::released($heldAsAssistant, $allowedWhenSilent)
             ? self::refusal($roomId, $rules, $also)
-            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also);
+            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also, $jobId);
     }
 
     /**
@@ -208,8 +211,11 @@ final readonly class CustomerStop
      * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
-     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu a převzetí
-     * ze zprávy (`room_messages.job_id`). Je to zakázka zákazníka místnosti; u lidí v `$also` rozhodují jejich dohody bez ní.
+     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu, zařazení
+     * a převzetí ze zprávy (`room_messages.job_id`, #137). Zákaz na zakázce drží
+     * zprávu o ní, i když zakázka mezitím přešla na jiného zákazníka (`ChangeJobCustomer`). Povolení na ní platí, jen dokud
+     * patří zákazníkovi místnosti ({@see JobCustomer::is()}): cizí zakázka jeho zákaz nepřebije, proto rozhodnou i jeho dohody
+     * bez ní. U lidí v `$also` rozhodují jen jejich dohody bez zakázky.
      *
      * @param  list<string>  $also
      *
@@ -221,8 +227,11 @@ final readonly class CustomerStop
             return null;
         }
         $customer = RoomCustomer::person($roomId);
+        $rules = app(NeverInitiateRules::class);
         foreach ([...self::people($also), $customer] as $person) {
-            $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer($person, $person === $customer ? $jobId : null), $topic);
+            $about = $person === $customer ? $jobId : null;
+            $forbidding = $rules->forbidding(RuleTarget::forCustomer($person, $about), $topic)
+                ?? ($about === null || JobCustomer::is($about, $person?->id) ? null : $rules->forbidding(RuleTarget::forCustomer($person), $topic));
             if ($forbidding !== null) {
                 return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence, $person?->id);
             }

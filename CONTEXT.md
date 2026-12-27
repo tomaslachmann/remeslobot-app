@@ -90,7 +90,7 @@ _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 
 **Nezaplacené předplatné**:
-Platba předplatného neprošla a skončilo, co měla firma zaplacené nebo zdarma. Bára řekne řemeslníkovi, co se kdy stane, a od toho upozornění běží lhůty: 7 dní splatnost a dalších 7 dní do úsporného režimu. Přijatá platba lhůty ukončí.
+Platba předplatného neprošla a skončilo, co měla firma zaplacené nebo zdarma. Bára řekne řemeslníkovi, co se kdy stane, a od toho upozornění běží lhůty: 7 dní splatnost a dalších 7 dní do úsporného režimu. Firmě, která už v úsporném režimu je po konci zkušebního období, řekne jen jednou, že platba neprošla a že omezení trvá. Přijatá platba lhůty ukončí.
 _Kód_: Arrears (`payment_failed_at`, `unpaid_since`, `arrears_notified_at`), PaymentFailed, RestrictUnpaid
 _Avoid_: dluh, faktura po splatnosti (to je zákazníkova faktura)
 
@@ -100,11 +100,11 @@ _Kód_: PaymentGateway
 _Avoid_: platební brána v textech pro řemeslníka
 
 **Zkušební období**:
-Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
-_Kód_: Trial
+Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí. Firma, která do jeho konce nezaplatila, přejde do úsporného režimu a Bára to řemeslníkovi jednou řekne; když platba neprošla, až po lhůtách nezaplaceného předplatného. Po platbě po ohlášeném konci jednou řekne, že přišla, a když firmu drží strop útraty, proč šetří dál. S vypnutými platbami jeho konec nic nezmění.
+_Kód_: Trial, EndTrial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Odpovědi parťáka nejde přečíst nahlas, ať je důvod jakýkoli; řemeslník ho vidí u tlačítka. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící), i po konci zkušebního období. Tvrdý strop jiný důvod nepřepíše.
 _Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`) a dalšími platnými důvody v `held_mode_reasons`, SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
@@ -584,7 +584,7 @@ E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštov
 _Kód_: AssistantAddresses
 
 **Evidence doručení**:
-Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
+Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy) nebo hovor (podle `call_id`). Opakované doručení téže zprávy nebo hovoru jde vždy do firmy, která je dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery
 
 **Původ zprávy**:
@@ -592,7 +592,7 @@ Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), 
 _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pending`), MessageOrigin
 
 **Tiché hodiny**:
-Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají, ledaže řemeslník v noci (22:00–06:00) zvolí místo „Poslat“ „Ráno v …“, když píše sám, nebo když schvaluje kartu se zprávou zákazníkovi: zpráva pak počká na začátek okna firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde, i když zákazník mezitím napsal. Stejně počká zpráva, kterou karta v noci (22:00–06:00) pošle jako následek svého úkonu a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“ (nabídka času, zrušení termínu, faktura po podpisu), ať kartu ťukl řemeslník, nebo ji schválila dohoda; karta se vyřídí hned, čeká jen odeslání.
+Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu; odpověď je dohoda firmy, a dokud platí, znovu se neptá; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají, ledaže řemeslník v noci (22:00–06:00) zvolí místo „Poslat“ „Ráno v …“, když píše sám, nebo když schvaluje kartu se zprávou zákazníkovi: zpráva pak počká na začátek okna firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde, i když zákazník mezitím napsal. Stejně počká zpráva, kterou karta v noci (22:00–06:00) pošle jako následek svého úkonu a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“ (nabídka času, zrušení termínu, faktura po podpisu), ať kartu ťukl řemeslník, nebo ji schválila dohoda; karta se vyřídí hned, čeká jen odeslání.
 _Kód_: QuietHours, InitiationWindow, MessageWindow, MorningSend, MorningResend, OffersMorning
 _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 
@@ -608,7 +608,7 @@ _Avoid_: validace, kontrola obsahu
 
 **Vrácená změna**:
 Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila, a ta změna se pak vrátila (zahozená úprava nabídky, storno platby, padlý přesun termínu). Zákazník zprávu nemá, a tak se parťák řemeslníka jednou zeptá, jestli ji poslat; sám ji nepošle. Výjimkou je termín: po padlém přesunu potvrdí původní čas rovnou, když mu to dohoda o termínech dovoluje. Platí pro každou věc stejně (ADR 0050).
-_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `appointment`), ReturnedMessageQuestion
+_Kód_: ReturnedChanges, ReturnedMatter (`quote`, `invoice`, `appointment`), ReturnedMessageQuestion
 _Avoid_: obnovení zprávy, opakované odeslání (to je „Poslat znovu?“ u zprávy, o které se neví, jestli došla)
 
 **Mluvím jen já**:
@@ -624,6 +624,10 @@ _Avoid_: odhlášení, blokace
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor se zapisuje po zprávách: promluvy volajícího a vyslovené odpovědi Báry, jen co zaznělo; zvuk se neukládá, jen přepis (ADR 0036).
 _Kód_: Message
 _Avoid_: komunikace, notifikace
+
+**Hovor**:
+Jeden telefonní hovor na číslo parťáka, od začátku do konce. Patří do místnosti volajícího, kterou založí i bez zprávy; číslo volajícího se uloží jako identifikátor člověka, ne k hovoru.
+_Kód_: PhoneCall, `call_id`
 
 **Urgence**:
 Popostrčení zákazníka, který neodpověděl na nabídku nebo nepotvrdil termín.
@@ -976,7 +980,7 @@ _Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem nebo noc: mezi 22:00 a 6:00 času firmy podnět počká na ráno, takže řemeslníkovi od Hlídače v noci nepřijde otázka ani oznámení (#2472). Projde jen podnět z toho, co řemeslník sám v poslední hodině udělal: rozhodl kartu (#2480), nebo něco změnil přímo v aplikaci (#2497). Je vzhůru a čeká reakci. Odpověď dohody za něj, stažení parťákem ani to, co Bára udělá na jeho pokyn v rozhovoru, jeho čin není. Oznámení, že se dohoda po třetím „ne“ sama vypnula, přijde v noci hned jen na „ne“, které právě řekl sám; jinak počká na 6:00, stejně jako otázka „Uvolnit, nebo ještě počkat?“. Porady se noc netýká, její čas je dohoda s řemeslníkem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 
@@ -1000,7 +1004,7 @@ _Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:
-Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. U firmy pro poradu navíc co o ní parťák už ví (údaje firmy, ceník, lidé), co dnes udělal (počty kroků deníku) a jeho čekající otázky u zákazníků dnešních skončených návštěv. Skládá ji kód, ne model.
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem (u zakázky celý rozhovor s jejím zákazníkem, u každé zprávy, jestli zakázku nese), kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. U firmy pro poradu navíc co o ní parťák už ví (údaje firmy, ceník, lidé), co dnes udělal (počty kroků deníku) a jeho čekající otázky u zákazníků dnešních skončených návštěv. Skládá ji kód, ne model.
 _Kód_: Dossier
 _Avoid_: kontext (bez přívlastku), snapshot, prompt
 
@@ -1141,7 +1145,7 @@ _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 
 **Balík pro účetní**:
-Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se stejně jako export, připravený a neodeslaný platí 14 dní, a když se jeho doklady nebo náklady mezitím změní, neposílá se a sestaví se nový. Totéž platí pro neposlaný balík z doby před koncem měsíce, který už skončil, a pro balík z neúplného měsíce, který už odešel, když potom něco přibylo; ostatní odeslané platí dál. Měsíc bez dokladů i nákladů ho nemá. Doklad nebo náklad, který odeslaný balík svého měsíce nenesl (vznikl až po něm), jde do dalšího balíku jako **doplněk**. Komu něco chybí (PDF, ISDOC, fotka, datum), je v balíku s tím, co má, a tabulka to řekne. Zrušené náklady v něm nejsou.
+Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se stejně jako export, připravený a neodeslaný platí 14 dní, a když se jeho doklady nebo náklady mezitím změní, neposílá se a sestaví se nový. Totéž platí pro neposlaný balík z doby před koncem měsíce, který už skončil, a pro balík z neúplného měsíce, který už odešel, když potom něco přibylo; ostatní odeslané platí dál. Měsíc bez dokladů i nákladů ho nemá. Hotový novější balík téhož měsíce nahrazuje starší neposlaný. Účetní má dostat každý podklad: když už za jeho měsíc nějaký balík dostala a tenhle doklad nebo náklad v něm nebyl (přibyl až po něm), jde do dalšího balíku jako **doplněk**. Rozhoduje odeslaný balík (i s e-mailem, který teprve čeká ve frontě), ne ten, který se jen připravil; měsíc, za který účetní žádný balík nedostala, do doplňku nejde a pošle se zvlášť; dokud neodejde, Bára ho řemeslníkovi připomene u balíků za pozdější měsíce (vždy nejvýš tři nejnovější takové měsíce) a na jeho pokyn ho nachystá k odeslání. Komu něco chybí (PDF, ISDOC, fotka, datum), je v balíku s tím, co má, a tabulka to řekne. Zrušené náklady v něm nejsou.
 _Kód_: AccountantPack, `SharePack::outdated()`
 _Avoid_: účetní export, uzávěrka
 

@@ -55,6 +55,18 @@ final class StreamMessage
     }
 
     /**
+     * Výmaz člověka smazal z rozhovoru obsah záznamů (#1569): aplikace načte rozhovor i výpis návrhů znovu, po kurzoru
+     * `seq` se to nedozví. Zpráva záměrně nenese nic než druh: koho výmaz smazal ani kterých záznamů se týkal, aplikace
+     * k novému načtení nepotřebuje.
+     *
+     * @return array{type: string}
+     */
+    public static function entriesErased(): array
+    {
+        return ['type' => 'entries_erased'];
+    }
+
+    /**
      * Karta `$proposalId` žádá řemeslníka o podpis (#1810): aplikace na popředí v rozhovoru mu hned nabídne Face ID nebo kód
      * pro tu kartu; žádost samu (kdo, kdy, jeho slova) a obsah karty čte z výpisu návrhů. Nese jen ID karty, žádné
      * osobní údaje (ADR 0040; ID nese i `entry_added` jako `seq`, rozhodnutí orchestrátora k #1810).

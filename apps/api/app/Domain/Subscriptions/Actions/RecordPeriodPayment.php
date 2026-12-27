@@ -14,6 +14,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Arrears\Arrears;
@@ -34,8 +35,10 @@ use Carbon\CarbonImmutable;
  * `minutes_month_start`.
  *
  * Platba novější než neprošlá platba ukončí její lhůty, starší jen když prodlouží zaplacené období; firmu, kterou kvůli ní převedl do úsporného režimu
- * {@see RestrictUnpaid}, vrátí mezi platící, když ji tam nedrží i jiný důvod (#320). Jiný stav firmy nemění: zkušební firma zůstane zkušební a tvrdý strop útraty platí dál.
- * TODO(#316): totéž pro firmu v úsporném režimu po konci zkušebního období.
+ * {@see RestrictUnpaid}, vrátí mezi platící, když ji tam nedrží i jiný důvod (#320). Ostatní důvody z předplatného
+ * (konec zkušebního období, #316) ukončí kterákoli platba. Jiný stav firmy nemění: zkušební firma zůstane zkušební a tvrdý strop útraty platí dál.
+ * Jestli má Bára po platbě něco říct, řekne `announce`: po návratu z úsporného režimu z předplatného, o kterém předtím mluvila (#320, #2501),
+ * a po ohlášené neprošlé platbě i firmě, kterou dál drží strop útraty.
  *
  * Je to fakt od poskytovatele, ne vůle z rozhovoru: zapisuje ho jen systém z webhooku s ověřeným
  * podpisem ({@see PaymentGateway}). Tutéž platbu doručenou znovu zastaví
@@ -102,11 +105,13 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         ]);
 
         // Vrácená je jen firma, kterou v úsporném režimu nedrží jiný důvod (účet ke smazání).
-        $left = $cleared ? SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context) : null;
-        $restored = $left !== null && $left['switched'] === true && $left['mode'] !== CompanyMode::Reduced->value;
+        $ended = array_diff(app(ReducedModeReasons::class)->fromSubscription(), $cleared ? [] : [ArrearsNotices::REASON]);
+        $left = array_map(fn (string $reason): array => SwitchReducedMode::leave($reason, to: CompanyMode::Active)->handle($context), $ended);
+        $restored = array_any($left, fn (array $result): bool => $result['switched'] === true && $result['mode'] !== CompanyMode::Reduced->value);
 
         // Jestli po platbě říct větu, se rozhodne jednou tady: opakovaný webhook to podle pozdějšího stavu nezmění.
-        $announce = $notified && $cleared && ($restored || app(SpendingCap::class)->state($company->id) === SpendingCapState::Hard);
+        // O úsporném režimu z předplatného Bára mluvila už při vstupu do něj, po návratu z něj proto stačí `restored`.
+        $announce = $cleared && ($restored || $notified && app(SpendingCap::class)->state($company->id) === SpendingCapState::Hard);
 
         return ['restored' => $restored, 'announce' => $announce, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }

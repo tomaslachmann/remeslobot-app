@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Origins;
 
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -61,6 +62,15 @@ final readonly class ModeTurnOrigins implements TurnOrigins
             : null;
 
         return is_string($owner) ? strtolower($owner) : null;
+    }
+
+    public function jobOf(string $turnId): ?string
+    {
+        $turn = Str::isUuid($turnId) ? TurnRecord::query()->find($turnId, ['id', 'mode', 'subject_type', 'subject_id']) : null;
+
+        return $turn !== null && $this->module($turn->mode) instanceof ThinkingMode
+            ? app(DossierSubjects::class)->find($turn->subject_type)?->jobId($turn->subject_id)
+            : null;
     }
 
     public function outcomeGoesToDecider(string $turnId): bool

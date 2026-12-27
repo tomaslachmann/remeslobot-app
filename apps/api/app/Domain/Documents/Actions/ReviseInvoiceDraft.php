@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -39,10 +40,15 @@ use App\Domain\Documents\Types\DocumentTypes;
  * a položka účtenky) a pošle úplný seznam s verzí, kterou viděl. Zdroj položek, které v konceptu už jsou, drží akce sama
  * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
  */
-final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser
+final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** @param  list<DraftLine>  $lines  úplný seznam položek v pořadí na dokladu */
     public function __construct(public string $documentId, public int $expectedVersion, public array $lines) {}
+
+    public static function personalInput(): array
+    {
+        return ['lines'];
+    }
 
     /**
      * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>}

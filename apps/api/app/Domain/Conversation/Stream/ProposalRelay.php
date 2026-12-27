@@ -2,7 +2,6 @@
 
 namespace App\Domain\Conversation\Stream;
 
-use App\Domain\Company\Membership;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -63,8 +62,6 @@ final readonly class ProposalRelay implements Consumer
         if ($proposal === null || $this->subjects->get($proposal->subject_type)->ownedBySubjectUser()) {
             return;
         }
-        foreach (Membership::activeUserIds() as $userId) {
-            dispatch(new RelayStreamMessage($event->companyId, $userId, StreamMessage::proposalRaised()))->afterCommit();
-        }
+        RelayStreamMessage::toMembers($event->companyId, StreamMessage::proposalRaised());
     }
 }

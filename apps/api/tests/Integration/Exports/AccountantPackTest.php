@@ -33,6 +33,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -86,6 +87,14 @@ beforeEach(function () {
             $entries[(string) $zip->getNameIndex($i)] = (string) $zip->getFromIndex($i);
         }
         ksort($entries);
+
+        return $entries;
+    };
+    $this->accountant = AccountantPacks::accountant($this->company);
+    /** Hotový balík jako `pack`, který účetní hned odešel. */
+    $this->sent = function (string $day, bool $render = true): array {
+        $entries = ($this->pack)($day, $render);
+        AccountantPacks::send($this->company, $this->accountant, $this->export);
 
         return $entries;
     };
@@ -242,10 +251,10 @@ it('doklady ani náklady cizí firmy v balíku nejsou a měsíc jen s nimi je pr
         ->and(array_column(packRows($entries['naklady.csv']), 2))->toBe(['Vlastní nákup']);
 });
 
-it('doklad za už zabalený měsíc jde do dalšího balíku jako doplněk, a jen do jednoho', function () {
+it('doklad za měsíc, za který už balík odešel, jde do dalšího jako doplněk, a jen do jednoho', function () {
     ($this->invoice)('2026-10-05');
     $this->travelTo('2026-11-01 06:00:00');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-11-20 10:00:00');
     ($this->invoice)('2026-10-30');
     ($this->invoice)('2026-11-10');
@@ -253,7 +262,7 @@ it('doklad za už zabalený měsíc jde do dalšího balíku jako doplněk, a je
     ($this->invoice)('2026-09-10');
     $this->travelTo('2026-12-01 06:00:00');
 
-    $november = ($this->pack)('2026-11-01');
+    $november = ($this->sent)('2026-11-01');
     // Znovu složený balík téhož měsíce doplněk neztratí.
     $this->travelTo('2026-12-02 06:00:00');
     $again = ($this->pack)('2026-11-01');
@@ -269,13 +278,13 @@ it('doklad za už zabalený měsíc jde do dalšího balíku jako doplněk, a je
 it('znovu složený balík vlastního měsíce doklad obsahuje, další ho už jako doplněk nenese', function () {
     ($this->invoice)('2026-10-05');
     $this->travelTo('2026-11-01 06:00:00');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-11-03 10:00:00');
     ($this->invoice)('2026-10-30');
     ($this->invoice)('2026-11-02');
     $this->travelTo('2026-11-03 11:00:00');
 
-    expect(packRows(($this->pack)('2026-10-01')['vydane-doklady.csv']))->toHaveCount(2);
+    expect(packRows(($this->sent)('2026-10-01')['vydane-doklady.csv']))->toHaveCount(2);
     $this->travelTo('2026-12-01 06:00:00');
     expect(array_column(packRows(($this->pack)('2026-11-01')['vydane-doklady.csv']), 1))->toBe(['02.11.2026']);
 });
@@ -283,12 +292,12 @@ it('znovu složený balík vlastního měsíce doklad obsahuje, další ho už j
 it('listopad složený až po prosinci doplněk nezopakuje a znovu složený prosinec ho neztratí', function () {
     ($this->invoice)('2026-10-05');
     $this->travelTo('2026-11-01 06:00:00');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-11-20 10:00:00');
     ($this->invoice)('2026-10-30');
     ($this->invoice)('2026-11-10');
     $this->travelTo('2027-01-01 06:00:00');
-    $december = ($this->pack)('2026-12-01');
+    $december = ($this->sent)('2026-12-01');
     $this->travelTo('2027-01-02 06:00:00');
     $november = ($this->pack)('2026-11-01');
     $again = ($this->pack)('2026-12-01');
@@ -306,7 +315,7 @@ it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v d
         expect($owner->update("update documents set {$damage} where id = ?", [$invoice]))->toBe(1);
     });
     $this->travelTo('2026-11-01 06:00:00');
-    $october = ($this->pack)('2026-10-01', render: false);
+    $october = ($this->sent)('2026-10-01', render: false);
     $notice = ($this->notice)();
     $recorded = packedItems($this->company, $this->export);
     $gaps = CompanyContext::run($this->company->id, fn () => PackGaps::of(CompanyExport::query()->findOrFail($this->export)));
@@ -329,10 +338,10 @@ it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v d
     'bez souborů i údajů: zbude řádek s číslem' => ["totals = totals - 'lines' - 'total'", false, ['ISDOC', 'PDF', 'údaje'], []],
 ]);
 
-it('účtenka za už zabalený měsíc jde do dalšího balíku jako doplněk, a jen do jednoho', function () {
+it('účtenka za měsíc, za který už balík odešel, jde do dalšího jako doplněk, a jen do jednoho', function () {
     ($this->spoken)('2026-10-13', 'Parkovné');
     $this->travelTo('2026-11-01 06:00:00');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-11-20 10:00:00');
     ($this->receipt)('2026-10-30', ($this->photo)('pozdni'));
     ($this->receipt)('2026-11-10', ($this->photo)('listopad'), supplier: 'Stavebniny');
@@ -340,7 +349,7 @@ it('účtenka za už zabalený měsíc jde do dalšího balíku jako doplněk, a
     ($this->spoken)('2026-09-10', 'Září');
     $this->travelTo('2026-12-01 06:00:00');
 
-    $november = ($this->pack)('2026-11-01');
+    $november = ($this->sent)('2026-11-01');
     $again = ($this->pack)('2026-11-01');
     ($this->spoken)('2026-12-01', 'Prosinec');
     $this->travelTo('2027-01-01 06:00:00');
@@ -355,9 +364,9 @@ it('účtenka za už zabalený měsíc jde do dalšího balíku jako doplněk, a
         ->and(array_column(packRows($december['naklady.csv']), 2))->toBe(['Prosinec']);
 });
 
-it('náklad bez data zapsaný až po balíku běžícího měsíce je v dalším jako doplněk a řekne, že datum chybí', function () {
+it('náklad bez data zapsaný až po odeslaném balíku běžícího měsíce je v dalším jako doplněk a řekne, že datum chybí', function () {
     ($this->spoken)('2026-10-13', 'Parkovné');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-10-25 10:00:00');
     $undated = ($this->receipt)(null, ($this->photo)('bez-data'));
     $this->travelTo('2026-12-01 06:00:00');
@@ -369,7 +378,7 @@ it('náklad bez data zapsaný až po balíku běžícího měsíce je v dalším
 it('doklad vystavený před balíkem, který v něm přesto není, se neztratí', function () {
     ($this->invoice)('2026-10-05');
     $this->travelTo('2026-11-01 06:00:00');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     // Vystavení začalo dřív, ale commitlo se až po čtení balíku.
     $this->travelTo('2026-11-01 05:59:00');
     ($this->invoice)('2026-10-31');
@@ -378,9 +387,9 @@ it('doklad vystavený před balíkem, který v něm přesto není, se neztratí'
     expect(packedDocuments(($this->pack)('2026-11-01')))->toBe([['2026000002', '31.10.2026', 'říjen 2026']]);
 });
 
-it('dobropis vystavený po balíku běžícího měsíce je v dalším jako doplněk se zápornou částkou', function () {
+it('dobropis vystavený po odeslaném balíku běžícího měsíce je v dalším jako doplněk se zápornou částkou', function () {
     $invoice = ($this->invoice)('2026-10-05');
-    ($this->pack)('2026-10-01');
+    ($this->sent)('2026-10-01');
     $this->travelTo('2026-10-25 10:00:00');
     expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
     $this->travelTo('2026-12-01 06:00:00');

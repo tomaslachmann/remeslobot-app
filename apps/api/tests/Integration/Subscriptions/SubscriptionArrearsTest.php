@@ -429,6 +429,17 @@ it('platbu v ochranné lhůtě účtu ke smazání opakovaný webhook po obnoven
     expect(arrearsTexts())->toBe([ARREARS_FAILED]);
 });
 
+it('nový člen firmy, které se místo nezaplacení ukazuje účet ke smazání, větu o úsporném režimu nedostane', function () {
+    arrearsRestricted();
+    CompanyActions::run($this->company, SwitchReducedMode::enter(AccountDeletionReason::NAME));
+    $colleague = Companies::user();
+    Companies::addMember($this->company, $colleague, 'member');
+    arrearsRun('2027-03-15 11:00');
+
+    expect(arrearsMode())->toBe([CompanyMode::Reduced, 'account_deletion'])
+        ->and(arrearsTexts($colleague->id))->toBe([]);
+});
+
 it('firmě nad tvrdým stropem útraty Bára po platbě řekne, že přišla a proč šetří dál', function () {
     arrearsRestricted();
     CompanySpends::spentToday($this->company, 300);

@@ -3,10 +3,12 @@
 namespace App\Domain\HandoverProtocols\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
+use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolDrafted;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolEdited;
@@ -29,6 +31,10 @@ use App\Domain\People\Person;
  * U zakázky, která mezitím přešla na jiného zákazníka, se zahodí protokol, jehož text naposled někdo napsal, dokud byla
  * vymazaného ({@see JobTenures}, #1570). Protokol, kterému od té doby někdo změnil popis práce nebo výhrady, patří novému
  * zákazníkovi a zůstane celý; změna jen fotek text nemění. Přepsané zakázky zamyká předem krok zakázek.
+ *
+ * Popis práce a výhrady zmizí i ze vstupů příkazů, které je zapsaly nebo zkusily zapsat (#1570), i u podepsaného
+ * a dřív zahozeného protokolu: znění, které zákazník podepsal, drží neměnný protokol, ne vstup. U přepsané zakázky jen
+ * ze vstupů z doby, kdy byla vymazaného.
  */
 final readonly class HandoverProtocolsErasureStep implements ErasureStep
 {
@@ -52,6 +58,30 @@ final readonly class HandoverProtocolsErasureStep implements ErasureStep
             // Vnitřek akce, ne `Actions::run`: zahození je součást běžícího výmazu a jeho záznamu příkazu.
             (new DiscardHandoverProtocol($protocol->id, $protocol->version))->handle($context);
         }
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            $protocolIds = $this->protocolsOf($tenure->jobIds);
+            InvocationInput::redact($context, DraftHandoverProtocol::class, ['jobId' => $tenure->jobIds], during: $tenure->period);
+            InvocationInput::redact($context, EditHandoverProtocol::class, ['protocolId' => $protocolIds], during: $tenure->period);
+            InvocationInput::redact($context, SignHandoverProtocol::class, ['protocolId' => $protocolIds], during: $tenure->period);
+        }
+    }
+
+    /**
+     * Všechny protokoly, které u zakázek kdy vznikly, i zahozené: ty zná už jen log událostí.
+     *
+     * @param  list<string>  $jobIds
+     * @return list<string>
+     */
+    private function protocolsOf(array $jobIds): array
+    {
+        $protocolIds = [];
+        foreach ($jobIds as $jobId) {
+            foreach ($this->events->matching(HandoverProtocolDrafted::class, ['job_id' => $jobId]) as $drafted) {
+                $protocolIds[] = $drafted->aggregateId;
+            }
+        }
+
+        return $protocolIds;
     }
 
     /**

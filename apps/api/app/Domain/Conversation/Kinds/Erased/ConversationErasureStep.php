@@ -17,6 +17,8 @@ use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Conversation\Stream\RelayStreamMessage;
+use App\Domain\Conversation\Stream\StreamMessage;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\PersonErasure\FilesErasureStep;
 use App\Domain\People\Actions\EraseLateWrites;
@@ -66,6 +68,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Tah, který při výmazu běží, zapíše svou odpověď až po něm. Smaže ji {@see EraseLateWrites} podle týchž faktů, jakmile
  * tah skončí ({@see EraseTurnLog}).
+ *
+ * Po potvrzení výmazu i dočištění dostanou otevřené aplikace všech členů zprávu streamu, ať rozhovor načtou znovu
+ * ({@see StreamMessage::entriesErased()}), i když v rozhovoru nic nezmizelo: výmaz mění i karty a texty kroků v něm.
  */
 final readonly class ConversationErasureStep implements ErasesLateWrites, ErasureStep, LocksBeforeErasure
 {
@@ -145,6 +150,7 @@ final readonly class ConversationErasureStep implements ErasesLateWrites, Erasur
             // Soubor přiložený ke zprávě, kterou výmaz nechal (šla jinému zákazníkovi), patří k ní a zůstane.
             ->whereNotIn('id', DB::table('attachments')->select('file_id'))->pluck('object_id', 'id')->all();
         FilesErasureStep::removeAll($context, $files);
+        RelayStreamMessage::toMembers($context->companyId(), StreamMessage::entriesErased());
     }
 
     /**

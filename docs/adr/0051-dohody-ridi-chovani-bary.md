@@ -119,13 +119,13 @@ Tarif a kanál, pevné hranice a vůle zákazníka (výpust je ověří dřív),
 
 ## Etapy
 
-| Etapa | Co |
-|---|---|
-| 1 | charakterizační testy dnešního rozhodování, bez produkční změny |
-| 2 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah |
-| 3 | balík pro účetní celý: druh `activity`, registr činností, výchozí dohoda, složená karta, komunikace, úsporný režim (přepracování #2503) |
-| 4 | komunikace všude: jedna výpust směrem k řemeslníkovi, push čte `inform` |
-| 5 | samostatné změny: ostatní volitelné činnosti; okno pro push (po pilotu); telefon; smazání starých cest |
+| Etapa | Tiket | Co |
+|---|---|---|
+| 1 | #2536 | charakterizační testy dnešního rozhodování, bez produkční změny |
+| 2 | #2537 | `Act`, `Decision` a `Authorization` nad existujícími druhy; dvě úrovně samostatnosti a druh `notify` pro oznámení po úkonu; nejistý rozsah |
+| 3 | #2538 | balík pro účetní celý: druh `activity`, registr činností, výchozí dohoda, složená karta, komunikace, úsporný režim (přepracování #2503) |
+| 4 | #2539 | komunikace všude: jedna výpust směrem k řemeslníkovi, push čte `inform` |
+| 5 | #2540 až #2543 | samostatné změny: ostatní volitelné činnosti; okno pro push (po pilotu); telefon; smazání starých cest |
 
 ## Considered Options
 

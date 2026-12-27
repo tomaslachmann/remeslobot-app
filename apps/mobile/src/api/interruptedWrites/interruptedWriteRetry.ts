@@ -15,8 +15,8 @@ export const RETRY_WINDOW_MS = 60_000;
 /** Prodleva před dalším pokusem: telefon výpadek často ohlásí až po spadlém požadavku. */
 export const SIGNAL_SETTLE_MS = 2_000;
 
-/** Zpráva Báře: klíčem idempotence je na serveru ID záznamu z telefonu v adrese, hlavičku nebere. */
-const WRITE_KEYED_BY_ENTRY_ID = '/companies/{company}/conversation/messages/{entry}' satisfies keyof paths;
+/** Zpráva a fotka Báře: klíčem idempotence je na serveru ID záznamu z telefonu v adrese, hlavičku neberou. */
+const WRITES_KEYED_BY_ENTRY_ID: ReadonlySet<string> = new Set(['/companies/{company}/conversation/messages/{entry}', '/companies/{company}/conversation/files/{entry}'] satisfies (keyof paths)[]);
 
 /** Je signál zpátky včas? Rozhodují hodiny: v pozadí aplikace časovače stojí a signál může přijít až po hodině. */
 async function signalReturned(giveUpAt: number): Promise<boolean> {
@@ -39,7 +39,7 @@ async function sendUntilAnswered(send: () => Promise<Response>, abandoned: () =>
 /**
  * Jediné místo, kde se opakuje zápis přerušený výpadkem (#112, ADR 0043). Opakuje se jen to, kde
  * server drží klíč: ten v `params.header` smí podle kontraktu poslat jen cesta, která ho bere,
- * a zpráva Báře s ID záznamu. Požadavek nese tytéž hlavičky i tělo, takže server akci neprovede
+ * a zpráva nebo fotka Báře s ID záznamu. Požadavek nese tytéž hlavičky i tělo, takže server akci neprovede
  * dvakrát. Spadlý znamená síťovou chybu nebo časový strop; každá odpověď serveru je konečná.
  * Co začalo bez signálu, se neopakuje. Nic se neukládá: čeká jen rozběhnutý požadavek v paměti,
  * volající vidí dál běžící odesílání a po posledním neúspěchu původní chybu. Po odhlášení
@@ -54,7 +54,7 @@ export function interruptedWriteRetry(currentToken: () => string | null): {
   return {
     marker: {
       onRequest({ request, schemaPath, params }) {
-        if (params.header?.[IDEMPOTENCY_HEADER] !== undefined || schemaPath === WRITE_KEYED_BY_ENTRY_ID) retriable.add(request);
+        if (params.header?.[IDEMPOTENCY_HEADER] !== undefined || WRITES_KEYED_BY_ENTRY_ID.has(schemaPath)) retriable.add(request);
 
         return undefined;
       },

@@ -76,6 +76,16 @@ export const iconButtonKinds = {
     tint: colors.text.onInk,
     halo: null,
   },
+  /** Foťák v poli lišty (návrh 29j): v klidu splyne s Plochou pole. */
+  camera: {
+    ...iconButtonSizes.camera,
+    icon: 'camera',
+    label: 'Přidat fotku',
+    background: colors.fill.surface,
+    pressedBackground: colors.fill.surfacePressed,
+    tint: colors.text.ink,
+    halo: null,
+  },
   approvalOptions: {
     ...iconButtonSizes.back,
     icon: 'caretDown',

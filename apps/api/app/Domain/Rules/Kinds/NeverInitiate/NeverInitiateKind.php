@@ -117,8 +117,9 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     }
 
     /**
-     * TODO(#137): zakázku nese jen zpráva z myšlení nad zakázkou. Zpráva z rozhovoru s řemeslníkem, z myšlení nad místností
-     * ani potvrzení od kódu ji nenese, u nich by povolení na zakázce obecnější zákaz nezrušilo; do té doby ho z věty nenabízí.
+     * TODO(#137): zakázku nese zpráva o jejím záznamu (termín, faktura, nabídka, dokument) a zpráva z myšlení nad ní. Vlastní text bez
+     * záznamu z rozhovoru s řemeslníkem nebo z myšlení nad místností ji nenese, u něj by povolení na zakázce obecnější zákaz
+     * nezrušilo; do té doby ho z věty nenabízí.
      */
     public function unproposable(array $params, ScopeType $scope): ?string
     {

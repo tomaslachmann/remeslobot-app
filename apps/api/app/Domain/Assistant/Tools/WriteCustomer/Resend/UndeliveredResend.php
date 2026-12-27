@@ -131,13 +131,17 @@ final readonly class UndeliveredResend
             }
             $topic = $message->topic ?? $topic;
             $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
-            $stop = $unreachable === null ? app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $topic) : $refusal($unreachable);
+            // Znovu poslaná zpráva mluví o téže zakázce jako původní, i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
+            $about = [...$target, 'job_id' => $message->job_id ?? $target['job_id']];
+            $waiting = app(WaitingOwnText::class);
+            $stop = $unreachable !== null ? $refusal($unreachable) : $waiting->refusal($writing, $call, $run, $about, $topic)
+                ?? ($target['job_id'] === null ? null : $waiting->refusal($writing, $call, $run, $target, $topic));
             if ($stop !== null) {
                 return $stop;
             }
 
             return [
-                'message' => ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic), 'resend_of' => $message->id],
+                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic), 'resend_of' => $message->id],
                 'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
                 'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
             ];

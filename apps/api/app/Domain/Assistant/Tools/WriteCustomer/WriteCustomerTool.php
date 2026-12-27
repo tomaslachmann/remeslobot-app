@@ -248,10 +248,11 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 handover: new ToolHandover(
                     reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo, resendOf: $message['resend_of'] ?? null),
                     destination: new ReplyDestination($room, $writing->origin($call, $run, $answers), $writing->notSent()),
+                    jobId: $message['target']['job_id'],
                 ),
             );
         }
-        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper);
+        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id']);
         // O kartě s dokumentem smí rozhodnout dohoda o dokumentech, jen když souhlas nepotřebuje už zpráva sama a PDF je hotové.
         $decided = $card->proposalId !== null && ! $approval && $paper->ready()
             ? app(CardByAgreement::class)->decided($run, $card->proposalId, $card->actionInvocationId) : null;
@@ -290,6 +291,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($paper instanceof ToolOutcome) {
                 return $paper->failedAs(AttemptFailure::Refusal);
             }
+            $target['job_id'] ??= $paper?->jobId();
             $via = $paper === null ? ChannelWish::of($call) : $paper->channel;
             $channel = $via ?? $thread->channel($target['room_id'], $target['person_id']);
             $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $target['room_id'], $target['person_id'], $via, $writing);

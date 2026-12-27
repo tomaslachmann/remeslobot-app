@@ -157,7 +157,7 @@ final readonly class PortalMessages
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
             $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $recipient->jobId, $customer, "{$idempotencyKey}:link"));
             $rendered = $this->templates->renderLinked($templateId, $link, ...$claims());
-            $result = $this->outbox->send($actor, $room, $heldAsAssistant ? $rendered->initiated() : $rendered, $initiatedBy, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow);
+            $result = $this->outbox->send($actor, $room, $heldAsAssistant ? $rendered->initiated() : $rendered, $initiatedBy, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow, jobId: $recipient->jobId);
             if (! $result->ok()) {
                 throw new Rejection($result->rejectionCode(PortalMessageOutcome::SEND_FAILED), $result->reason ?? 'Zpráva neodešla.');
             }

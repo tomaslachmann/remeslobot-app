@@ -78,6 +78,11 @@ final readonly class TemplateReply implements ReplyContent
         return [...app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply), 'held_as_assistant' => true];
     }
 
+    public function jobId(array $reply): ?string
+    {
+        return app(ApprovedTemplates::class)->jobId($reply);
+    }
+
     /** Šablona je vždy zpráva parťáka, i když ji řemeslník schválil. */
     public function writtenByTradesman(MessageOrigin $origin): bool
     {

@@ -5,8 +5,7 @@ namespace App\Domain\Assistant\InitiatedMessage;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
@@ -20,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  * Předání zprávy, kterou Bára zákazníkovi zahajuje sama, odchozím zprávám (ADR 0044, #1997): šablona z kódu s tvrzeními,
  * která ověřil nástroj (`send_customer_template`, #227), nebo vlastní text, který prošel kontrolou tvrzení
  * (`write_customer`, #1281). Místnost i původ dostane výslovně od volajícího režimu (Hlídač bere místnost ze složky subjektu,
- * `WatcherDelivery`, řemeslník z výsledku volání); tady se o nich nerozhoduje. Zpráva z myšlení nad zakázkou nese tu zakázku ({@see DossierSubject::jobId()}, #137).
+ * `WatcherDelivery`, řemeslník z výsledku volání); tady se o nich nerozhoduje. Zakázku, o které zpráva mluví, dodá nástroj ({@see ToolHandover::$jobId}, #137).
  *
  * Zprávu, kterou parťák zahajuje sám (Hlídač), nese původ `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv
  * denně, tichými hodinami, zdí a zákazem kontaktu. Zpráva na výslovný pokyn řemeslníka nese původ `tradesman` a odejde hned
@@ -59,7 +58,7 @@ final readonly class InitiatedDelivery
         // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
         $replyTo = $reply?->replyTo;
         $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, $replyTo, $via, reachableOnly: $via !== null, jobId: app(DossierSubjects::class)->find($turn->subjectType)?->jobId($turn->subjectId));
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
 
         if ($result->ok()) {
             return $outcome;

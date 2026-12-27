@@ -132,7 +132,7 @@ final readonly class RoomTimeline
     {
         $query = $this->without($this->messages($roomId), OutboundStatus::retracted());
         if ($jobId !== null) {
-            $this->chapters($query)->where('job_id', $jobId);
+            $this->chapters($query, $roomId)->where('job_id', $jobId);
         }
         if ($beforeId !== null) {
             $this->beforeMessage($query, $roomId, $beforeId);
@@ -192,7 +192,7 @@ final readonly class RoomTimeline
     public function jobIds(string $roomId): array
     {
         return array_values(array_filter(
-            $this->chapters($this->messages($roomId))->distinct()->pluck('job_id')->all(),
+            $this->chapters($this->messages($roomId), $roomId)->distinct()->pluck('job_id')->all(),
             'is_string',
         ));
     }
@@ -263,18 +263,18 @@ final readonly class RoomTimeline
 
     /**
      * Jen zprávy v kapitolách zakázek pro řemeslníka v aplikaci ({@see self::history()}, {@see self::jobIds()}).
-     * Zpráva, kterou zahajuje Bára sama (`held_as_assistant`), nese zakázku kvůli dohodám ({@see CustomerStop::agreement()}),
-     * do kapitoly nepatří: odpověď zákazníka zakázku nenese, takže by kapitola ukázala jen Bářinu stranu a vypadalo by to,
-     * že zákazník neodpověděl. Složka zakázky v myšlení kapitolu nebere, ukazuje celý rozhovor místnosti ({@see self::since()}).
+     * Odchozí zpráva nese zakázku kvůli dohodám ({@see CustomerStop::agreement()}) a kapitolu sama nezaloží: má ji jen zakázka,
+     * kterou v místnosti nese i příchozí zpráva. Jinak by kapitola ukázala jen naši stranu a vypadalo by to, že zákazník
+     * neodpověděl. Složka zakázky v myšlení kapitolu nebere, ukazuje celý rozhovor místnosti ({@see self::since()}).
      * Filtr v aplikaci zůstává prázdný (zakladatel 27. 12. 2026: „Zatím nechat prázdný (Recommended)“).
-     * TODO(#137): až zakázku ponesou i příchozí zprávy, patří sem obě strany a podmínka zmizí.
+     * TODO(#137): příchozí zprávy zakázku zatím nenesou, proto je prázdný.
      *
      * @param  Builder<RoomMessage>  $query
      * @return Builder<RoomMessage>
      */
-    private function chapters(Builder $query): Builder
+    private function chapters(Builder $query, string $roomId): Builder
     {
-        return $query->whereNotNull('job_id')->where('held_as_assistant', false);
+        return $query->whereIn('job_id', $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereNotNull('job_id')->select('job_id'));
     }
 
     /**

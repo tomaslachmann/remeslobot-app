@@ -63,6 +63,8 @@ use Tests\Support\Rules;
  * | „Ráno v 8:00“ × zrušený termín v 7:00 / 8:00 / 9:00 | nenabídne se a odpověď ji odmítne / totéž / nabídne se a projde |
  * | otázku na zprávu založit nejde | zrušení se vrátí, termín platí |
  * | zrušení se zprávou schválené večer, v noci kterýkoli zákaz (#2161) | ráno neodejde |
+ * | „nikdy nezahajuj“ na člověku a povolení na zakázce A (#137) × nabídka na A / B | projde kontrolou diktátu / nic nevznikne |
+ * | karta s nabídkou čeká, pak „nikdy nezahajuj“ na zakázce nebo na člověku (#137) | schválení nic nepošle |
  * | „nikdy nezahajuj“ jen na zakázce A (#260 b2) × nabídka na zakázce A / B | u A nic nevznikne a Bára dostane důvod, u B nabídka projde kontrolou diktátu |
  */
 
@@ -328,7 +330,7 @@ it('„nikdy nezahajuj“ na jedné zakázce drží zprávu o termínu té zaká
     $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň Nováková');
     BlindFake::knows($other, 'druhá zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
     Rules::agree($this->scene->company, 'never_initiate', 'job', $this->scene->jobId, Rules::COMPOSED, ['forbids' => true]);
-    $input = ['job_id' => $banned ? $this->scene->jobId : $other, 'kind' => 'survey', 'parts' => [['date' => '2026-11-12', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?'];
+    $input = bansOffer($banned ? $this->scene->jobId : $other);
 
     [$result, $error, $calls] = bansTurn($this, OfferAppointmentTool::NAME, $input, checked: ! $banned);
 
@@ -336,6 +338,34 @@ it('„nikdy nezahajuj“ na jedné zakázce drží zprávu o termínu té zaká
         // Karta, nebo rovnou podržený čas na jiné zakázce: u zákazu ani jedno.
         ->and(bansCardsAndSent($this)[0] + CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->where('job_id', $other)->count()) > 0)->toBe(! $banned);
 })->with(['nabídka na zakázce se zákazem' => [true], 'nabídka na jiné zakázce' => [false]]);
+
+/** Vstup nabídky zaměření na čtvrtek 9:00 pro zakázku `$job`. @return array<string, mixed> */
+function bansOffer(string $job): array
+{
+    return ['job_id' => $job, 'kind' => 'survey', 'parts' => [['date' => '2026-11-12', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?'];
+}
+
+it('zákaz na člověku a povolení na zakázce termínu: nabídka projde kontrolou diktátu, na jiné zakázce ne (#137)', function (bool $own) {
+    $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň Nováková');
+    Rules::agree($this->scene->company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($this->scene->company, 'never_initiate', 'job', $own ? $this->scene->jobId : $other, Rules::COMPOSED, ['forbids' => false]);
+
+    [$result, $error] = bansTurn($this, OfferAppointmentTool::NAME, bansOffer($this->scene->jobId), checked: $own);
+
+    expect($error)->toBe(! $own)
+        ->and($own ? '' : $result)->toBe($own ? '' : OfferAppointmentTool::NOT_RAISED.CustomerBans::NEVER);
+})->with(['povolení na zakázce termínu' => true, 'povolení na jiné zakázce' => false]);
+
+it('karta s nabídkou času čeká a zákaz přijde až pak: schválení nic nepošle, na zakázce stejně jako na člověku (#137)', function (string $scope) {
+    bansTurn($this, OfferAppointmentTool::NAME, bansOffer($this->scene->jobId), checked: true);
+    [$card] = bansCards($this);
+    Rules::agree($this->scene->company, 'never_initiate', $scope, $scope === 'job' ? $this->scene->jobId : $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+
+    bansSays($this, $card, 'Jo, pošli to.', 'approve');
+
+    expect(Proposals::load($this->scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(bansCardsAndSent($this)[1])->toBe(0);
+})->with(['na zakázce' => 'job', 'na člověku' => 'person']);
 
 /** Je večer 9. 11. 23:00 (hodiny PHP i databáze) a odchozí zprávy se doopravdy odesílají. */
 function bansEvening(): void

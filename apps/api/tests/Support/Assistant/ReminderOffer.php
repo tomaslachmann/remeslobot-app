@@ -46,6 +46,11 @@ final readonly class ReminderOffer implements TemplateOffer
         return [];
     }
 
+    public function jobId(array $ids): ?string
+    {
+        return null;
+    }
+
     public function messageKey(array $ids, string $key): string
     {
         return $key;

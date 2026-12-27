@@ -60,6 +60,13 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
     /** Proč zpráva teď neodejde (text pro řemeslníka a Báru), nebo `null`. Vstup je ověřený. */
     abstract protected function refusal(ApprovedCommand $command): ?string;
 
+    /**
+     * Zakázka, o které zpráva mluví; drží ji i dohody na jejím rozsahu (#137).
+     *
+     * @param  array<string, mixed>  $input  ověřený vstup
+     */
+    abstract protected function jobId(array $input): string;
+
     /** Text, který odejde: schválený `text`. Modul k němu smí připojit jen větu z kódu, kterou karta předem ohlásila. */
     protected function outgoingText(ApprovedCommand $command): string
     {
@@ -103,7 +110,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->proposalId,
             $command->payloadHash,
             $command->subject,
-            self::reply(['text' => $this->outgoingText($command)]),
+            self::reply(['text' => $this->outgoingText($command)], $this->jobId($command->input)),
             [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpMorning($command->companyId) !== null],
             $command->idempotencyKey,
             $command->signature,
@@ -116,8 +123,8 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    private static function reply(array $input): array
+    private static function reply(array $input, ?string $jobId = null): array
     {
-        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null], null, OwnTextReply::NAME)->input;
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null, ...($jobId === null ? [] : ['job_id' => $jobId])], null, OwnTextReply::NAME)->input;
     }
 }

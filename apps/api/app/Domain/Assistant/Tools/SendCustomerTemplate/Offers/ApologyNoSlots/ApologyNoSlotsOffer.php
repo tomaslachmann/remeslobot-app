@@ -7,6 +7,7 @@ use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 
@@ -53,6 +54,11 @@ final readonly class ApologyNoSlotsOffer implements TemplateOffer
         }
 
         return [AppointmentTime::in(Company::current()->timezone, $appointment->startsAt())];
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
     }
 
     public function messageKey(array $ids, string $key): string

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\UnconfirmedTwoS
 
 use App\Domain\Appointments\Releases\UnconfirmedTwoSlotsTemplate;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 
 /**
@@ -40,6 +41,11 @@ final readonly class UnconfirmedTwoSlotsOffer implements TemplateOffer
         $appointment = $this->appointments->unconfirmed($id, $focus);
 
         return is_string($appointment) ? $appointment : ($this->appointments->twoSlots($appointment) ?? sprintf(self::NO_SLOTS, $id));
+    }
+
+    public function jobId(array $ids): ?string
+    {
+        return SubjectAppointment::jobId($ids);
     }
 
     /** Klíč nese ID termínu, ne časy, stejně jako u omluvy. */

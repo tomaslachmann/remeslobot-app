@@ -54,6 +54,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Zákazník v rozhovoru zruší nebo přesune domluvený termín (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“:
@@ -316,6 +317,18 @@ it('řemeslník přesun odmítne: původní platí a zákazník dostane jeho ča
         ->and(agreedTimeTemplates($this))->not->toContain(PrincipalWillReplyTemplate::NAME)
         ->and(agreedTimeTemplates($this))->not->toContain(AppointmentConfirmedTemplate::NAME);
 })->with(['v aplikaci' => false, 'mimo aplikaci (#1598)' => true]);
+
+it('řemeslník přesun odmítne a dohoda na zakázce termínu: zákaz „původní platí“ zastaví, povolení ho pustí i přes zákaz na člověku (#137)', function (bool $forbids) {
+    [, , $card] = agreedTimeMovedInTurn($this);
+    if (! $forbids) {
+        Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]));
+    }
+    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->scene->jobId, Rules::COMPOSED, ['forbids' => $forbids]));
+
+    CardAnswers::answer($this->scene, $card, ['option' => 'decline']);
+
+    expect(agreedTimeBodies($this, OriginalStandsTemplate::NAME))->toBe($forbids ? [] : [AGREED_STANDS]);
+})->with(['zákaz' => true, 'povolení' => false]);
 
 it('řemeslník přesun odmítne, ale původní termín zrušili dřív, než konzument doběhl: zákazník dostane dosavadní „ozve se vám sám“', function () {
     [$original, , $card] = agreedTimeMovedInTurn($this);

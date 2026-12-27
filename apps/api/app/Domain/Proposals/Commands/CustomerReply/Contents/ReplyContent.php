@@ -50,6 +50,14 @@ interface ReplyContent extends Named
     public function delivery(ApprovedCommand $command, array $reply): array;
 
     /**
+     * Zakázka, o které odpověď `$reply` mluví, podle záznamu, který nese (#137); `null`, když žádný nemá: platí pak zakázka tahu
+     * karty ({@see ReplyRoute::jobId()}). Z textu se nepozná. Čte ve firmě volajícího.
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public function jobId(array $reply): ?string;
+
+    /**
      * Je schválený text zprávou řemeslníka (jeho jméno, bez oznámení AI, #1211), když zpráva jde s původem `$origin`?
      * Napsaná odpověď a šablona se řídí původem ({@see MessageOrigin::writtenByTradesman()}); vlastní text Báry je vždy
      * její, i na pokyn řemeslníka (#2072).

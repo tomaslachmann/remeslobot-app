@@ -2,6 +2,7 @@
 
 namespace App\Domain\Conversation\Stream;
 
+use App\Domain\Company\Membership;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -24,6 +25,18 @@ final class RelayStreamMessage implements ShouldQueue
         public string $userId,
         public array $message,
     ) {}
+
+    /**
+     * Pošle zprávu aplikacím všech aktivních členů firmy z kontextu, až po commitu.
+     *
+     * @param  array<string, mixed>  $message
+     */
+    public static function toMembers(string $companyId, array $message): void
+    {
+        foreach (Membership::activeUserIds() as $userId) {
+            dispatch(new self($companyId, $userId, $message))->afterCommit();
+        }
+    }
 
     public function handle(ConversationStream $stream): void
     {

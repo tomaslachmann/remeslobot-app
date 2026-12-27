@@ -69,6 +69,7 @@ use Tests\Support\Rooms;
  * | připomínka: na otázku k platbě řekl „Zatím nepřipomínat“, pozdější platba a storno | neodejde | neptá se: nezastavila ji platba |
  * | připomínka, kterou Bára zahájila sama: platba a storno | neodejde | neptá se: neschválil ji; po „Nezaplatil, připomeň“ už ano |
  * | otázka čeká, přijde další platba nebo otázka k platbě a řemeslník řekne „ano“ | nový pokus nevznikne | karta řekne proč |
+ * | otázka čeká, „Nezaplatil, připomeň“ pustí tutéž připomínku, ta odejde a pak řekne „ano“ | podruhé neodejde | uslyší proč |
  * | po „ano“ se zákazník ozve k platbě, než připomínka odejde | neodejde | rozhodne na nové otázce |
  * | storno platby na jiné faktuře; událost zpracovaná v cizí firmě | neodejde | neptá se |
  */
@@ -565,6 +566,34 @@ it('otázka čeká a mezitím odejde jiná připomínka: po „ano“ stará neo
 
     expect(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Neodešla, protože k téže faktuře mezitím odešla nebo čeká na odeslání jiná připomínka.')
         ->and(array_map(fn (RoomMessage $message): ?OutboundStatus => $message->status, Outbound::outgoing($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
+});
+
+// Znění zakladatel 27. 12. 2026: „Znění v první osobě“. Čte ho model a Bára ho řemeslníkovi převypráví.
+it('otázka čeká a „Nezaplatil, připomeň“ mezitím pustí tutéž připomínku: po „ano“ podruhé neodejde a důvod je v první osobě', function () {
+    $queued = queuedBalanceReminder($this);
+    Outbound::at('2026-11-23 23:10');
+    $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    ($this->morning)($queued);
+    Outbound::at('2026-11-24 08:30');
+    ($this->answer)($question, ['option' => PaymentChoices::PAID]);
+    ($this->reverse)(CompanyContext::run($this->company->id, fn (): string => (string) DB::table('payments')->whereNull('reversed_at')->sole()->id));
+    [$offer] = ($this->offers)();
+    Outbound::at('2026-11-24 08:40');
+    $again = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    Outbound::at('2026-11-24 08:45');
+    ($this->answer)($again, ['option' => PaymentChoices::REMIND]);
+    Outbound::dispatch('2026-11-24 09:00');
+    $sent = Outbound::message($this->company, $queued->id);
+
+    ($this->answer)($offer->id, ['decision' => 'approve']);
+    Outbound::dispatch('2026-11-24 09:10');
+
+    expect($sent->status)->toBe(OutboundStatus::Sent)
+        ->and(queuedBalanceSpoken($this, $offer->id))->toBe('Schváleno, ale nešlo to: Znovu jde poslat jen zprávu, o které nevím, jestli došla, nebo kterou jsem stáhla s otázkou na tebe.')
+        ->and(Outbound::outgoing($this->company, $this->room))->toHaveCount(1)
+        ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Sent)->attempt->toBe($sent->attempt);
 });
 
 it('připomínku zastavila platba: po stornu rozhoduje, co řemeslník naposled řekl na otázku k platbě téhle faktury', function (array $options, int $offers) {

@@ -110,7 +110,8 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         $reason = $message->status === OutboundStatus::Withdrawn ? $message->status_reason : null;
 
         if (! self::resendable($message, $reason)) {
-            throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
+            // Čte ho model a Bára ho řemeslníkovi převypráví. TODO(#746): text pro model bez evalu.
+            throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které nevím, jestli došla, nebo kterou jsem stáhla s otázkou na tebe.', ['status' => $message->status?->value]);
         }
         // Otázka po vrácené změně mohla čekat, než se věc změnila znovu (odešla nová verze, zákazník nabídku přijal):
         // nový pokus by přeověření stáhlo tiše a karta by řekla „hotovo“ (review #2447 S1).

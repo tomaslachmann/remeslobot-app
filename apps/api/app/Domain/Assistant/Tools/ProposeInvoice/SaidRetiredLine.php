@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
+use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Units\Unit;
 
 /**
@@ -19,4 +20,14 @@ final readonly class SaidRetiredLine
         public ?int $unitPrice,
         public ?string $vatCode,
     ) {}
+
+    /** Opis řádku konceptu: stejný název a množství a nic z toho, co volání řeklo, se neliší. */
+    public function copies(DraftLine $line): bool
+    {
+        return $this->name === $line->name
+            && (float) $this->quantity === (float) $line->quantity
+            && in_array($this->unit, [null, $line->unit], true)
+            && in_array($this->unitPrice, [null, $line->unitPrice], true)
+            && in_array($this->vatCode, [null, $line->vatCode], true);
+    }
 }

@@ -18,6 +18,7 @@ use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Units\Unit;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -27,7 +28,8 @@ use Illuminate\Support\Str;
  * - položka ceníku (jen potvrzená, {@see CompanyPrices}) nese svou položku; bez řečené ceny, nebo s řečenou cenou ve
  *   výši ceníku, má cenu ceníku (`price_list`), jinak řečenou cenu (`said`); jiná řečená jednotka je jiná položka;
  * - řádek, který už v konceptu je a jeho položka ceníku mezitím platit přestala (vyřazená, #525), drží svou cenu,
- *   jednotku, sazbu i původ ({@see KeptDraftLines}); řečená jiná cena je `said`. Nový odkaz na takovou položku se odmítne;
+ *   jednotku, sazbu i původ ({@see KeptDraftLines}); řečená jiná cena je `said`. Když nejde určit, který řádek konceptu to
+ *   je, a cena, jednotka nebo sazba na tom závisí, zeptá se na ni. Nový odkaz na takovou položku se odmítne;
  * - volná položka potřebuje cenu za jednotku i jednotku: cena za jednotku bez jednotky se odmítne;
  * - sazba je řečená, jinak z ceníku; volná položka plátce bez řečené sazby dostane výchozí sazbu firmy jako odhad
  *   (`vat_estimated`), Bára se doptá (#1485) a vystavení takový koncept odmítne; neplátce sazbu nemá.
@@ -120,7 +122,7 @@ final class SaidInvoiceLines
      * @param  list<DraftLine>  $draft  položky upravovaného konceptu před zápisem
      * @return non-empty-list<DraftLine>
      *
-     * @throws Rejection `document_lines_required`, `invalid_unit`, `unknown_price_list_item` a odmítnutí položky
+     * @throws Rejection `document_lines_required`, `invalid_unit`, `unknown_price_list_item`, `vat_code_required` a odmítnutí položky
      *                   ({@see DraftLines::priced()}), s pořadím položky v textu
      */
     public static function from(mixed $lines, array $draft = []): array
@@ -132,10 +134,12 @@ final class SaidInvoiceLines
         // Jen ID ve tvaru UUID jdou do dotazu na ceník; jiná hodnota položku neurčí a je neznámá položka.
         $references = array_values(array_filter(array_map(self::reference(...), $lines), fn (?Reference $reference) => $reference !== null && Str::isUuid($reference->id)));
         $prices = CompanyPrices::current($references);
-        $kept = KeptDraftLines::pair($draft, self::retired($lines, $draft, $prices));
+        $retired = self::retired($lines, $draft, $prices);
+        $candidates = KeptDraftLines::candidates($draft, $retired);
         $drafted = [];
         foreach ($lines as $index => $line) {
-            $drafted[] = self::line($line, $index + 1, $prices, $kept[$index] ?? null);
+            $kept = isset($retired[$index]) ? self::kept($retired[$index], $candidates[$index], $index + 1, $prices) : null;
+            $drafted[] = self::line($line, $index + 1, $prices, $kept);
         }
         try {
             // Tvar a meze položek ověří tatáž kontrola jako úprava konceptu, ať neplatná položka koncept nezaloží.
@@ -150,7 +154,7 @@ final class SaidInvoiceLines
 
     /**
      * Řádky volání s odkazem na položku, která v ceníku neplatí, k nalezení jejich řádků konceptu. Cena řečená s DPH se
-     * přepočte sazbou řečenou, jinak společnou řádkům konceptu té položky; bez ní se k párování nepoužije.
+     * přepočte sazbou řečenou, jinak společnou řádkům konceptu té položky; mají-li různou, bez sazby to nejde.
      *
      * @param  list<array<array-key, mixed>>  $lines
      * @param  list<DraftLine>  $draft
@@ -168,12 +172,13 @@ final class SaidInvoiceLines
             }
             $price = self::price($line['unit_price'] ?? null, $index + 1);
             $saidVat = self::saidVatCode($line, $prices);
-            if ($price !== null && ($line['unit_price_with_vat'] ?? false) === true) {
-                $rates = $saidVat !== null ? [$saidVat] : array_values(array_unique(array_map(
-                    fn (DraftLine $old) => $old->vatCode,
-                    array_filter($draft, fn (DraftLine $old) => $old->priceListItemId === $reference->id),
-                )));
-                $price = count($rates) === 1 ? self::withoutVat($price, $rates[0], $prices, $index + 1) : null;
+            if ($price !== null && ($line['unit_price_with_vat'] ?? false) === true && $prices->addsVat()) {
+                $stored = array_filter($draft, fn (DraftLine $old) => $old->priceListItemId === $reference->id);
+                $rates = $saidVat !== null ? [$saidVat] : array_values(array_unique(array_column($stored, 'vatCode')));
+                if (count($rates) > 1) {
+                    throw new Rejection('vat_code_required', sprintf(self::WITH_VAT_RATE_REQUIRED, $index + 1));
+                }
+                $price = self::withoutVat($price, $rates[0] ?? null, $prices, $index + 1);
             }
             $retired[$index] = new SaidRetiredLine($reference->id, self::saidName($line), self::quantity($line['quantity'] ?? null), self::saidUnit($line), $price, $saidVat);
         }
@@ -183,11 +188,11 @@ final class SaidInvoiceLines
 
     /**
      * @param  array<array-key, mixed>  $line
-     * @param  DraftLine|false|null  $kept  řádek konceptu pro vyřazenou položku ({@see KeptDraftLines::pair()})
+     * @param  ?DraftLine  $kept  řádek konceptu, ze kterého řádek s vyřazenou položkou přebírá ({@see self::kept()})
      *
      * @throws Rejection
      */
-    private static function line(array $line, int $position, CompanyPrices $prices, DraftLine|false|null $kept): DraftLine
+    private static function line(array $line, int $position, CompanyPrices $prices, ?DraftLine $kept): DraftLine
     {
         $reference = self::reference($line);
         $name = self::saidName($line);
@@ -225,21 +230,47 @@ final class SaidInvoiceLines
     }
 
     /**
+     * Řádek konceptu, ze kterého řádek s vyřazenou položkou převezme, co volání neřeklo. Liší-li se v tom kandidáti,
+     * neuhádne se a Bára se zeptá na to, co chybí; co volání řeklo, se podruhé neptá.
+     *
+     * @param  list<DraftLine>  $candidates  {@see KeptDraftLines::candidates()}
+     * @return ?DraftLine `null` u nového odkazu, který kandidáta nemá
+     *
+     * @throws Rejection `invalid_document_line` (cena), `invalid_unit`, `vat_code_required`
+     */
+    private static function kept(SaidRetiredLine $said, array $candidates, int $position, CompanyPrices $prices): ?DraftLine
+    {
+        $differ = fn (Closure $value) => count(array_unique(array_map(fn (DraftLine $line) => serialize($value($line)), $candidates))) > 1;
+        if ($said->unitPrice === null && $differ(fn (DraftLine $line) => $line->unitPrice)) {
+            throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
+        }
+        if ($said->unit === null && $differ(fn (DraftLine $line) => $line->unit)) {
+            throw new Rejection('invalid_unit', sprintf(self::UNIT_REQUIRED, $position));
+        }
+        // Neplátce sazbu říct nemůže, tak se na ni neptá.
+        if ($said->vatCode === null && $prices->vatPayer && $differ(fn (DraftLine $line) => [$line->vatCode, $line->vatEstimated])) {
+            throw new Rejection('vat_code_required', "Položka {$position}: ".self::ASK_RATE);
+        }
+        // Řečená jednotka a cena jen vyberou řádek, se kterým souhlasí, ať sedí i původ ceny.
+        $candidates = array_filter($candidates, fn (DraftLine $line) => $line->unit === $said->unit) ?: $candidates;
+        $candidates = array_filter($candidates, fn (DraftLine $line) => $line->unitPrice === $said->unitPrice) ?: $candidates;
+
+        return array_first($candidates);
+    }
+
+    /**
      * Co řádku s odkazem do ceníku platí, když řemeslník neřekl jinak: jednotka, cena, sazba, ID, původ a příznak odhadu
-     * sazby z potvrzené položky ceníku, jinak z řádku konceptu, který na ni už odkazuje ({@see KeptDraftLines}).
+     * sazby z potvrzené položky ceníku, jinak z řádku konceptu, který na ni už odkazuje ({@see self::kept()}).
      *
      * @return array{Unit, int, ?string, string, string, bool}
      *
-     * @throws Rejection `unknown_price_list_item`; `invalid_document_line`, když nejde říct, který řádek konceptu to je
+     * @throws Rejection `unknown_price_list_item`
      */
-    private static function listed(Reference $reference, int $position, CompanyPrices $prices, DraftLine|false|null $kept): array
+    private static function listed(Reference $reference, int $position, CompanyPrices $prices, ?DraftLine $kept): array
     {
         $item = $prices->item($reference);
         if ($item !== null) {
             return [$item->unit, $item->unit_price, $item->vat_code, $item->id, PriceOrigin::PriceList->value, false];
-        }
-        if ($kept === false) {
-            throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
         }
         $old = $kept ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
 

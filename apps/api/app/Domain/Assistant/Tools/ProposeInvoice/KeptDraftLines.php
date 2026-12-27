@@ -3,66 +3,94 @@
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Documents\Drafts\DraftLine;
-use App\Domain\Documents\Drafts\Pairing\UniquePairs;
 
 /**
- * Řádky upravovaného konceptu pro řádky volání, jejichž položka ceníku mezitím platit přestala (#524): řádek, který v
- * konceptu už je, drží své hodnoty. Páruje se celý seznam najednou a jedna k jedné ({@see UniquePairs}), takže další
- * řádek na tutéž vyřazenou položku je nový odkaz. Když zbylé řádky konceptu téže položky nedávají stejné hodnoty a
- * volání neřeklo dost, neuhádne se.
+ * Které řádky upravovaného konceptu může být řádek volání, jehož položka ceníku mezitím platit přestala (#524). Tady se
+ * nevybírá ani nehádá: co mají všichni kandidáti společné, smí řádek převzít; na to, v čem se liší a co volání neřeklo,
+ * se nástroj zeptá ({@see SaidInvoiceLines}). Rozhoduje se nad celým seznamem řádků téže položky:
+ * 1. opis ({@see SaidRetiredLine::copies()}) patří svému řádku konceptu a ten už nikomu jinému;
+ * 2. zbylý řádek může být kterýkoli zbylý řádek konceptu; má-li některý z nich stejný název, jen ten;
+ * 3. řádky nad počet řádků konceptu jsou nové odkazy a kandidáta nemají.
+ * Upravený řádek se tak pozná, když jsou ostatní opsané. Shoda jen v množství nebo jen v ceně nerozhoduje: „12 za 300“ může být
+ * zlevněný řádek 12 × 350 i navýšený řádek 2 × 300.
  */
 final class KeptDraftLines
 {
     /**
      * @param  list<DraftLine>  $draft  položky konceptu před zápisem
      * @param  array<int, SaidRetiredLine>  $said  podle pořadí ve volání
-     * @return array<int, DraftLine|false> podle pořadí ve volání: řádek konceptu, `false`, když nejde říct který;
-     *                                     chybějící klíč je nový odkaz
+     * @return array<int, list<DraftLine>> podle pořadí ve volání; prázdný seznam je nový odkaz
      */
-    public static function pair(array $draft, array $said): array
+    public static function candidates(array $draft, array $said): array
     {
-        $ids = array_column($said, 'priceListItemId');
-        $stored = array_filter($draft, fn (DraftLine $line) => in_array($line->priceListItemId, $ids, true));
-        $item = fn (DraftLine|SaidRetiredLine $line) => (string) $line->priceListItemId;
-        $quantity = fn (DraftLine|SaidRetiredLine $line) => (float) $line->quantity;
-        $keys = [
-            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $quantity($line), $line->unitPrice]),
-            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $quantity($line)]),
-            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name, $line->unitPrice]),
-            fn (DraftLine|SaidRetiredLine $line) => serialize([$item($line), $line->name]),
-            $item,
-        ];
-        $kept = [];
-        foreach (UniquePairs::of($stored, [], $said, $keys) as $from => $to) {
-            $kept[$to] = $stored[$from];
-            unset($stored[$from]);
-        }
-        $rest = array_diff_key($said, $kept);
-        // Řádky bez ceny napřed, ať je nerozhodne to, který řádek konceptu si vzal řádek s cenou.
-        uasort($rest, fn (SaidRetiredLine $a, SaidRetiredLine $b) => ($a->unitPrice !== null) <=> ($b->unitPrice !== null));
-        foreach ($rest as $position => $line) {
-            $candidates = array_filter($stored, fn (DraftLine $old) => $old->priceListItemId === $line->priceListItemId);
-            $candidates = array_filter($candidates, fn (DraftLine $old) => $old->unit === $line->unit) ?: $candidates;
-            $candidates = array_filter($candidates, fn (DraftLine $old) => $old->unitPrice === $line->unitPrice) ?: $candidates;
-            if ($candidates === []) {
-                continue;
-            }
-            // Porovná se jen to, co by z řádku konceptu převzal: co volání řeklo, rozhodne samo.
-            $taken = array_unique(array_map(fn (DraftLine $old) => serialize([
-                $old->unit,
-                $line->unitPrice === null ? [$old->unitPrice, $old->origin] : null,
-                $line->vatCode === null ? [$old->vatCode, $old->vatEstimated] : null,
-            ]), $candidates));
-            if (count($taken) > 1) {
-                $kept[$position] = false;
-
-                continue;
-            }
-            $from = (int) array_key_first($candidates);
-            $kept[$position] = $stored[$from];
-            unset($stored[$from]);
+        $found = [];
+        foreach (array_unique(array_column($said, 'priceListItemId')) as $item) {
+            $found += self::ofItem(
+                array_filter($draft, fn (DraftLine $line) => $line->priceListItemId === $item),
+                array_filter($said, fn (SaidRetiredLine $line) => $line->priceListItemId === $item),
+            );
         }
 
-        return $kept;
+        return $found;
+    }
+
+    /**
+     * @param  array<int, DraftLine>  $stored
+     * @param  array<int, SaidRetiredLine>  $said
+     * @return array<int, list<DraftLine>>
+     */
+    private static function ofItem(array $stored, array $said): array
+    {
+        // Pevné pořadí podle obsahu: na pořadí v konceptu nezávisí ani původ převzatý z řádků, které se liší jen jím.
+        uasort($stored, fn (DraftLine $a, DraftLine $b) => strcmp(serialize($a), serialize($b)));
+
+        $found = [];
+        do {
+            $copies = self::copies($stored, $said);
+            foreach ($copies as $position => $from) {
+                $found[$position] = [$stored[$from]];
+                unset($stored[$from], $said[$position]);
+            }
+        } while ($copies !== []);
+
+        $new = array_slice($said, count($stored), preserve_keys: true);
+        foreach ($said as $position => $line) {
+            $named = array_filter($stored, fn (DraftLine $old) => $old->name === $line->name);
+            $rivals = array_filter($said, fn (SaidRetiredLine $other) => $other->name === $line->name);
+            $found[$position] = isset($new[$position]) ? [] : array_values(count($named) >= count($rivals) ? $named : $stored);
+        }
+
+        return $found;
+    }
+
+    /**
+     * Opisy, které mají jediný možný řádek konceptu (nebo víc řádků se stejnými hodnotami) a je jich nejvýš tolik, kolik
+     * takových řádků. Odebrání těchto dvojic může zjednoznačnit další opis, proto se volá opakovaně.
+     *
+     * @param  array<int, DraftLine>  $stored
+     * @param  array<int, SaidRetiredLine>  $said
+     * @return array<int, int> pořadí ve volání => pořadí v konceptu
+     */
+    private static function copies(array $stored, array $said): array
+    {
+        $kinds = [];
+        foreach ($stored as $from => $line) {
+            $kinds[serialize([$line->name, (float) $line->quantity, $line->unit, $line->unitPrice, $line->vatCode, $line->vatEstimated])][] = $from;
+        }
+        $claims = [];
+        foreach ($said as $position => $line) {
+            $matching = array_keys(array_filter($kinds, fn (array $same) => $line->copies($stored[$same[0]])));
+            if (count($matching) === 1) {
+                $claims[$matching[0]][] = $position;
+            }
+        }
+        $copies = [];
+        foreach ($claims as $kind => $positions) {
+            if (count($positions) <= count($kinds[$kind])) {
+                $copies += array_combine($positions, array_slice($kinds[$kind], 0, count($positions)));
+            }
+        }
+
+        return $copies;
     }
 }

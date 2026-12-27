@@ -246,18 +246,22 @@ it('měsíc bez dokladů i nákladů nenabízí nic', function () {
     expect(($this->told)())->toBe([]);
 });
 
-it('balík, který do rána odešel, se nenabízí', function () {
+it('balík, který do rána odešel, se nenabízí ani neoznámí', function (bool $reduced) {
     $accountant = AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     ($this->tick)('2026-11-01 07:00');
     AccountantPacks::send($this->company, $accountant, ($this->packs)()[0]);
     // Karta zmizí z evidence, ať rozhoduje jen odeslaná zpráva.
     DB::connection(Connections::OWNER)->table('proposals')->update(['payload' => json_encode(['text' => 'odeslaná'])]);
+    if ($reduced) {
+        Subscriptions::payments();
+        CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    }
 
     ($this->tick)('2026-11-02 07:00');
 
     expect(($this->told)())->toBe([['approval', 'odeslaná']]);
-});
+})->with(['běžný provoz' => [false], 'úsporný režim' => [true]]);
 
 it('balík, ke kterému už karta čeká nebo byla odmítnutá, druhou nedostane', function (string $status) {
     $accountant = AccountantPacks::accountant($this->company);

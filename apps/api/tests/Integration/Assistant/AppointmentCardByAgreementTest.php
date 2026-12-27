@@ -105,7 +105,8 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     $ended = in_array($agreements, ['ended', 'other_customer', 'this_customer'], true);
     foreach ($ended || $agreements === 'forbidden' ? $agreed : [] as $id => $agreement) {
         // Úroveň mají jen dohody o samostatnosti, dohoda o odpovědích zákazníkům (#1446) ne.
-        if (! $ended && $agreement->kind !== AutonomyKind::NAME) {
+        // Nahrazení dohody o širší oblasti ukončí i dohodu o užší s jinou úrovní (`message_receipts` uvnitř zpráv, #56).
+        if (! $ended && ($agreement->kind !== AutonomyKind::NAME || Rules::version($scene->company, $id)->valid_until !== null)) {
             continue;
         }
         Appointments::ok($ended

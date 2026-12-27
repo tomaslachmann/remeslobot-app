@@ -15,7 +15,7 @@ use LogicException;
 
 /**
  * Proveď a oznam: řemeslník parťákovi oblast povolil, nástroj se provede a řemeslník dostane
- * zprávu (oznámení), co parťák udělal: text z výsledku nástroje ({@see ToolOutcome::$notice}),
+ * zprávu (oznámení), co parťák udělal, ledaže dohoda o komunikaci říká, že ji nechce ({@see NoticeAgreement}): text z výsledku nástroje ({@see ToolOutcome::$notice}),
  * jinak shrnutí odloženého volání. Subjekt zprávy je subjekt odloženého volání, u zprávy z výsledku
  * nástroje a bez odloženého volání subjekt tahu.
  * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje; zprávu zakládá
@@ -31,6 +31,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
     public function __construct(
         private TurnTools $tools,
         private TurnNotice $notice,
+        private NoticeAgreement $agreement,
     ) {}
 
     public function name(): string
@@ -51,6 +52,10 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         }
         // Oznámení řídí dohodou nástroj sám, druhé se nepřidá (#56, `ToolNotice::byAgreement()`).
         if ($outcome->notice !== null && $outcome->notice->text === null) {
+            return $outcome;
+        }
+        // Dohoda o komunikaci říká, že o úkonu oznámení nechce (ADR 0051): úkon proběhl, deník ho má.
+        if (! $this->agreement->alerts($run->actor(), $tool, $call, $verdict->ceiling->personId)) {
             return $outcome;
         }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá

@@ -1,0 +1,191 @@
+<?php
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Company\Actions\ChooseAssistantPair;
+use App\Domain\Company\Company;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Decision;
+use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Kinds\Notify\NotifyKind;
+use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+use Tests\Support\Rules;
+
+/*
+ * Dohoda o komunikaci `notify` (ADR 0051, #2537): má Bára o úkonu dát vědět? Druh, jeho věty a co o úkonu říká
+ * v rozhodnutí dohod (`Authorization::decide`). Oznámení, která se podle rozhodnutí řídí, drží testy brány, šablony
+ * a vlastního textu.
+ *
+ * | Úkon | Dohody o komunikaci | Informování |
+ * |---|---|---|
+ * | úkon z brány o termínech | žádná | oznámení |
+ * | úkon z brány o termínech | firma: o termínech nedávej vědět / neruš | jen deník / potichu |
+ * | úkon z brány o termínech | firma: o penězích nedávej vědět | oznámení (jiná oblast) |
+ * | úkon z brány o termínech | firma: o ničem nedávej vědět | jen deník |
+ * | úkon z brány o termínech | firma: o zprávách o termínech, které píšeš sama, nedávej vědět | oznámení (zúžená dohoda se úkonu z brány netýká) |
+ * | zpráva o termínu, kterou Bára zahájila | tatáž zúžená dohoda | jen deník |
+ * | úkon z brány o termínech | firma nedávej vědět, Novák dávej vědět | u Nováka oznámení, u jiného jen deník |
+ * | připomenutí nabídky | o penězích nedávej vědět, potom o nabídkách dávej vědět / obráceně | poslední slovo na témž rozsahu |
+ * | vlastní text o termínu (oblast zpráv, téma termíny) | zprávy jen deník, termíny dávej vědět | oznámení: kde se kříží, hlasitější |
+ * | vlastní text o termínu | zprávy i termíny jen deník | jen deník |
+ * | vlastní text o termínu | jen zprávy jen deník | jen deník |
+ * | vlastní text o termínu | jen termíny jen deník | oznámení (o zprávách dohoda není) |
+ * | odpověď zákazníkovi (bez oblasti) | firma: o ničem nedávej vědět | oznámení: dohoda mluví jen o úkonu s oblastí |
+ *
+ * Dohoda o komunikaci o provedení nemluví: úkon bez dohody o samostatnosti se zeptá dál a v důvodech je bez provedení.
+ */
+
+function notifyDecide(Company $company, Act $act): Decision
+{
+    return CompanyContext::run($company->id, fn (): Decision => app(Authorization::class)->decide($act));
+}
+
+/** @param array<string, mixed> $params */
+function notifyAgree(Company $company, array $params, string $scope = 'company', ?string $scopeId = null): string
+{
+    return Rules::id(Rules::agree($company, 'notify', $scope, $scopeId, Rules::COMPOSED, $params));
+}
+
+beforeEach(function () {
+    $this->company = Companies::create('Hájek podlahy');
+    $this->novak = People::create($this->company, 'Jan Novák', '+420601000001');
+});
+
+it('větu dohody skládá kód z parametrů a oblast ukládá jako topic', function (array $params, array $stored, string $sentence) {
+    $version = Rules::stored($this->company, notifyAgree($this->company, $params));
+
+    expect(json_decode((string) $version['params'], true))->toEqual($stored)
+        ->and($version['canonical_sentence'])->toBe($sentence);
+})->with([
+    'dávej vědět' => [['mode' => 'alert', 'about' => 'appointments'], ['mode' => 'alert', 'topic' => 'appointments'], 'O termínech mi dávej vědět.'],
+    'neruš' => [['mode' => 'quiet', 'about' => 'money'], ['mode' => 'quiet', 'topic' => 'money'], 'O penězích mě neruš, podívám se sám.'],
+    'nedávej vědět' => [['mode' => 'log', 'about' => 'appointments'], ['mode' => 'log', 'topic' => 'appointments'], 'O termínech mi nedávej vědět.'],
+    'zúžená na zprávy, které Bára zahajuje' => [['mode' => 'log', 'about' => 'appointments', 'initiated_only' => true], ['mode' => 'log', 'topic' => 'appointments', 'initiated_only' => true], 'O zprávách o termínech, které zákazníkům píšeš sama, mi nedávej vědět.'],
+    'zúžená, dávej vědět' => [['mode' => 'alert', 'about' => 'money', 'initiated_only' => true], ['mode' => 'alert', 'topic' => 'money', 'initiated_only' => true], 'O zprávách o penězích, které zákazníkům píšeš sama, mi dávej vědět.'],
+    'zúžená bez oblasti' => [['mode' => 'log', 'initiated_only' => true], ['mode' => 'log', 'initiated_only' => true], 'O zprávách, které zákazníkům píšeš sama, mi nedávej vědět.'],
+    'zúžení false se neukládá' => [['mode' => 'log', 'about' => 'money', 'initiated_only' => false], ['mode' => 'log', 'topic' => 'money'], 'O penězích mi nedávej vědět.'],
+    'o všem dávej vědět' => [['mode' => 'alert'], ['mode' => 'alert'], 'O všem mi dávej vědět.'],
+    'ničím neruš' => [['mode' => 'quiet'], ['mode' => 'quiet'], 'Ničím mě neruš, podívám se sám.'],
+    'o ničem nedávej vědět' => [['mode' => 'log'], ['mode' => 'log'], 'O ničem mi nedávej vědět.'],
+]);
+
+it('zúžená věta mluví o parťákovi v jeho rodě', function () {
+    CompanyActions::run($this->company, new ChooseAssistantPair('tomas'), actor: Rules::tradesman($this->company));
+
+    $version = Rules::stored($this->company, notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments', 'initiated_only' => true]));
+
+    expect($version['canonical_sentence'])->toBe('O zprávách o termínech, které zákazníkům píšeš sám, mi nedávej vědět.');
+});
+
+it('parametry mimo tvar dohody odmítne', function (array $params) {
+    expect(fn () => app(NotifyKind::class)->params($params))->toThrow(Rejection::class);
+})->with([
+    'bez hodnoty' => [['about' => 'appointments']],
+    'neznámá hodnota' => [['mode' => 'silent']],
+    'neznámá oblast' => [['mode' => 'log', 'about' => 'weather']],
+    'oblast dvakrát' => [['mode' => 'log', 'about' => 'money', 'topic' => 'money']],
+    'zúžení není ano/ne' => [['mode' => 'log', 'initiated_only' => 'yes']],
+    'parametr navíc' => [['mode' => 'log', 'level' => 'act']],
+]);
+
+it('je druh vynucený kódem a na rozsahu drží v každé oblasti jednu dohodu', function () {
+    $old = notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments']);
+    notifyAgree($this->company, ['mode' => 'quiet', 'about' => 'money']);
+
+    $conflict = Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'alert', 'about' => 'appointments']);
+
+    expect(app(NotifyKind::class)->enforced())->toBeTrue()
+        ->and($conflict->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $old]);
+});
+
+it('úkon z brány: informování říká dohoda o jeho oblasti nebo o všem, jiná oblast ne', function (array $params, Inform $inform) {
+    notifyAgree($this->company, $params);
+
+    expect(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe($inform);
+})->with([
+    'o termínech nedávej vědět' => [['mode' => 'log', 'about' => 'appointments'], Inform::Log],
+    'o termínech neruš' => [['mode' => 'quiet', 'about' => 'appointments'], Inform::Quiet],
+    'o termínech dávej vědět' => [['mode' => 'alert', 'about' => 'appointments'], Inform::Alert],
+    'o penězích nedávej vědět' => [['mode' => 'log', 'about' => 'money'], Inform::Alert],
+    'o ničem nedávej vědět' => [['mode' => 'log'], Inform::Log],
+]);
+
+it('bez dohody o komunikaci se řemeslník o úkonu dozví', function () {
+    expect(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe(Inform::Alert);
+});
+
+it('zúžená dohoda platí jen pro zprávu, kterou Bára zahájila sama; úkonu z brány se netýká', function () {
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments', 'initiated_only' => true]);
+
+    expect(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe(Inform::Alert)
+        ->and(notifyDecide($this->company, Act::initiatedMessage('appointments', null, false, $this->novak))->inform)->toBe(Inform::Log);
+});
+
+it('konkrétnější dohoda u člověka přebije dohodu firmy', function () {
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments']);
+    notifyAgree($this->company, ['mode' => 'alert', 'about' => 'appointments'], 'person', $this->novak);
+    $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
+
+    expect(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe(Inform::Alert)
+        ->and(notifyDecide($this->company, Act::ofArea('appointments', $other))->inform)->toBe(Inform::Log)
+        ->and(notifyDecide($this->company, Act::ofArea('appointments', null))->inform)->toBe(Inform::Log);
+});
+
+it('užší a širší oblast na témž rozsahu: platí poslední slovo', function (array $first, array $second, Inform $inform) {
+    notifyAgree($this->company, $first);
+    notifyAgree($this->company, $second);
+
+    expect(notifyDecide($this->company, Act::initiatedMessage('quote_follow_ups', null, false, $this->novak))->inform)->toBe($inform);
+})->with([
+    'o penězích nedávej vědět, potom o nabídkách dávej' => [['mode' => 'log', 'about' => 'money'], ['mode' => 'alert', 'about' => 'quote_follow_ups'], Inform::Alert],
+    'o nabídkách dávej, potom o penězích nedávej vědět' => [['mode' => 'alert', 'about' => 'quote_follow_ups'], ['mode' => 'log', 'about' => 'money'], Inform::Log],
+]);
+
+it('vlastní text s tématem jiné oblasti: kde se dohody kříží, platí hlasitější', function (array $agreements, Inform $inform) {
+    foreach ($agreements as $params) {
+        notifyAgree($this->company, $params);
+    }
+
+    expect(notifyDecide($this->company, Act::initiatedMessage('messages', 'appointments', false, $this->novak))->inform)->toBe($inform);
+})->with([
+    'zprávy jen deník, termíny dávej vědět' => [[['mode' => 'log', 'about' => 'messages'], ['mode' => 'alert', 'about' => 'appointments']], Inform::Alert],
+    'zprávy dávej vědět, termíny jen deník' => [[['mode' => 'alert', 'about' => 'messages'], ['mode' => 'log', 'about' => 'appointments']], Inform::Alert],
+    'zprávy jen deník, termíny neruš' => [[['mode' => 'log', 'about' => 'messages'], ['mode' => 'quiet', 'about' => 'appointments']], Inform::Quiet],
+    'zprávy i termíny jen deník' => [[['mode' => 'log', 'about' => 'messages'], ['mode' => 'log', 'about' => 'appointments']], Inform::Log],
+    'jen zprávy jen deník' => [[['mode' => 'log', 'about' => 'messages']], Inform::Log],
+    'jen termíny jen deník' => [[['mode' => 'log', 'about' => 'appointments']], Inform::Alert],
+]);
+
+it('o úkonu bez oblasti dohoda o komunikaci nemluví', function () {
+    notifyAgree($this->company, ['mode' => 'log']);
+
+    $decision = notifyDecide($this->company, Act::reply($this->novak));
+
+    expect([$decision->inform, $decision->reasons])->toBe([Inform::Alert, []]);
+});
+
+it('o provedení nemluví: bez dohody o samostatnosti se Bára zeptá dál a dohoda je v důvodech bez provedení', function () {
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'money']);
+
+    $decision = notifyDecide($this->company, Act::ofArea('money', $this->novak));
+
+    expect([$decision->execution, $decision->inform])->toBe([Execution::RequireApproval, Inform::Log])
+        ->and($decision->reasons)->toHaveCount(1)
+        ->and([$decision->reasons[0]->says, $decision->reasons[0]->rule->sentence, $decision->reasons[0]->personId])->toBe([null, 'O penězích mi nedávej vědět.', $this->novak])
+        ->and($decision->reason(Execution::Allow))->toBeNull();
+});
+
+it('„dávej vědět“ nic nezmění, dokud nic neztišuje; s tišší dohodou ano', function () {
+    $kind = app(NotifyKind::class);
+    $quiet = [['params' => ['mode' => 'log', 'topic' => 'money'], 'specificity' => 0]];
+
+    expect($kind->unchanged(['mode' => 'alert', 'topic' => 'appointments'], 0, []))->toBe('vědět o tom dáváš už teď')
+        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'appointments'], 0, $quiet))->toBe('vědět o tom dáváš už teď')
+        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'quote_follow_ups'], 0, $quiet))->toBeNull()
+        ->and($kind->unchanged(['mode' => 'alert'], 0, $quiet))->toBeNull()
+        ->and($kind->unchanged(['mode' => 'log', 'topic' => 'appointments'], 0, []))->toBeNull();
+});

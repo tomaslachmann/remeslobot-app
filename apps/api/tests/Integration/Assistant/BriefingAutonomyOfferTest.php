@@ -61,7 +61,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const AUTONOMY_NOT_PROVABLE = 'Nic se nenavrhlo: řada schválení (approved_in_row) doloží dohodu autonomy jen takhle: úroveň do_and_tell („udělej a dej vědět“) v jedné oblasti (area); úroveň alone, všechny oblasti naráz ani ask ne. Cokoli jiného si nastaví jen řemeslník svou větou; sama to nenabízej.';
+const AUTONOMY_NOT_PROVABLE = 'Nic se nenavrhlo: řada schválení (approved_in_row) doloží dohodu autonomy jen takhle: úroveň act („jednej sama“) v jedné oblasti (area); všechny oblasti naráz ani ask ne. Cokoli jiného si nastaví jen řemeslník svou větou; sama to nenabízej.';
 
 beforeEach(function () {
     TimeTravel::to($this, '2026-11-09 18:00:00');
@@ -93,11 +93,11 @@ function autonomyObserved(Prompt $prompt, string $part = ApprovedInRow::NAME): a
     return [];
 }
 
-/** Vstup nabídky samostatnosti „udělej a dej vědět“ v oblasti `$area` pro celou firmu s důkazem `$evidence`. */
+/** Vstup nabídky samostatnosti „jednej sama“ v oblasti `$area` pro celou firmu s důkazem `$evidence`. */
 function autonomyInput(string $area, array $evidence, array $input = []): array
 {
     return ['kind' => AutonomyKind::NAME, 'sentence' => 'Dělej to sama.', 'about_price_or_discount' => false, 'scope' => 'company',
-        'params' => ['level' => AutonomyKind::DO_AND_TELL, 'area' => $area], 'evidence' => $evidence, ...$input];
+        'params' => ['level' => AutonomyKind::ACT, 'area' => $area], 'evidence' => $evidence, ...$input];
 }
 
 /**
@@ -159,8 +159,8 @@ it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta do
         ->and($result[1])->toBeFalse()
         ->and($cards)->toHaveCount(1)
         ->and([$cards[0]->type, $cards[0]->subject_type, $cards[0]->subject_id, $cards[0]->status, $cards[0]->requires_signature])->toBe(['approval', 'conversation', $this->scene->workerId, 'pending', true])
-        ->and($payload['text'])->toBe('Posledních 5 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“ Platí pro: celá firma.')
-        ->and($payload['command']['input'])->toMatchArray(['kind' => 'autonomy', 'scope_type' => 'company', 'origin' => 'proposal', 'params' => ['level' => 'do_and_tell', 'area' => 'money']])
+        ->and($payload['text'])->toBe('Posledních 5 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.“ Platí pro: celá firma.')
+        ->and($payload['command']['input'])->toMatchArray(['kind' => 'autonomy', 'scope_type' => 'company', 'origin' => 'proposal', 'params' => ['level' => 'act', 'area' => 'money']])
         ->and($payload['command']['input']['evidence'])->toEqualCanonicalizing($approved)
         ->and(Rules::count($this->scene->company))->toBe(0)
         ->and(RecordingOutbound::$sent)->toBe([]);
@@ -176,8 +176,8 @@ it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta do
 
     expect($rule)->toMatchArray([
         'kind' => 'autonomy', 'scope_type' => 'company', 'origin' => 'proposal', 'origin_ref' => $cards[0]->id, 'confirmed_by' => $this->scene->workerId,
-        'canonical_sentence' => 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.',
-    ])->and(json_decode($rule['params'], true))->toBe(['level' => 'do_and_tell', 'topic' => 'money']);
+        'canonical_sentence' => 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.',
+    ])->and(json_decode($rule['params'], true))->toBe(['level' => 'act', 'topic' => 'money']);
 });
 
 it('v oblasti termínů karta podpis nechce a po „ano“ dohoda platí', function () {
@@ -191,7 +191,7 @@ it('v oblasti termínů karta podpis nechce a po „ano“ dohoda platí', funct
     expect([$rows[0]['area'], $rows[0]['approved_in_row'], count($rows[0]['refs'])])->toBe(['appointments', 6, 6])
         ->and($result[1])->toBeFalse()
         ->and($card->requires_signature)->toBeFalse()
-        ->and(json_decode($card->payload, true)['text'])->toStartWith('Posledních 6 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o termínech jednej sama a dej vědět.“')
+        ->and(json_decode($card->payload, true)['text'])->toStartWith('Posledních 6 takových návrhů jsi schválil beze změny. Mám je dělat sama? „Ve věcech o termínech jednej sama.“')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('rule_versions')->sole()->origin))->toBe('proposal');
 });
 
@@ -221,10 +221,8 @@ it('řadu doloží jen karty té oblasti, aspoň pět, a jen povolení v jedné 
 })->with([
     'důkaz z jiné oblasti' => [fn (array $money, array $appointments) => autonomyInput('money', $appointments), sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5)],
     'čtyři adresy z řady' => [fn (array $money) => autonomyInput('money', array_slice($money, 0, 4)), sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5)],
-    've všem' => [fn (array $money) => autonomyInput('money', $money, ['params' => ['level' => 'do_and_tell']]), AUTONOMY_NOT_PROVABLE],
+    've všem' => [fn (array $money) => autonomyInput('money', $money, ['params' => ['level' => 'act']]), AUTONOMY_NOT_PROVABLE],
     'návrat na „zeptej se“' => [fn (array $money) => autonomyInput('money', $money, ['params' => ['level' => 'ask', 'area' => 'money']]), AUTONOMY_NOT_PROVABLE],
-    // Zakladatel 23. 12. 2026: „Jen „udělej a dej vědět“ (Doporučeno)“.
-    '„sama bez oznámení“' => [fn (array $money) => autonomyInput('money', $money, ['params' => ['level' => 'alone', 'area' => 'money']]), AUTONOMY_NOT_PROVABLE],
 ]);
 
 it('karty jiné firmy do řady nepatří a jako důkaz neplatí', function () {
@@ -359,7 +357,7 @@ it('dohodu, kterou řemeslník v oblasti sám změnil, měsíc nenabízí a schv
 dataset('autonomy changes', [
     'řekl „vždycky se ptej“' => [fn (mixed $test) => Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'money'])],
     'dohodu zrušil' => [function (mixed $test): void {
-        $agreed = Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'money']));
+        $agreed = Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'money']));
         $test->travel(1)->minutes();
         CompanyActions::run($test->scene->company, new EndRule($agreed), actor: $test->scene->tradesman());
     }],

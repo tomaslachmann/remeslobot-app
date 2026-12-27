@@ -14,7 +14,7 @@ use Tests\Support\Rules;
 /*
  * Charakterizace dnešního chování (#2536, epik #2533): oznámení po zprávě, kterou Bára zahájila sama šablonou
  * (připomenutí nabídky), když se potká dohoda firmy a dohoda člověka s různou úrovní samostatnosti. Dnes o oznámení
- * rozhodne úroveň nejkonkrétnější dohody o oblasti: `alone` mlčí, `do_and_tell` dá vědět. Jednu dohodu na jednom rozsahu
+ * rozhodne úroveň nejkonkrétnější dohody o oblasti: `alone` mlčí, `act` dá vědět. Jednu dohodu na jednom rozsahu
  * drží `QuoteFollowUpTest` („připomenutí odejde samo a řemeslník se o něm dozví podle dohody, ledaže je „sama““).
  *
  * Převod `alone` (ADR 0051, scénář 50) musí každý řádek zachovat, včetně push: konkrétnější dohoda dostane výslovné
@@ -22,11 +22,11 @@ use Tests\Support\Rules;
  *
  * | Firma | Novák | Dnes | Po převodu (etapa 2, #2537) |
  * |---|---|---|---|
- * | `alone` | `do_and_tell` | odejde, oznámení i push | stejně (u Nováka výslovné `notify` `alert`) |
- * | `do_and_tell` | `alone` | odejde, bez oznámení i push | stejně (`act` + `notify` `log` u Nováka) |
+ * | `alone` | `act` | odejde, oznámení i push | stejně (u Nováka výslovné `notify` `alert`) |
+ * | `act` | `alone` | odejde, bez oznámení i push | stejně (`act` + `notify` `log` u Nováka) |
  * | `alone` | `ask` | karta s push, nic neodejde | stejně |
- * | `alone` ve všem | `do_and_tell` jen o nabídkách | odejde, oznámení i push | stejně |
- * | `do_and_tell` ve všem | `alone` o penězích (širší oblast) | odejde, bez oznámení i push | stejně |
+ * | `alone` ve všem | `act` jen o nabídkách | odejde, oznámení i push | stejně |
+ * | `act` ve všem | `alone` o penězích (širší oblast) | odejde, bez oznámení i push | stejně |
  */
 
 uses(CleanDatabase::class);
@@ -40,11 +40,14 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-// DRŽÍ i po etapě 2 (#2537): `alone` zaniká a mlčení ponese dohoda `notify`, výsledky níže se změnit nesmí.
-it('firma a Novák mají o připomínání nabídek různou úroveň: o zprávě i o oznámení rozhodne dohoda Nováka', function (array $company, array $person, int $sent, ?string $card) {
+// DRŽÍ i po etapě 2 (#2537): vstupy jsou dohody po převodu (`alone` je `act` a zúžené `notify` `log`; ostatní dohody
+// firmy s `alone` mají výslovné `notify` `alert`), výsledky jsou stejné jako před ní.
+it('firma a Novák mají o připomínání nabídek různou dohodu: o zprávě i o oznámení rozhodne dohoda Nováka', function (array $company, string $companyNotify, array $person, string $personNotify, int $sent, ?string $card) {
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
     Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, $company, supersedes: $this->agreed[$company['area'] ?? ''] ?? null));
+    Rules::agreeInitiatedNotify($this->company, $companyNotify, $company['area'] ?? null);
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, $person));
+    Rules::agreeInitiatedNotify($this->company, $personNotify, $person['area'] ?? null, 'person', $this->novak);
 
     $phone = TradesmanPhone::of($this->company->id, CompanyContext::run($this->company->id, fn () => Membership::activeUserIds())[0]);
     QuoteFollowUps::thought($this->company, $this->job, $quote);
@@ -59,9 +62,9 @@ it('firma a Novák mají o připomínání nabídek různou úroveň: o zprávě
         })
         ->and($phone->buzzed())->toHaveCount($card === null ? 0 : 1);
 })->with([
-    'firma „sama“, Novák „dej vědět“' => [['level' => 'alone', 'area' => 'quote_follow_ups'], ['level' => 'do_and_tell', 'area' => 'quote_follow_ups'], 1, 'notice'],
-    'firma „dej vědět“, Novák „sama“' => [['level' => 'do_and_tell', 'area' => 'quote_follow_ups'], ['level' => 'alone', 'area' => 'quote_follow_ups'], 1, null],
-    'firma „sama“, Novák „zeptej se“' => [['level' => 'alone', 'area' => 'quote_follow_ups'], ['level' => 'ask', 'area' => 'quote_follow_ups'], 0, 'approval'],
-    'firma „sama“ ve všem, Novák „dej vědět“ jen o nabídkách' => [['level' => 'alone'], ['level' => 'do_and_tell', 'area' => 'quote_follow_ups'], 1, 'notice'],
-    'firma „dej vědět“ ve všem, Novák „sama“ o penězích' => [['level' => 'do_and_tell'], ['level' => 'alone', 'area' => 'money'], 1, null],
+    'firma „sama“ a „nedávej vědět“, Novák „sama“ a „dávej vědět“' => [['level' => 'act', 'area' => 'quote_follow_ups'], 'log', ['level' => 'act', 'area' => 'quote_follow_ups'], 'alert', 1, 'notice'],
+    'firma „sama“ a „dávej vědět“, Novák „sama“ a „nedávej vědět“' => [['level' => 'act', 'area' => 'quote_follow_ups'], 'alert', ['level' => 'act', 'area' => 'quote_follow_ups'], 'log', 1, null],
+    'firma „sama“ a „nedávej vědět“, Novák „zeptej se“' => [['level' => 'act', 'area' => 'quote_follow_ups'], 'log', ['level' => 'ask', 'area' => 'quote_follow_ups'], 'alert', 0, 'approval'],
+    'firma „sama“ a „nedávej vědět“ ve všem, Novák „dávej vědět“ jen o nabídkách' => [['level' => 'act'], 'log', ['level' => 'act', 'area' => 'quote_follow_ups'], 'alert', 1, 'notice'],
+    'firma „sama“ a „dávej vědět“ ve všem, Novák „nedávej vědět“ o penězích' => [['level' => 'act'], 'alert', ['level' => 'act', 'area' => 'money'], 'log', 1, null],
 ])->group('agreements-kept');

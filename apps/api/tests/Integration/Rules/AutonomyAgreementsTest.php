@@ -54,15 +54,15 @@ use Tests\Support\Rules;
  *
  * | situace | výsledek |
  * |---|---|
- * | „U Horákové se vždycky zeptej“ (člověk, všechny oblasti), firma má termíny `do_and_tell` | podržení Horákové čeká s kartou |
+ * | „U Horákové se vždycky zeptej“ (člověk, všechny oblasti), firma má termíny `act` | podržení Horákové čeká s kartou |
  * | žádná dohoda; zákazník vybere volný čas | termín čeká na řemeslníka s kartou |
- * | firma má termíny `do_and_tell` | termín rovnou domluvený, řemeslník oznámení |
- * | firma má termíny `do_and_tell`, Horáková `ask` | podržení Horákové čeká s kartou |
- * | firma má termíny `do_and_tell`, zákazník „mluvím jen já“ | podržení čeká s kartou |
- * | firma má jen peníze `do_and_tell` | podržení čeká (jiná oblast) |
+ * | firma má termíny `act` | termín rovnou domluvený, řemeslník oznámení |
+ * | firma má termíny `act`, Horáková `ask` | podržení Horákové čeká s kartou |
+ * | firma má termíny `act`, zákazník „mluvím jen já“ | podržení čeká s kartou |
+ * | firma má jen peníze `act` | podržení čeká (jiná oblast) |
  * | řemeslník řekne Báře, ať termíny sama nepotvrzuje | karta dohody; po schválení podržení zase čeká |
- * | firma má všechno `alone` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
- * | firma má peníze `alone`, nebo všechno `alone` | zápis platby i změna ceny jdou dál na kartu (#1613); vystavení faktury podepsaná dohoda povolí (#1617) |
+ * | firma má všechno `act` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
+ * | firma má peníze `act`, nebo všechno `act` | zápis platby i změna ceny jdou dál na kartu (#1613); vystavení faktury podepsaná dohoda povolí (#1617) |
  * | zákazník, který ve firmě není (cizí nebo neznámé ID) | povolení se nedá |
  * | akce bez zákazníka | platí jen dohoda firmy |
  * | akce s podpisem v povolené oblasti | povolení se nedá, když podpis nahradit nesmí, ani podle podepsané dohody |
@@ -103,16 +103,15 @@ it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je slo�
     expect($kind->params($params))->toBe($stored)
         ->and($kind->sentence($stored))->toBe($sentence);
 })->with([
-    'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama a dej vědět.'],
+    'termíny: sama' => [['level' => 'act', 'area' => 'appointments'], ['level' => 'act', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama.'],
     'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.'],
     // Povolení zprávy o penězích nepouští, věta je proto neslibuje (#1617).
-    'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], ['level' => 'do_and_tell', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.'],
-    'peníze: sama' => [['level' => 'alone', 'area' => 'money'], ['level' => 'alone', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.'],
+    'peníze: sama' => [['level' => 'act', 'area' => 'money'], ['level' => 'act', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.'],
     'připomínání nabídek: zeptej se' => [['level' => 'ask', 'area' => 'quote_follow_ups'], ['level' => 'ask', 'topic' => 'quote_follow_ups'], 'Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.'],
-    'potvrzení přijetí: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'message_receipts'], ['level' => 'do_and_tell', 'topic' => 'message_receipts'], 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama a dej vědět.'],
+    'potvrzení přijetí: sama' => [['level' => 'act', 'area' => 'message_receipts'], ['level' => 'act', 'topic' => 'message_receipts'], 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama.'],
     'potvrzení přijetí: zeptej se' => [['level' => 'ask', 'area' => 'message_receipts'], ['level' => 'ask', 'topic' => 'message_receipts'], 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, se nejdřív zeptej.'],
     'zprávy: zeptej se' => [['level' => 'ask', 'area' => 'messages'], ['level' => 'ask', 'topic' => 'messages'], 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.'],
-    'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
+    'všechny oblasti sama' => [['level' => 'act'], ['level' => 'act'], 'Ve všem jednej sama.'],
 ]);
 
 it('parametry, které druh nepřijme, odmítne', function (array $params) {
@@ -128,41 +127,41 @@ it('parametry, které druh nepřijme, odmítne', function (array $params) {
 it('stejná oblast se nahrazuje, dohoda bez oblasti s jinou úrovní odporuje, jiné oblasti platí vedle sebe', function (array $new, array $old, ?AgreementRelation $relation) {
     expect(app(AutonomyKind::class)->relation($new, $old))->toBe($relation);
 })->with([
-    'stejná oblast' => [['level' => 'ask', 'topic' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], AgreementRelation::Replaces],
-    'jiná oblast' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'do_and_tell', 'topic' => 'appointments'], null],
-    'bez oblasti, jiná úroveň' => [['level' => 'ask'], ['level' => 'do_and_tell', 'topic' => 'appointments'], AgreementRelation::Contradicts],
-    'bez oblasti, stejná úroveň' => [['level' => 'do_and_tell'], ['level' => 'do_and_tell', 'topic' => 'appointments'], null],
+    'stejná oblast' => [['level' => 'ask', 'topic' => 'appointments'], ['level' => 'act', 'topic' => 'appointments'], AgreementRelation::Replaces],
+    'jiná oblast' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'act', 'topic' => 'appointments'], null],
+    'bez oblasti, jiná úroveň' => [['level' => 'ask'], ['level' => 'act', 'topic' => 'appointments'], AgreementRelation::Contradicts],
+    'bez oblasti, stejná úroveň' => [['level' => 'act'], ['level' => 'act', 'topic' => 'appointments'], null],
 ]);
 
-it('„U Horákové se vždycky zeptej“ (bez oblasti) přebije firemní termíny do_and_tell: podržení Horákové čeká s kartou', function () {
-    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+it('„U Horákové se vždycky zeptej“ (bez oblasti) přebije firemní termíny act: podržení Horákové čeká s kartou', function () {
+    autonomyAgreed($this->scene, 'act', 'appointments');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
 
     expect(autonomyHeld($this->scene))->toBe(AppointmentState::AwaitingTradesman)
         ->and(HoldTurns::questions($this->scene))->toContain('appointment_request');
 });
 
-it('podržení podle dohod: rovnou domluvené jen s termíny do_and_tell pro zákazníka', function (Closure $agree, AppointmentState $state) {
+it('podržení podle dohod: rovnou domluvené jen s termíny act pro zákazníka', function (Closure $agree, AppointmentState $state) {
     $agree($this->scene);
 
     expect(autonomyHeld($this->scene))->toBe($state)
         ->and(in_array('appointment_request', HoldTurns::questions($this->scene), true))->toBe($state === AppointmentState::AwaitingTradesman);
 })->with([
     'žádná dohoda' => [fn () => null, AppointmentState::AwaitingTradesman],
-    'firma: termíny do_and_tell' => [fn (Appointments $scene) => autonomyAgreed($scene, 'do_and_tell', 'appointments'), AppointmentState::Agreed],
-    'firma: termíny do_and_tell, Horáková ask' => [function (Appointments $scene) {
-        autonomyAgreed($scene, 'do_and_tell', 'appointments');
+    'firma: termíny act' => [fn (Appointments $scene) => autonomyAgreed($scene, 'act', 'appointments'), AppointmentState::Agreed],
+    'firma: termíny act, Horáková ask' => [function (Appointments $scene) {
+        autonomyAgreed($scene, 'act', 'appointments');
         autonomyAgreed($scene, 'ask', 'appointments', 'person', $scene->customerId);
     }, AppointmentState::AwaitingTradesman],
-    'firma: termíny do_and_tell, zákazník „mluvím jen já“' => [function (Appointments $scene) {
-        autonomyAgreed($scene, 'do_and_tell', 'appointments');
+    'firma: termíny act, zákazník „mluvím jen já“' => [function (Appointments $scene) {
+        autonomyAgreed($scene, 'act', 'appointments');
         Appointments::ok(CompanyActions::run($scene->company, new SetReplyMode($scene->customerId, ReplyMode::Silent)));
     }, AppointmentState::AwaitingTradesman],
-    'firma: jen peníze do_and_tell' => [fn (Appointments $scene) => autonomyAgreed($scene, 'do_and_tell', 'money'), AppointmentState::AwaitingTradesman],
+    'firma: jen peníze act' => [fn (Appointments $scene) => autonomyAgreed($scene, 'act', 'money'), AppointmentState::AwaitingTradesman],
 ]);
 
 it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po schválení podržení zase čeká', function () {
-    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+    autonomyAgreed($this->scene, 'act', 'appointments');
     $input = ['about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments']];
     TradesmanTurns::ask($this->scene, 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', [
         Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_rule'),
@@ -184,7 +183,7 @@ it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po s
 });
 
 it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samostatností ve všem', function (string $type, Closure $person, bool $granted) {
-    autonomyAgreed($this->scene, 'alone');
+    autonomyAgreed($this->scene, 'act');
 
     expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, $person($this->scene)))->toBe($granted);
 })->with([
@@ -201,14 +200,14 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
 ]);
 
 it('akce bez zákazníka: dohoda jen pro zákazníka povolení nedá', function () {
-    autonomyAgreed($this->scene, 'do_and_tell', 'appointments', 'person', $this->scene->customerId);
+    autonomyAgreed($this->scene, 'act', 'appointments', 'person', $this->scene->customerId);
 
     expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, null))->toBeFalse()
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
 });
 
 it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z podepsané dohody (review #1804 S2)', function () {
-    autonomyAgreed($this->scene, 'alone');
+    autonomyAgreed($this->scene, 'act');
     $signed = new class implements InAppointmentsArea, RequiresSignature
     {
         public function handle(ActionContext $context): array
@@ -227,9 +226,9 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
 });
 
 it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
-    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
-    autonomyAgreed($this->scene, 'alone', 'money');
-    autonomyAgreed($this->scene, 'do_and_tell', 'invoice_facts');
+    autonomyAgreed($this->scene, 'act', 'appointments');
+    autonomyAgreed($this->scene, 'act', 'money');
+    autonomyAgreed($this->scene, 'act', 'invoice_facts');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
     $allowed = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->forModel($target)['autonomy']);
 
@@ -241,24 +240,24 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
         ->and($withVersions[2]['version_id'])->not->toBeNull()
         ->and($withVersions[3]['version_id'])->toBeNull()
         ->and(AutonomyRules::withoutVersions($withVersions))->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
+            ['area' => 'appointments', 'level' => 'act', 'allows' => true],
             // Oblast peněz deklaruje vystavení faktury (#1617).
-            ['area' => 'money', 'level' => 'alone', 'allows' => true],
+            ['area' => 'money', 'level' => 'act', 'allows' => true],
             // Oblast faktury deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
-            ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
+            ['area' => 'invoice_facts', 'level' => 'act', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'message_receipts', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
             // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
-            ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],
+            ['area' => 'quote_follow_ups', 'level' => 'act', 'allows' => true],
             ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ])
         // Model dostane jen, co smí sama; „zeptej se“ (ani jen u zákazníka) v tom není (#56).
         ->and($allowed(new RuleTarget))->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell'],
-            ['area' => 'money', 'level' => 'alone'],
-            ['area' => 'invoice_facts', 'level' => 'do_and_tell'],
-            ['area' => 'quote_follow_ups', 'level' => 'alone'],
+            ['area' => 'appointments', 'level' => 'act'],
+            ['area' => 'money', 'level' => 'act'],
+            ['area' => 'invoice_facts', 'level' => 'act'],
+            ['area' => 'quote_follow_ups', 'level' => 'act'],
         ])
         ->and($allowed(Rules::customer($this->scene->customerId)))->toBe([]);
 });
@@ -275,36 +274,36 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, initiatedMessage: true, topic: $topic);
 
     expect(($decision->reasons[0] ?? null)?->rule->params['level'])->toBe($expected)
-        ->and($decision->allowed())->toBe(in_array($expected, ['do_and_tell', 'alone'], true))
-        ->and($decision->inform)->toBe($expected === 'alone' ? Inform::Log : Inform::Alert);
+        ->and($decision->allowed())->toBe($expected === 'act')
+        // Samostatnost o informování nemluví (ADR 0051): bez dohody o komunikaci se řemeslník dozví.
+        ->and($decision->inform)->toBe(Inform::Alert);
 })->with([
-    'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
-    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
-    'nabídky „zeptej se“, potom peníze „sama“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask', 'money' => 'alone'], 'alone'],
-    'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
-    'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
-    'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],
-    'kříží se: zprávy „zeptej se“, potom nabídky „sama“' => [['messages' => 'ask', 'quote_follow_ups' => 'alone'], 'ask'],
-    'kříží se: termíny „sama“, potom zprávy „zeptej se“' => [['appointments' => 'alone', 'messages' => 'ask'], 'ask', 'appointments'],
-    'kříží se: zprávy „dej vědět“, nabídky „sama“' => [['messages' => 'do_and_tell', 'quote_follow_ups' => 'alone'], 'do_and_tell'],
-    'zprávy „zeptej se“, peníze „sama“, text o nabídce' => [['messages' => 'ask', 'money' => 'alone'], 'ask'],
-    'jen zprávy' => [['messages' => 'do_and_tell'], 'do_and_tell'],
-    'text o penězích, peníze „sama“: jejich věta zprávy nejmenuje' => [['messages' => 'ask', 'money' => 'alone'], 'ask', 'money'],
-    'text o penězích, peníze „zeptej se“' => [['messages' => 'alone', 'money' => 'ask'], 'ask', 'money'],
-    'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'alone', 'messages' => 'ask'], 'ask', 'message_receipts'],
-    'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'alone'], 'alone', 'message_receipts'],
+    'peníze „zeptej se“' => [['messages' => 'act', 'quote_follow_ups' => 'act', 'money' => 'ask'], 'ask'],
+    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'act', 'money' => 'ask', 'quote_follow_ups' => 'act'], 'act'],
+    'nabídky „zeptej se“, potom peníze „sama“' => [['messages' => 'act', 'quote_follow_ups' => 'ask', 'money' => 'act'], 'act'],
+    'nabídky „zeptej se“' => [['messages' => 'act', 'quote_follow_ups' => 'ask'], 'ask'],
+    'nabídky „sama“' => [['messages' => 'act', 'quote_follow_ups' => 'act'], 'act'],
+    'jiná oblast „zeptej se“' => [['messages' => 'act', 'quote_follow_ups' => 'act', 'appointments' => 'ask'], 'act'],
+    'kříží se: zprávy „zeptej se“, potom nabídky „sama“' => [['messages' => 'ask', 'quote_follow_ups' => 'act'], 'ask'],
+    'kříží se: termíny „sama“, potom zprávy „zeptej se“' => [['appointments' => 'act', 'messages' => 'ask'], 'ask', 'appointments'],
+    'zprávy „zeptej se“, peníze „sama“, text o nabídce' => [['messages' => 'ask', 'money' => 'act'], 'ask'],
+    'jen zprávy' => [['messages' => 'act'], 'act'],
+    'text o penězích, peníze „sama“: jejich věta zprávy nejmenuje' => [['messages' => 'ask', 'money' => 'act'], 'ask', 'money'],
+    'text o penězích, peníze „zeptej se“' => [['messages' => 'act', 'money' => 'ask'], 'ask', 'money'],
+    'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'act', 'messages' => 'ask'], 'ask', 'message_receipts'],
+    'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'act'], 'act', 'message_receipts'],
     // Kříží se i s „ve všem“ a s chybějící dohodou o zprávách (zakladatel 26. 12. 2026: rozpor řekne řemeslníkovi, bez karty nic).
-    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'alone'], 'ask', 'appointments'],
-    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'alone'], 'ask', 'money'],
-    've všem „zeptej se“, potom zprávy „sama“, text o ostatním' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'messages'],
-    've všem „zeptej se“, potom zprávy „sama“, potvrzení přijetí' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'message_receipts'],
-    've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'alone'], 'ask', 'appointments'],
-    've všem „zeptej se“, potom peníze „sama“' => [['' => 'ask', 'money' => 'alone'], 'ask', 'money'],
-    've všem „sama“, potom peníze „dej vědět“' => [['' => 'alone', 'money' => 'do_and_tell'], 'do_and_tell', 'money'],
-    'o zprávách nic, termíny „sama“' => [['appointments' => 'alone'], null, 'appointments'],
-    'o zprávách nic, nabídky „sama“' => [['quote_follow_ups' => 'alone'], null],
-    'o zprávách nic, peníze „sama“, text o nabídce' => [['money' => 'alone'], null],
-    'o zprávách nic, potvrzení přijetí „sama“' => [['message_receipts' => 'alone'], 'alone', 'message_receipts'],
+    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'act'], 'ask', 'appointments'],
+    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'act'], 'ask', 'money'],
+    've všem „zeptej se“, potom zprávy „sama“, text o ostatním' => [['' => 'ask', 'messages' => 'act'], 'act', 'messages'],
+    've všem „zeptej se“, potom zprávy „sama“, potvrzení přijetí' => [['' => 'ask', 'messages' => 'act'], 'act', 'message_receipts'],
+    've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'act'], 'ask', 'appointments'],
+    've všem „zeptej se“, potom peníze „sama“' => [['' => 'ask', 'money' => 'act'], 'ask', 'money'],
+    've všem „sama“, potom peníze „sama“' => [['' => 'act', 'money' => 'act'], 'act', 'money'],
+    'o zprávách nic, termíny „sama“' => [['appointments' => 'act'], null, 'appointments'],
+    'o zprávách nic, nabídky „sama“' => [['quote_follow_ups' => 'act'], null],
+    'o zprávách nic, peníze „sama“, text o nabídce' => [['money' => 'act'], null],
+    'o zprávách nic, potvrzení přijetí „sama“' => [['message_receipts' => 'act'], 'act', 'message_receipts'],
     'jen ve všem „zeptej se“' => [['' => 'ask'], 'ask', 'appointments'],
 ]);
 
@@ -332,12 +331,12 @@ function autonomyStrictest(array $layers, string $topic): ?string
     $level = function (array $areas) use ($layers): ?int {
         $rule = array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
 
-        return $rule === null ? null : array_search($rule->params['level'], ['ask', 'do_and_tell', 'alone'], true);
+        return $rule === null ? null : array_search($rule->params['level'], ['ask', 'act'], true);
     };
     $own = $level(['messages']);
     $spoken = $level([$topic, $wider[$topic] ?? $topic]);
 
-    return $own === null ? null : ['ask', 'do_and_tell', 'alone'][min($own, $spoken ?? $own)];
+    return $own === null ? null : ['ask', 'act'][min($own, $spoken ?? $own)];
 }
 
 /** Kde `governing()` dá pro vrstvy `$layers` něco jiného než {@see autonomyStrictest()}, ač nerozhoduje užší oblast zpráv. @param list<RuleInEffect> $layers @return list<string> */
@@ -378,7 +377,7 @@ it('vlastní text: v žádné posloupnosti jedné až tří dohod firmy nevyjde 
         }
     }
 
-    expect($wrong)->toBe([])->and($compared)->toBe(27 * 27 * 29);
+    expect($wrong)->toBe([])->and($compared)->toBe(18 * 18 * 20);
 });
 
 it('vlastní text: totéž, když má zákazník jednu dohodu vlastní a firma jinou', function () {
@@ -397,7 +396,7 @@ it('vlastní text: totéž, když má zákazník jednu dohodu vlastní a firma j
 });
 
 it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {
-    $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'do_and_tell', 'topic' => $alone], 'specificity' => 10]]);
+    $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'act', 'topic' => $alone], 'specificity' => 10]]);
 
     expect($reason === null)->toBe($changes);
 })->with([
@@ -409,7 +408,7 @@ it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo �
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.
 // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
 it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby a změna ceny dál na kartu', function (?string $area, string $type) {
-    autonomyAgreed($this->scene, 'alone', $area);
+    autonomyAgreed($this->scene, 'act', $area);
     $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
 
     expect(app(RiskPolicy::class)->decide($forUser, $type, $this->scene->customerId)->verdict)->toBe(Verdict::Propose);
@@ -423,7 +422,7 @@ it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby 
 ]);
 
 it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (review #1804 L3)', function () {
-    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+    autonomyAgreed($this->scene, 'act', 'appointments');
     Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($this->scene->customerId, ReplyMode::Silent)));
 
     expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(Rules::customer($this->scene->customerId))))->toBe([]);

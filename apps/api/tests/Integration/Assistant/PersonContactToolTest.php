@@ -326,8 +326,8 @@ it('fakt contact ukáže fakturační jméno a DIČ, bez hodnot (#1995)', functi
 it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreements` jako čtení člověka (#1618)', function () {
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
-    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
-    Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     Rules::agree($scene->company, 'never_initiate', 'person', $jana, Rules::COMPOSED, ['forbids' => true, 'topic' => 'papers']);
 
     $body = json_decode(explode("\n\n", contactCall($scene, ['name' => 'Nováková'])['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];

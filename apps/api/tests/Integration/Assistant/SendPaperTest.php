@@ -199,7 +199,7 @@ it('bez dohody o dokumentech: karta s dokumentem, po schválení zpráva s odkaz
 
 it('s dohodou „sama“ dokument odejde bez čekání na řemeslníka, po návratu k „zeptej se“ zase čeká karta', function () {
     Rules::messagesDefault($this->company);
-    $agreement = sendPaperAgrees($this, 'papers', 'do_and_tell');
+    $agreement = sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
 
     expect(sendPaperTurn($this, $paper))->toStartWith(CardByAgreement::REPORTED)
@@ -239,7 +239,7 @@ it('karta s dokumentem nabízí „příště se neptat“: řemeslník ji schv�
 it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy nebo PDF ještě není hotové', function (bool $asksMessages) {
     $messages = Rules::messagesDefault($this->company);
     $asksMessages ? sendPaperAgrees($this, 'messages', 'ask', $messages) : null;
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
 
     expect(sendPaperTurn($this, ($this->paper)(rendered: $asksMessages)))->toStartWith(CustomerCard::PENDING)
         ->and(sendPaperCards($this)[0]->status)->toBe(ProposalStatus::Pending)
@@ -248,7 +248,7 @@ it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy 
 
 it('zprávu, která by sama neodešla, dohoda o dokumentech nepustí: karta čeká na řemeslníka', function (string $at, array $verdict, string $sentence) {
     Rules::messagesDefault($this->company);
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
     Outbound::at($at);
 
@@ -363,7 +363,7 @@ it('dokument, který poslat nejde, kartu nezaloží a Bára dostane důvod', fun
 
 it('po převodu zakázky nejde dokument psaný pro původního zákazníka poslat novému, ani z karty', function () {
     Rules::messagesDefault($this->company);
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
     $dvorak = WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420602555999');
     [$version, $jobVersion] = CompanyContext::run($this->company->id, fn () => [Paper::query()->findOrFail($paper)->latestVersion()->id, Paper::query()->findOrFail($paper)->job->version]);

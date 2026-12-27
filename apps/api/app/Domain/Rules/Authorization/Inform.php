@@ -2,21 +2,24 @@
 
 namespace App\Domain\Rules\Authorization;
 
-/** Jak se o úkonu dozví řemeslník ({@see Decision}, ADR 0051). Pořadí případů je od nejtiššího po nejhlasitější. */
-enum Inform: int
+/**
+ * Jak se o úkonu dozví řemeslník ({@see Decision}, ADR 0051). Hodnoty jsou hodnoty dohody o komunikaci (`notify`);
+ * případy jsou seřazené od nejtiššího po nejhlasitější.
+ */
+enum Inform: string
 {
     /** Jen deník, žádné oznámení. */
-    case Log = 0;
+    case Log = 'log';
 
     /** Vidět v aplikaci, bez push a bez věty v rozhovoru. */
-    case Quiet = 1;
+    case Quiet = 'quiet';
 
     /** Oznámení a push: tak je to i bez dohody. */
-    case Alert = 2;
+    case Alert = 'alert';
 
     /** Když o informování mluví víc dohod, platí hlasitější. */
     public function louderThan(self $other): bool
     {
-        return $this->value > $other->value;
+        return array_search($this, self::cases(), true) > array_search($other, self::cases(), true);
     }
 }

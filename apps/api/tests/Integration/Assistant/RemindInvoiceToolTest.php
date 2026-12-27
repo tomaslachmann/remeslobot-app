@@ -169,7 +169,7 @@ it('dohoda o zprávách šablonu nepouští: připomínka čeká na jeho ano s t
         ->and($error)->toBeFalse()
         ->and($text)->toStartWith(ProposeDecision::PENDING)->toContain('Jan Novák')->toContain(sprintf(CardInResult::TEMPLATE_MESSAGE, REMIND_FIRST))
         ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
-})->with(['bez dohody' => null, 'zeptej se' => 'ask', 'sama a dá vědět' => 'do_and_tell']);
+})->with(['bez dohody' => null, 'zeptej se' => 'ask', 'sama a dá vědět' => 'act']);
 
 it('schválená připomínka odejde hned, i ve 22:10', function (string $at, string $after) {
     GrantedAreas::install();

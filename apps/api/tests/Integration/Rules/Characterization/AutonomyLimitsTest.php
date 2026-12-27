@@ -58,9 +58,9 @@ it('dohodu o samostatnosti na rozsahu zakázky zápis odmítne; na člověku ji 
 it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle podepsaného povolení; s nepodepsaným brána jen navrhne a faktura zůstane konceptem', function (bool $signed, Verdict $verdict, array $outcome, string $state) {
     $company = $this->scene->company;
     if ($signed) {
-        Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell']));
+        Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act']));
     } else {
-        Rules::run($company, new InsertRow('rule_versions', [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama a dej vědět.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'do_and_tell'])]));
+        Rules::run($company, new InsertRow('rule_versions', [...Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Ve všem jednej sama.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['level' => 'act'])]));
     }
     $novak = People::create($company, 'Jan Novák', '+420777000111');
     $invoice = DocumentDrafts::create($company, job: Jobs::create($company, $novak));

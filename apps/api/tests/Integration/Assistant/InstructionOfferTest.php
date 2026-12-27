@@ -208,7 +208,7 @@ it('cizí zpráva pokyn není', function (string $whose) {
 it('samostatnost pokyny nedoloží', function () {
     instructions($this->scene, 2);
 
-    $result = instructionOffer($this->scene, input: ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'money'], 'scope' => 'company']);
+    $result = instructionOffer($this->scene, input: ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'money'], 'scope' => 'company']);
 
     expect($result)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->count()))->toBe(0)

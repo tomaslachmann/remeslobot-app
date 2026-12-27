@@ -36,5 +36,5 @@ it('týdenní shrnutí se do rozhovoru připíše, i když ho řemeslník nechce
     expect(array_map(fn (array $block): array => array_column($block['slots']['memories'], 'text'), $blocks))->toBe([['Lepidlo bereme u Nováka.']]);
 })->with([
     'volná dohoda' => ['free', 'Týdenní shrnutí nechci.', []],
-    '„ve všem jednej sama“' => ['autonomy', Rules::COMPOSED, ['level' => 'alone']],
+    '„ve všem jednej sama“' => ['autonomy', Rules::COMPOSED, ['level' => 'act']],
 ])->group('agreements-today');

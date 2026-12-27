@@ -58,4 +58,4 @@ it('firma „ve všem jednej sama“ a schválený úkon se nepovedl: výsledek 
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
         ->and([count($idle->prompts()), count($model->prompts())])->toBe([0, 1])
         ->and(json_encode($model->prompts()[0]->messages, JSON_UNESCAPED_UNICODE))->toContain('Testovací příkaz odmítnut.');
-})->with(['„ve všem jednej sama“ (`alone`)' => ['alone'], 'bez vlastní dohody (srovnání)' => [null]])->group('agreements-kept');
+})->with(['„ve všem jednej sama“ (`alone`)' => ['act'], 'bez vlastní dohody (srovnání)' => [null]])->group('agreements-kept');

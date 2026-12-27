@@ -16,7 +16,7 @@ use Tests\Support\Rules;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533): oznámení po úkonu z brány („proveď a oznam“), když si zákazník
- * v rozhovoru vybere termín. Brána dnes `alone` a `do_and_tell` nerozlišuje: řemeslník dostane oznámení vždy, ať je
+ * v rozhovoru vybere termín. Brána dnes `alone` a `act` nerozlišuje: řemeslník dostane oznámení vždy, ať je
  * „sama“ dohoda firmy, člověka, nebo obojí. Bez dohody a s „zeptej se“ drží `AutonomyAgreementsTest` (podržení čeká).
  *
  * Zakladatel 27. 12. 2026 k převodu `alone`: „Ne, úkony z brány oznamovat“ (ADR 0051, Převod `alone`; scénář 50). Dohoda
@@ -25,10 +25,10 @@ use Tests\Support\Rules;
  *
  * | Firma | Zákazník | Dnes | Po převodu (etapa 2, #2537) |
  * |---|---|---|---|
- * | `do_and_tell` | – | domluveno, oznámení i push | stejně |
+ * | `act` | – | domluveno, oznámení i push | stejně |
  * | `alone` | – | domluveno, oznámení i push | stejně |
- * | `alone` | `do_and_tell` | domluveno, oznámení i push | stejně |
- * | `do_and_tell` | `alone` | domluveno, oznámení i push | stejně |
+ * | `alone` | `act` | domluveno, oznámení i push | stejně |
+ * | `act` | `alone` | domluveno, oznámení i push | stejně |
  * | – | `alone` | domluveno, oznámení i push | stejně |
  */
 
@@ -63,9 +63,9 @@ it('zákazník si vybere termín a termíny smí Bára sama: termín je domluven
         ->and(HoldTurns::questions($this->scene))->not->toContain('appointment_request')
         ->and($phone->buzzed())->toHaveCount(1);
 })->with([
-    'firma „dej vědět“' => ['do_and_tell', null],
-    'firma „sama“' => ['alone', null],
-    'firma „sama“, zákazník „dej vědět“' => ['alone', 'do_and_tell'],
-    'firma „dej vědět“, zákazník „sama“' => ['do_and_tell', 'alone'],
-    'jen zákazník „sama“' => [null, 'alone'],
+    'firma „dej vědět“' => ['act', null],
+    'firma „sama“' => ['act', null],
+    'firma „sama“, zákazník „dej vědět“' => ['act', 'act'],
+    'firma „dej vědět“, zákazník „sama“' => ['act', 'act'],
+    'jen zákazník „sama“' => [null, 'act'],
 ])->group('agreements-kept');

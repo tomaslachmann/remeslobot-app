@@ -71,5 +71,5 @@ it('oznámení řemeslníkovi zabzučí v telefonu v sobotu večer i při dohod�
     expect($phone->buzzed())->toBe(['Balík pro účetní za září je připravený.']);
 })->with([
     'volná dohoda o víkendu' => ['free', 'O víkendu mi nepiš.', []],
-    '„ve všem jednej sama“' => ['autonomy', Rules::COMPOSED, ['level' => 'alone']],
+    '„ve všem jednej sama“' => ['autonomy', Rules::COMPOSED, ['level' => 'act']],
 ])->group('agreements-kept');

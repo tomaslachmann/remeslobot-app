@@ -7,12 +7,18 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Subjects\Export\ExportSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
@@ -40,12 +46,30 @@ final class AccountantPacks
     public static function ready(Company $company, ?string $month = '2026-10-01', string $kind = AccountantPack::NAME): string
     {
         self::cost($company, substr($month ?? '2026-10-01', 0, 8).'02');
+
+        return self::pack($company, $month, $kind);
+    }
+
+    /** Hotový export jako {@see self::ready()}, jen z toho, co už firma zapsané má. */
+    public static function pack(Company $company, ?string $month, string $kind = AccountantPack::NAME): string
+    {
         $started = app(Actions::class)->run(self::owner($company), new StartExport($kind, $month === null ? null : LocalDate::fromString($month)));
         expect($started->ok())->toBeTrue((string) $started->reason);
         $export = (string) $started->data['export_id'];
         self::build($company, $export);
 
         return $export;
+    }
+
+    /** Řemeslník schválí poslání balíku `$export` účetní `$accountant`; e-mail zůstane ve frontě. */
+    public static function send(Company $company, string $accountant, string $export, string $email = 'jana@ucto.cz'): void
+    {
+        $card = Proposals::raise($company, ApprovalType::NAME, [
+            'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $accountant, 'email' => $email]],
+        ], $export, subjectType: ExportSubject::NAME);
+        expect($card->ok())->toBeTrue((string) $card->reason);
+        CreditNotes::approveCard($company, Proposals::id($card), null);
+        expect(CompanyContext::run($company->id, fn () => SharePack::messageWith($export)))->not->toBeNull();
     }
 
     /** Fronta exportů složí export `$export`. */

@@ -27,6 +27,7 @@ Odpovědi zakladatele 27. 12. 2026 doslova:
    Upřesněno modelem času odeslání (#2549, #2550, #2551). K otázce, jestli je noční zeď taková hranice, zakladatel nejdřív: „Hele tohle je takové matoucí pro uživatele i pro kód. Chce to ux research, jak to nejlepe pripravit“. Po rešerši k modelu „Tlačítko říká čas“ včetně toho, že výslovné „hned“ platí i v noci: „Ano, i noční „hned“ (Recommended)“. K cíli odkladu, když další den není v době zpráv: „Pondělí a napsat to (Recommended)“. K odložené zprávě, když zákazník mezitím napsal: „Zeptat se (Recommended)“. K Báře podle dohody mimo dobu zpráv: „Čeká vždy (Recommended)“.
 5. Kde má Bára říct, že si dvě dohody odporují (#2470): „Zvlášť při vzniku dohody“. K neúspěchu měsíčního balíku při dohodě „nepřipomínej“ (#2538): „Ano, potichu; na přání vždy (Recommended)“.
 6. Dříve k větě, kterou Bára nezatřídí do struktury: „Uložit a říct to (Recommended)“. K úrovni „sama“: „Nemá provést a oznámit co udělala?“
+7. Ke skládání dohod (27. 12. 2026, #2537). K otázce, co má platit, když se nová dohoda potká s platnou: „Nemá to být přísnější, ale přesnější. Tzn pravidlo na člověka přebije generické pravidlo na lidi“. K zákazu pro celou firmu („o penězích zákazníkům sama nepiš“) proti povolení u jednoho člověka („nabídky připomínej sama“): „Přesnější vyhraje i tady“. K „ve všem se ptej“ a „zprávy piš sama“ u zprávy o penězích: „Zprávy piš sama (Recommended)“.
 
 ### Tři dimenze
 
@@ -99,7 +100,12 @@ Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
 3. Téma vlastního textu od modelu není důvěryhodné: drží ho každý zákaz.
 4. Souhlas platí jen pro otisk, ke kterému vznikl. Jiný obsah, příjemce, částka nebo revize chce nový souhlas.
 5. Čekající rozhodnutí nikdy nezmizí.
-6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044).
+6. Platí přesnější dohoda, ne přísnější.
+   - Uvnitř jednoho druhu rozhoduje konkrétnější rozsah (zakázka > člověk > skupina > role > firma), na témž rozsahu poslední slovo; užší oblast má přednost před širší, do které patří. To se nemění (ADR 0044).
+   - Mezi druhy (zákaz „nikdy nezahajuj“ proti samostatnosti) platí dohoda, která je rozsahem i oblastí uvnitř druhé: konkrétnější rozsah a táž nebo užší oblast, nebo týž rozsah a užší oblast řečená později (na témž rozsahu platí poslední slovo). Povolení u jednoho člověka tak přebije zákaz pro celou firmu a „zeptej se“ u člověka z něj udělá kartu. Druh dohody se při tom nečte: přesnost se počítá jen z rozsahu a oblasti (`Precision`).
+   - Dohoda „ve všem“ se s dohodou o oblasti nekříží, je obecnější: „ve všem se ptej“ platí jen tam, kde není nic užšího.
+   - Přísnější výsledek platí jen tam, kde přesnější dohoda není: oblasti nebo rozsahy se kříží (žádná dohoda není uvnitř druhé), dohody patří různým lidem úkonu, rozsah je nejistý (invariant 2), nebo se dohoda úkonu týká jen přes téma, které určil model (invariant 3: povolení „nabídky připomínej“ nedokazuje, že vlastní text je o nabídce).
+   - Zákaz, který si vyžádal zákazník („nepište mi“) nebo který je režimem „mluvím jen já“, dohoda není a žádná dohoda ho nepřebije.
 7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Kód váže výjimku na činnost úkonu a na nástroj zavolaný v tahu člena; jestli si ji řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval.
 8. Nová funkce nesmí existující firmě sama rozšířit oprávnění Báry vůči vnějšímu světu: směrem ven začíná na „zeptej se“. Migrace doplní výchozí dohodu jen tam, kde žádná její verze nikdy neexistovala; co si člověk vědomě vypnul, neobnoví.
 9. Zpráva zákazníkovi má jen dva časy: hned, nebo nejbližší začátek doby, kdy firma zákazníkům píše. Bára sama (Hlídač i karta, kterou vyřídila dohoda) odesílá jen v té době. Odpověď zákazníkovi, který napsal nebo volal, odejde hned. Co řemeslník výslovně pošle „hned“, odejde hned i v noci; noc 22–06 je nepřekročitelná jen pro Báru samu, pro výslovné „hned“ jsou nepřekročitelné zákaz kontaktu, „mluvím jen já“ a ostatní zákazy. Co čeká, se před odesláním rozhodne znovu a nikdy nezmizí beze slova.

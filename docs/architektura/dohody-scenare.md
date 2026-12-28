@@ -39,7 +39,10 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 31 | „Týdenní shrnutí nechci“ | `activity` vypnuta: příkaz nic nezapíše |
 | 32 | „Shrnutí nech v Šuplíku, nepiš mi ho“ | I `quiet`: do rozhovoru se nepřipíše |
 | 33 | „O počasí mi nepiš“ | `free`; karta i Šuplík: „hlídám jen já při přemýšlení“ |
-| 34 | „U peněz se ptej“, pak „nabídky připomínej sama“, pak „o penězích nepiš“ | platí poslední slovo na témž rozsahu; karta řekne, co ukončuje |
+| 34 | „U peněz se ptej“, pak „nabídky připomínej sama“, pak „o penězích nepiš“, vše pro celou firmu | platí poslední slovo na témž rozsahu: připomenutí nabídky neodejde; karta řekne, co ukončuje |
+| 34b | Firma „o penězích zákazníkům sama nepiš“, u Nováka „nabídky připomínej sama“; připomenutí nabídky Novákovi (šablona) | E `allow`: přesnější dohoda vyhraje i mezi druhy; s „na nabídky se ptej“ u Nováka E `require_approval`; ostatním zákazníkům E `deny` |
+| 34c | Totéž, vlastní text o nabídce Novákovi | E `deny`: téma vlastního textu určil model, drží ho každý zákaz (invariant 3) |
+| 34d | „Ve všem se ptej“, potom „zprávy piš sama“; vlastní zpráva o penězích | E `allow`: „ve všem“ je obecnější, s dohodou o zprávách se nekříží |
 | 35 | „O balíku mi dávej vědět“, později „o balíku mi nepiš“ | táž dimenze, týž rozsah: novější nahradí starší; I `quiet` |
 | 36 | „Balík posílej sama“ + aktivita vypnutá | nic se neskládá ani neposílá; karta dohody na to upozorní |
 | 37 | Povolení peněz bez podpisu, vystavení faktury | `require_approval` s podpisem |
@@ -88,7 +91,7 @@ Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „�
 | Etapa | Scénáře |
 |---|---|
 | 1 (charakterizace dnešního chování) | 12, 13, 20–25, 34, 37 |
-| 2 (kontrakt, dvě úrovně, nejistý rozsah, převod `alone`) | 12–15, 20–25, 34, 37, 46, 50 |
+| 2 (kontrakt, dvě úrovně, nejistý rozsah, převod `alone`, přesnější dohoda mezi druhy) | 12–15, 20–25, 34, 34b–34d, 37, 46, 50 |
 | Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č18 |
 | 3 (balík pro účetní) | 1–11, 18, 19, 26, 27, 36, 45, 47–49 |
 | 4 (komunikace všude) | 16, 17, 28, 32, 33, 35, 41 |

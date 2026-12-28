@@ -250,7 +250,7 @@
         "app/Domain/PriceList/Photos/PhotoPrices.php": {"Documents/PriceBases/Gross": ["used", "used"], "Documents/VatModes/Standard": ["used"]},
         "app/Domain/Proposals/CardLines/Lines/EditedCardLines.php": {"Crystallization/Values/Price": ["used", "used", "used"]},
         "app/Domain/Proposals/Commands/IssueInvoice/InvoiceCardInput.php": {"Documents/Types/Invoice": ["compared"]},
-        "app/Domain/Proposals/Commands/IssueInvoice/SendingAgreements.php": {"Rooms/Outbound/TemplateAreas/Money": ["name"], "Rules/Kinds/NeverInitiate": ["used"]},
+        "app/Domain/Proposals/Commands/IssueInvoice/SendingAgreements.php": {"Rooms/Outbound/TemplateAreas/Money": ["name"]},
         "app/Domain/Push/Categories/Approval/ApprovalPush.php": {"Proposals/Types/Approval": ["name"]},
         "app/Domain/Push/Categories/Notice/NoticePush.php": {"Proposals/Types/Notice": ["name"]},
         "app/Domain/Push/Categories/Question/QuestionPush.php": {"Proposals/Types/Question": ["name"]},

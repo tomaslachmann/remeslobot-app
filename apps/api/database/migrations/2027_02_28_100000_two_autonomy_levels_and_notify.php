@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\DB;
  * - Co `alone` říkala navíc (o zprávě zákazníkovi, kterou Bára zahájila sama, nedávat vědět), nese nová dohoda `notify`
  *   `log` se zúžením `initiated_only` na téže oblasti a rozsahu. Ve firmě s aspoň jednou platnou `alone` dostane každá
  *   jiná platná dohoda o samostatnosti výslovné `notify` `alert` s týmž zúžením: bez něj by ji obecnější ticho přebilo.
- *   Nové dohody přebírají původ, potvrzení i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu rozhoduje
- *   novější, pořadí se tak zachová.
+ *   Nové dohody přebírají původ, potvrzení, podpis i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu
+ *   rozhoduje novější, pořadí se tak zachová, a úkon s podpisem ztiší dál jen to, co řemeslník podepsal (`NotifyJudge`).
  *
  * Verze dohod zamyká trigger, proto se na dobu převodu vypne (vlastník tabulky). Karty s návrhem dohody na staré
  * úrovni, které při převodu čekají, stáhne následující migrace (jejich obsah je podepsaný otiskem, převést nejde).
@@ -58,13 +58,13 @@ return new class extends Migration
                 insert into rules (id, company_id, state, version, created_at, updated_at)
                 select twin_rule_id, company_id, 'active', 1, now(), now() from source
             )
-            insert into rule_versions (id, company_id, rule_id, kind, params, scope_type, scope_id, canonical_sentence, origin, origin_ref, confirmed_by, confirmed_at, created_at, updated_at, valid_during)
+            insert into rule_versions (id, company_id, rule_id, kind, params, scope_type, scope_id, canonical_sentence, origin, origin_ref, confirmed_by, confirmed_at, signed_key_fingerprint, created_at, updated_at, valid_during)
             select v.twin_id, v.company_id, v.twin_rule_id, 'notify',
                 jsonb_strip_nulls(jsonb_build_object('mode', case when v.params->>'level' = 'alone' then 'log' else 'alert' end, 'topic', v.params->>'topic', 'initiated_only', true)),
                 v.scope_type, v.scope_id,
                 'O zprávách' || {$about} || ', které zákazníkům píšeš ' || case when v.assistant_gender = 'male' then 'sám' else 'sama' end || ', '
                     || case when v.params->>'level' = 'alone' then 'mi nedávej vědět.' else 'mi dávej vědět.' end,
-                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, now(), now(), v.valid_during
+                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, v.signed_key_fingerprint, now(), now(), v.valid_during
             from source v
             SQL);
         $this->relevel(

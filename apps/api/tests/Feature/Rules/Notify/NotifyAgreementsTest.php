@@ -8,6 +8,8 @@ use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
+use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\ReplyMode;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
@@ -130,6 +132,30 @@ it('zúžená dohoda platí jen pro zprávu, kterou Bára zahájila sama; úkonu
 
     expect(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe(Inform::Alert)
         ->and(notifyDecide($this->company, Act::initiatedMessage('appointments', null, false, $this->novak))->inform)->toBe(Inform::Log);
+});
+
+// Review kolo 1, S1: komunikace platí pro téhož člověka jako samostatnost (`GrantTarget`). U těchhle lidí se Bára ptá
+// vždy; kdyby o nich dohoda firmy mluvila, etapa 4 (#2539) by ztišila i kartu.
+it('u zákazníka „mluvím jen já“ a u člověka mimo firmu dohoda nemluví: řemeslník se o úkonu dozví', function () {
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments']);
+    $silent = People::create($this->company, 'Petr Dvořák', '+420601000002');
+    CompanyActions::run($this->company, new SetReplyMode($silent, ReplyMode::Silent));
+    $outside = People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222');
+
+    expect(notifyDecide($this->company, Act::ofArea('appointments', $silent))->inform)->toBe(Inform::Alert)
+        ->and(notifyDecide($this->company, Act::ofArea('appointments', $outside))->inform)->toBe(Inform::Alert)
+        ->and(notifyDecide($this->company, Act::ofArea('appointments', $this->novak))->inform)->toBe(Inform::Log);
+});
+
+it('nepodepsaná zúžená dohoda o úkonu s podpisem neříká nic; nezúžená platí', function () {
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'appointments', 'initiated_only' => true]);
+    notifyAgree($this->company, ['mode' => 'log', 'about' => 'money']);
+    $message = fn (string $area, bool $signature): Decision => notifyDecide($this->company, Act::initiatedMessage($area, null, false, $this->novak, needsSignedAgreement: $signature));
+
+    expect($message('appointments', true)->inform)->toBe(Inform::Alert)
+        ->and($message('appointments', true)->reasons)->toBe([])
+        ->and($message('appointments', false)->inform)->toBe(Inform::Log)
+        ->and($message('money', true)->inform)->toBe(Inform::Log);
 });
 
 it('konkrétnější dohoda u člověka přebije dohodu firmy', function () {

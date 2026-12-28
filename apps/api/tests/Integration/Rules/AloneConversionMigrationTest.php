@@ -2,6 +2,8 @@
 
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
+use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
@@ -72,9 +74,9 @@ function oldCompanyLevel(Company $company, string $area, string $level, string $
 }
 
 /** Surová dohoda o samostatnosti ve starém tvaru; `$area` `null` je „ve všem“. */
-function oldAutonomy(Company $company, string $level, ?string $area, string $sentence, string $scopeType = 'company', ?string $scopeId = null, string $since = '2026-11-01 00:00+00'): string
+function oldAutonomy(Company $company, string $level, ?string $area, string $sentence, string $scopeType = 'company', ?string $scopeId = null, string $since = '2026-11-01 00:00+00', ?string $signedBy = null): string
 {
-    $row = [...Rules::row($company, Rules::identity($company), 'autonomy', $sentence, "[{$since},)", $scopeType, $scopeId), 'params' => json_encode(['level' => $level, ...($area === null ? [] : ['topic' => $area])])];
+    $row = [...Rules::row($company, Rules::identity($company), 'autonomy', $sentence, "[{$since},)", $scopeType, $scopeId), 'params' => json_encode(['level' => $level, ...($area === null ? [] : ['topic' => $area])]), ...($signedBy === null ? [] : ['signed_key_fingerprint' => $signedBy])];
     Rules::run($company, new InsertRow('rule_versions', $row));
 
     return $row['id'];
@@ -155,6 +157,43 @@ it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které v
         ->and(json_decode((string) $twin->params, true))->toEqual(['mode' => 'log', 'topic' => 'money', 'initiated_only' => true])
         ->and(json_decode((string) $old->params, true))->toEqual(['level' => 'act', 'topic' => 'money'])
         ->and([$twin->supersedes_id, $twin->same_validity, $twin->state, $twin->version])->toBe([null, true, 'active', 1]);
+});
+
+// Review kolo 1, S1: u těchhle tří tříd samostatnost před převodem mlčela, Bára se ptala a řemeslník o kartě věděl.
+// Informování u „zeptej se“ dnes nikdo nečte; push ho začne číst v etapě 4 (#2539) a karta nesmí ztichnout.
+it('zeptej se a převedené ticho: řemeslník se dozví dál', function (Closure $act) {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420601000001');
+    $silent = People::create($a, 'Petr Dvořák', '+420601000002');
+    CompanyActions::run($a, new SetReplyMode($silent, ReplyMode::Silent));
+    OwnerMigration::down(TWO_LEVELS);
+    oldAutonomy($a, 'alone', 'quote_follow_ups', 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.');
+
+    OwnerMigration::up(TWO_LEVELS);
+
+    $offer = fn (string $person, bool $signature = false): Decision => convertedDecision($a, Act::initiatedMessage('quote_follow_ups', null, false, $person, needsSignedAgreement: $signature));
+    $decision = $act($offer, $novak, $silent);
+    expect([$decision->execution, $decision->inform])->toBe([Execution::RequireApproval, Inform::Alert])
+        // Tatáž zpráva zákazníkovi firmy bez podpisu: Bára píše sama a převedené ticho platí.
+        ->and([$offer($novak)->execution, $offer($novak)->inform])->toBe([Execution::Allow, Inform::Log]);
+})->with([
+    'zákazník „mluvím jen já“' => [fn (Closure $offer, string $novak, string $silent): Decision => $offer($silent)],
+    'člověk mimo firmu' => [fn (Closure $offer): Decision => $offer(People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222'))],
+    'úkon s podpisem při nepodepsané dohodě' => [fn (Closure $offer, string $novak): Decision => $offer($novak, true)],
+]);
+
+it('podepsaná alone: nová dohoda o komunikaci nese její podpis a úkon s podpisem ztiší dál', function () {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420601000001');
+    $key = hash('sha256', 'klíč zařízení');
+    OwnerMigration::down(TWO_LEVELS);
+    oldAutonomy($a, 'alone', 'quote_follow_ups', 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.', signedBy: $key);
+
+    OwnerMigration::up(TWO_LEVELS);
+
+    $decision = convertedDecision($a, Act::initiatedMessage('quote_follow_ups', null, false, $novak, needsSignedAgreement: true));
+    expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, Inform::Log])
+        ->and(DB::connection(Connections::OWNER)->scalar("select signed_key_fingerprint from rule_versions where company_id = ? and kind = 'notify'", [$a->id]))->toBe($key);
 });
 
 it('firma s alone ve všem a novější užší dohodou: v užší oblasti oznámení, jinde jen deník, úkon z brány oznámení', function () {

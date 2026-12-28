@@ -50,7 +50,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
     public const string REACHED = 'agreed_time_cancelled';
 
     public const string DESCRIPTION = 'Zavolej, když zákazník jasně zrušil svůj domluvený termín (třeba „ruším to“, „nepřijeďte“). '
-        .'Termín zrušíš a řemeslník se o tom dozví podle dohody. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je move_agreed_time. '
+        .'Termín zrušíš a řemeslník dostane zprávu. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je move_agreed_time. '
         .'Žádost, která ještě čeká na řemeslníka, tím nezrušíš (to je withdraw_held_time).';
 
     public const string CANCELLED = 'Domluvený termín je zrušený a řemeslník dostal zprávu, že ho zákazník zrušil. '

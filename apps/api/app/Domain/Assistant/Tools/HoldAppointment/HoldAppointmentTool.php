@@ -283,7 +283,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             ];
         });
         $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $appointment->worker_user_id, $request->kind, $request->parts[0], $jobId, $appointment->id);
-        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked);
+        $held = fn (bool $told): string => HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked, $told);
+        $text = $held(true);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
             // Karta termínu (rovnou domluvený termín, návrh řešení srážky) je jediná karta k rozhodnutí o termínu (#1181).
@@ -295,7 +296,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
                 $text,
                 false,
                 $hold->invocationId,
-                notice: new ToolNotice($notice, jobId: $awaiting ? null : $jobId),
+                notice: new ToolNotice($notice, jobId: $awaiting ? null : $jobId, unannounced: $awaiting ? null : $held(false)),
                 cards: new ToolCards(pendingQuestion: $collision),
                 reachedTradesman: $awaiting ? self::REACHED : null,
             );

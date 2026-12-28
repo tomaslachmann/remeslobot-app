@@ -1,17 +1,21 @@
 <?php
 
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\Judgement;
+use App\Domain\Rules\Authorization\Precision;
 use App\Domain\Rules\Authorization\Reason;
 use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\Scopes\ScopeTypes;
 
 /*
  * Skládání hlasů v `Authorization::decide` (ADR 0051, #2537) bez databáze: provedení je nejpřísnější, informování
- * nejhlasitější, a druh smí mluvit jen o jednom z nich. Hlasy nad skutečnými dohodami drží `AuthorizationTest`.
+ * nejhlasitější, a druh smí mluvit jen o jednom z nich. Hlasy nad skutečnými dohodami drží `AuthorizationTest`;
+ * kdy přesnější dohoda přebije přísnější, drží `PrecisionTest`.
  *
  * | Hlasy | Provedení | Informování |
  * |---|---|---|
@@ -35,14 +39,20 @@ function foldVoice(?Execution $says, ?Inform $inform): Judge
     };
 }
 
+/** @param  list<Judge>  $judges */
+function foldAuthorization(array $judges): Authorization
+{
+    return new Authorization($judges, new Precision(new ScopeTypes([]), new TemplateAreas([])));
+}
+
 it('bez hlasu se úkon s oblastí zeptá a řemeslník se o něm dozví', function () {
-    $decision = new Authorization([])->decide(Act::ofArea('appointments', null));
+    $decision = foldAuthorization([])->decide(Act::ofArea('appointments', null));
 
     expect([$decision->execution, $decision->inform, $decision->reasons])->toBe([Execution::RequireApproval, Inform::Alert, []]);
 });
 
 it('hlas jen o informování provedení nemění a je v důvodech', function () {
-    $decision = new Authorization([foldVoice(null, Inform::Log)])->decide(Act::ofArea('appointments', null));
+    $decision = foldAuthorization([foldVoice(null, Inform::Log)])->decide(Act::ofArea('appointments', null));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::RequireApproval, Inform::Log])
         ->and($decision->reasons)->toHaveCount(1)
@@ -52,8 +62,8 @@ it('hlas jen o informování provedení nemění a je v důvodech', function () 
 it('z více hlasů o informování platí hlasitější, v každém pořadí', function (array $informs, Inform $expected) {
     $judges = array_map(fn (?Inform $inform): Judge => foldVoice(Execution::Allow, $inform), $informs);
 
-    expect(new Authorization($judges)->decide(Act::ofArea('appointments', null))->inform)->toBe($expected)
-        ->and(new Authorization(array_reverse($judges))->decide(Act::ofArea('appointments', null))->inform)->toBe($expected);
+    expect(foldAuthorization($judges)->decide(Act::ofArea('appointments', null))->inform)->toBe($expected)
+        ->and(foldAuthorization(array_reverse($judges))->decide(Act::ofArea('appointments', null))->inform)->toBe($expected);
 })->with([
     'deník a potichu' => [[Inform::Log, Inform::Quiet], Inform::Quiet],
     'potichu a oznámení' => [[Inform::Quiet, Inform::Alert], Inform::Alert],
@@ -64,8 +74,8 @@ it('z více hlasů o informování platí hlasitější, v každém pořadí', f
 it('z více hlasů o provedení platí nejpřísnější, v každém pořadí', function (array $says, Execution $expected) {
     $judges = array_map(fn (?Execution $each): Judge => foldVoice($each, null), $says);
 
-    expect(new Authorization($judges)->decide(Act::ofArea('appointments', null))->execution)->toBe($expected)
-        ->and(new Authorization(array_reverse($judges))->decide(Act::ofArea('appointments', null))->execution)->toBe($expected);
+    expect(foldAuthorization($judges)->decide(Act::ofArea('appointments', null))->execution)->toBe($expected)
+        ->and(foldAuthorization(array_reverse($judges))->decide(Act::ofArea('appointments', null))->execution)->toBe($expected);
 })->with([
     'povoleno a zeptej se' => [[Execution::Allow, Execution::RequireApproval], Execution::RequireApproval],
     'zeptej se a zákaz' => [[Execution::RequireApproval, Execution::Deny], Execution::Deny],

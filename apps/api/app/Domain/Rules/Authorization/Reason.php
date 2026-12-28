@@ -17,7 +17,7 @@ final readonly class Reason
         public RuleInEffect $rule,
         /** Člověk úkonu, pro kterého dohoda mluví; `null` u úkonu bez člověka. */
         public ?string $personId,
-        /** O úkonu mluví, ale nerozhodla: přebila ji konkrétnější dohoda téhož druhu (ADR 0051, invariant 6). */
+        /** O úkonu mluví, ale nerozhodla: přebila ji konkrétnější dohoda téhož druhu, nebo přesnější dohoda jiného ({@see Precision}; ADR 0051, invariant 6). */
         public bool $overruled = false,
         /**
          * Dohoda platí jen u jedné z možných zakázek zákazníka a neví se, které se úkon týká ({@see Act::$scopeCertain};
@@ -25,4 +25,10 @@ final readonly class Reason
          */
         public bool $scopeUncertain = false,
     ) {}
+
+    /** Táž dohoda, kterou přebila přesnější ({@see self::$overruled}). */
+    public function overruled(): self
+    {
+        return new self($this->says, $this->rule, $this->personId, true, $this->scopeUncertain);
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Decisions\ExecuteAndNotify;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -54,9 +55,10 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->notice !== null && $outcome->notice->text === null) {
             return $outcome;
         }
-        // Dohoda o komunikaci říká, že o úkonu oznámení nechce (ADR 0051): úkon proběhl, deník ho má.
+        // Dohoda o komunikaci říká, že o úkonu oznámení nechce (ADR 0051): úkon proběhl, deník ho má. Výsledek pro model
+        // pak neříká, že řemeslník dostal zprávu ({@see ToolNotice::$unannounced}).
         if (! $this->agreement->alerts($run->actor(), $tool, $call, $verdict->ceiling->personId)) {
-            return $outcome;
+            return $outcome->notice?->unannounced === null ? $outcome : $outcome->saying($outcome->notice->unannounced);
         }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).

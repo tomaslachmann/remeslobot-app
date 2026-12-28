@@ -9,10 +9,11 @@ use App\Domain\Rules\Authorization\Reason;
  * Co dohody řekly o jednom vlastním textu (`OwnTextAgreement::ruling()`, ADR 0051), spočítané jednou na volání:
  * čte z něj pojistka zákaz, nástroj to, jestli zpráva potřebuje souhlas, i karta své „proč“.
  *
- * Zakázku, kterou nedal kód (navrhl ji model v tahu řemeslníka), Bára jen navrhuje.
- * Když jsou s ní dohody mírnější než bez ní ({@see self::$unconfirmed}), samo nic neodejde: zpráva jde na kartu se
- * zakázkou a řemeslník ji potvrdí (zakladatel 27. 12. 2026: „Potvrdit na kartě (Recommended)“). Špatně zvolená zakázka
- * by jinak obešla zákaz jiné zakázky stejně jako „zeptej se“ zákazníka.
+ * Zakázku, kterou nedal záznam, o kterém zpráva je (navrhl ji model v tahu řemeslníka, nebo nad ní Hlídač přemýšlí),
+ * Bára jen navrhuje. Když jsou s ní dohody mírnější než bez ní ({@see self::$unconfirmed}), samo nic neodejde: zpráva
+ * jde na kartu se zakázkou a řemeslník ji potvrdí (zakladatel 27. 12. 2026: „Potvrdit na kartě (Recommended)“; pro
+ * myšlení Hlídače 28. 12. 2026: „Karta a říct, žr se to bije a nabidnout reseni“). Špatně zvolená zakázka by jinak
+ * obešla zákaz jiné zakázky stejně jako „zeptej se“ zákazníka.
  */
 final readonly class OwnTextRuling
 {
@@ -21,7 +22,7 @@ final readonly class OwnTextRuling
         public Decision $decision,
         /** Ptá se Bára kvůli tomuhle rozhodnutí (dohoda „zeptej se“, nebo žádná a port brány zprávu nepustil)? Předání slov člena z jeho odpovědi „zeptej se“ nedrží. */
         public bool $asks,
-        /** Rozhodnutí o téže zprávě, kdyby se nevědělo, které zakázky se týká; `null`, když zakázku nemá nebo ji dal kód. */
+        /** Rozhodnutí o téže zprávě, kdyby se nevědělo, které zakázky se týká; `null`, když zakázku nemá nebo ji dal záznam zprávy. */
         public ?Decision $unconfirmed,
         /** @var list<string> Lidé zprávy vedle člověka místnosti (`StopPeople::ofText()`), jak je nesl posouzený úkon. */
         public array $others = [],

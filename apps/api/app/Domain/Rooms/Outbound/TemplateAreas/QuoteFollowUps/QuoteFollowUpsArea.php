@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
@@ -16,7 +17,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
  * Je uvnitř peněz ({@see NarrowsArea}): co řemeslník řekne o penězích, platí i pro připomenutí nabídky, dokud pro nabídky
  * neřekne něco užšího (zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“).
  */
-final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, DescribesTopic, NarrowsArea
+final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, DescribesInitiatedNotify, DescribesTopic, NarrowsArea
 {
     public const string NAME = 'quote_follow_ups';
 
@@ -29,6 +30,12 @@ final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, Describe
     public function about(): string
     {
         return 'o připomínání odeslaných nabídek zákazníkům';
+    }
+
+    /** Znění schválil zakladatel 28. 12. 2026 („Schvaluji (Recommended)“, review #2562 B1). */
+    public function notifyInitiatedAbout(): string
+    {
+        return 'o připomínkách nabídek, které zákazníkům píšeš';
     }
 
     public function within(): string

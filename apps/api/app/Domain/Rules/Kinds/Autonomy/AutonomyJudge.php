@@ -69,8 +69,9 @@ final readonly class AutonomyJudge implements Judge
 
     /**
      * Lidé, pro které se o samostatnosti rozhoduje: všichni lidé úkonu, zákazník poslední. Jediné místo, kde se to říká.
-     * Před #2537 rozhodovala u vlastního textu jen dohoda příjemce; že „zeptej se“ zákazníka platí i pro zprávu jeho
-     * kontaktní osobě o jiné věci, je změna chování, kterou zakladatel teprve potvrzuje (PR #2561, review B3).
+     * Před #2537 rozhodovala u vlastního textu jen dohoda příjemce; „zeptej se“ zákazníka platí i pro zprávu jeho
+     * kontaktní osobě, i když je sama zákaznice a z volání se nepozná, čí věci se zpráva týká (zakladatel 27. 12. 2026:
+     * „Karta, jako u zákazů (Recommended)“).
      *
      * @return list<?string>
      */

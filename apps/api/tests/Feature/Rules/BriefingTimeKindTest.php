@@ -6,7 +6,6 @@ use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleSource;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -34,7 +33,7 @@ it('„Ozvi se v šest“: platí ranní porada v 6:00 a večerní v 18:00', fun
     $a = Companies::create('Hájek podlahy');
 
     $id = Rules::id(Rules::agree($a, 'briefing_time', 'company', null, 'Ozvi se v šest.', ['evening' => '18:00', 'morning' => '06:00']));
-    $rule = Rules::inEffect($a, 'briefing_time', new RuleTarget) ?? throw new LogicException('Dohoda chybí.');
+    $rule = Rules::inEffect($a, 'briefing_time') ?? throw new LogicException('Dohoda chybí.');
 
     expect($rule->versionId)->toBe($id)
         ->and($rule->params)->toEqual(['morning' => '06:00', 'evening' => '18:00'])
@@ -49,12 +48,12 @@ it('kanonickou větu složí kód z časů, věta volajícího se nečte', funct
     Rules::agree($a, 'briefing_time', 'company', null, 'Ozvi se v osm.', ['morning' => '06:30', 'evening' => '19:05']);
 
     expect($preview['sentence'])->toBe('Poradu máme ráno v 6:30 a večer v 19:05.')
-        ->and(Rules::inEffect($a, 'briefing_time', new RuleTarget)?->sentence)->toBe('Poradu máme ráno v 6:30 a večer v 19:05.');
+        ->and(Rules::inEffect($a, 'briefing_time')?->sentence)->toBe('Poradu máme ráno v 6:30 a večer v 19:05.');
 });
 
 it('bez dohody platí výchozí věta a porada v 7:00 a 18:00', function () {
     $a = Companies::create('Hájek podlahy');
-    $rule = Rules::inEffect($a, 'briefing_time', new RuleTarget) ?? throw new LogicException('Výchozí věta chybí.');
+    $rule = Rules::inEffect($a, 'briefing_time') ?? throw new LogicException('Výchozí věta chybí.');
 
     expect($rule->source)->toBe(RuleSource::Default)
         ->and($rule->sentence)->toBe('Poradu máme ráno v 7:00 a večer v 18:00.')
@@ -100,7 +99,7 @@ it('druhý čas porad na firmu je konflikt; změní se nahrazením', function ()
     $new = Rules::id(Rules::agree($a, 'briefing_time', 'company', null, 'Večer až v sedm.', ['morning' => '06:00', 'evening' => '19:00'], supersedes: $old));
 
     expect($conflict->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $old])
-        ->and(Rules::inEffect($a, 'briefing_time', new RuleTarget)?->versionId)->toBe($new);
+        ->and(Rules::inEffect($a, 'briefing_time')?->versionId)->toBe($new);
 });
 
 it('čas porad potvrzuje jen řemeslník', function () {

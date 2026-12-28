@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Groups\PersonGroup;
 use App\Domain\People\Groups\PersonGroups;
 use App\Domain\People\Person;
@@ -27,6 +28,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -55,7 +57,7 @@ use Tests\Support\Rules;
 /*
  * Skupina stálý/nový zákazník a dohoda na rozsahu skupiny (#260 část b2, řádek 2 tabulky). Stálý zákazník má aspoň dvě
  * zaplacené zakázky (CONTEXT: Skupina), ostatní jsou noví; zaplacená je zakázka, jejíž vystavené doklady jsou všechny
- * uhrazené. Cíl dohod zákazníka skupinu nese (`RuleTarget::forCustomer()`), takže ji drží zastavení zprávy i složka.
+ * uhrazené. Cíl dohod zákazníka skupinu nese (`PersonScopeType::resolve()`), takže ji drží zastavení zprávy i složka.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -172,19 +174,20 @@ it('složka místnosti stálého zákazníka řekne jeho skupinu a cíl dohod ji
     $focus = CompanyContext::run($a->id, fn () => app(DossierSubjects::class)->get(CueSubject::ROOM)->focus($customer['room']));
 
     expect($focus['who']['person']['groups'])->toBe(['regular'])
-        ->and($focus['rule_target']->groups)->toBe([PersonGroup::Regular]);
+        ->and($focus['rule_target']->covers('group', 'regular'))->toBeTrue();
 });
 
-it('cíl zákazníka u zakázky nese zakázku, role i skupinu', function () {
+it('zakázka patří ke svému zákazníkovi, jeho rolím a skupině; zákazník k cizí zakázce ne', function () {
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');
     $job = Jobs::create($a, $customer['person']);
 
-    $target = CompanyContext::run($a->id, fn () => RuleTarget::forCustomer(Person::query()->with('roles')->findOrFail($customer['person']), $job));
-    $forJob = CompanyContext::run($a->id, fn () => RuleTarget::forCustomer(Person::query()->with('roles')->findOrFail($customer['person']))->forJob($job));
+    $target = Rules::target($a, Job::ref($job));
+    $covered = fn (RuleTarget $target): array => [$target->covers('job', strtolower($job)), $target->covers('person', strtolower($customer['person'])), $target->covers('group', 'new'), $target->covers('role', 'customer'), $target->covers('company', $a->id)];
 
-    expect([$target->personId, $target->jobId, $target->groups])->toBe([strtolower($customer['person']), strtolower($job), [PersonGroup::New]])
-        ->and([$forJob->personId, $forJob->jobId, $forJob->roles, $forJob->groups])->toBe([$target->personId, $target->jobId, $target->roles, $target->groups]);
+    expect($covered($target))->toBe([true, true, true, true, true])
+        ->and($covered(Rules::target($a, Person::ref($customer['person']))))->toBe([false, true, true, true, true])
+        ->and($target->covers('group', 'regular'))->toBeFalse();
 });
 
 it('zákazník s víc rolemi (i prodejna) do skupiny patří (review #1421 kolo 2 L2)', function () {
@@ -203,7 +206,7 @@ it('složka zakázky stálého zákazníka: cíl dohod nese roli i skupinu', fun
 
     $target = CompanyContext::run($a->id, fn () => app(DossierSubjects::class)->get(CueSubject::JOB)->focus($job)['rule_target']);
 
-    expect([$target->jobId, $target->roles, $target->groups])->toBe([strtolower($job), [PersonRole::Customer], [PersonGroup::Regular]]);
+    expect([$target->covers('job', strtolower($job)), $target->covers('role', 'customer'), $target->covers('group', 'regular')])->toBe([true, true, true]);
 });
 
 it('člověk bez role zákazník do skupiny nepatří: zákaz na nových zákaznících jeho zprávu nezastaví (review #1421 S1)', function () {
@@ -253,7 +256,7 @@ it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; n
     makeRegular($a, $customer['person']);
     $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']));
     Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(Person::query()->findOrFail($customer['person'])), $topic)?->sentence);
+    $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Person::ref($customer['person'])), $topic)?->sentence);
     $before = [$forbidding('appointments'), $forbidding('money')];
     Outbound::at('2026-11-03 10:05');
 

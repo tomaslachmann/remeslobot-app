@@ -60,7 +60,7 @@ final readonly class TradesmanStops
 
     /**
      * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
-     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
+     * jakékoli téma ({@see CustomerStop::agreement()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
      * jejím rozsahu (#260 b2). Zpráva ji nese dál, takže zařazení i převzetí rozhodnou stejně (#137).
      *
      * @param  list<string>  $also

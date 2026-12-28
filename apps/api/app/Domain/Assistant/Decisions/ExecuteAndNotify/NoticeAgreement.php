@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Decisions\ExecuteAndNotify;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -24,7 +25,7 @@ final readonly class NoticeAgreement
     {
         $informs = [];
         foreach ([$tool->riskType(), ...($tool instanceof CallRiskTypes ? $tool->callRiskTypes($call) : [])] as $type) {
-            $decision = $this->agreements->decide($actor, $type, $personId);
+            $decision = $this->agreements->decide($actor, $type, RiskPolicy::concerning($personId));
             if ($decision->reason(Execution::Allow) !== null) {
                 $informs[] = $decision->inform;
             }

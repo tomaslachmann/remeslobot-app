@@ -4,48 +4,37 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\GrantTarget;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Dohody o samostatnosti ({@see AutonomyKind}, #1446) pro ty, kdo je čtou: rozhodnutí o úkonu ({@see AutonomyJudge}),
- * model ({@see self::forModel()}), Šuplík i povolení z karty návrhu ({@see AreaGrants}, #488), které zakládá dohody
+ * Dohody o samostatnosti ({@see AutonomyKind}, #1446) pro ty, kdo je čtou: rozhodnutí o úkonu ({@see AutonomyJudge}
+ * přes {@see self::governing()}), model ({@see self::forModel()}), Šuplík i povolení z karty návrhu ({@see AreaGrants}, #488), které zakládá dohody
  * téhož druhu. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje ({@see self::deciding()}); bez
  * dohody se parťák zeptá.
  *
- * Bez zákazníka platí jen dohody firmy. Zákazník „mluvím jen já“ povolení nedostane (rozhodl orchestrátor 5. 12. 2026),
- * stejně jako zákazník, který ve firmě není.
+ * Bez zákazníka platí jen dohody firmy. Cíl, pro který povolení získat nejde ({@see RuleTarget::$grantable}: zákazník
+ * „mluvím jen já“ nebo mimo firmu), přehled ani nabídku povolení nedostane.
  */
 final readonly class AutonomyRules implements AreaGrants
 {
-    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans) {}
-
-    /**
-     * Dohoda, která rozhoduje o úkonu oblasti `$area` pro zákazníka `$personId`, nebo `null`, když se na oblast žádná
-     * nevztahuje nebo se povolení dát nedá (viz třída). Vlastní zpráva má i téma `$topic` (#2023) a rozhoduje o ní
-     * nejkonkrétnější dohoda, která se tématu týká ({@see governing()}). Ve firmě z `CompanyContext::run()` volajícího.
-     */
-    public function governingFor(?string $personId, string $area, ?string $topic): ?RuleInEffect
-    {
-        $target = $personId === null ? new RuleTarget : $this->customer($personId);
-
-        return $target === null ? null : $this->governing($this->rules->layered(AutonomyKind::NAME, $target), $area, $topic);
-    }
+    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans, private RuleTargets $targets) {}
 
     /**
      * Co model ví o své samostatnosti pro cíl `$target`, na jednom místě pro tah řemeslníka, složku myšlení i čtení člověka
@@ -95,7 +84,7 @@ final readonly class AutonomyRules implements AreaGrants
      */
     public function overviewWithVersions(RuleTarget $target): array
     {
-        if ($target->personId !== null && $this->customer($target->personId) === null) {
+        if (! $target->grantable) {
             return [];
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
@@ -104,7 +93,7 @@ final readonly class AutonomyRules implements AreaGrants
         foreach ($this->areas->names() as $area) {
             $rule = $this->deciding($layers, $area);
             $level = self::levelFrom($rule);
-            $onlyFor = $rule?->onlyFor($this->scopes);
+            $onlyFor = $rule?->onlyFor($this->scopes, $this->targets->company());
             $overview[] = [
                 'area' => $area,
                 'level' => $level,
@@ -119,7 +108,7 @@ final readonly class AutonomyRules implements AreaGrants
 
     public function offered(string $area, ?string $personId, ?string $topic = null): array
     {
-        $target = $personId === null ? new RuleTarget : $this->customer($personId);
+        $target = $personId === null ? $this->targets->company() : $this->customer($personId);
         if ($target === null || $this->areas->autonomySigned($area) || ! in_array($area, $this->types->declared(), true)) {
             return [];
         }
@@ -135,7 +124,7 @@ final readonly class AutonomyRules implements AreaGrants
         }
 
         return [
-            ...($target->personId === null ? [] : [self::CUSTOMER]),
+            ...($personId === null ? [] : [self::CUSTOMER]),
             // Konkrétnější „zeptej se“ by dohodu firmy u zákazníka karty přebilo a Bára by se ptala dál.
             ...($rule === null || $rule->scopeType === CompanyScopeType::NAME ? [self::EVERYONE] : []),
         ];
@@ -143,7 +132,7 @@ final readonly class AutonomyRules implements AreaGrants
 
     public function holds(string $area, string $for, ?string $personId): bool
     {
-        $target = $for === self::CUSTOMER ? ($personId === null ? null : $this->customer($personId)) : new RuleTarget;
+        $target = $for === self::CUSTOMER ? ($personId === null ? null : $this->customer($personId)) : $this->targets->company();
 
         return $target !== null && AutonomyKind::grants(self::levelFrom($this->deciding($this->rules->layered(AutonomyKind::NAME, $target), $area)));
     }
@@ -242,6 +231,8 @@ final readonly class AutonomyRules implements AreaGrants
     /** Cíl zákazníka (i sloučeného do jiného), nebo `null`, když ve firmě není nebo je „mluvím jen já“. */
     private function customer(string $personId): ?RuleTarget
     {
-        return GrantTarget::forCustomer($personId);
+        $target = $this->targets->of(new EntityRef(PersonScopeType::NAME, $personId));
+
+        return $target->grantable ? $target : null;
     }
 }

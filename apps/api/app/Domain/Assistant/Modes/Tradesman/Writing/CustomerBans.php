@@ -63,7 +63,7 @@ final readonly class CustomerBans
      * Zákaz, kvůli kterému Bára zákazníkovi místnosti `$room` nepíše, nebo `null`: `text` pro model a `releasable`, jestli ho
      * smí řemeslník pro jednu zprávu pustit. `$jobId` je zakázka zprávy, ať drží
      * i „nikdy nezahajuj“ na jejím rozsahu (#260 b2). Téma tu není: vlastní text drží zákaz na jakékoli téma
-     * ({@see CustomerStop::agreementTopic()}).
+     * ({@see CustomerStop::agreement()}).
      *
      * @return array{text: string, releasable: bool}|null
      */

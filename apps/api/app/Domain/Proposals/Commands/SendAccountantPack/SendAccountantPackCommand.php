@@ -32,11 +32,8 @@ use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
-use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -59,7 +56,8 @@ use Throwable;
  *
  * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
  * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
- * „Počkat na mě (Doporučeno)“).
+ * „Počkat na mě (Doporučeno)“): akce karty říká, že z ní účetní odejde e-mail ({@see SharePack::effect()}), takže o ní
+ * rozhodují i dohody o psaní. Řemeslník ji schválit smí; e-mail, který schválila dohoda, zákaz zastaví i později.
  */
 final readonly class SendAccountantPackCommand implements ComposesText, GrantedByAgreement, LabelsKind, ReportsOutcome
 {
@@ -99,7 +97,6 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         private PersonContact $contact,
         private MessageTemplates $templates,
         private CustomerOutbox $outbox,
-        private NeverInitiateRules $bans,
     ) {}
 
     public function name(): string
@@ -156,10 +153,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
     public function grantedActions(array $input): array
     {
-        $share = new SharePack(Arr::string($input, 'export_id'), Arr::string($input, 'person_id'));
-        $target = RuleTarget::forCustomer(Person::query()->with('roles')->find($share->customerId()));
-
-        return $this->bans->forbidding($target, AccountantPackArea::NAME) === null ? [$share] : [];
+        return [new SharePack(Arr::string($input, 'export_id'), Arr::string($input, 'person_id'))];
     }
 
     /**

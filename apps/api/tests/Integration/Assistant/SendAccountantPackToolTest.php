@@ -347,6 +347,44 @@ it('starší měsíc, který neodešel, Bára připomene u novějšího a prošl
         ->and(($this->say)())->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false]);
 })->with(['bez dohody' => [false], 's dohodou' => [true]]);
 
+// #2537: že z karty odejde účetní e-mail, říká akce karty (`SharePack::effect()`), takže o ní rozhodují i dohody o psaní.
+it('zákaz „nikdy sama nepiš“ kartu dohodou nepustí, řemeslník ji schválit smí a e-mail odejde', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('act');
+    expect(Rules::agree($this->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
+
+    ($this->say)();
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Pending])
+        ->and(($this->emails)())->toBe([]);
+
+    expect(Proposals::answer($this->company, $this->scene->workerId, ($this->cards)()[0]->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
+it('zákaz jiného tématu kartu podkladů nedrží; zákaz firmy přebije přesnější povolení u účetní', function (Closure $agreements) {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    $agreements($this, $accountant);
+
+    ($this->say)();
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Answered])
+        ->and(($this->emails)())->toBe(['jana@ucto.cz']);
+})->with([
+    'účetní „o penězích sama nepiš“' => [function ($test, string $accountant) {
+        ($test->agree)('act');
+        expect(Rules::agree($test->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money'])->ok())->toBeTrue();
+    }],
+    'firma „nikdy sama nepiš“, téhle účetní „podklady posílej sama“' => [function ($test, string $accountant) {
+        expect(Rules::agree($test->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
+        ($test->agree)('act', scope: 'person', id: $accountant);
+    }],
+]);
+
 it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
     $accountant = AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);

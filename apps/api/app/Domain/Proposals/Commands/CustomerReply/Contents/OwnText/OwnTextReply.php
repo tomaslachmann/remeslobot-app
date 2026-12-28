@@ -31,7 +31,7 @@ use App\Domain\Rooms\RoomCustomer;
  *
  * Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ ale platí i při schválení, ať přišly kdykoli (zakladatel
  * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla jako pro Bářin vlastní text při
- * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreementTopic()}). Původ
+ * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreement()}). Původ
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
@@ -73,7 +73,8 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
             $command->subject->id,
             app(MessageOrigins::class)->of(InitiatedBy::Assistant),
             allowedWhenSilent: false,
-            topic: CustomerStop::agreementTopic(null, $topic),
+            template: null,
+            topic: $topic,
             also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
             jobId: app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id),
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);

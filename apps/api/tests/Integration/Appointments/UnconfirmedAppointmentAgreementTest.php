@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Calendar\AppointmentState;
@@ -136,7 +137,7 @@ it('dohodu odvolají mezi rozhodnutím a uvolněním: termín zůstane držený 
         private bool $asked = false;
 
         /** Povolí jen první dotaz (rozhodnutí); při uvolnění už dohoda neplatí. */
-        public function granted(Actor $actor, string $type, ?string $personId): bool
+        public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
         {
             if ($type !== ReleaseAppointment::class || $this->asked) {
                 return false;

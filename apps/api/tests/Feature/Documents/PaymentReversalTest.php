@@ -6,6 +6,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
@@ -140,7 +141,7 @@ it('třída rizika: storno je vždy na kartě, i s povolením oblasti; zákazní
     {
         public function __construct(private bool $granted) {}
 
-        public function granted(Actor $actor, string $type, ?string $personId): bool
+        public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
         {
             return $this->granted;
         }

@@ -123,15 +123,15 @@ it('firma s alone: po převodu rozhoduje každý řádek tabulky stejně jako p�
 
     OwnerMigration::up(TWO_LEVELS);
 
-    $offer = fn (string $person): Decision => convertedDecision($a, Act::initiatedMessage('quote_follow_ups', null, false, $person));
-    $hold = fn (string $person): Decision => convertedDecision($a, Act::ofArea('appointments', $person));
+    $offer = fn (string $person): Decision => convertedDecision($a, Rules::initiatedMessage('quote_follow_ups', null, false, $person));
+    $hold = fn (string $person): Decision => convertedDecision($a, Rules::ofArea('appointments', $person));
     expect([$offer($svoboda)->execution, $offer($svoboda)->inform])->toBe([Execution::Allow, Inform::Log])
         ->and([$offer($novak)->execution, $offer($novak)->inform])->toBe([Execution::Allow, Inform::Alert])
         ->and([$offer($dvorak)->execution, $offer($dvorak)->inform])->toBe([Execution::RequireApproval, Inform::Alert])
         ->and([$hold($svoboda)->execution, $hold($svoboda)->inform])->toBe([Execution::Allow, Inform::Alert])
         ->and([$hold($novak)->execution, $hold($novak)->inform])->toBe([Execution::Allow, Inform::Alert])
         // Zpráva o termínu zahájená Bárou: firma měla termíny `alone`.
-        ->and(convertedDecision($a, Act::initiatedMessage('appointments', null, false, $svoboda))->inform)->toBe(Inform::Log)
+        ->and(convertedDecision($a, Rules::initiatedMessage('appointments', null, false, $svoboda))->inform)->toBe(Inform::Log)
         ->and(agreementsAfter($a))->toContain(
             ['autonomy', 'company', 'appointments', 'act', 'Ve věcech o termínech jednej sama.'],
             ['autonomy', 'company', 'quote_follow_ups', 'act', 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.'],
@@ -179,7 +179,7 @@ it('zeptej se a převedené ticho: řemeslník se dozví dál', function (Closur
 
     OwnerMigration::up(TWO_LEVELS);
 
-    $offer = fn (string $person, bool $signature = false): Decision => convertedDecision($a, Act::initiatedMessage('quote_follow_ups', null, false, $person, needsSignedAgreement: $signature));
+    $offer = fn (string $person, bool $signature = false): Decision => convertedDecision($a, Rules::initiatedMessage('quote_follow_ups', null, false, $person, needsSignedAgreement: $signature));
     $decision = $act($offer, $novak, $silent);
     expect([$decision->execution, $decision->inform])->toBe([Execution::RequireApproval, Inform::Alert])
         // Tatáž zpráva zákazníkovi firmy bez podpisu: Bára píše sama a převedené ticho platí.
@@ -199,7 +199,7 @@ it('podepsaná alone: nová dohoda o komunikaci nese její podpis a úkon s podp
 
     OwnerMigration::up(TWO_LEVELS);
 
-    $decision = convertedDecision($a, Act::initiatedMessage('quote_follow_ups', null, false, $novak, needsSignedAgreement: true));
+    $decision = convertedDecision($a, Rules::initiatedMessage('quote_follow_ups', null, false, $novak, needsSignedAgreement: true));
     expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, Inform::Log])
         ->and(DB::connection(Connections::OWNER)->scalar("select signed_key_fingerprint from rule_versions where company_id = ? and kind = 'notify'", [$a->id]))->toBe($key);
 });
@@ -231,11 +231,11 @@ it('firma s alone ve všem a novější užší dohodou: v užší oblasti ozná
 
     OwnerMigration::up(TWO_LEVELS);
 
-    $message = fn (string $area): Decision => convertedDecision($b, Act::initiatedMessage($area, null, false, $person));
+    $message = fn (string $area): Decision => convertedDecision($b, Rules::initiatedMessage($area, null, false, $person));
     expect([$message('quote_follow_ups')->execution, $message('quote_follow_ups')->inform])->toBe([Execution::Allow, Inform::Alert])
         ->and([$message('accountant_pack')->execution, $message('accountant_pack')->inform])->toBe([Execution::Allow, Inform::Log])
-        ->and(convertedDecision($b, Act::ofArea('appointments', $person))->inform)->toBe(Inform::Alert)
-        ->and(convertedDecision($b, Act::ofArea('accountant_pack', $person))->inform)->toBe(Inform::Alert)
+        ->and(convertedDecision($b, Rules::ofArea('appointments', $person))->inform)->toBe(Inform::Alert)
+        ->and(convertedDecision($b, Rules::ofArea('accountant_pack', $person))->inform)->toBe(Inform::Alert)
         ->and(agreementsAfter($b))->toContain(
             ['autonomy', 'company', null, 'act', 'Ve všem jednej sama.'],
             ['notify', 'company', null, 'log initiated_only', 'O zprávách, které zákazníkům píšeš sama, mi nedávej vědět.'],

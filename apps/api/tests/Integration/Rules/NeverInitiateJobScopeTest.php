@@ -21,6 +21,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -29,14 +30,14 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
@@ -134,10 +135,9 @@ it('zpráva zařazená před zákazem na zakázce: převzetí ji podle její zak
     $customer = Outbound::customer($a, 'sms');
     $banned = Jobs::create($a, $customer['person']);
     $other = Jobs::create($a, $customer['person']);
-    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
     $jobId = ['zakázka se zákazem' => $banned, 'jiná zakázka' => $other, 'bez zakázky' => null][$carries];
-    // Zakázku zprávě nastaví test: tady jde jen o to, co s ní udělá převzetí.
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['job_id' => $jobId]);
+    $content = new MessageTemplates([new ReminderTemplate])->render(ReminderTemplate::NAME);
+    $message = Outbound::queued($a, app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.Str::uuid7(), $customer['input'], jobId: $jobId));
     Rules::agree($a, 'never_initiate', 'job', $banned, Rules::COMPOSED, ['forbids' => true]);
 
     Outbound::at('2026-11-03 10:02');

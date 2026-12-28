@@ -9,12 +9,17 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
+use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\InAccountantPackArea;
 use App\Domain\Rooms\RoomMessage;
@@ -32,9 +37,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Patří do oblasti podkladů pro účetní ({@see InAccountantPackArea}): výchozí dohodu nemá, takže se Bára zeptá (zakladatel
  * 25. 11. 2026, #72: „Pokaždé se zeptá (Doporučeno)“), a řemeslník to může dohodou povolit i zakázat. Dohoda platí pro
- * účetní, které balík jde, proto ji akce deklaruje.
+ * účetní, které balík jde, proto ji akce deklaruje jako svůj cíl ({@see HasTargets}).
  */
-final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, InAccountantPackArea
+final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, HasTargets, InAccountantPackArea
 {
     public const string UNAVAILABLE = 'pack_unavailable';
 
@@ -50,6 +55,17 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     public function customerId(): string
     {
         return PersonCustomer::of($this->personId);
+    }
+
+    /** Po zpřístupnění odejde účetní e-mail s odkazem: o akci proto rozhodují i dohody o tom, komu Bára sama píše. */
+    public function effect(): Effect
+    {
+        return Effect::Outward;
+    }
+
+    public function targets(): array
+    {
+        return [new Target(Person::ref($this->customerId()), Relation::Recipient)];
     }
 
     /** @throws Rejection */

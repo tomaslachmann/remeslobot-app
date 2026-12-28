@@ -16,8 +16,6 @@ use Carbon\CarbonInterface;
  * Novákovi sama nepiš o penězích“ nepustí Novákovi zprávu o termínu, když firma má „nikdy nezahajuj“. Zprávu bez známé oblasti (`null`) drží
  * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
  * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
- *
- * Cíl je zákazník s rolemi a skupinami, u zprávy se zakázkou i se zakázkou ({@see RuleTarget::forCustomer()}, #260 b2).
  */
 final readonly class NeverInitiateRules
 {
@@ -29,9 +27,20 @@ final readonly class NeverInitiateRules
      */
     public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
     {
-        $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        $candidates = $topic !== null && in_array($topic, $this->areas->names(), true) ? [$topic] : $this->areas->names();
-        foreach ($candidates as $candidate) {
+        return $this->forbiddingAmong($this->rules->layered(NeverInitiateKind::NAME, $target, $at), $topic === null ? null : [$topic]);
+    }
+
+    /**
+     * Totéž nad připravenými vrstvami dohod cíle `$layers` (od nejkonkrétnější) pro zprávu s tématy `$topics`: zakázaná
+     * je, když je zakázané kterékoli z nich. Bez témat (`null`) i s tématem mimo seznam oblastí ji drží každý zákaz.
+     *
+     * @param  list<RuleInEffect>  $layers
+     * @param  non-empty-list<string>|null  $topics
+     */
+    public function forbiddingAmong(array $layers, ?array $topics): ?RuleInEffect
+    {
+        $known = $topics !== null && array_all($topics, fn (string $topic): bool => in_array($topic, $this->areas->names(), true));
+        foreach ($known ? $topics : $this->areas->names() as $candidate) {
             $rule = AreaAgreements::onTopics($layers, $this->areas->covering($candidate));
             if ($rule !== null && $rule->params['forbids'] === true) {
                 return $rule;

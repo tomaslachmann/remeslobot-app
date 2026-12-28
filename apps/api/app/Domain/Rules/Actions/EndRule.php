@@ -11,7 +11,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\RuleVersion;
-use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Domain\Rules\ScopeCustomer;
 
 /**
  * Řemeslník ukončí dohodu bez náhrady (#1616; zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce
@@ -33,7 +33,7 @@ final readonly class EndRule implements Action, AlwaysConfirm, ConcernsCustomer
     {
         $version = AggregateLookup::find(RuleVersion::class, $this->ruleVersionId);
 
-        return app(ScopeTypes::class)->find($version->scope_type)?->customerId($version->scope_id);
+        return app(ScopeCustomer::class)->of($version->scope_type, $version->scope_id);
     }
 
     /**

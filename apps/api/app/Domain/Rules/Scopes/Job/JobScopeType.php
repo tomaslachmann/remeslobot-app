@@ -2,15 +2,19 @@
 
 namespace App\Domain\Rules\Scopes\Job;
 
-use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ErasedWithPerson;
+use App\Domain\Rules\Scopes\MayBeConcerned;
+use App\Domain\Rules\Scopes\Person\PersonScopeType;
+use App\Domain\Rules\Scopes\Resolved;
 use App\Domain\Rules\Scopes\ScopeType;
+use Illuminate\Support\Str;
 
 /** Jedna zakázka: nejkonkrétnější rozsah. `scope_id` je ID zakázky; zakázka jiné firmy je 404. */
-final readonly class JobScopeType implements ErasedWithPerson, ScopeType
+final readonly class JobScopeType implements ErasedWithPerson, MayBeConcerned, ScopeType
 {
     public const string NAME = 'job';
 
@@ -42,9 +46,18 @@ final readonly class JobScopeType implements ErasedWithPerson, ScopeType
         return $ids;
     }
 
-    public function covers(string $scopeId, RuleTarget $target): bool
+    /** Zakázka patří ke svému zákazníkovi. */
+    public function resolve(string $id): ?Resolved
     {
-        return $target->jobId === $scopeId;
+        $job = Str::isUuid($id) ? Job::query()->find($id) : null;
+
+        return $job === null ? null : new Resolved([new EntityRef(PersonScopeType::NAME, $job->customer_person_id)], true);
+    }
+
+    /** Otevřené zakázky lidí, do jejichž rozsahu cíl patří: uzavřené zakázky se zpráva bez určené zakázky netýká. */
+    public function concerning(array $scopeIds, RuleTarget $target): array
+    {
+        return JobCustomer::openAmong($scopeIds, $target->scopesOf(PersonScopeType::NAME));
     }
 
     /** Název zakázky a jméno jejího zákazníka. */
@@ -54,11 +67,6 @@ final readonly class JobScopeType implements ErasedWithPerson, ScopeType
         $customer = $job->customer?->shownName();
 
         return "zakázka „{$job->title}“".($customer === null ? '' : " ({$customer})");
-    }
-
-    public function customerId(?string $scopeId): ?string
-    {
-        return $scopeId === null ? null : AggregateLookup::find(Job::class, $scopeId)->customer_person_id;
     }
 
     public function countsMembers(): bool

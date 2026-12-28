@@ -6,7 +6,7 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleState;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
@@ -46,7 +46,7 @@ it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará
         ->valid_until->toBeNull()
         ->and(Rules::count($a))->toBe(2)
         ->and(Rules::count($a, 'rules'))->toBe(1)
-        ->and(Rules::inEffect($a, 'never_initiate', new RuleTarget))->versionId->toBe($new);
+        ->and(Rules::inEffect($a, 'never_initiate'))->versionId->toBe($new);
 });
 
 it('potvrzení zapíše verzi s původem, potvrzením a událostí bez věty', function () {
@@ -63,7 +63,7 @@ it('potvrzení zapíše verzi s původem, potvrzením a událostí bez věty', f
         'aggregate_id' => $result->data['rule_id'],
         'payload' => ['rule_version_id' => $id, 'kind' => 'tone', 'scope_type' => 'person', 'origin' => 'proposal', 'supersedes_id' => null],
     ]])->and(Rules::version($a, $id)->canonical_sentence)->toBe('Novákovi vykám.')
-        ->and(Rules::inEffect($a, 'tone', new RuleTarget($novak)))->scopeId->toBe($novak)
+        ->and(Rules::inEffect($a, 'tone', Rules::customer($novak)))->scopeId->toBe($novak)
         ->and(Rules::stored($a, $id))->toMatchArray([
             'origin' => 'proposal',
             'origin_ref' => $ref,
@@ -114,7 +114,7 @@ it('firemní dohoda smí uvést ID vlastní firmy', function () {
 
     $id = Rules::id(Rules::agree($a, 'tone', 'company', strtoupper($a->id), 'Zákazníkům tykám.'));
 
-    expect(Rules::inEffect($a, 'tone', new RuleTarget))->versionId->toBe($id)->scopeId->toBe($a->id);
+    expect(Rules::inEffect($a, 'tone'))->versionId->toBe($id)->scopeId->toBe($a->id);
 });
 
 it('volné druhy se na stejné úrovni nahrazení nenabízí, vynucené na jiné úrovni také ne', function () {
@@ -152,7 +152,7 @@ it('nahradit jde jen dohodu stejného druhu: dohoda o tónu vynucený zákaz neu
 
     expect($result->data['code'] ?? null)->toBe('supersede_other_kind')
         ->and(Rules::version($a, $never)->valid_until)->toBeNull()
-        ->and(Rules::inEffect($a, 'never_initiate', new RuleTarget))->versionId->toBe($never)
+        ->and(Rules::inEffect($a, 'never_initiate'))->versionId->toBe($never)
         ->and(Rules::count($a))->toBe(1);
 });
 
@@ -213,7 +213,7 @@ it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té o
     $this->travelTo('2026-11-04 09:00');
     $later = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, $second));
 
-    $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($novak), 'money'));
+    $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Rules::customer($novak)), 'money'));
 
     expect($forbidding?->versionId)->toBe($forbidden ? $later : null);
 })->with([

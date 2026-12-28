@@ -17,6 +17,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
@@ -145,7 +146,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId);
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $this->jobId);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }
@@ -186,6 +188,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
             'topic' => $topic,
+            'act' => $act === null ? null : MessageActs::stored($act),
             'link_kind' => $this->linkKind,
             'link_ref' => $this->linkRef,
         ]);

@@ -17,6 +17,7 @@ use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleVersion;
+use App\Domain\Rules\ScopeCustomer;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -32,7 +33,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * v `supersedes` ji nahradí. Odporující volné věty posoudí model a nahrazení navrhne sám (#261).
  *
  * Dohoda pro člověka nebo zakázku se týká jejího zákazníka ({@see ConcernsCustomer}, #261): zákazníka
- * říká typ rozsahu z načteného agregátu. Firma, role a skupina žádného jednoho zákazníka nemají.
+ * říká {@see ScopeCustomer}. Firma, role a skupina žádného jednoho zákazníka nemají.
  * Parťák ji navrhuje nástrojem `propose_rule` a po souhlasu ji provede odložený příkaz `agree_rule`.
  * Dohodu, která chce podpis zařízení (povolení peněz, #1617), zapíše jen {@see AgreeSignedRule}; sama skončí `signature_required`.
  */
@@ -64,7 +65,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
     /** Neznámý typ rozsahu žádného zákazníka nemá; odmítne ho až {@see handle()}. */
     public function customerId(): ?string
     {
-        return app(ScopeTypes::class)->find($this->scopeType)?->customerId($this->scopeId);
+        return app(ScopeCustomer::class)->of($this->scopeType, $this->scopeId);
     }
 
     /**

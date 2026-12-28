@@ -22,7 +22,6 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\RuleKinds;
-use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -431,7 +430,7 @@ it('nahrazení: karta řekne, kterou dohodu nahrazuje; po „ano“ platí jen n
 
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Nabídky urguj po třech dnech.“ Nahradí dohodu „'.OFFERS.'“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
-        ->and(Rules::allInEffect($this->scene->company, 'free', new RuleTarget))->toBe([['company', 'Nabídky urguj po třech dnech.', 'agreement']])
+        ->and(Rules::allInEffect($this->scene->company, 'free'))->toBe([['company', 'Nabídky urguj po třech dnech.', 'agreement']])
         // `created_at` je na sekundy, obě verze tedy mohou mít stejný čas: novou verzi hledám podle věty, ne podle pořadí.
         ->and(collect(storedRules($this->scene))->firstWhere('canonical_sentence', 'Nabídky urguj po třech dnech.'))->toMatchArray(['supersedes_id' => $old]);
 });
@@ -445,7 +444,7 @@ it('supersedes none: nová dohoda vedle staré, karta bez nahrazení a po „ano
 
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej tři dny po splatnosti.“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input'])->not->toHaveKey('supersedes')
-        ->and(Rules::allInEffect($this->scene->company, 'free', new RuleTarget))->toHaveCount(2);
+        ->and(Rules::allInEffect($this->scene->company, 'free'))->toHaveCount(2);
 });
 
 it('nahradit jde jen platnou dohodu firmy téhož druhu na stejném rozsahu', function (Closure $superseded) {

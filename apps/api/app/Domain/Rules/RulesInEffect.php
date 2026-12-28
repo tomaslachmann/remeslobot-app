@@ -12,8 +12,7 @@ use UnexpectedValueException;
 
 /**
  * Která dohoda daného druhu pro cíl platí (ADR 0044, #259): ze všech platných verzí aktivních
- * dohod, jejichž rozsah cíl pokrývá, vyhraje ta nejkonkrétnější (zakázka > člověk > skupina >
- * role > firma). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
+ * dohod, do jejichž rozsahu cíl patří, vyhraje ta nejkonkrétnější (pořadí dává registr typů rozsahu). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  *
@@ -118,6 +117,17 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
+     * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function ranked(): array
+    {
+        return $this->mostSpecificFirst($this->candidates(null, null));
+    }
+
+    /**
      * @param  array<array-key, VersionRow>  $rows
      * @return list<RuleInEffect>
      */
@@ -138,15 +148,24 @@ final readonly class RulesInEffect
         $covering = [];
 
         foreach ($this->candidates($module->name(), $at) as $row) {
-            $scope = $this->scopes->get($row->scope_type);
-            if (! $scope->covers($row->scope_id, $target)) {
-                continue;
+            if ($target->covers($row->scope_type, $row->scope_id)) {
+                $covering[] = $row;
             }
-            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)];
         }
-        usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
-        return array_column($covering, 'rule');
+        return $this->mostSpecificFirst($covering);
+    }
+
+    /**
+     * @param  list<VersionRow>  $rows
+     * @return list<RuleInEffect>
+     */
+    private function mostSpecificFirst(array $rows): array
+    {
+        $ranked = array_map(fn (object $row): array => ['rank' => [$this->scopes->get($row->scope_type)->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)], $rows);
+        usort($ranked, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+
+        return array_column($ranked, 'rule');
     }
 
     /** @param  VersionRow  $row */

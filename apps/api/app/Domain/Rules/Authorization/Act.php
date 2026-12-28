@@ -2,75 +2,58 @@
 
 namespace App\Domain\Rules\Authorization;
 
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Target;
+
 /**
  * Úkon, o kterém rozhodují dohody ({@see Authorization::decide()}, ADR 0051). Popisuje skutečný účinek (komu co odejde
  * a čeho se týká), ne kontext přemýšlení. Skládá ho ten, kdo úkon provádí, z vlastních údajů; nikdy z textu.
  *
- * Nese jen pole, která dnes některý druh dohod čte. Činnost, jistotu rozsahu a souhlas z ADR 0051 přidají etapy, které
- * je začnou číst.
+ * O entitách neví nic: čeho se úkon týká, říkají cíle ({@see Target}) a co k nim patří, moduly jejich typů. Činnost
+ * z ADR 0051 přidá etapa, která ji začne číst.
  */
 final readonly class Act
 {
-    /** @param  list<string>  $others */
-    private function __construct(
-        public ActEffect $effect,
-        public ActInitiator $initiator,
+    /**
+     * @param  list<Topic>  $topics
+     * @param  list<Target>  $targets
+     */
+    public function __construct(
+        public Effect $effect,
+        public Initiator $initiator,
         /** Oblast typu úkonu, o jehož provedení se rozhoduje (z registru typů, nikdy od modelu); `null` u úkonu bez oblasti. */
         public ?string $area,
-        /** Téma obsahu (oblast, o které zpráva mluví), nebo `null`, když se neví. */
-        public ?string $topic,
-        /** Je téma z kódu (šablona)? Téma, které u vlastního textu určil model, důvěryhodné není: drží ho každý zákaz. */
-        public bool $topicTrusted,
-        /** Zákazník, kterého se úkon týká (zákazník místnosti nebo záznamu); `null` u úkonu bez člověka. */
-        public ?string $customerId,
-        /** Další dotčení lidé v pořadí od příjemce: kontaktní osoba, které zpráva jde, zákazník, za kterého příjemce píše. */
-        public array $others,
-        /** Zakázka ze záznamu, o kterém úkon je; patří k `$customerId`. */
-        public ?string $jobId,
+        /** Témata obsahu; prázdné, když se neví, o čem zpráva je. */
+        public array $topics,
+        /** Entity, kterých se úkon týká; prázdné u úkonu, který se týká jen firmy. */
+        public array $targets,
         /** Chce úkon podpis řemeslníka? Pak ho povolí jen dohoda, kterou podepsal. */
-        public bool $needsSignedAgreement,
+        public bool $requiresSignedAgreement = false,
+        public ?Consent $consent = null,
     ) {}
-
-    /**
-     * Úkon, o kterém brána rozhoduje, jestli ho Bára smí provést bez ptaní: zápis v systému v oblasti `$area`. Zprávu,
-     * která z něj vznikne, posoudí odchozí zprávy jako vlastní úkon ({@see self::initiatedMessage()}).
-     */
-    public static function ofArea(string $area, ?string $customerId, bool $needsSignedAgreement = false): self
-    {
-        return new self(ActEffect::Internal, ActInitiator::Assistant, $area, null, false, $customerId, [], null, $needsSignedAgreement);
-    }
-
-    /**
-     * Zpráva zákazníkovi, kterou Bára zahajuje sama. `$area` je oblast typu, když se rozhoduje i o tom, jestli ji smí
-     * poslat bez ptaní; zpráva, která už vznikla (fronta), ji nemá a ptá se jen, jestli ji nedrží zákaz
-     * ({@see Decision::unvoiced()}).
-     *
-     * @param  list<string>  $others
-     */
-    public static function initiatedMessage(?string $area, ?string $topic, bool $topicTrusted, ?string $customerId, array $others = [], ?string $jobId = null, bool $needsSignedAgreement = false): self
-    {
-        return new self(ActEffect::Outward, ActInitiator::Assistant, $area, $topic, $topicTrusted, $customerId, $others, $jobId, $needsSignedAgreement);
-    }
-
-    /**
-     * Bářina odpověď zákazníkovi, který napsal nebo volal.
-     *
-     * @param  list<string>  $others
-     */
-    public static function reply(?string $customerId, array $others = []): self
-    {
-        return new self(ActEffect::Outward, ActInitiator::Customer, null, null, false, $customerId, $others, null, false);
-    }
 
     /** Je to zpráva ven, kterou Bára zahájila sama? */
     public function initiatesMessage(): bool
     {
-        return $this->effect === ActEffect::Outward && $this->initiator === ActInitiator::Assistant;
+        return $this->effect === Effect::Outward && $this->initiator === Initiator::Assistant;
     }
 
     /** Je to odpověď zákazníkovi? */
     public function repliesToCustomer(): bool
     {
-        return $this->effect === ActEffect::Outward && $this->initiator === ActInitiator::Customer;
+        return $this->effect === Effect::Outward && $this->initiator === Initiator::Customer;
+    }
+
+    /**
+     * Témata, o kterých úkon mluví jistě: všechna jsou z kódu. `null`, když se neví, o čem je, nebo to u některého
+     * tématu určil model.
+     *
+     * @return non-empty-list<string>|null
+     */
+    public function trustedTopics(): ?array
+    {
+        return $this->topics === [] || array_any($this->topics, fn (Topic $topic): bool => ! $topic->trusted)
+            ? null
+            : array_map(fn (Topic $topic): string => $topic->name, $this->topics);
     }
 }

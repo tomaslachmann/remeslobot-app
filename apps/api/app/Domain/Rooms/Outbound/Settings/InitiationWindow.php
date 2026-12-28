@@ -6,7 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
@@ -28,7 +28,7 @@ final class InitiationWindow
      */
     public static function of(Company $company): WorkingHours
     {
-        $rule = app(RulesInEffect::class)->of(InitiationWindowKind::NAME, new RuleTarget);
+        $rule = app(RulesInEffect::class)->of(InitiationWindowKind::NAME, app(RuleTargets::class)->company());
         if ($rule === null) {
             return self::default($company->timezone);
         }

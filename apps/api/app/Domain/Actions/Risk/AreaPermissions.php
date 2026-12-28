@@ -3,6 +3,8 @@
 namespace App\Domain\Actions\Risk;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Target;
 
 /**
  * Povolení po oblastech: smí parťák akci tohoto typu provést sám? Odpověď dají dohody o samostatnosti
@@ -16,9 +18,9 @@ interface AreaPermissions
 {
     /**
      * @param  class-string  $type  typ akce (nebo čtecího nástroje), o kterém brána rozhoduje
-     * @param  string|null  $personId  zákazník, kterého se akce týká; povolení jen pro něj platí
-     *                                 jen u něj. `null` = akce bez zákazníka, platí jen povolení
-     *                                 pro všechny.
+     * @param  list<Target>  $targets  entity, kterých se akce týká; povolení jen pro ně platí jen u nich.
+     *                                 Prázdné = akce bez entity, platí jen povolení pro všechny.
+     * @param  Effect  $effect  změní akce jen stav ve firmě, nebo z ní odejde zpráva ven
      */
-    public function granted(Actor $actor, string $type, ?string $personId): bool;
+    public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool;
 }

@@ -12,7 +12,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
 use App\Support\Time\WorkingDays;
@@ -35,7 +35,7 @@ final readonly class Briefings
      */
     private const int CATCH_UP_HOURS = 2;
 
-    public function __construct(private HolidayCalendar $holidays, private RulesInEffect $rules) {}
+    public function __construct(private HolidayCalendar $holidays, private RulesInEffect $rules, private RuleTargets $targets) {}
 
     public function morning(CarbonImmutable $now): RecordCue
     {
@@ -117,7 +117,7 @@ final readonly class Briefings
     /** Dohoda o čase porad, která platí teď (bez ní výchozí věta druhu s výchozími časy). */
     private function times(CarbonImmutable $now): RuleInEffect
     {
-        return $this->rules->of(BriefingTimeKind::NAME, new RuleTarget, $now) ?? throw new LogicException('Druh briefing_time nemá výchozí větu.');
+        return $this->rules->of(BriefingTimeKind::NAME, $this->targets->company(), $now) ?? throw new LogicException('Druh briefing_time nemá výchozí větu.');
     }
 
     /** Čas porady `$period` dne `$date` v pásmu firmy z kontextu, podle dohody platné v `$now`; sdílí ho i podnět po splatnosti (#1519). */

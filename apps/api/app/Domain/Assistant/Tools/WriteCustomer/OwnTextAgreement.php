@@ -3,11 +3,14 @@
 namespace App\Domain\Assistant\Tools\WriteCustomer;
 
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 
 /**
@@ -54,7 +57,7 @@ final readonly class OwnTextAgreement
             return self::ASKS;
         }
 
-        return $decision->reason(Execution::Allow) !== null || $this->permissions->granted($run->actor(), InitiatedText::class, $personId) ? null : self::UNAGREED;
+        return $decision->reason(Execution::Allow) !== null || $this->permissions->granted($run->actor(), InitiatedText::class, RiskPolicy::concerning($personId)) ? null : self::UNAGREED;
     }
 
     /**
@@ -72,7 +75,7 @@ final readonly class OwnTextAgreement
     /** @param  class-string  $type */
     private function decision(ToolRun $run, string $type, ?string $personId, ?string $topic): Decision
     {
-        return $this->agreements->decide($run->actor(), $type, $personId, initiatedMessage: true, topic: $topic);
+        return $this->agreements->decide($run->actor(), $type, RiskPolicy::concerning($personId), Effect::Outward, $topic === null ? [] : [new Topic($topic, trusted: false)]);
     }
 
     private function relaysMember(ToolRun $run, string $room): bool

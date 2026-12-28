@@ -21,6 +21,7 @@ use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -50,7 +51,7 @@ use Tests\Support\Rules;
 /** Dohoda „nikdy nezahajuj“, která zprávu oblasti `$area` pro zákazníka `$person` zakazuje, jako její věta, nebo `null`. */
 function forbiddingSentence(Company $company, string $person, ?string $area): ?string
 {
-    return CompanyContext::run($company->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($person), $area)?->sentence);
+    return CompanyContext::run($company->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Rules::customer($person)), $area)?->sentence);
 }
 
 it('dohoda s oblastí i bez ní se uloží; oblast null je dohoda bez oblasti', function (array $params, array $stored) {

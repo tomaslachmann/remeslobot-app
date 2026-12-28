@@ -94,6 +94,12 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $area === null || $area instanceof SignsAutonomy;
     }
 
+    /** Oblast zprávy, kterou parťák zahajuje vlastními slovy ({@see HoldsOwnTexts}), nebo `null`, když ji registr nemá. */
+    public function ownTexts(): ?string
+    {
+        return array_find($this->all(), fn (TemplateArea $area): bool => $area instanceof HoldsOwnTexts)?->name();
+    }
+
     /**
      * Oblast registru se třídou `$class` (téma šablony je třída, {@see MessageTemplate::topic()}), nebo `null`, když ji
      * registr nezná: taková zpráva má téma neznámé a drží ji každý zákaz (review #1408 L1).

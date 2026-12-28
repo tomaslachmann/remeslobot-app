@@ -13,7 +13,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use LogicException;
 
 /**
@@ -39,7 +39,7 @@ final readonly class Agreements
 
     public function overview(Actor $actor): AgreementsOverview
     {
-        $firm = new RuleTarget;
+        $firm = app(RuleTargets::class)->company();
         // Dohody, které přehled samostatnosti skutečně ukazuje, se v pravidlech neopakují; ostatní (i pro zákazníky) ano.
         $levels = $this->autonomy->overviewWithVersions($firm);
         $shown = array_column($levels, 'version_id');

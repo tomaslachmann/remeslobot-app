@@ -15,7 +15,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 
 /**
  * Zakázka (i bez vlastní místnosti): stav, zákazník a jeho místnost, ve které se o zakázce mluví
@@ -24,7 +24,7 @@ use App\Domain\Rules\RuleTarget;
  */
 final readonly class JobDossier implements DossierSubject
 {
-    public function __construct(private JobsUnderReview $reviews) {}
+    public function __construct(private JobsUnderReview $reviews, private RuleTargets $targets) {}
 
     public function name(): string
     {
@@ -59,7 +59,7 @@ final readonly class JobDossier implements DossierSubject
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
             'proposal_subject' => new SubjectRef(JobSubject::NAME, $job->id),
             'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],
-            'rule_target' => RuleTarget::forCustomer($customer, $job->id),
+            'rule_target' => $this->targets->of(Job::ref($job->id)),
         ];
     }
 }

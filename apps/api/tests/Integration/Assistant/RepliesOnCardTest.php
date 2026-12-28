@@ -21,7 +21,6 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesKind;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -122,7 +121,7 @@ it('výchozí dohoda nové firmy i firma bez dohody: odpověď odejde sama, bez 
     shownReplyTurn($this);
     Outbound::dispatch('2026-11-09 10:02');
 
-    expect(Rules::inEffect($this->company, CustomerRepliesKind::NAME, new RuleTarget)?->params)->toBe($defaults ? ['show_first' => false] : null)
+    expect(Rules::inEffect($this->company, CustomerRepliesKind::NAME)?->params)->toBe($defaults ? ['show_first' => false] : null)
         ->and(Turns::steps($this->company))->toContain('gate_decision:execute')
         ->and(shownCards($this))->toBe([])
         ->and(shownOutbound($this))->toHaveCount(1)

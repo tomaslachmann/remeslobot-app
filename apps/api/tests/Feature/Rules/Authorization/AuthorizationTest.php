@@ -3,6 +3,7 @@
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\GrantReplacesSignature;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Company\Company;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
@@ -55,7 +56,7 @@ function authorizationDecide(Company $company, Act $act): Decision
 /** @return list<array{?string, string, ?string}> co dohoda říká, její věta a člověk */
 function authorizationReasons(Decision $decision): array
 {
-    return array_map(fn (Reason $reason): array => [$reason->says?->name, $reason->rule->sentence, $reason->personId], $decision->reasons);
+    return array_map(fn (Reason $reason): array => [$reason->says?->name, $reason->rule->sentence, Rules::person($reason)], $decision->reasons);
 }
 
 beforeEach(function () {
@@ -64,7 +65,7 @@ beforeEach(function () {
 });
 
 it('bez dohody se Bára zeptá a řemeslník se o úkonu dozví', function () {
-    $decision = authorizationDecide($this->company, Act::ofArea('appointments', $this->novak));
+    $decision = authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak));
 
     expect([$decision->execution, $decision->inform, $decision->reasons])->toBe([Execution::RequireApproval, Inform::Alert, []])
         ->and($decision->allowed())->toBeFalse();
@@ -73,7 +74,7 @@ it('bez dohody se Bára zeptá a řemeslník se o úkonu dozví', function () {
 it('úkon z brány povolí dohoda o samostatnosti a jmenuje se v důvodech; řemeslník se o něm dozví', function () {
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
-    $decision = authorizationDecide($this->company, Act::ofArea('appointments', $this->novak));
+    $decision = authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, Inform::Alert])
         ->and(authorizationReasons($decision))->toBe([['Allow', 'Ve věcech o termínech jednej sama.', $this->novak]]);
@@ -85,7 +86,7 @@ it('samostatnost o informování nemluví: zprávu, kterou Bára zahájila sama,
         Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => $mode, 'about' => 'quote_follow_ups', 'initiated_only' => true]);
     }
 
-    $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', null, false, $this->novak));
+    $decision = authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', null, false, $this->novak));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, $inform])
         ->and(array_column(authorizationReasons($decision), 0))->toBe($mode === null ? ['Allow'] : ['Allow', null]);
@@ -96,19 +97,19 @@ it('konkrétnější „zeptej se“ u člověka přebije povolení firmy a dův
     Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
-    $decision = authorizationDecide($this->company, Act::ofArea('appointments', $this->novak));
+    $decision = authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak));
 
     expect($decision->execution)->toBe(Execution::RequireApproval)
         ->and(authorizationReasons($decision))->toBe([['RequireApproval', 'Ve věcech o termínech se nejdřív zeptej.', $this->novak]])
         ->and($decision->reason(Execution::RequireApproval)?->rule->scopeType)->toBe('person')
-        ->and(authorizationDecide($this->company, Act::ofArea('appointments', $other))->allowed())->toBeTrue();
+        ->and(authorizationDecide($this->company, Rules::ofArea('appointments', $other))->allowed())->toBeTrue();
 });
 
 it('úkon s podpisem nepovolí dohoda, kterou řemeslník nepodepsal', function () {
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
-    expect(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak, needsSignedAgreement: true)))->toEqual(Decision::withoutAgreement())
-        ->and(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak))->allowed())->toBeTrue();
+    expect(authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak, needsSignedAgreement: true)))->toEqual(Decision::withoutAgreement())
+        ->and(authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak))->allowed())->toBeTrue();
 });
 
 it('brána: úkon s podpisem, který povolení smí nahradit, pustí jen podepsaná dohoda; bez firmy a bez oblasti nic', function () {
@@ -128,17 +129,17 @@ it('brána: úkon s podpisem, který povolení smí nahradit, pustí jen podepsa
     $gate = app(TypeAuthorization::class);
     $assistant = Actor::assistant($this->company->id);
 
-    expect($gate->granted($assistant, HoldAppointment::class, $this->novak))->toBeTrue()
-        ->and($gate->granted($assistant, $signed::class, $this->novak))->toBeFalse()
-        ->and($gate->decide($assistant, $signed::class, $this->novak))->toEqual(Decision::withoutAgreement())
-        ->and($gate->granted(Actor::user((string) Str::uuid7()), HoldAppointment::class, $this->novak))->toBeFalse()
-        ->and($gate->granted($assistant, ChangePriceListItemPrice::class, $this->novak))->toBeFalse();
+    expect($gate->granted($assistant, HoldAppointment::class, RiskPolicy::concerning($this->novak)))->toBeTrue()
+        ->and($gate->granted($assistant, $signed::class, RiskPolicy::concerning($this->novak)))->toBeFalse()
+        ->and($gate->decide($assistant, $signed::class, RiskPolicy::concerning($this->novak)))->toEqual(Decision::withoutAgreement())
+        ->and($gate->granted(Actor::user((string) Str::uuid7()), HoldAppointment::class, RiskPolicy::concerning($this->novak)))->toBeFalse()
+        ->and($gate->granted($assistant, ChangePriceListItemPrice::class, RiskPolicy::concerning($this->novak)))->toBeFalse();
 });
 
 it('zákaz „nikdy nezahajuj“ zakáže zahájenou zprávu svého tématu; téma, které označil model, drží každý zákaz', function (?string $topic, bool $trusted, bool $denied) {
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
-    $decision = authorizationDecide($this->company, Act::initiatedMessage(null, $topic, $trusted, $this->novak));
+    $decision = authorizationDecide($this->company, Rules::initiatedMessage(null, $topic, $trusted, $this->novak));
 
     expect($decision->execution)->toBe($denied ? Execution::Deny : Execution::Allow)
         ->and(authorizationReasons($decision))->toBe($denied ? [['Deny', 'Sama nezahajuj zprávy o penězích.', $this->novak]] : []);
@@ -154,7 +155,7 @@ it('zákaz a povolení se potkají: platí přísnější a důvody jmenují ob�
     Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'quote_follow_ups', 'initiated_only' => true]);
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
 
-    $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
+    $decision = authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::Deny, Inform::Log])
         ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'Allow', null])
@@ -167,43 +168,43 @@ it('zákaz je přísnější než „zeptej se“: zahájená zpráva se zákaze
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
-    $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
+    $decision = authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
 
     expect($decision->execution)->toBe(Execution::Deny)
         ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'RequireApproval'])
-        ->and(authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $other))->execution)->toBe(Execution::RequireApproval);
+        ->and(authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $other))->execution)->toBe(Execution::RequireApproval);
 });
 
 it('úkon bez oblasti, o kterém žádná dohoda nemluví, smí proběhnout: odpověď zákazníkovi i zpráva, která už čeká', function () {
-    $reply = authorizationDecide($this->company, Act::reply($this->novak));
-    $queued = authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak));
+    $reply = authorizationDecide($this->company, Rules::reply($this->novak));
+    $queued = authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak));
 
     expect([$reply->execution, $reply->reasons])->toBe([Execution::Allow, []])
         ->and([$queued->execution, $queued->reasons])->toBe([Execution::Allow, []])
-        ->and(authorizationDecide($this->company, Act::initiatedMessage('appointments', 'appointments', true, $this->novak))->execution)->toBe(Execution::RequireApproval);
+        ->and(authorizationDecide($this->company, Rules::initiatedMessage('appointments', 'appointments', true, $this->novak))->execution)->toBe(Execution::RequireApproval);
 });
 
 it('zákaz na zakázce drží zahájenou zprávu o ní, zprávu bez zakázky ne', function () {
     $job = Jobs::create($this->company, $this->novak);
     Rules::agree($this->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => true]);
 
-    expect(authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak, jobId: $job))->reason(Execution::Deny)?->rule->scopeType)->toBe('job')
-        ->and(authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak))->reasons)->toBe([]);
+    expect(authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak, jobId: $job))->reason(Execution::Deny)?->rule->scopeType)->toBe('job')
+        ->and(authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak))->reasons)->toBe([]);
 });
 
 it('zákaz u dalšího dotčeného člověka zprávu zakáže a důvod říká, komu patří', function () {
     $contact = People::create($this->company, 'Eva Nováková', '+420601000003');
     Rules::agree($this->company, 'never_initiate', 'person', $contact, Rules::COMPOSED, ['forbids' => true]);
 
-    $decision = authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak, [$contact]));
-    $alone = authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak));
+    $decision = authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak, [$contact]));
+    $alone = authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak));
 
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
 
     expect($decision->execution)->toBe(Execution::Deny)
-        ->and($decision->reason(Execution::Deny)?->personId)->toBe($contact)
+        ->and($decision->reason(Execution::Deny)?->target->scopesOf('person')[0])->toBe($contact)
         // Zákaz mají oba: důvod patří příjemci, který je v pořadí úkonu první.
-        ->and(authorizationDecide($this->company, Act::initiatedMessage(null, 'appointments', true, $this->novak, [$contact]))->reason(Execution::Deny)?->personId)->toBe($contact)
+        ->and(authorizationDecide($this->company, Rules::initiatedMessage(null, 'appointments', true, $this->novak, [$contact]))->reason(Execution::Deny)?->target->scopesOf('person')[0])->toBe($contact)
         ->and($alone->reasons)->toBe([]);
 });
 
@@ -212,20 +213,20 @@ it('odpověď zákazníkovi chce řemeslník nejdřív vidět jen podle dohody o
     Rules::agree($this->company, 'customer_replies', 'person', $this->novak, Rules::COMPOSED, ['show_first' => true]);
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
-    $shown = authorizationDecide($this->company, Act::reply($this->novak));
-    $straight = authorizationDecide($this->company, Act::reply($other));
+    $shown = authorizationDecide($this->company, Rules::reply($this->novak));
+    $straight = authorizationDecide($this->company, Rules::reply($other));
 
     expect($shown->execution)->toBe(Execution::RequireApproval)
-        ->and($shown->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
+        ->and($shown->reason(Execution::RequireApproval)?->target->scopesOf('person')[0])->toBe($this->novak)
         ->and($shown->reason(Execution::RequireApproval)?->rule->kind)->toBe('customer_replies')
         ->and($straight->execution)->toBe(Execution::Allow)
         ->and(authorizationReasons($straight))->toBe([['Allow', $straight->reasons[0]->rule->sentence, $other]])
         ->and($straight->reasons[0]->rule->scopeType)->toBe('company')
-        ->and(authorizationDecide($this->company, Act::reply($other, [$this->novak]))->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
+        ->and(authorizationDecide($this->company, Rules::reply($other, [$this->novak]))->reason(Execution::RequireApproval)?->target->scopesOf('person')[0])->toBe($this->novak)
         // „Rovnou“ u příjemce nepřebije „napřed ukaž“ u zákazníka.
-        ->and(authorizationDecide($this->company, Act::reply($this->novak, [$other]))->reason(Execution::RequireApproval)?->personId)->toBe($this->novak)
-        ->and(authorizationDecide($this->company, Act::reply($this->novak, [$other]))->execution)->toBe(Execution::RequireApproval)
-        ->and(authorizationDecide($this->company, Act::reply(null))->execution)->toBe(Execution::Allow);
+        ->and(authorizationDecide($this->company, Rules::reply($this->novak, [$other]))->reason(Execution::RequireApproval)?->target->scopesOf('person')[0])->toBe($this->novak)
+        ->and(authorizationDecide($this->company, Rules::reply($this->novak, [$other]))->execution)->toBe(Execution::RequireApproval)
+        ->and(authorizationDecide($this->company, Rules::reply(null))->execution)->toBe(Execution::Allow);
 });
 
 it('každý druh mluví jen o svém úkonu: zákaz zpráv ani dohoda o odpovědích nerozhodují o úkonu z brány', function () {
@@ -233,7 +234,7 @@ it('každý druh mluví jen o svém úkonu: zákaz zpráv ani dohoda o odpověd�
     Rules::agree($this->company, 'customer_replies', 'person', $this->novak, Rules::COMPOSED, ['show_first' => true]);
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
-    expect(array_column(authorizationReasons(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak))), 0))->toBe(['Allow'])
-        ->and(array_column(authorizationReasons(authorizationDecide($this->company, Act::reply($this->novak))), 0))->toBe(['RequireApproval'])
-        ->and(array_column(authorizationReasons(authorizationDecide($this->company, Act::initiatedMessage(null, null, false, $this->novak))), 0))->toBe(['Deny']);
+    expect(array_column(authorizationReasons(authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak))), 0))->toBe(['Allow'])
+        ->and(array_column(authorizationReasons(authorizationDecide($this->company, Rules::reply($this->novak))), 0))->toBe(['RequireApproval'])
+        ->and(array_column(authorizationReasons(authorizationDecide($this->company, Rules::initiatedMessage(null, null, false, $this->novak))), 0))->toBe(['Deny']);
 });

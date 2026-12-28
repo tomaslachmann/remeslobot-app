@@ -8,17 +8,31 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Actions\Targets\Certainty;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\EntityRef;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
-use App\Domain\People\Roles\PersonRole;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\Decision;
+use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Reason;
+use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +152,20 @@ final class Rules
         return $id;
     }
 
+    /**
+     * Platná dohoda zapsaná rovnou do databáze: na rozsahu, který druh řemeslníkovi zatím nenabízí (samostatnost na
+     * zakázce) nebo který přidal test. Rozhodování čte dohody z databáze a o nabídce druhu neví.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public static function written(Company $company, string $kind, string $scopeType, string $scopeId, array $params): string
+    {
+        $row = [...self::row($company, self::identity($company), $kind, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scopeType, $scopeId), 'params' => json_encode($params)];
+        self::run($company, new InsertRow('rule_versions', $row));
+
+        return $row['id'];
+    }
+
     /** Akce za firmu (systém), třeba testovací zápis řádku. */
     public static function run(Company $company, Action $action): Result
     {
@@ -168,9 +196,73 @@ final class Rules
     }
 
     /** Cíl dohody: zákazník firmy. */
-    public static function customer(string $personId): RuleTarget
+    public static function customer(string $personId): EntityRef
     {
-        return new RuleTarget($personId, roles: [PersonRole::Customer]);
+        return Person::ref($personId);
+    }
+
+    /** Cíl dohod entity `$of` ve firmě; bez entity jen firma. */
+    public static function target(Company $company, ?EntityRef $of = null): RuleTarget
+    {
+        return CompanyContext::run($company->id, fn () => app(RuleTargets::class)->of($of));
+    }
+
+    /** Úkon s oblastí, který jen mění stav ve firmě a týká se zákazníka `$customerId` (bez něj jen firmy). */
+    public static function ofArea(string $area, ?string $customerId, bool $needsSignedAgreement = false): Act
+    {
+        return new Act(Effect::Internal, Initiator::Assistant, $area, [], self::people($customerId, []), $needsSignedAgreement);
+    }
+
+    /**
+     * Zpráva, kterou Bára zahajuje sama: zákazníkovi `$customerId`, vedle něj lidem `$others`, o zakázce `$jobId`.
+     *
+     * @param  list<string>  $others
+     */
+    public static function initiatedMessage(?string $area, ?string $topic, bool $topicTrusted, ?string $customerId, array $others = [], ?string $jobId = null, bool $needsSignedAgreement = false, Certainty $certainty = Certainty::Exact, ?Consent $consent = null): Act
+    {
+        return new Act(
+            Effect::Outward,
+            Initiator::Assistant,
+            $area,
+            $topic === null ? [] : [new Topic($topic, $topicTrusted)],
+            [...self::people($customerId, $others, $certainty), ...($jobId === null ? [] : [new Target(Job::ref($jobId), Relation::Subject)])],
+            $needsSignedAgreement,
+            $consent,
+        );
+    }
+
+    /**
+     * Bářina odpověď zákazníkovi.
+     *
+     * @param  list<string>  $others
+     */
+    public static function reply(?string $customerId, array $others = []): Act
+    {
+        return new Act(Effect::Outward, Initiator::Customer, null, [], self::people($customerId, $others));
+    }
+
+    public static function decide(Company $company, Act $act): Decision
+    {
+        return CompanyContext::run($company->id, fn (): Decision => app(Authorization::class)->decide($act));
+    }
+
+    /**
+     * @param  list<string>  $others
+     * @return list<Target>
+     */
+    private static function people(?string $customerId, array $others, Certainty $certainty = Certainty::Exact): array
+    {
+        return array_map(
+            fn (string $id, int $at): Target => new Target(Person::ref($id), $at === 0 ? Relation::Recipient : Relation::Subject, $certainty),
+            $people = [...$others, ...($customerId === null ? [] : [$customerId])],
+            array_keys($people),
+        );
+    }
+
+    /** Člověk, o jehož cíli dohoda v důvodu mluví (u zakázky její zákazník); `null` u cíle bez člověka. */
+    public static function person(Reason $reason): ?string
+    {
+        return $reason->target->scopesOf(Person::ENTITY)[0] ?? null;
     }
 
     public static function tradesman(Company $company): Actor
@@ -178,9 +270,9 @@ final class Rules
         return Actor::tradesman($company->id, (string) Str::uuid7());
     }
 
-    public static function inEffect(Company $company, string $kind, RuleTarget $target, ?CarbonInterface $at = null): ?RuleInEffect
+    public static function inEffect(Company $company, string $kind, ?EntityRef $of = null, ?CarbonInterface $at = null): ?RuleInEffect
     {
-        return CompanyContext::run($company->id, fn () => app(RulesInEffect::class)->of($kind, $target, $at));
+        return CompanyContext::run($company->id, fn () => app(RulesInEffect::class)->of($kind, app(RuleTargets::class)->of($of), $at));
     }
 
     /**
@@ -188,11 +280,11 @@ final class Rules
      *
      * @return list<array{0: string|null, 1: string, 2: string}>
      */
-    public static function allInEffect(Company $company, string $kind, RuleTarget $target): array
+    public static function allInEffect(Company $company, string $kind, ?EntityRef $of = null): array
     {
         return CompanyContext::run($company->id, fn () => array_map(
             fn (RuleInEffect $rule) => [$rule->scopeType, $rule->sentence, $rule->source->value],
-            app(RulesInEffect::class)->all($kind, $target),
+            app(RulesInEffect::class)->all($kind, app(RuleTargets::class)->of($of)),
         ));
     }
 

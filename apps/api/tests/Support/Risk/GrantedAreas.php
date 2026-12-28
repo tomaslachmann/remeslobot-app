@@ -4,7 +4,10 @@ namespace Tests\Support\Risk;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
+use App\Domain\People\Person;
+use App\Domain\Rules\ScopeCustomer;
 
 /**
  * Povolení oblastí v testu místo samostatnosti (#58) a dohod (#194): `$granted` řekne, jestli
@@ -40,8 +43,11 @@ final class GrantedAreas implements AreaPermissions
         app()->bind(AreaPermissions::class, self::class);
     }
 
-    public function granted(Actor $actor, string $type, ?string $personId): bool
+    public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
     {
+        // Zákazník, o kterém brána rozhoduje: člověk mezi cíli úkonu, u jiného cíle (zakázka) jeho zákazník z databáze.
+        $target = $targets[0] ?? null;
+        $personId = $target === null || $target->entity->type === Person::ENTITY ? $target?->entity->id : app(ScopeCustomer::class)->of($target->entity->type, $target->entity->id);
         if ($type === InitiatedText::class) {
             return self::$messages;
         }

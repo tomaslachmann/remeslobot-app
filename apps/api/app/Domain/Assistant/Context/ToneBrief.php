@@ -6,7 +6,7 @@ use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\Kinds\Tone\ToneRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -35,12 +35,12 @@ final readonly class ToneBrief
     /** Pokyn za dohodou pro člověka subjektu, která přebije tón firmy. */
     public const string FOLLOW_PERSON = 'Platí místo tónu firmy: piš mu tak, jak to řemeslník chce.';
 
-    public function __construct(private RulesInEffect $rules, private ToneRules $tones) {}
+    public function __construct(private RulesInEffect $rules, private ToneRules $tones, private RuleTargets $targets) {}
 
     /** Vrstva 4: tón firmy, který platí pro každého zákazníka bez vlastní dohody. */
     public function company(CarbonImmutable $at): string
     {
-        $tone = $this->rules->of(ToneKind::NAME, new RuleTarget, $at) ?? throw new LogicException('Druh tone nemá výchozí větu.');
+        $tone = $this->rules->of(ToneKind::NAME, $this->targets->company(), $at) ?? throw new LogicException('Druh tone nemá výchozí větu.');
 
         return self::HEADING.' ('.$tone->source->label().'): '.$tone->source->cite($tone->sentence, self::FOLLOW_COMPANY);
     }

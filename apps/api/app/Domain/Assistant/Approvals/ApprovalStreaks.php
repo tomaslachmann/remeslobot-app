@@ -19,6 +19,7 @@ use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
@@ -59,7 +60,7 @@ final readonly class ApprovalStreaks
     /** O tolik sekund se smí rozejít hodiny databáze (`withdrawn_at`) a aplikace (`created_at`), obojí na celé sekundy. */
     private const int CLOCK_SKEW = 5;
 
-    public function __construct(private SettledCards $cards, private RuleKinds $kinds, private RulesInEffect $rules, private ScopeTypes $scopes) {}
+    public function __construct(private SettledCards $cards, private RuleKinds $kinds, private RulesInEffect $rules, private ScopeTypes $scopes, private RuleTargets $targets) {}
 
     /**
      * Řady, o které se dá opřít nabídka: druh dohody doložitelný schváleními, oblast a rozsah (celá firma, zákazník
@@ -138,7 +139,7 @@ final readonly class ApprovalStreaks
         foreach ($decided as $decision) {
             [$target, $specificity, $changed] = $seen['customers']["{$kind->name()}:{$area}:{$decision['person']}"] ??= $this->governed($kind, $area, $decision['person'], $changes);
             $settled = $decision['card']->settled_at;
-            if (! $scope->covers($scopeId, $target) || $specificity > $scope->specificity()) {
+            if (! $target->covers($scope->name(), $scopeId) || $specificity > $scope->specificity()) {
                 continue; // zákazník mimo rozsah, nebo ho v oblasti řídí konkrétnější dohoda
             }
             if (! $decision['approved']) {
@@ -163,9 +164,9 @@ final readonly class ApprovalStreaks
      */
     private function governed(RuleKind $kind, string $area, ?string $person, array $changes): array
     {
-        $target = $person === null ? new RuleTarget : RuleTarget::forCustomer(Person::query()->with('roles')->find($person));
+        $target = $this->targets->of($person === null ? null : Person::ref($person));
         $rule = AreaAgreements::onTopic($this->rules->layered($kind->name(), $target), $area);
-        $covering = array_filter($changes, fn (array $change) => $this->scopes->get($change['scope_type'])->covers($change['scope_id'], $target));
+        $covering = array_filter($changes, fn (array $change) => $target->covers($change['scope_type'], $change['scope_id']));
 
         return [$target, $rule?->scopeType === null ? -1 : $this->scopes->get($rule->scopeType)->specificity(), $covering === [] ? null : max(array_column($covering, 'at'))];
     }

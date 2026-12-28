@@ -7,6 +7,7 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
@@ -24,6 +25,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -32,6 +34,7 @@ use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -185,7 +188,7 @@ it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po s
 it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samostatností ve všem', function (string $type, Closure $person, bool $granted) {
     autonomyAgreed($this->scene, 'act');
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, $person($this->scene)))->toBe($granted);
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, RiskPolicy::concerning($person($this->scene))))->toBe($granted);
 })->with([
     'podržení termínu zákazníka' => [HoldAppointment::class, fn (Appointments $scene) => $scene->customerId, true],
     'podržení bez zákazníka: dohoda firmy' => [HoldAppointment::class, fn () => null, true],
@@ -202,8 +205,8 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
 it('akce bez zákazníka: dohoda jen pro zákazníka povolení nedá', function () {
     autonomyAgreed($this->scene, 'act', 'appointments', 'person', $this->scene->customerId);
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, null))->toBeFalse()
-        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning(null)))->toBeFalse()
+        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning($this->scene->customerId)))->toBeTrue();
 });
 
 it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z podepsané dohody (review #1804 S2)', function () {
@@ -221,8 +224,8 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
         }
     };
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $signed::class, $this->scene->customerId))->toBeFalse()
-        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $signed::class, RiskPolicy::concerning($this->scene->customerId)))->toBeFalse()
+        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning($this->scene->customerId)))->toBeTrue();
 });
 
 it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
@@ -232,7 +235,7 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
     $allowed = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->forModel($target)['autonomy']);
 
-    $withVersions = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget));
+    $withVersions = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(app(RuleTargets::class)->company()));
 
     // Oblast bez dohody nemá ID verze, ostatní ano.
     expect($withVersions[0]['version_id'])->not->toBeNull()
@@ -253,25 +256,27 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
             ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ])
         // Model dostane jen, co smí sama; „zeptej se“ (ani jen u zákazníka) v tom není (#56).
-        ->and($allowed(new RuleTarget))->toBe([
+        ->and($allowed(Rules::target($this->scene->company)))->toBe([
             ['area' => 'appointments', 'level' => 'act'],
             ['area' => 'money', 'level' => 'act'],
             ['area' => 'invoice_facts', 'level' => 'act'],
             ['area' => 'quote_follow_ups', 'level' => 'act'],
         ])
-        ->and($allowed(Rules::customer($this->scene->customerId)))->toBe([]);
+        ->and($allowed(Rules::target($this->scene->company, Rules::customer($this->scene->customerId))))->toBe([]);
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
 // O zprávě vlastními slovy zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“. Dohody o zprávách a o tématu mimo ně
 // (termíny, nabídky, peníze) se kříží, konkrétnější z nich není žádná: platí přísnější (orchestrátor 14. 12. 2026).
-it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější', function (array $levels, ?string $expected, string $topic = 'quote_follow_ups') {
+// Dohoda „ve všem“ se s dohodou o zprávách nekříží, je obecnější (zakladatel 27. 12. 2026 k „ve všem se ptej“ a „zprávy
+// piš sama“ u zprávy o penězích: „Zprávy piš sama (Recommended)“).
+it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější, „ve všem“ je obecnější', function (array $levels, ?string $expected, string $topic = 'quote_follow_ups') {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
     }
 
-    $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, initiatedMessage: true, topic: $topic);
+    $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, RiskPolicy::concerning($this->scene->customerId), Effect::Outward, $topic === null ? [] : [new Topic($topic, trusted: false)]);
 
     expect(($decision->reasons[0] ?? null)?->rule->params['level'])->toBe($expected)
         ->and($decision->allowed())->toBe($expected === 'act')
@@ -292,9 +297,10 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     'text o penězích, peníze „zeptej se“' => [['messages' => 'act', 'money' => 'ask'], 'ask', 'money'],
     'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'act', 'messages' => 'ask'], 'ask', 'message_receipts'],
     'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'act'], 'act', 'message_receipts'],
-    // Kříží se i s „ve všem“ a s chybějící dohodou o zprávách (zakladatel 26. 12. 2026: rozpor řekne řemeslníkovi, bez karty nic).
-    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'act'], 'ask', 'appointments'],
-    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'act'], 'ask', 'money'],
+    // „Ve všem“ je obecnější než dohoda o zprávách: rozhodne dohoda o zprávách, ať je text o čemkoli (#2537).
+    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'act'], 'act', 'appointments'],
+    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'act'], 'act', 'money'],
+    've všem „sama“, potom zprávy „zeptej se“, text o penězích' => [['' => 'act', 'messages' => 'ask'], 'ask', 'money'],
     've všem „zeptej se“, potom zprávy „sama“, text o ostatním' => [['' => 'ask', 'messages' => 'act'], 'act', 'messages'],
     've všem „zeptej se“, potom zprávy „sama“, potvrzení přijetí' => [['' => 'ask', 'messages' => 'act'], 'act', 'message_receipts'],
     've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'act'], 'ask', 'appointments'],
@@ -320,23 +326,24 @@ function autonomyLayered(AutonomyKind $kind, array $layers, RuleInEffect $new): 
 }
 
 /**
- * Úroveň, kterou by o zprávě vlastními slovy s tématem `$topic` dalo pravidlo před #56: přísnější z první dohody o zprávách
- * a z první dohody o tématu, bez dohody o zprávách nic. Zapsané tady znovu, ať ho změna kódu nezmění s sebou.
+ * Úroveň, kterou o zprávě vlastními slovy s tématem `$topic` dá pravidlo: přísnější z první dohody o zprávách a z první
+ * dohody o tématu, bez dohody o zprávách nic. Dohoda o tématu „ve všem“ se s dohodou o zprávách nekříží a nepočítá se
+ * (#2537). Zapsané tady znovu, ať ho změna kódu nezmění s sebou.
  *
  * @param  list<RuleInEffect>  $layers
  */
 function autonomyStrictest(array $layers, string $topic): ?string
 {
     $wider = ['quote_follow_ups' => 'money', 'message_receipts' => 'messages'];
-    $level = function (array $areas) use ($layers): ?int {
-        $rule = array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
+    $first = fn (array $areas): ?RuleInEffect => array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
+    $level = fn (RuleInEffect $rule): int => (int) array_search($rule->params['level'], ['ask', 'act'], true);
+    $own = $first(['messages']);
+    $spoken = $first([$topic, $wider[$topic] ?? $topic]);
+    if ($own === null) {
+        return null;
+    }
 
-        return $rule === null ? null : array_search($rule->params['level'], ['ask', 'act'], true);
-    };
-    $own = $level(['messages']);
-    $spoken = $level([$topic, $wider[$topic] ?? $topic]);
-
-    return $own === null ? null : ['ask', 'act'][min($own, $spoken ?? $own)];
+    return ['ask', 'act'][$spoken === null || ($spoken->params['topic'] ?? null) === null ? $level($own) : min($level($own), $level($spoken))];
 }
 
 /** Kde `governing()` dá pro vrstvy `$layers` něco jiného než {@see autonomyStrictest()}, ač nerozhoduje užší oblast zpráv. @param list<RuleInEffect> $layers @return list<string> */
@@ -356,7 +363,8 @@ function autonomyLooser(array $layers): array
     return $wrong;
 }
 
-// Review #2429 kolo 4: žádná posloupnost dohod nesmí zprávu pustit volněji než přísnější z dohod, které se jí týkají.
+// Review #2429 kolo 4: žádná posloupnost dohod nesmí zprávu pustit volněji než přísnější z dohod, které se jí týkají;
+// od #2537 s výjimkou dohody „ve všem“, kterou přebije přesnější dohoda o zprávách.
 it('vlastní text: v žádné posloupnosti jedné až tří dohod firmy nevyjde nic volnějšího, kromě užší oblasti zpráv', function () {
     $kind = app(AutonomyKind::class);
     $every = [];
@@ -425,5 +433,5 @@ it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (revie
     autonomyAgreed($this->scene, 'act', 'appointments');
     Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($this->scene->customerId, ReplyMode::Silent)));
 
-    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(Rules::customer($this->scene->customerId))))->toBe([]);
+    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(app(RuleTargets::class)->of(Rules::customer($this->scene->customerId)))))->toBe([]);
 });

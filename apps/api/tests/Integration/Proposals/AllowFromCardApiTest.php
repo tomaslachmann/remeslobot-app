@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
@@ -207,7 +208,7 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
 it('zpráva vlastními slovy potvrzená s povolením pro všechny: příště Bára píše sama všem', function () {
     $card = allowMessageCard($this);
     $other = $this->scene->otherCustomer()->customerId;
-    $granted = fn (string $type, string $person): bool => app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), $type, $person);
+    $granted = fn (string $type, string $person): bool => app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), $type, RiskPolicy::concerning($person));
     expect(allowOffered($this, $card))->toHaveCount(2)
         ->and($granted(InitiatedText::class, $other))->toBeFalse();
 
@@ -243,7 +244,7 @@ it('povolení projde i vedle dohody firmy „ve všem se zeptej“', function ()
 
     allowAnswer($this, $card, ['option' => 'confirm', 'allow' => ['area' => 'appointments', 'for' => 'everyone']])->assertOk();
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), HoldAppointment::class, RiskPolicy::concerning($this->scene->customerId)))->toBeTrue();
 });
 
 it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', function (Closure $given, ?string $topic, array $for) {

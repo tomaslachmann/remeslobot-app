@@ -395,6 +395,36 @@ it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který j
         ->and(($this->emails)())->toBe([]);
 });
 
+// Review #2567: přesnější „zeptej se“ přebije obecný zákaz, takže rozhodnutí není zákaz. E-mail, který pustila dohoda, ale
+// po výslovném „zeptej se“ sám odejít nesmí; e-mail, který schválil řemeslník, jeho pozdější dohoda nedrží.
+it('„vždycky se mě zeptej“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function (bool $firmBan) {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('act');
+    ($this->say)();
+    expect(($this->statuses)())->toBe([ProposalStatus::Answered]);
+
+    if ($firmBan) {
+        expect(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
+    }
+    ($this->agree)('ask', scope: 'person', id: $accountant);
+
+    expect(($this->emails)())->toBe([]);
+})->with(['firma mezitím zakázala zahajovat zprávy' => [true], 'jen „zeptej se“ u účetní' => [false]]);
+
+it('e-mail, který schválil řemeslník, pozdější zákaz firmy ani „vždycky se mě zeptej“ u účetní nezastaví', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->say)();
+    expect(Proposals::answer($this->company, $this->scene->workerId, ($this->cards)()[0]->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
+    ($this->agree)('ask', scope: 'person', id: $accountant);
+
+    expect(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
 it('podklady se od přípravy změnily: karta starého balíku se stáhne, sestaví se nový a ten jde poslat', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);

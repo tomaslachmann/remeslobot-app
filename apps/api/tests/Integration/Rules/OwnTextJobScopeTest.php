@@ -32,7 +32,7 @@ use Tests\Support\Rules;
  * | Zpráva | Dohody | Co se stane |
  * |---|---|---|
  * | bez zakázky (14) | zprávy „dej vědět“ (firma), na zakázce Koupelna nepiš | nic neodejde, karta nevznikne, Bára se má zeptat, které zakázky se zpráva týká |
- * | s `job_id` jiné její zakázky | totéž | karta se zněním, důvodem a zakázkou: zakázku Bára jen navrhuje, potvrdí ji řemeslník |
+ * | s `job_id` jiné její zakázky | totéž | karta se zněním, dohodou i s její zakázkou a se zakázkou zprávy („U zakázky Koupelna jsme si řekli: … Píšu o zakázce Kuchyň.“): zakázku Bára jen navrhuje, potvrdí ji řemeslník |
  * | s `job_id` zakázky | žádná dohoda na jiné zakázce | odejde |
  * | s `job_id` zakázky se zákazem | totéž | nic neodejde, zákaz zakázky |
  * | s `job_id` zakázky jiného zákazníka | totéž | chyba volání, nic neodejde |
@@ -228,7 +228,7 @@ it('zprávu kontaktní osobě o zakázce zákazníka, za kterého píše, nástr
         ->and(array_map(fn ($message) => [$message->body, $message->job_id], WriteCustomerScene::sent($this->scene)))->toBe([[OWN_JOB_SCOPE_TEXT, strtolower($this->scene->jobId)]]);
 });
 
-// Review B3 (změna chování proti stavu před #2537, čeká na potvrzení zakladatele): samostatnost se ptá na všechny lidi
+// Review B3 (změna chování proti stavu před #2537; zakladatel 27. 12. 2026: „Karta, jako u zákazů (Recommended)“): samostatnost se ptá na všechny lidi
 // úkonu, tedy i na zákazníka, za kterého příjemkyně píše; dřív rozhodovala jen dohoda příjemce a zákazníka místnosti.
 it('zpráva zákaznici, která je i kontaktní osobou zákazníka s „zeptej se“, jde na kartu s důvodem', function () {
     expect(Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, $this->novakova['person']))->ok())->toBeTrue();

@@ -50,13 +50,24 @@ final readonly class OwnTextCardNote
                 $here[] = $reason;
             }
         }
-        $titles = $named ? Job::query()->whereKey([$jobId, ...array_keys($others)])->pluck('title', 'id') : collect();
+        $titles = $named ? self::titles([$jobId, ...array_keys($others)]) : [];
         $note = $here === [] ? '' : sprintf(self::ASKED, self::sentences($here));
         foreach ($others as $job => $reasons) {
             $note .= sprintf(self::ELSEWHERE, $titles[$job] ?? '', self::sentences($reasons));
         }
 
-        return $note.(isset($titles[$jobId]) ? sprintf($others === [] ? self::JOB : self::ABOUT, $titles[$jobId]) : '');
+        $about = $titles[(string) $jobId] ?? null;
+
+        return $note.($about === null ? '' : sprintf($others === [] ? self::JOB : self::ABOUT, $about));
+    }
+
+    /**
+     * @param  list<string>  $jobIds
+     * @return array<string, string> název zakázky podle jejího ID
+     */
+    private static function titles(array $jobIds): array
+    {
+        return Job::query()->whereKey($jobIds)->get()->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
     }
 
     /** @param  list<Reason>  $reasons */

@@ -9,8 +9,8 @@ use App\Domain\Rules\Authorization\Ruling;
 
 /**
  * Co o úkonu říká dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}, #260): zprávu, kterou Bára zahajuje sama, zakáže;
- * odpovědi, předání ani zprávy řemeslníka se netýká. Pro každý cíl úkonu rozhodne jeho nejkonkrétnější dohoda, která
- * o zprávě mluví ({@see NeverInitiateRules::forbiddingAmong()}).
+ * odpovědi, předání ani zprávy řemeslníka se netýká. Pro každý cíl úkonu předá všechny zákazy, které o zprávě mluví
+ * ({@see NeverInitiateRules::forbiddingAmong()}).
  *
  * Téma, které není z kódu (vlastní text, u kterého ho označila Bára), se nepočítá: takovou zprávu drží zákaz na
  * jakékoli téma (orchestrátor 23. 11. 2026; ADR 0051, invariant 3). Kontrola smíšenou zprávu (termín a k tomu doplatek
@@ -27,8 +27,7 @@ final readonly class NeverInitiateJudge implements Judge
         }
         $reasons = [];
         foreach ($ruling->targets as $target) {
-            $forbidding = $this->rules->forbiddingAmong($ruling->rules(NeverInitiateKind::NAME, $target), $ruling->act->trustedTopics());
-            if ($forbidding !== null) {
+            foreach ($this->rules->forbiddingAmong($ruling->rules(NeverInitiateKind::NAME, $target), $ruling->act->trustedTopics()) as $forbidding) {
                 $reasons[] = new Reason(Execution::Deny, $forbidding, $target);
             }
         }

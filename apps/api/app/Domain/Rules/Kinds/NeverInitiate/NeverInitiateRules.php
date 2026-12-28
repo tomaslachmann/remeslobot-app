@@ -27,27 +27,31 @@ final readonly class NeverInitiateRules
      */
     public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
     {
-        return $this->forbiddingAmong($this->rules->layered(NeverInitiateKind::NAME, $target, $at), $topic === null ? null : [$topic]);
+        return $this->forbiddingAmong($this->rules->layered(NeverInitiateKind::NAME, $target, $at), $topic === null ? null : [$topic])[0] ?? null;
     }
 
     /**
-     * Totéž nad připravenými vrstvami dohod cíle `$layers` (od nejkonkrétnější) pro zprávu s tématy `$topics`: zakázaná
-     * je, když je zakázané kterékoli z nich. Bez témat (`null`) i s tématem mimo seznam oblastí ji drží každý zákaz.
+     * Všechny dohody z připravených vrstev cíle `$layers` (od nejkonkrétnější), které zprávu s tématy `$topics`
+     * zakazují: za každé téma ta, která o něm rozhoduje. Bez témat (`null`) i s tématem mimo seznam oblastí ji drží
+     * zákaz kterékoli oblasti. Vrací všechny, ne první: který z nich platí vedle dohod jiných druhů, skládá
+     * `Authorization`, a obecný zákaz, který tam prohraje, nesmí zakrýt užší.
      *
      * @param  list<RuleInEffect>  $layers
      * @param  non-empty-list<string>|null  $topics
+     * @return list<RuleInEffect>
      */
-    public function forbiddingAmong(array $layers, ?array $topics): ?RuleInEffect
+    public function forbiddingAmong(array $layers, ?array $topics): array
     {
         $known = $topics !== null && array_all($topics, fn (string $topic): bool => in_array($topic, $this->areas->names(), true));
+        $forbidding = [];
         foreach ($known ? $topics : $this->areas->names() as $candidate) {
             $rule = AreaAgreements::onTopics($layers, $this->areas->covering($candidate));
             if ($rule !== null && $rule->params['forbids'] === true) {
-                return $rule;
+                $forbidding[$rule->versionId] = $rule;
             }
         }
 
-        return null;
+        return array_values($forbidding);
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rules\Actions\EndRule;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -17,6 +18,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -222,4 +224,34 @@ it('zpráva zákaznici, která je i kontaktní osobou zákazníka s „zeptej se
     expect(($this->bodies)())->toBe([])
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->payload['text'])->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
+});
+
+// Povolení musí pokrýt všechny lidi úkonu: dohoda jen u příjemkyně zprávu nepustí, když píše i za zákazníka bez dohody.
+it('povolení jen u příjemkyně, která píše i za jiného zákazníka, zprávu samo nepustí: jde na kartu', function () {
+    expect(Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, $this->novakova['person']))->ok())->toBeTrue();
+    expect(CompanyActions::run($this->scene->company, new EndRule($this->default), actor: Rules::tradesman($this->scene->company))->ok())->toBeTrue();
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', 'person', $this->novakova['person'], Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
+
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky.', [($this->write)(null), Reply::withText('Připravila jsem ti ji.')]);
+    WriteCustomerScene::drain();
+
+    $cards = ($this->approvals)();
+    expect(($this->bodies)())->toBe([])
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->payload['text'])->toEndWith('Napsala bych takhle. Můžu to poslat?');
+});
+
+// Schválení karty rozhoduje nad lidmi zprávy jako nástroj: fronta by zákaz zákazníka, za kterého příjemkyně píše, neviděla.
+it('schválení karty nic nepustí, když mezitím přibyl zákaz u zákazníka, za kterého příjemkyně píše', function () {
+    expect(Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, $this->novakova['person']))->ok())->toBeTrue();
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky.', [($this->write)(null), Reply::withText('Připravila jsem ti ji.')]);
+    WriteCustomerScene::drain();
+    [$card] = ($this->approvals)();
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]));
+
+    $approved = ($this->approve)($card);
+
+    expect($approved->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->bodies)())->toBe([]);
 });

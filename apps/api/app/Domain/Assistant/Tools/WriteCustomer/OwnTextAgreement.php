@@ -63,19 +63,20 @@ final readonly class OwnTextAgreement
             && ($decision->reason(Execution::RequireApproval) !== null || ! array_all([...$act->others, $act->customerId], fn (?string $each): bool => $this->permissions->granted($run->actor(), InitiatedText::class, $each)));
         $proposed = $job !== null && ($target['job_proposed'] ?? false) && $decision->execution !== Execution::Deny;
 
-        return new OwnTextRuling($decision, $asks, $proposed ? $this->decision($run, $room, $replyTo, $topic, null, InitiatedText::class) : null, $relays, $act->others);
+        return new OwnTextRuling($decision, $asks, $proposed ? $this->decision($run, $room, $replyTo, $topic, null, InitiatedText::class) : null, $act->others);
     }
 
     /**
      * Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohody říkají
-     * jinak ({@see Decision::$inform}); ptá se nad týmž úkonem jako {@see self::ruling()}. `$type` je typ, jehož oblast
+     * jinak ({@see Decision::$inform}); ptá se nad úkonem se všemi lidmi zprávy jako {@see self::ruling()}, zakázku informování
+     * nečte. `$type` je typ, jehož oblast
      * rozhoduje: vlastní text, nebo oblast šablony (připomenutí nabídky, #56).
      *
      * @param  class-string  $type
      */
-    public function notifies(ToolRun $run, string $room, ?string $personId, ?string $topic, string $type = InitiatedText::class, ?string $jobId = null): bool
+    public function notifies(ToolRun $run, string $room, ?string $personId, ?string $topic, string $type = InitiatedText::class): bool
     {
-        return ! $this->relaysMember($run, $room) && $this->decision($run, $room, $this->thread->inputOf($room, $personId), $topic, $jobId, $type)->inform === Inform::Alert;
+        return ! $this->relaysMember($run, $room) && $this->decision($run, $room, $this->thread->inputOf($room, $personId), $topic, null, $type)->inform === Inform::Alert;
     }
 
     /**

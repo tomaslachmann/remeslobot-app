@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\InitiatedMessage\Writing;
 
 use App\Domain\Rules\Authorization\Decision;
-use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
 
 /**
@@ -20,12 +19,10 @@ final readonly class OwnTextRuling
     public function __construct(
         /** Rozhodnutí o zprávě s její zakázkou; zprávu bez zakázky drží dohody všech otevřených zakázek zákazníka. */
         public Decision $decision,
-        /** Ptá se Bára kvůli tomuhle rozhodnutí (dohoda „zeptej se“, nebo žádná a port brány zprávu nepustil)? */
+        /** Ptá se Bára kvůli tomuhle rozhodnutí (dohoda „zeptej se“, nebo žádná a port brány zprávu nepustil)? Předání slov člena z jeho odpovědi „zeptej se“ nedrží. */
         public bool $asks,
         /** Rozhodnutí o téže zprávě, kdyby se nevědělo, které zakázky se týká; `null`, když zakázku nemá nebo ji dal kód. */
         public ?Decision $unconfirmed,
-        /** Předává tah slova člena z jeho odpovědi? Pak ho „zeptej se“ nedrží, zákaz ano. */
-        private bool $relaysMember,
         /** @var list<string> Lidé zprávy vedle člověka místnosti (`StopPeople::ofText()`), jak je nesl posouzený úkon. */
         public array $others = [],
     ) {}
@@ -33,7 +30,7 @@ final readonly class OwnTextRuling
     /** Potvrzuje řemeslník zakázku, kterou Bára navrhla: jsou s ní dohody mírnější než bez ní? */
     public function confirmsJob(): bool
     {
-        return $this->unconfirmed !== null && $this->holding($this->unconfirmed)->stricterThan($this->holding($this->decision));
+        return $this->unconfirmed !== null && $this->unconfirmed->execution->stricterThan($this->decision->execution);
     }
 
     /** Potřebuje zpráva souhlas řemeslníka? Zákaz kartu nemá, čte ho pojistka modulu psaní. */
@@ -63,11 +60,5 @@ final readonly class OwnTextRuling
         $deciding = fn (Decision $decision): array => array_filter($decision->reasons, fn (Reason $reason): bool => $reason->says === $decision->execution && ! $reason->overruled);
 
         return [...($this->asks ? $deciding($this->decision) : []), ...($this->unconfirmed !== null && $this->confirmsJob() ? $deciding($this->unconfirmed) : [])];
-    }
-
-    /** Čím rozhodnutí zprávu drží: předání slov člena „zeptej se“ nedrží. */
-    private function holding(Decision $decision): Execution
-    {
-        return $this->relaysMember && $decision->execution === Execution::RequireApproval ? Execution::Allow : $decision->execution;
     }
 }

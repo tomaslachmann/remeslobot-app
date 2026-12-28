@@ -166,7 +166,7 @@ final readonly class WatcherWriting implements CustomerWriting
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
 
-            return $room !== null && app(OwnTextAgreement::class)->notifies($run, $room, $focus['person_id'] ?? null, $topic, jobId: $focus['job_id'] ?? null)
+            return $room !== null && app(OwnTextAgreement::class)->notifies($run, $room, $focus['person_id'] ?? null, $topic)
                 ? new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null)
                 : null;
         });

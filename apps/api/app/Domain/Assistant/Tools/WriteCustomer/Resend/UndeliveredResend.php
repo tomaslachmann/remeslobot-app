@@ -133,8 +133,8 @@ final readonly class UndeliveredResend
             }
             $topic = $message->topic ?? $topic;
             $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
-            // Znovu poslaná zpráva mluví o téže zakázce jako původní (údaj ze záznamu zprávy), i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
-            $about = $message->job_id === null ? $target : [...$target, 'job_id' => $message->job_id, 'job_proposed' => false];
+            // Znovu poslaná zpráva mluví o téže zakázce jako původní, i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
+            $about = [...$target, 'job_id' => $message->job_id ?? $target['job_id']];
             $waiting = app(WaitingOwnText::class);
             $agreements = app(OwnTextAgreement::class);
             $ruling = $agreements->ruling($run, $about, $topic);

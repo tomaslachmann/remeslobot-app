@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\InitiatedMessage\Writing\BanRelease;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\OwnTextRuling;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
@@ -53,7 +54,8 @@ use LogicException;
  * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, {@see held()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
  * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
- * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
+ * zákaz přišel mezitím ({@see OwnTextReply::refusal()}). Výjimkou je zpráva, kterou řemeslník sám chtěl proti vlastní
+ * dohodě „nikdy nezahajuj“: karta se zeptá, jestli má odejít jen tahle jedna ({@see release()}, #2537).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
@@ -216,6 +218,24 @@ final readonly class TradesmanWriting implements CustomerWriting
         }
 
         return $this->bans->ofText($room, $person, $ruling);
+    }
+
+    /**
+     * Zákaz z jeho vlastní dohody („Novákové sama nepiš“) smí řemeslník pro jednu zprávu pustit, když v tomhle tahu sám
+     * něco řekl (zakladatel 27. 12. 2026: „Ano, karta s touto větou (Recommended)“); jestli zprávu opravdu chtěl, řekne
+     * až kontrola ({@see origin()}). Zpráva s dokumentem se nepouští: o dokumentu rozhoduje jiná dohoda. Druhá zpráva
+     * témuž příjemci v tahu má přednost jako v {@see refusal()}.
+     */
+    public function release(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?BanRelease
+    {
+        ['room_id' => $room, 'person_id' => $person] = $target;
+        if (isset($call->input[PaperAttachment::FIELD]) || $this->stops->handedTo($run, $room, $person) !== null || ! app(TradesmanSaid::class)->spoke($run)) {
+            return null;
+        }
+        $agreement = $this->bans->releasable($room, $ruling);
+
+        return $agreement === null ? null
+            : new BanRelease($agreement->rule->sentence, (string) $this->bans->ofText($room, $person, $ruling), $agreement->rule->scopeId === $target['job_id'] ? $target['job_id'] : null);
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */

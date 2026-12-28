@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\WriteCustomer\CardNote;
 
+use App\Domain\Assistant\InitiatedMessage\Writing\BanRelease;
 use App\Domain\Assistant\InitiatedMessage\Writing\OwnTextRuling;
 use App\Domain\Jobs\Job;
 use App\Domain\Rules\Authorization\Reason;
@@ -59,6 +60,17 @@ final readonly class OwnTextCardNote
         $about = $titles[(string) $jobId] ?? null;
 
         return $note.($about === null ? '' : sprintf($others === [] ? self::JOB : self::ABOUT, $about));
+    }
+
+    /**
+     * Dovětek karty, která se ptá jen na jednu zprávu proti dohodě „nikdy nezahajuj“ (scénář 24): zakázka, když dohoda
+     * platí právě pro zakázku zprávy (scénář 23), jinak nic. Čte ve firmě volajícího.
+     */
+    public function ofRelease(BanRelease $release): string
+    {
+        $title = $release->jobId === null ? null : self::titles([$release->jobId])[$release->jobId] ?? null;
+
+        return $title === null ? '' : sprintf(self::JOB, $title);
     }
 
     /**

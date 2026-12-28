@@ -3,7 +3,6 @@
 namespace App\Domain\Rooms\Outbound\Stops;
 
 use App\Domain\Rooms\Outbound\CustomerStop;
-use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -28,7 +27,7 @@ use App\Domain\Rules\Authorization\Precision;
  * - Zpráva, kterou složil kód ({@see self::composed()}: šablona, zpráva nástroje termínů): téma i zakázku dává záznam,
  *   o kterém je; záznam bez zakázky se žádné netýká a rozsah je jistý.
  *
- * Oblast (`$area`) nese úkon na každé cestě: vlastní text oblast zpráv vlastními slovy ({@see self::OWN_TEXT_AREA}),
+ * Oblast (`$area`) nese úkon na každé cestě: vlastní text oblast zpráv vlastními slovy ({@see TemplateAreas::ownTexts()}; že je to oblast jeho typu pro nástroj, drží test),
  * zpráva ze šablony oblast šablony ({@see self::areaOf()}). Při volání nástroje se podle ní rozhoduje, jestli zprávu
  * Bára smí poslat bez ptaní. Zpráva, která už vznikla (karta, fronta), se ptá jen, jestli ji nedrží zákaz; oblast
  * potřebuje i tak, protože zákaz přebije přesnější dohoda o samostatnosti ({@see Precision}) a ta mluví jen o úkonu
@@ -36,9 +35,6 @@ use App\Domain\Rules\Authorization\Precision;
  */
 final readonly class InitiatedActs
 {
-    /** Oblast vlastního textu, který Bára zákazníkovi zahajuje sama: typ `InitiatedText` je v oblasti zpráv (drží test). */
-    public const string OWN_TEXT_AREA = MessagesArea::NAME;
-
     public function __construct(private StopPeople $people, private MessageTemplates $templates, private TemplateAreas $areas) {}
 
     /**
@@ -92,7 +88,7 @@ final readonly class InitiatedActs
     /** @param  list<string>  $people  lidé vedle člověka místnosti */
     private function text(string $roomId, array $people, ?string $topic, ?string $jobId, ?string $area = null, bool $needsSignature = false): Act
     {
-        $act = Act::initiatedMessage($area ?? self::OWN_TEXT_AREA, $topic, false, RoomCustomer::of($roomId), $people, $jobId, $needsSignature);
+        $act = Act::initiatedMessage($area ?? $this->areas->ownTexts(), $topic, false, RoomCustomer::of($roomId), $people, $jobId, $needsSignature);
 
         return $jobId === null ? $act->withUncertainScope() : $act;
     }

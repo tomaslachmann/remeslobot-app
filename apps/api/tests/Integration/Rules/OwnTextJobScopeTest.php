@@ -5,7 +5,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\Proposal;
@@ -105,16 +107,32 @@ it('zprávu se zakázkou pošle Bára sama, když na žádné jiné zakázce zá
         ->and(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'))->toBe([]);
 });
 
-it('scénář 23: zprávu o zakázce se zákazem zákaz drží; job_id zakázky jiného zákazníka je chyba volání', function () {
+// Zákaz na zakázce zprávy drží i zprávu na pokyn; od #2537 (scénář 24) ji řemeslník smí pustit jednou: karta se ptá
+// jen na tuhle zprávu a jmenuje zakázku, které zákaz patří. Z vlastní iniciativy Báry zákaz drží bez karty.
+it('scénář 23: zprávu o zakázce se zákazem zákaz drží: na pokyn se karta zeptá jen na tuhle jednu, z vlastní iniciativy nic; job_id zakázky jiného zákazníka je chyba volání', function () {
     Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
 
-    $about = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové kvůli koupelně.', [($this->write)($this->bathroom), Reply::withText('O koupelně jí sama nepíšu.')]);
+    $about = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové kvůli koupelně.', [($this->write)($this->bathroom), Reply::withText('O koupelně jí sama nepíšu. Mám poslat jen tuhle jednu zprávu?')]);
     $foreign = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové.', [($this->write)($this->scene->jobId, 'call_foreign'), Reply::withText('Nešlo to.')]);
+    WriteCustomerScene::drain();
+    $cards = WriteCustomerScene::cards($this->scene);
+
+    expect(ReplyTurns::results($about)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková').sprintf(CustomerCard::RELEASED, 'Sama nezahajuj zprávy.'), false])
+        ->and(ReplyTurns::results($foreign))->toBe([[TradesmanWriting::OTHER_JOB, true]])
+        ->and(($this->bodies)())->toBe([])
+        ->and($cards)->toHaveCount(1)
+        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: Jana Nováková, +420 777 555 444. Podle naší dohody „Sama nezahajuj zprávy.“ sama nepíšu. Mám poslat jen tuhle jednu zprávu? Zakázka: Koupelna.');
+});
+
+it('scénář 23: z vlastní iniciativy Báry zákaz na zakázce zprávu drží, karta nevznikne', function () {
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, Reply::withText(json_encode(['checked' => [], InstructedMessageChannel::INSTRUCTED => false], JSON_THROW_ON_ERROR)));
+
+    $about = TradesmanTurns::ask($this->scene, 'Co je nového u Novákové?', [($this->write)($this->bathroom), Reply::withText('O koupelně jí sama nepíšu.')]);
     WriteCustomerScene::drain();
 
     expect(ReplyTurns::results($about)[0][0])->toStartWith(TradesmanWriting::NEVER)
         ->and(ReplyTurns::results($about)[0][0])->not->toContain('Zeptej se řemeslníka, které zakázky')
-        ->and(ReplyTurns::results($foreign))->toBe([[TradesmanWriting::OTHER_JOB, true]])
         ->and(($this->bodies)())->toBe([])
         ->and(WriteCustomerScene::cards($this->scene))->toBe([]);
 });

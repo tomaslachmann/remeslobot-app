@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\WriteCustomer\Waiting;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
+use App\Domain\Assistant\InitiatedMessage\Writing\BanRelease;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\OwnTextRuling;
 use App\Domain\Assistant\Tools\AttemptFailure;
@@ -67,13 +68,13 @@ final readonly class WaitingOwnText
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a zákaz z dohod (`$ruling`) modulu psaní `$writing`, pak čekající
-     * zpráva; `null`, když smí. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
+     * zpráva; `null`, když smí. Se zákazem `$release`, který smí řemeslník pro tuhle zprávu pustit ({@see CustomerWriting::release()}), zprávu modul psaní nedrží. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string, job_proposed?: bool}  $target
      */
-    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?ToolOutcome
+    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling, ?BanRelease $release = null): ?ToolOutcome
     {
-        $refusal = $writing->refusal($call, $run, $target, $ruling);
+        $refusal = $release === null ? $writing->refusal($call, $run, $target, $ruling) : null;
 
         return $refusal === null
             ? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id'])

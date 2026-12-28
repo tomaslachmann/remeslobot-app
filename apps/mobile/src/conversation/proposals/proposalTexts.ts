@@ -75,6 +75,8 @@ export const proposalTexts = {
     title: 'Ke schválení',
     approve: 'Schválit',
     decline: 'Ještě ne.',
+    /** Karta se zprávou proti dohodě „sama nepiš“ (#2537; zakladatel 27. 12. 2026: „Ano, karta s touto větou (Recommended)“): ano platí jen pro tuhle zprávu. */
+    release: { approve: 'Poslat tuhle', decline: 'Neposílat' },
     forCustomer,
     /** Nadpis návrhu pod slovy zákazníka a co řekne čtečka před nimi: volby agenta k #801, ke kontrole zakladatelem. */
     myReply: 'Moje odpověď',

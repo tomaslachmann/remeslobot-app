@@ -102,6 +102,12 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->initiatingOwnText($run->turn, $target['room_id'], $ruling->decision);
     }
 
+    /** V zamyšlení řemeslník nic neřekl: zákaz nemá kdo pustit. */
+    public function release(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): null
+    {
+        return null;
+    }
+
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
     public function openingInContext(): bool
     {

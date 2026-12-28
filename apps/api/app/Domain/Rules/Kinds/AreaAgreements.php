@@ -72,7 +72,9 @@ final class AreaAgreements
     public static function weighed(array $layers, string $area, ?string $topic, MessageAreas $areas): array
     {
         if (! self::crosses($area, $topic, $areas)) {
-            return array_values(array_filter([self::onTopics($layers, $areas->covering($topic ?? $area))]));
+            $rule = self::onTopics($layers, $areas->covering($topic ?? $area));
+
+            return $rule === null ? [] : [$rule];
         }
         $own = self::onTopics($layers, $areas->covering($area));
         $spoken = self::onTopics($layers, $areas->covering((string) $topic));

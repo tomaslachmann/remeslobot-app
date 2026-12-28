@@ -39,12 +39,21 @@ use App\Domain\Rooms\RoomCustomer;
  * rozsahu ({@see ReplyRoute::jobId()}, #137). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
+ * Zprávu, kterou řemeslník chtěl proti vlastní dohodě „nikdy nezahajuj“ (`released`; ADR 0051, scénář 24; zakladatel
+ * 27. 12. 2026: „Ano, karta s touto větou (Recommended)“), jeho „ano“ pustí: právě tenhle text tomuhle příjemci,
+ * dohoda platí dál a nic dalšího se nepovoluje. Zákaz kontaktu, který si vyžádal zákazník (scénář 25), ji drží při
+ * schválení i ve frontě; „mluvím jen já“ při schválení. Samostatnost taková karta nenabízí: jeho „ano“ o dohodě
+ * o zprávách nic neříká.
+ *
  * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
  * schválení se ověří, že je to pořád poslední verze dokumentu téhož zákazníka.
  */
 final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 {
     public const string NAME = 'own_text';
+
+    /** Pole odpovědi: řemeslník zprávu chtěl proti vlastní dohodě „nikdy nezahajuj“ a karta se ptá jen na tuhle jednu. */
+    public const string RELEASED = 'released';
 
     public function name(): string
     {
@@ -53,7 +62,10 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', self::RELEASED], 'invalid_payload');
+        if (array_key_exists(self::RELEASED, $reply)) {
+            PayloadFields::flag($reply, self::RELEASED, 'invalid_payload');
+        }
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
@@ -70,7 +82,9 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
         $jobId = app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id);
 
-        return CustomerStop::ofAct($command->subject->id, app(InitiatedActs::class)->ownText($command->subject->id, $replyTo, $topic, $jobId), allowedWhenSilent: false)->text
+        $act = app(InitiatedActs::class)->ownText($command->subject->id, $replyTo, $topic, $jobId);
+
+        return CustomerStop::ofAct($command->subject->id, self::released($reply) ? $act->withMemberRelease() : $act, allowedWhenSilent: false)->text
             ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
@@ -95,18 +109,24 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         return [...$reply, 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => $link]];
     }
 
-    /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
+    /**
+     * Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání.
+     * U zprávy, kterou řemeslník pustil proti vlastní dohodě ({@see self::RELEASED}), jeho zákazy frontu nedrží.
+     */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true];
+        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true, ...(self::released($reply) ? ['released_by_tradesman' => true] : [])];
     }
 
     /**
      * S dohodou o zprávách by Bára vlastní text poslala bez karty, ledaže se má ptát v jeho tématu (#488). Šablony ji nemají:
      * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
      */
-    public function offeredAutonomy(array $input): array
+    public function offeredAutonomy(array $input): ?array
     {
+        if (self::released($input)) {
+            return null;
+        }
         $paper = AttachedPaper::in($input);
         if ($paper !== null) {
             return ['area' => 'papers', 'topic' => null, 'action' => $paper->release()];
@@ -119,6 +139,12 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     public function jobId(array $reply): ?string
     {
         return is_string($reply['job_id'] ?? null) ? $reply['job_id'] : null;
+    }
+
+    /** @param  array<string, mixed>  $reply */
+    private static function released(array $reply): bool
+    {
+        return ($reply[self::RELEASED] ?? false) === true;
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

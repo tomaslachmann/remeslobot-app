@@ -63,6 +63,16 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?string;
 
     /**
+     * Zákaz z dohody řemeslníka, který jako jediný drží zprávu příjemci `$target` ({@see refusal()} by vrátila jen jeho
+     * text) a který smí řemeslník pro tuhle jednu zprávu pustit (ADR 0051, scénář 24), nebo `null`. Zpráva pak jde ke
+     * kontrole: když ji chtěl on ({@see origin()}), vznikne karta, která se zeptá, jestli má odejít jen tahle jedna;
+     * jinak nástroj vrátí {@see BanRelease::$refusal}. Zákaz, který si vyžádal zákazník, pustit nejde. Čte ve firmě tahu.
+     *
+     * @param  Target  $target
+     */
+    public function release(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?BanRelease;
+
+    /**
      * Má model v kontextu tahu větu o představení pro výchozí kanál místnosti (`OpeningBrief::ofRoom()` bez kanálu)? Jinou
      * větu (jiný kanál z volání, nebo žádnou v kontextu) dostane od nástroje (`OpeningCheck`, review #2070 S3).
      */

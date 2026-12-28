@@ -17,6 +17,9 @@ const replyTextOf = (input: ProposalAnswer) => {
   const { reply } = input;
   const text = typeof reply === 'object' && reply !== null && !Array.isArray(reply) ? reply.text : undefined;
 
+  // Zpráva proti dohodě „sama nepiš“ (`reply.released`, #2537): ano pustí jen ji, proto vlastní popisky; zpráva je Bářina.
+  if (typeof text === 'string' && typeof reply === 'object' && reply !== null && !Array.isArray(reply) && reply.released === true) return { preview: text, labels: texts.release };
+
   // Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038).
   return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
@@ -40,10 +43,12 @@ const signedApproval = ({ label, answer, send }: ProposalChoice): ProposalApprov
   send: (target, key) => send({ ...target, answer: (answer, requestKey) => target.answer(answer, requestKey, { signed: true }) }, key),
 });
 
-const decisionLabels = new Map<unknown, string>([
-  ['approve', texts.approve],
-  ['decline', texts.decline],
-]);
+/** Popisek rozhodnutí; karta s vlastními popisky (`labels`) je má místo obecných, noční „Ráno v …“ dál řeší `choicesFrom`. */
+const decisionLabels = ({ approve, decline }: { readonly approve: string; readonly decline: string } = texts) =>
+  new Map<unknown, string>([
+    ['approve', approve],
+    ['decline', decline],
+  ]);
 
 /**
  * Slova zákazníka nad návrhem (#801), stejná jako na kartě předání. Oko je od návrhu odliší podkladem
@@ -70,13 +75,14 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
+  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false, labels } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
   const sentence = ownSentence ?? text ?? fallback;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
+  const labelOf = decisionLabels(labels);
   const { approval, replies } = choicesFrom(
     options,
-    ({ decision }) => decisionLabels.get(decision),
+    ({ decision }) => labelOf.get(decision),
     ({ decision }) => decision === 'approve',
   );
 

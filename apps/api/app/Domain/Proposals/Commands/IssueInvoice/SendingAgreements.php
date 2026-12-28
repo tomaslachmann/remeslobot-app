@@ -33,7 +33,8 @@ final readonly class SendingAgreements
      */
     public function forbids(Document $invoice): bool
     {
-        $act = Act::initiatedMessage(MoneyArea::NAME, MoneyArea::NAME, true, PersonMerge::currentId(DocumentCustomer::of($invoice)), jobId: $invoice->job_id, needsSignedAgreement: true);
+        $area = MoneyArea::NAME;
+        $act = Act::initiatedMessage($area, $area, true, PersonMerge::currentId(DocumentCustomer::of($invoice)), jobId: $invoice->job_id, needsSignedAgreement: true);
 
         return $this->agreements->decide($act)->denial() !== null;
     }

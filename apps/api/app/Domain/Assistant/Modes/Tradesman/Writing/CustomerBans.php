@@ -13,6 +13,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
+use App\Domain\Rules\Authorization\Reason;
 use LogicException;
 
 /**
@@ -109,6 +110,18 @@ final readonly class CustomerBans
 
         return ($stop->reason === ClaimMessage::SILENT_MODE ? self::SILENT_CONTACT : self::ban($stop)['text'].self::CONTACT_TOO)
             .sprintf(self::OWNER, $owner->shownName() ?? 'beze jména', $owner->id).$agreements;
+    }
+
+    /**
+     * Dohoda řemeslníka, která vlastní text do místnosti `$room` drží jako jediná a kterou smí pro jednu zprávu pustit
+     * (scénář 24), nebo `null`: zákaz kontaktu od zákazníka a „mluvím jen já“ mají přednost a karta je nepouští, u zákazu
+     * jen na některé zakázce se Bára napřed zeptá, které zakázky se zpráva týká (scénář 14).
+     */
+    public function releasable(string $room, OwnTextRuling $ruling): ?Reason
+    {
+        $stop = $this->stop($room, $ruling->others, $this->stops->refused($room, $ruling->others) ?? CustomerStop::forbidden($ruling->decision));
+
+        return $stop?->reason === ClaimMessage::AGREEMENT_FORBIDS && ! $ruling->decision->asksScope() ? $ruling->decision->denial() : null;
     }
 
     /** @param  list<string>  $also */

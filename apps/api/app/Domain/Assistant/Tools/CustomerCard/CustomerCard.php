@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckVerdict;
+use App\Domain\Assistant\InitiatedMessage\Writing\BanRelease;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -72,6 +73,22 @@ final readonly class CustomerCard
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
 
+    /**
+     * Věta karty se zprávou, kterou řemeslník chtěl proti vlastní dohodě „nikdy nezahajuj“ (ADR 0051, scénář 24; zakladatel
+     * 27. 12. 2026: „Ano, karta s touto větou (Recommended)“): `%s` je věta dohody. Schválené znění má „jí sama nepíšu“;
+     * rod příjemce aplikace nezná, proto tu zájmeno není (znění bez něj čeká na schválení). Ženský, mužský tvar Báry.
+     */
+    private const array RELEASE = ['Podle naší dohody „%s“ sama nepíšu. Mám poslat jen tuhle jednu zprávu?', 'Podle naší dohody „%s“ sám nepíšu. Mám poslat jen tuhle jednu zprávu?'];
+
+    /** Začátek věty karty před {@see self::RELEASE}: komu zpráva půjde. */
+    private const string TO = 'Komu: %s. ';
+
+    /**
+     * Za výsledkem pro model u karty se zprávou proti dohodě „nikdy nezahajuj“: `%s` je věta dohody. TODO(#746): nový
+     * text pro model bez evalu.
+     */
+    public const string RELEASED = ' Podle dohody „%s“ tomuhle zákazníkovi sama nepíšeš, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
+
     /** Věta karty s dokumentem (#2288): `%2$s` je jeho název; ženský, mužský tvar. */
     private const array PAPER_CARD = ['Poslat dokument „%2$s“? Komu: %1$s. Napsala bych k němu takhle.', 'Poslat dokument „%2$s“? Komu: %1$s. Napsal bych k němu takhle.'];
 
@@ -112,20 +129,22 @@ final readonly class CustomerCard
      *
      * @param  list<string|null>  $recipient
      * @param  list<string>|null  $marked  místa zprávy, která kontrola označila; `null` = znění kontrolou prošlo
+     * @param  string|null  $released  věta dohody „nikdy nezahajuj“, proti které řemeslník zprávu chtěl: karta se pak ptá jen na tuhle jednu ({@see self::RELEASE})
      */
-    public function sentence(string $companyId, array $recipient, ?string $via = null, ?array $marked = null, ?PaperAttachment $paper = null): string
+    public function sentence(string $companyId, array $recipient, ?string $via = null, ?array $marked = null, ?PaperAttachment $paper = null, ?string $released = null): string
     {
         $gender = $this->personas->of($companyId)->gender;
         $parts = array_filter($recipient, fn (?string $part) => $part !== null);
         $whom = implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via]));
+        $release = $released === null ? null : sprintf($gender->pick(...self::RELEASE), $released);
         if ($marked === null) {
-            return sprintf($gender->pick(...($paper === null ? self::CARD : self::PAPER_CARD)), $whom, $paper?->title());
+            return $release === null ? sprintf($gender->pick(...($paper === null ? self::CARD : self::PAPER_CARD)), $whom, $paper?->title()) : sprintf(self::TO, $whom).$release;
         }
 
         $document = $paper === null ? '' : sprintf(self::PAPER, $paper->title());
 
         return $document.($marked === [] ? sprintf($gender->pick(...self::CARD_UNSURE), $whom)
-            : sprintf($gender->pick(...self::CARD_MARKED), $whom, implode(', ', array_map(fn (string $place): string => "„{$place}“", $marked))));
+            : sprintf($gender->pick(...self::CARD_MARKED), $whom, implode(', ', array_map(fn (string $place): string => "„{$place}“", $marked)))).($release === null ? '' : " {$release}");
     }
 
     /**
@@ -161,25 +180,28 @@ final readonly class CustomerCard
      *
      * `$note` jde za větu karty: kvůli kterým dohodám se Bára ptá a kterou zakázku navrhla (`OwnTextCardNote`).
      *
+     * Se zákazem `$release`, který řemeslník smí pro tuhle zprávu pustit (scénář 24), se karta ptá jen na tuhle jednu
+     * zprávu a schválení ji pustí přes dohodu ({@see OwnTextReply::RELEASED}); bez dokumentu.
+     *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      *
      * @param  list<array<string, mixed>>  $claims
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, string $note = ''): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, string $note = '', ?BanRelease $release = null): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
         $claims = [...$claims, ...($paper?->attached()->reply()['claims'] ?? [])];
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId]), ...($release === null ? [] : ['released' => true])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
         [$recipientId, $recipient] = $this->addressee($run->turn, $room, $personId, $command);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found), $paper).$note,
+            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found), $paper, $release?->sentence).$note,
             $command,
         );
-        $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));
+        $why = ($release === null ? '' : sprintf(self::RELEASED, $release->sentence)).($found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings)));
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId).$why, self::NOT_PENDING);
     }

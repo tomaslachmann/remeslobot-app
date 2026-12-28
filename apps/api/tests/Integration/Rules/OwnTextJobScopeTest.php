@@ -94,7 +94,7 @@ it('scénář 14: zprávu bez zakázky zákaz na jedné z otevřených zakázek 
         // Zakázku navrhla Bára: zpráva neodejde, řemeslník ji potvrdí na kartě se zněním, důvodem a zakázkou.
         ->and(($this->bodies)())->toBe([])
         ->and($cards)->toHaveCount(1)
-        ->and(WriteCustomerScene::cardText($cards[0]))->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, '„Sama nezahajuj zprávy.“').sprintf(OwnTextCardNote::JOB, 'Kuchyň'));
+        ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat? U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“ Píšu o zakázce Kuchyň.');
 });
 
 it('zprávu se zakázkou pošle Bára sama, když na žádné jiné zakázce zákazníka přísnější dohoda není', function () {
@@ -128,12 +128,29 @@ it('scénář 15: „zeptej se“ na jedné z otevřených zakázek dá zprávu 
     $approvals = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
     expect(($this->bodies)())->toBe([])
         ->and($approvals)->toHaveCount(1)
-        ->and(WriteCustomerScene::cardText($approvals[0]))->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“').$note);
+        ->and(WriteCustomerScene::cardText($approvals[0]))->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf($note, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
 })->with([
-    'bez zakázky' => [null, ''],
-    'o zakázce s „zeptej se“: Bára ji jen navrhuje' => ['bathroom', sprintf(OwnTextCardNote::JOB, 'Koupelna')],
-    'o jiné zakázce: Bára ji jen navrhuje' => ['kitchen', sprintf(OwnTextCardNote::JOB, 'Kuchyň')],
+    'bez zakázky' => [null, OwnTextCardNote::ASKED],
+    'o zakázce s „zeptej se“: Bára ji jen navrhuje' => ['bathroom', OwnTextCardNote::ASKED.sprintf(OwnTextCardNote::JOB, 'Koupelna')],
+    // S5: dohoda patří Koupelně, zpráva je o Kuchyni; karta řekne obě zakázky.
+    'o jiné zakázce: Bára ji jen navrhuje' => ['kitchen', sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '%s').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň')],
 ]);
+
+// S5 (zakladatel 27. 12. 2026: „Říct obě zakázky (Recommended)“): dohodu zakázky zprávy a dohodu jiné zakázky karta nesmíchá.
+it('karta s potvrzením zakázky řekne zvlášť dohodu zakázky zprávy a dohody jiných zakázek s jejich názvem', function () {
+    $terrace = Jobs::create($this->scene->company, $this->novakova['person'], 'Terasa');
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', 'job', $this->kitchen, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $terrace, Rules::COMPOSED, ['forbids' => true]));
+
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové kvůli kuchyni.', [($this->write)($this->kitchen), Reply::withText('Připravila jsem ti ji k potvrzení.')]);
+    WriteCustomerScene::drain();
+
+    [$card] = ($this->approvals)();
+    expect($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?'
+        .' Ptám se, protože jsme si řekli: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'
+        .' U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“ U zakázky Terasa jsme si řekli: „Sama nezahajuj zprávy.“ Píšu o zakázce Kuchyň.');
+});
 
 it('karta jmenuje každou dohodu, kvůli které se Bára ptá: křížící se „zeptej se“ o zprávách a o penězích', function () {
     Rules::id(Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $this->default));

@@ -44,8 +44,8 @@ final readonly class OwnTextAgreement
 
     /**
      * Co dohody říkají o vlastním textu pro cíl `$target` (místnost, příjemce a zakázka z modulu psaní) s tématem
-     * `$topic`. Zakázku, kterou navrhl model (`job_proposed` cíle), potvrzuje řemeslník, když na ní záleží
-     * ({@see OwnTextRuling::confirmsJob()}); zakázku z dokumentu, znovu posílané zprávy a předmětu tahu Hlídače dal kód.
+     * `$topic`. Zakázku, kterou navrhl model nebo nad kterou Hlídač přemýšlí (`job_proposed` cíle), potvrzuje řemeslník,
+     * když na ní záleží ({@see OwnTextRuling::confirmsJob()}); zakázku z dokumentu a znovu posílané zprávy dal záznam.
      * Čte ve firmě tahu.
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string, job_proposed?: bool}  $target

@@ -78,13 +78,18 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->already($run->turn);
     }
 
-    /** Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu. */
+    /**
+     * Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu. Zakázka je ta, nad kterou tah
+     * přemýšlí. Že je o ní i text, který model napsal, kód neví (ADR 0051: zakázka úkonu se nebere z ohniska tahu), proto
+     * ji Bára jen navrhuje (`job_proposed`) stejně jako zakázku z argumentu v rozhovoru s řemeslníkem.
+     */
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
         $focus = $this->drafts->reachableFocus($run);
         $room = $focus['room_id'] ?? null;
+        $job = $focus['job_id'] ?? null;
 
-        return $room === null ? ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER) : ['room_id' => $room, 'person_id' => $focus['person_id'] ?? null, 'job_id' => $focus['job_id'] ?? null];
+        return $room === null ? ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER) : ['room_id' => $room, 'person_id' => $focus['person_id'] ?? null, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string
@@ -106,8 +111,10 @@ final readonly class WatcherWriting implements CustomerWriting
     /**
      * Ke schválení jde zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí, i když firma žádnou
      * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextRuling}). Zakázku zprávy z myšlení dává
-     * předmět tahu, ne model ({@see target()}), řemeslník ji proto nepotvrzuje; že text myšlení nad zakázkou může mluvit
-     * o jiné zakázce téhož zákazníka, je známý okraj (etapa 3, #2538). Tiché hodiny ani strop
+     * předmět tahu ({@see target()}); text myšlení nad ní ale může mluvit o jiné zakázce téhož zákazníka. Když jsou
+     * dohody s tou zakázkou mírnější než bez ní, potvrdí ji řemeslník na kartě jako v rozhovoru s ním
+     * ({@see OwnTextRuling::confirmsJob()}; zakladatel 28. 12. 2026: „Karta a říct, žr se to bije a nabidnout reseni“;
+     * že karta střet dohod pojmenuje a nabídne řešení, přijde se střetem dohod, scénář 46). Tiché hodiny ani strop
      * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): bool

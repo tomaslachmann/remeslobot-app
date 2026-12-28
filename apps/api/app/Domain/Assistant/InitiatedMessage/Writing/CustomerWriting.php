@@ -42,8 +42,9 @@ interface CustomerWriting extends Named
 
     /**
      * Komu zpráva jde: místnost, člověk a zakázka, nebo chyba volání (nikdo, víc kandidátů, nedosažitelný). Čte ve firmě
-     * tahu z `CompanyContext::run()` volajícího. `job_proposed` říká, že zakázku nedal kód, ale navrhl ji model: když na
-     * ní pro dohody záleží, potvrdí ji řemeslník na kartě ({@see OwnTextRuling::confirmsJob()}).
+     * tahu z `CompanyContext::run()` volajícího. `job_proposed` říká, že zakázku nedal záznam, o kterém zpráva je: navrhl
+     * ji model, nebo je to zakázka, nad kterou tah přemýšlí. Když na ní pro dohody záleží, potvrdí ji řemeslník na kartě
+     * ({@see OwnTextRuling::confirmsJob()}).
      *
      * @return Target|ToolOutcome
      */

@@ -17,7 +17,7 @@ use App\Support\Registry\Named;
  * nevětví: komu zpráva jde, s jakým původem, co ji zastaví, kolik zpráv tah unese, jestli jím tah končí, co pak
  * řemeslník dostane i věty pro model k režimu říká modul. Text, kontrola tvrzení a doručení jsou pro všechny režimy stejné.
  *
- * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string}
+ * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string, job_proposed?: bool}
  */
 interface CustomerWriting extends Named
 {
@@ -42,7 +42,8 @@ interface CustomerWriting extends Named
 
     /**
      * Komu zpráva jde: místnost, člověk a zakázka, nebo chyba volání (nikdo, víc kandidátů, nedosažitelný). Čte ve firmě
-     * tahu z `CompanyContext::run()` volajícího.
+     * tahu z `CompanyContext::run()` volajícího. `job_proposed` říká, že zakázku nedal kód, ale navrhl ji model: když na
+     * ní pro dohody záleží, potvrdí ji řemeslník na kartě ({@see OwnTextRuling::confirmsJob()}).
      *
      * @return Target|ToolOutcome
      */
@@ -52,12 +53,13 @@ interface CustomerWriting extends Named
     public function noChannel(): string;
 
     /**
-     * Proč zpráva příjemci `$target` s tématem `$topic` neodejde (pojistky, dohoda o zprávách), nebo `null`. Čte ve firmě
-     * tahu; běží před kontrolou tvrzení, ať se za zprávu, která odejít nemůže, neplatí.
+     * Proč zpráva příjemci `$target` neodejde (pojistky, zákaz z dohod podle `$ruling`), nebo `null`. Čte ve firmě
+     * tahu; běží před kontrolou tvrzení, ať se za zprávu, která odejít nemůže, neplatí. Co o zprávě říkají dohody,
+     * spočítá nástroj jednou na volání (`OwnTextAgreement::ruling()`) a předá modulu.
      *
      * @param  Target  $target
      */
-    public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
+    public function refusal(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?string;
 
     /**
      * Má model v kontextu tahu větu o představení pro výchozí kanál místnosti (`OpeningBrief::ofRoom()` bez kanálu)? Jinou
@@ -66,21 +68,14 @@ interface CustomerWriting extends Named
     public function openingInContext(): bool;
 
     /**
-     * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
-     * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
-     * a před kontrolou: zákaz zadaný během ní zprávu zastaví v odchozích zprávách a karta z ní nevznikne.
+     * Potřebuje zpráva příjemci `$target` souhlas řemeslníka (dohody podle `$ruling`, jeho přání)? Pak z textu, který
+     * projde kontrolou tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po
+     * {@see refusal()} bez důvodu a před kontrolou: zákaz zadaný během ní zprávu zastaví v odchozích zprávách a karta
+     * z ní nevznikne.
      *
      * @param  Target  $target
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
-
-    /**
-     * Co karta se zněním řekne řemeslníkovi za svou větou: kvůli kterým dohodám se Bára ptá, a když zakázku zprávy
-     * navrhla ona, i kterou myslí (`OwnTextCardNote`). Prázdné, když se kvůli dohodě neptá.
-     *
-     * @param  Target  $target
-     */
-    public function cardNote(ToolCall $call, ToolRun $run, array $target, ?string $topic): string;
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): bool;
 
     /**
      * Drží zprávu příjemci `$target` okno zpráv nebo denní strop? Pak z ní vznikne karta jako u {@see needsApproval()}. Ptá se až po

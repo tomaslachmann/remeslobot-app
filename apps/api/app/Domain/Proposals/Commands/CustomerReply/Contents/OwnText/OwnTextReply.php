@@ -13,10 +13,9 @@ use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
-use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Stops\InitiatedActs;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomCustomer;
 
@@ -30,8 +29,9 @@ use App\Domain\Rooms\RoomCustomer;
  * stejně jako u každé zprávy z fronty.
  *
  * Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ ale platí i při schválení, ať přišly kdykoli (zakladatel
- * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla jako pro Bářin vlastní text při
- * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreementTopic()}). Původ
+ * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla nad týmž úkonem jako při volání
+ * nástroje ({@see CustomerStop::ofAct()} nad {@see InitiatedActs::ownText()}),
+ * takže text bez zakázky zastaví i zákaz, který mezitím přibyl na některé otevřené zakázce zákazníka (ADR 0051). Původ
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
@@ -68,15 +68,10 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
+        $jobId = app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id);
 
-        return CustomerStop::of(
-            $command->subject->id,
-            app(MessageOrigins::class)->of(InitiatedBy::Assistant),
-            allowedWhenSilent: false,
-            topic: CustomerStop::agreementTopic(null, $topic),
-            also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
-            jobId: app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id),
-        )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
+        return CustomerStop::ofAct($command->subject->id, app(InitiatedActs::class)->ownText($command->subject->id, $replyTo, $topic, $jobId), allowedWhenSilent: false)->text
+            ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
     /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */

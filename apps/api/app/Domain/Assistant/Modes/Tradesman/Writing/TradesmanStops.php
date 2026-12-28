@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Rooms\Outbound\Stops\InitiatedActs;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -59,8 +60,8 @@ final readonly class TradesmanStops
     public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal, private ContactThread $thread) {}
 
     /**
-     * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
-     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
+     * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`, pro zprávu
+     * nástroje termínů (složil ji kód o záznamu, {@see InitiatedActs::composed()}). Drží ji zákaz na jakékoli téma; se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
      * jejím rozsahu (#260 b2). Zpráva ji nese dál, takže zařazení i převzetí rozhodnou stejně (#137).
      *
      * @param  list<string>  $also
@@ -68,7 +69,7 @@ final readonly class TradesmanStops
     public function forbidden(string $room, ?string $jobId, array $also = []): ?CustomerStop
     {
         return $this->refused($room, $also)
-            ?? CustomerStop::agreement($room, $this->origins->of(InitiatedBy::Assistant), null, $jobId, $also);
+            ?? CustomerStop::agreement($this->origins->of(InitiatedBy::Assistant), app(InitiatedActs::class)->composed($room, null, $jobId, $also));
     }
 
     /**

@@ -16,6 +16,8 @@ use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -59,7 +61,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, answers: array<string, bool>}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, note: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -131,17 +133,19 @@ final readonly class UndeliveredResend
             }
             $topic = $message->topic ?? $topic;
             $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
-            // Znovu poslaná zpráva mluví o téže zakázce jako původní, i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
-            $about = [...$target, 'job_id' => $message->job_id ?? $target['job_id']];
+            // Znovu poslaná zpráva mluví o téže zakázce jako původní (údaj ze záznamu zprávy), i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
+            $about = $message->job_id === null ? $target : [...$target, 'job_id' => $message->job_id, 'job_proposed' => false];
             $waiting = app(WaitingOwnText::class);
-            $stop = $unreachable !== null ? $refusal($unreachable) : $waiting->refusal($writing, $call, $run, $about, $topic)
-                ?? ($target['job_id'] === null ? null : $waiting->refusal($writing, $call, $run, $target, $topic));
+            $agreements = app(OwnTextAgreement::class);
+            $ruling = $agreements->ruling($run, $about, $topic);
+            $stop = $unreachable !== null ? $refusal($unreachable) : $waiting->refusal($writing, $call, $run, $about, $ruling)
+                ?? ($target['job_id'] === null || $target['job_id'] === $about['job_id'] ? null : $waiting->refusal($writing, $call, $run, $target, $agreements->ruling($run, $target, $topic)));
             if ($stop !== null) {
                 return $stop;
             }
 
             return [
-                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $about, $topic), 'resend_of' => $message->id],
+                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $about, $ruling), 'resend_of' => $message->id, 'note' => app(OwnTextCardNote::class)->of($ruling, $about['job_id'])],
                 'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
                 'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
             ];

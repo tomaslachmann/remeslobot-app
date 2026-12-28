@@ -193,3 +193,58 @@ it('scénář 24: zprávu, kterou řemeslník svým „ano“ pustil, jeho záka
         ->and(scopeDecide($this->company, $act->withMemberRelease())->execution)->toBe(Execution::Allow)
         ->and(scopeDecide($this->company, $act->withMemberRelease())->reasons)->toBe([]);
 });
+
+it('samostatnost se ptá na každého z lidí úkonu: „zeptej se“ zákazníka i kontaktní osoby zprávu podrží, firemní povolení ne', function () {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
+    $contact = People::create($this->company, 'Eva Malá', '+420601000003');
+    $act = Act::initiatedMessage('messages', null, false, $this->novak, [$contact]);
+    $free = scopeDecide($this->company, $act);
+
+    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    $customer = scopeDecide($this->company, $act);
+    $recipient = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $contact, [$this->novak]));
+
+    expect($free->execution)->toBe(Execution::Allow)
+        ->and([$customer->execution, $customer->reason(Execution::RequireApproval)?->personId])->toBe([Execution::RequireApproval, $this->novak])
+        ->and([$recipient->execution, $recipient->reason(Execution::RequireApproval)?->personId])->toBe([Execution::RequireApproval, $this->novak]);
+});
+
+it('scénář 14: možné zakázky se hledají u člověka, do kterého byl zákazník úkonu sloučen', function () {
+    $duplicate = People::create($this->company, 'J. Novák', '+420601000004');
+    Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]);
+    People::merge($this->company, $duplicate, $this->novak);
+
+    $decision = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $duplicate)->withUncertainScope());
+
+    expect($decision->execution)->toBe(Execution::Deny)
+        ->and($decision->asksScope())->toBeTrue();
+});
+
+it('dohoda přebitá u jednoho člověka úkonu a rozhodující u druhého rozhodne; dohoda zakázky platí přes jejího zákazníka', function () {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
+    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']);
+    $contact = People::create($this->company, 'Eva Malá', '+420601000003');
+
+    // U Nováka firemní „u peněz se ptej“ přebila jeho dohoda, u kontaktní osoby rozhoduje: zpráva oběma se zeptá.
+    $alone = scopeDecide($this->company, Act::initiatedMessage('messages', 'quote_follow_ups', false, $this->novak));
+    $both = scopeDecide($this->company, Act::initiatedMessage('messages', 'quote_follow_ups', false, $contact, [$this->novak]));
+
+    Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    $aboutJob = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak, [$contact], $this->job));
+
+    expect($alone->execution)->toBe(Execution::Allow)
+        ->and($both->execution)->toBe(Execution::RequireApproval)
+        ->and($both->reason(Execution::RequireApproval)?->rule->scopeType)->toBe('company')
+        ->and($aboutJob->execution)->toBe(Execution::RequireApproval)
+        ->and([$aboutJob->reason(Execution::RequireApproval)?->rule->scopeType, $aboutJob->reason(Execution::RequireApproval)?->personId])->toBe(['job', $this->novak]);
+});
+
+it('scénář 15: „zeptej se“ na možné zakázce je důvodem i ve firmě, kde o úkonu jiná dohoda nemluví', function () {
+    Rules::agree($this->company, 'autonomy', 'job', $this->job, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+
+    $decision = scopeDecide($this->company, Act::initiatedMessage('messages', null, false, $this->novak)->withUncertainScope());
+
+    expect($decision->execution)->toBe(Execution::RequireApproval)
+        ->and(scopeReasons($decision))->toBe([['RequireApproval', 'job', false, true]]);
+});

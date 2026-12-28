@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
+use App\Domain\Assistant\InitiatedMessage\Writing\OwnTextRuling;
 use App\Domain\Assistant\Tools\AgreementReasons\AgreementReasons;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -10,10 +11,8 @@ use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
-use App\Domain\Rules\Authorization\Decision;
 use LogicException;
 
 /**
@@ -72,7 +71,7 @@ final readonly class CustomerBans
      * Zákaz, kvůli kterému Bára zákazníkovi místnosti `$room` nepíše, nebo `null`: `text` pro model a `releasable`, jestli ho
      * smí řemeslník pro jednu zprávu pustit. `$jobId` je zakázka zprávy, ať drží
      * i „nikdy nezahajuj“ na jejím rozsahu (#260 b2). Téma tu není: zprávu nástrojů termínů drží zákaz na jakékoli téma
-     * ({@see CustomerStop::agreementTopic()}).
+     * ({@see TradesmanStops::forbidden()}).
      *
      * @return array{text: string, releasable: bool}|null
      */
@@ -86,13 +85,13 @@ final readonly class CustomerBans
     /**
      * Totéž pro vlastní text příjemci `$recipient` v místnosti `$room` (#137): drží ho i lidé z {@see StopPeople::ofText()},
      * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je. O zákazu z dohod rozhodlo
-     * `$decision` nad celým úkonem ({@see OwnTextAgreement::decision()}); text jmenuje dohody, které se u zprávy potkaly,
+     * `$ruling` nad celým úkonem ({@see OwnTextAgreement::ruling()}), odkud jsou i lidé zprávy; text jmenuje dohody, které se u zprávy potkaly,
      * ať je Bára řemeslníkovi řekne (ADR 0051, scénáře 12 a 24), a u zákazu jen na některé zakázce se zeptá na rozsah
      * (scénář 14).
      */
-    public function ofText(string $room, ?string $recipient, Decision $decision): ?string
+    public function ofText(string $room, ?string $recipient, OwnTextRuling $ruling): ?string
     {
-        $also = app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient));
+        [$decision, $also] = [$ruling->decision, $ruling->others];
         $stop = $this->stop($room, $also, $this->stops->refused($room, $also) ?? CustomerStop::forbidden($decision));
         if ($stop === null) {
             return null;

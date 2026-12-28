@@ -11,6 +11,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
@@ -425,3 +426,48 @@ it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zpr
 
     expect(jobScopeMessages($scene)[0]->status)->toBe($status);
 })->with(['přešla' => [true, OutboundStatus::Withdrawn], 'nepřešla' => [false, OutboundStatus::Sent]]);
+
+// Review S6: scénář 14 z myšlení. Zpráva z myšlení nad místností zakázku nenese, zákaz je jen na jedné ze zakázek.
+it('scénář 14 z myšlení: vlastní text nad místností zákaz na jedné z otevřených zakázek zastaví otázkou na zakázku', function () {
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
+    WatcherThoughts::cue($scene);
+
+    $model = WatcherThoughts::think($scene, Reply::withToolCall(WriteCustomerTool::NAME, ['text' => JOB_SCOPE_TEXT, 'topic' => 'appointments'], id: 'call_customer'));
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(explode('%1$s', TemplateGuards::WHICH_JOB)[0].'Sama nezahajuj zprávy.')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(jobScopeMessages($scene))->toBe([]);
+});
+
+// Review S6: karta z myšlení říká, kvůli které dohodě se Bára ptá (ADR 0051, scénář 15).
+it('scénář 15 z myšlení: „zeptej se“ na jedné z otevřených zakázek dá vlastní text nad místností na kartu s důvodem', function () {
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    Rules::agree($scene->company, 'autonomy', 'job', $scene->jobId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    WatcherThoughts::cue($scene);
+    FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => JOB_SCOPE_TEXT, 'topic' => 'appointments'], id: 'call_customer'), ReplyTurns::checkPasses(), ReplyTurns::silent()]);
+
+    Turns::run($scene->company, WatcherThoughts::room($scene), AssistantMode::Watcher);
+
+    $cards = array_values(array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => $card->type === 'approval'));
+    expect(jobScopeMessages($scene))->toBe([])
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->payload['text'])->toEndWith(sprintf(OwnTextCardNote::ASKED, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
+});
+
+// Review B2: fronta skládá ze zprávy týž úkon jako nástroj (`InitiatedActs`), takže vlastní text bez zakázky zastaví
+// i zákaz, který po zařazení přibyl na některé otevřené zakázce zákazníka; výčet zastavených zpráv ho jmenuje taky.
+it('vlastní text bez zakázky zařazený před zákazem na jedné z otevřených zakázek převzetí stáhne', function () {
+    GrantedAreas::install();
+    [$scene] = jobScopeQueue('2026-11-09 10:00');
+    WatcherThoughts::cue($scene);
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
+    WatcherThoughts::think($scene, Reply::withToolCall(WriteCustomerTool::NAME, ['text' => JOB_SCOPE_TEXT, 'topic' => 'appointments'], id: 'call_customer'));
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
+    $note = CompanyContext::run($scene->company->id, fn () => app(StoppedQueue::class)->note());
+
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(jobScopeMessages($scene)[0])->job_id->toBeNull()->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::AGREEMENT_FORBIDS)
+        ->and($note)->toContain('prosím o fotky podlahy');
+});

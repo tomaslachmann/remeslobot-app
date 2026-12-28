@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Stops\InitiatedActs;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -77,7 +78,7 @@ use Tests\Support\Rules;
  * Téma vlastního textu (`topic`) označí Bára u `write_customer` (zakladatel 22. 11. 2026: „Bára oblast označí“); zpráva
  * bez tématu nebo s tématem mimo seznam oblastí se drží každým zákazem (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
  * Vlastní text drží do karty schválení (#1281 A4) jakýkoli zákaz bez ohledu na označené téma (orchestrátor 23. 11. 2026,
- * `CustomerStop::agreementTopic()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
+ * `InitiatedActs::ownText()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
  * Výklad: tabulka jmenuje `ask_tradesman`; ten je
  * jen v rozhovoru se zákazníkem, otázka řemeslníkovi z myšlení je `ask_for_decision`. Upomínka na hranici je testovací
  * šablona v oblasti zpráv bez tvrzení (`ReminderTemplate`); skutečnou připomínku faktury (#53) se zákazem peněz hlídá
@@ -296,7 +297,7 @@ it('dohodu drží jen původ, který Bára zahajuje sama (stoppedByAgreement)', 
     Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
     $origins = app(MessageOrigins::class);
 
-    $stopped = CompanyContext::run($a->id, fn () => array_map(fn (InitiatedBy $by) => CustomerStop::agreement($customer['room'], $origins->of($by), null)?->reason, InitiatedBy::cases()));
+    $stopped = CompanyContext::run($a->id, fn () => array_map(fn (InitiatedBy $by) => CustomerStop::agreement($origins->of($by), app(InitiatedActs::class)->composed($customer['room'], null, null))?->reason, InitiatedBy::cases()));
 
     expect(array_combine(array_map(fn (InitiatedBy $by) => $by->value, InitiatedBy::cases()), $stopped))
         ->toEqual(['assistant' => ClaimMessage::AGREEMENT_FORBIDS, 'tradesman' => null, 'reply' => null, 'handoff' => null, 'reply_pending' => null]);

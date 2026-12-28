@@ -139,7 +139,8 @@ it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje
     foreach ([[$scene, "people/{$scene->customerId}"], [$scene, "jobs/{$scene->jobId}"], [$other, "people/{$other->customerId}"]] as [$who, $address]) {
         $levels = array_column(customerRead($scene, $address)['autonomy'], 'level', 'area');
         foreach ($types as $type) {
-            $gate = (app(TypeAuthorization::class)->decide($actor, $type, $who->customerId)->reasons[0] ?? null)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
+            $decision = app(TypeAuthorization::class)->ofGate($actor, $type, $who->customerId);
+            $gate = $decision->reason($decision->execution)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
             $checked[] = [$address, $type, $levels[app(ActionAreas::class)->of($type)?->name()] ?? AutonomyKind::WITHOUT_AGREEMENT, $gate];
         }
     }

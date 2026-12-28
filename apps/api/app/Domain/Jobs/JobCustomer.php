@@ -30,6 +30,16 @@ final class JobCustomer
     }
 
     /**
+     * Je zákazníkem zakázky `$jobId` teď někdo z lidí `$personIds`? Jen pro čtení, bez zámku.
+     *
+     * @param  list<string>  $personIds
+     */
+    public static function isAnyOf(string $jobId, array $personIds): bool
+    {
+        return $personIds !== [] && Job::query()->whereKey($jobId)->whereIn('customer_person_id', $personIds)->exists();
+    }
+
+    /**
      * Které ze zakázek `$jobIds` jsou otevřené zakázky člověka `$personId` ({@see JobStatusPolicy::openStatuses()}), podle
      * ID. Jen pro čtení, bez zámku.
      *

@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\OwnTextRuling;
 use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\PendingNotice;
@@ -16,7 +17,6 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
@@ -92,9 +92,9 @@ final readonly class WatcherWriting implements CustomerWriting
         return WriteCustomerTool::NO_CUSTOMER;
     }
 
-    public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
+    public function refusal(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): ?string
     {
-        return $this->guards->initiatingOwnText($run->turn, $target['room_id'], app(OwnTextAgreement::class)->decision($run, $target, $topic));
+        return $this->guards->initiatingOwnText($run->turn, $target['room_id'], $ruling->decision);
     }
 
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
@@ -105,18 +105,14 @@ final readonly class WatcherWriting implements CustomerWriting
 
     /**
      * Ke schválení jde zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí, i když firma žádnou
-     * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::needsApproval()}). Tiché hodiny ani strop
+     * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextRuling}). Zakázku zprávy z myšlení dává
+     * předmět tahu, ne model ({@see target()}), řemeslník ji proto nepotvrzuje; že text myšlení nad zakázkou může mluvit
+     * o jiné zakázce téhož zákazníka, je známý okraj (etapa 3, #2538). Tiché hodiny ani strop
      * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, OwnTextRuling $ruling): bool
     {
-        return app(OwnTextAgreement::class)->needsApproval($run, $target, $topic);
-    }
-
-    /** Zakázku zprávy z myšlení dává kód (subjekt tahu, záznam), řemeslník ji nepotvrzuje. */
-    public function cardNote(ToolCall $call, ToolRun $run, array $target, ?string $topic): string
-    {
-        return app(OwnTextCardNote::class)->of($run, $target, $topic, jobProposed: false);
+        return $ruling->needsApproval();
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */
@@ -170,7 +166,7 @@ final readonly class WatcherWriting implements CustomerWriting
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
 
-            return $room !== null && app(OwnTextAgreement::class)->notifies($run, $room, $focus['person_id'] ?? null, $topic)
+            return $room !== null && app(OwnTextAgreement::class)->notifies($run, $room, $focus['person_id'] ?? null, $topic, jobId: $focus['job_id'] ?? null)
                 ? new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null)
                 : null;
         });

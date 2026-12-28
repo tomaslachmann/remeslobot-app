@@ -21,6 +21,7 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Stops\InitiatedActs;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -120,7 +121,7 @@ final readonly class TemplateGuards
     {
         $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
 
-        return $this->stopped($turn, $room, fn (): ?string => ($agreement = CustomerStop::agreement($room, $origin, $topic, $jobId)) === null ? null : sprintf(self::AGREEMENT, $agreement->sentence));
+        return $this->stopped($turn, $room, fn (): ?string => ($agreement = CustomerStop::agreement($origin, app(InitiatedActs::class)->composed($room, $topic, $jobId))) === null ? null : sprintf(self::AGREEMENT, $agreement->sentence));
     }
 
     /**

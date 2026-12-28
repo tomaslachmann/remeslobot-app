@@ -7,8 +7,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Stops\InitiatedActs;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zastaví zprávu nastavení zákazníka místnosti? Jedno místo pravidel pro zařazení (`QueueMessage`, odmítnutí
- * s kódem, {@see self::of()}) i převzetí k odeslání ({@see ClaimMessage}, stažení s důvodem), takže zpráva
+ * s kódem, {@see self::queued()}) i převzetí k odeslání ({@see ClaimMessage}, stažení s důvodem), takže zpráva
  * zařazená před změnou neodejde, ať má jakýkoli původ:
  * - zákaz kontaktu (#1038, {@see self::refusal()}): zákazník řekl „nepište mi“ a zprávu s původem, který zákaz
  *   drží ({@see MessageOrigin::stoppedByContactRefusal()}), nedostane v žádném kanálu. Otázka řemeslníkovi k ní
@@ -62,37 +62,32 @@ final readonly class CustomerStop
     ) {}
 
     /**
-     * Všechna pravidla pro zařazení, zákaz první; `$topic` je téma zprávy ({@see self::agreement()}), nebo `null`.
-     *
-     * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
-     * @param  string|null  $jobId  zakázka, o které zpráva mluví ({@see self::agreement()})
-     *
-     * @throws ModelNotFoundException
-     */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = [], ?string $jobId = null): ?self
-    {
-        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, $jobId, $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
-    }
-
-    /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
-     * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
+     * zařazení, schválení karty i kartu, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
      * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId`
-     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$jobId` je zakázka, kterou zpráva
+     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see InitiatedActs::queued()}). `$jobId` je zakázka, kterou zpráva
      * ponese, takže zařazení rozhodne stejně jako převzetí ({@see self::forbidding()}, #137).
      *
      * @throws ModelNotFoundException
      */
     public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId = null): ?self
     {
-        $rules = self::rulesOrigin($origin, $heldAsAssistant);
-        $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
+        $act = app(InitiatedActs::class)->queued($roomId, $replyToId, $heldAsAssistant, $template, self::storedTopic($template, $topic), $jobId);
 
-        $released = self::released($heldAsAssistant, $allowedWhenSilent);
+        return self::stopping($roomId, self::rulesOrigin($origin, $heldAsAssistant), $act, $heldAsAssistant, $allowedWhenSilent)
+            ?? (self::released($heldAsAssistant, $allowedWhenSilent) ? null : self::silent($roomId, $allowedWhenSilent, $act->others));
+    }
 
-        return self::refusal($roomId, $rules, $also)
-            ?? self::agreement($roomId, $rules, self::agreementTopic($template, self::storedTopic($template, $topic)), $jobId, $also, $released)
-            ?? ($released ? null : self::silent($roomId, $allowedWhenSilent, $also));
+    /**
+     * Totéž pro zprávu s úkonem `$act`, který složil volající ({@see InitiatedActs::ownText()}): schválení karty
+     * s vlastním textem rozhoduje nad týmž úkonem jako nástroj, který kartu založil. Zprávu zahajuje Bára.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function ofAct(string $roomId, Act $act, bool $allowedWhenSilent): ?self
+    {
+        return self::stopping($roomId, app(MessageOrigins::class)->of(InitiatedBy::Assistant), $act, true, $allowedWhenSilent)
+            ?? self::silent($roomId, $allowedWhenSilent, $act->others);
     }
 
     /**
@@ -129,11 +124,25 @@ final readonly class CustomerStop
      */
     public static function forbidding(RoomMessage $message, MessageOrigin $origin): ?self
     {
-        $rules = self::rulesOrigin($origin, $message->held_as_assistant);
-        $also = app(StopPeople::class)->ofMessage($message);
+        return self::stopping($message->room_id, self::rulesOrigin($origin, $message->held_as_assistant), self::actOf($message), $message->held_as_assistant, $message->allowed_when_silent);
+    }
 
-        return self::refusal($message->room_id, $rules, $also)
-            ?? self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id, $also, self::released($message->held_as_assistant, $message->allowed_when_silent));
+    /**
+     * Zákaz kontaktu a zákaz z dohod pro zprávu s úkonem `$act` ({@see InitiatedActs}) a původem pravidel `$rules`, ve
+     * stejném pořadí při zařazení i převzetí. Lidé vedle člověka místnosti jsou lidé úkonu.
+     *
+     * @throws ModelNotFoundException
+     */
+    private static function stopping(string $roomId, MessageOrigin $rules, Act $act, bool $heldAsAssistant, bool $allowedWhenSilent): ?self
+    {
+        return self::refusal($roomId, $rules, $act->others)
+            ?? self::agreement($rules, self::released($heldAsAssistant, $allowedWhenSilent) ? $act->withMemberRelease() : $act);
+    }
+
+    /** Úkon uložené zprávy ({@see InitiatedActs::queued()}); nese i lidi, kteří ji drží vedle člověka místnosti. */
+    private static function actOf(RoomMessage $message): Act
+    {
+        return app(InitiatedActs::class)->queued($message->room_id, $message->reply_to_id, $message->held_as_assistant, $message->template, $message->topic, $message->job_id);
     }
 
     /**
@@ -150,7 +159,7 @@ final readonly class CustomerStop
     /** „Mluvím jen já“ pro zprávu ve frontě, u které se ptá převzetí ({@see self::silent()}). */
     public static function silencing(RoomMessage $message): ?self
     {
-        return self::silent($message->room_id, $message->allowed_when_silent, app(StopPeople::class)->ofMessage($message));
+        return self::silent($message->room_id, $message->allowed_when_silent, self::actOf($message)->others);
     }
 
     /**
@@ -200,34 +209,17 @@ final readonly class CustomerStop
     }
 
     /**
-     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy s původem, který dohoda drží
-     * ({@see MessageOrigin::stoppedByAgreement()}): té, kterou parťák zahajuje; odpověď, předání a zprávu řemeslníka
-     * nedrží. `$topic` je téma zprávy, jméno oblasti ({@see TemplateArea}), které se zpráva týká: téma šablony
-     * ({@see self::topicOf()}), nebo téma, které u vlastního textu označila Bára (zakladatel 22. 11. 2026: „Bára oblast
-     * označí“). Zprávu bez známého tématu (`null` nebo oblast mimo seznam: vlastní text bez označení, šablona bez tématu,
-     * šablona, kterou registr nezná, přejmenovaná oblast u zprávy ve frontě) drží každý zákaz
-     * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
-     *
-     * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
-     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku dává záznam, o kterém zpráva je (termín, faktura,
-     * nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Pojistky ji dostanou od nástroje, zařazení
-     * a převzetí ze zprávy (`room_messages.job_id`, #137). Rozhodují dohody na jednom místě
-     * ({@see Authorization}; jak zákaz drží zakázku a lidi v `$also`, říká `NeverInitiateJudge`); větu „proč“ dává dohoda,
-     * která zakázala. Zprávu, kterou řemeslník svým „ano“ jednou pustil (`$released`, {@see self::released()}), zákaz
-     * z dohody nedrží; říká to úkon ({@see Act::$releasedByMember}).
-     *
-     * @param  list<string>  $also
-     *
-     * @throws ModelNotFoundException
+     * Zákaz z dohod (#260) pro zprávu s úkonem `$act`, který ze zprávy složí {@see InitiatedActs}: téma, zakázka, lidé,
+     * jistota rozsahu i puštění řemeslníkem ({@see Act::$releasedByMember}, {@see self::released()}) jsou v něm. Týká se
+     * jen zprávy s původem, který dohoda drží ({@see MessageOrigin::stoppedByAgreement()}): té, kterou parťák zahajuje;
+     * odpověď, předání a zprávu řemeslníka nedrží. Rozhodují dohody na jednom místě ({@see Authorization}); větu „proč“
+     * dává dohoda, která zakázala. Zprávu bez známého tématu drží každý zákaz (orchestrátor 22. 11. 2026: „Při
+     * pochybnosti se zpráva zastaví“), vlastní text bez zakázky i zákaz na kterékoli otevřené zakázce zákazníka
+     * (ADR 0051, invariant 2).
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null, array $also = [], bool $released = false): ?self
+    public static function agreement(MessageOrigin $origin, Act $act): ?self
     {
-        if (! $origin->stoppedByAgreement()) {
-            return null;
-        }
-        $act = Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId);
-
-        return self::forbidden(app(Authorization::class)->decide($released ? $act->withMemberRelease() : $act));
+        return $origin->stoppedByAgreement() ? self::forbidden(app(Authorization::class)->decide($act)) : null;
     }
 
     /**
@@ -240,21 +232,6 @@ final readonly class CustomerStop
 
         return $forbids === null ? null
             : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, $forbids->personId);
-    }
-
-    /**
-     * Téma, podle kterého o zprávě rozhodne dohoda „nikdy nezahajuj“ ({@see self::agreement()}): u šablony z kódu její
-     * téma `$topic`, u vlastního textu (`$template` = `null`) vždy `null`, takže ho drží jakýkoli zákaz bez ohledu na téma,
-     * které Bára označila (orchestrátor 23. 11. 2026). Důvod: kontrola smíšenou zprávu (termín a k tomu doplatek zálohy
-     * s tématem `appointments`) na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405) a karta schválení pro vlastní text
-     * z myšlení ještě není. Označené téma se dál ukládá a kontrola ho ověřuje, pro budoucí kartu a pro záznam.
-     *
-     * TODO(#1281): s kartou vlastního textu (A4) půjde text v jiném tématu, než je zákaz, řemeslníkovi ke schválení místo
-     * zastavení; schválená zpráva pak nesmí spadnout na `agreement_forbids`, schválení řemeslníka je pokyn.
-     */
-    public static function agreementTopic(?string $template, ?string $topic): ?string
-    {
-        return $template === null ? null : $topic;
     }
 
     /**

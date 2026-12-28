@@ -34,7 +34,7 @@ use Tests\Support\Rules;
 final class WriteCustomerScene
 {
     /** Dovětek karty se zněním, když se Bára ptá kvůli dohodě o zprávách „zeptej se“ ({@see OwnTextCardNote}, #2537). */
-    public const string ASKED = ' Ptám se, protože jsme si řekli: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“.';
+    public const string ASKED = ' Ptám se, protože jsme si řekli: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“';
 
     /** Odchozí zprávy jdou přes frontu s tichými hodinami ({@see Outbound}). */
     public static function bindOutbound(): void

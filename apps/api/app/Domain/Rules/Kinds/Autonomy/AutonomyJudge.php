@@ -36,7 +36,7 @@ final readonly class AutonomyJudge implements Judge
         if ($act->area === null) {
             return null;
         }
-        $people = [...$act->others, $act->customerId];
+        $people = self::people($act);
         $governing = [];
         $reasons = [];
         foreach ($people as $index => $personId) {
@@ -45,15 +45,16 @@ final readonly class AutonomyJudge implements Judge
         }
         $missing = in_array(null, $governing, true);
         $governing = array_values(array_filter($governing));
-        if ($governing === []) {
-            return null;
-        }
+        // „Zeptej se“ na možné zakázce platí, i když jinak o úkonu žádná dohoda nemluví: karta řekne, proč se Bára ptá.
         foreach ($this->jobs->of($act, AutonomyKind::NAME) as $job) {
             $rule = $this->governing($act, $act->customerId, $job);
             if ($rule?->scopeType === JobScopeType::NAME && ! self::allows($rule)) {
                 $reasons[(string) $rule->versionId] = new Reason(Execution::RequireApproval, $rule, $act->customerId, scopeUncertain: true);
                 $governing[] = $rule;
             }
+        }
+        if ($governing === []) {
+            return null;
         }
         $asks = array_find($governing, fn (RuleInEffect $rule): bool => ! self::allows($rule));
         $decides = $reasons[(string) ($asks ?? $governing[0])->versionId];
@@ -64,6 +65,18 @@ final readonly class AutonomyJudge implements Judge
         }
 
         return new Judgement($decides, others: array_values($reasons));
+    }
+
+    /**
+     * Lidé, pro které se o samostatnosti rozhoduje: všichni lidé úkonu, zákazník poslední. Jediné místo, kde se to říká.
+     * Před #2537 rozhodovala u vlastního textu jen dohoda příjemce; že „zeptej se“ zákazníka platí i pro zprávu jeho
+     * kontaktní osobě o jiné věci, je změna chování, kterou zakladatel teprve potvrzuje (PR #2561, review B3).
+     *
+     * @return list<?string>
+     */
+    private static function people(Act $act): array
+    {
+        return [...$act->others, $act->customerId];
     }
 
     /**

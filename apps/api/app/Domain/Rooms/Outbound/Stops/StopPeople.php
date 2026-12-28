@@ -8,7 +8,6 @@ use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -46,12 +45,6 @@ final readonly class StopPeople
     {
         return $this->beside($roomId, $replyToId, fn (string $recipient): bool => $heldAsAssistant
             && ! RoleAssignment::query()->where('person_id', $recipient)->where('role', PersonRole::Customer)->exists());
-    }
-
-    /** @return list<string> lidé vedle člověka místnosti, kteří drží uloženou zprávu */
-    public function ofMessage(RoomMessage $message): array
-    {
-        return $this->ofQueued($message->room_id, $message->reply_to_id, $message->held_as_assistant);
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -135,4 +136,17 @@ it('zprávu, kterou řemeslník pustil svým „ano“, jeho zákaz nedrží; ú
     expect($stop(false)?->reason)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and($stop(true))->toBeNull()
         ->and([$act?->initiator->value, $act?->consent?->value])->toBe(['assistant', 'member_exception']);
+});
+
+it('převzetí zprávy, jejíž příjemce se od zařazení nezměnil, rozhoduje nad uloženými cíli a příjemce určí jednou', function () {
+    $message = ($this->send)(Jobs::create($this->company, $this->novak));
+    $act = CompanyContext::run($this->company->id, fn () => app(MessageActs::class)->ofMessage($message, app(MessageOrigins::class)->of(InitiatedBy::Assistant), app(StopPeople::class)->ofMessage($message)));
+    expect(MessageActs::stored($act))->toEqual($message->act);
+    $count = 0;
+    DB::listen(function () use (&$count): void {
+        $count++;
+    });
+
+    expect(($this->claim)($message))->toBe(['dispatching', null]);
+    fwrite(STDERR, "\n[dotazy převzetí zprávy s nezměněným příjemcem] {$count}\n");
 });

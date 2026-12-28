@@ -131,8 +131,10 @@ final readonly class CustomerStop
      */
     public static function forbidding(RoomMessage $message, MessageOrigin $origin): ?self
     {
-        return self::refusal($message->room_id, self::rulesOrigin($origin, $message->held_as_assistant), app(StopPeople::class)->ofMessage($message))
-            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin));
+        $people = app(StopPeople::class)->ofMessage($message);
+
+        return self::refusal($message->room_id, self::rulesOrigin($origin, $message->held_as_assistant), $people)
+            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin, $people));
     }
 
     /**
@@ -165,7 +167,7 @@ final readonly class CustomerStop
             return null;
         }
 
-        return self::shown(app(MessageActs::class)->ofMessage($message, $origin));
+        return self::shown(app(MessageActs::class)->ofMessage($message, $origin, app(StopPeople::class)->ofMessage($message)));
     }
 
     /**

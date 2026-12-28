@@ -93,12 +93,32 @@ final readonly class MessageActs
         return $origin->answersCustomer() ? $this->reply($roomId, $this->people->ofQueued($roomId, $replyToId, heldAsAssistant: false)) : null;
     }
 
-    /** Úkon uložené zprávy; zprávě zařazené před tím, než ho fronta ukládala, ho složí z jejích údajů jako zařazení. */
-    public function ofMessage(RoomMessage $message, MessageOrigin $origin): ?Act
+    /**
+     * Úkon uložené zprávy pro převzetí. Co zpráva je a komu byla určena, se nemění; komu na své adrese teď skutečně
+     * dojde, je aktuální vztah (vstup, na který odpovídá, mohl mezitím dostat jiného člověka). `$people` jsou lidé
+     * zprávy určení teď stejným místem jako při zařazení ({@see StopPeople::ofMessage()}): kdo z nich mezi uloženými
+     * cíli není, přibude jako příjemce a jeho dohody zprávu drží taky. Zprávě zařazené před tím, než fronta úkon
+     * ukládala, ho složí z jejích údajů jako zařazení.
+     *
+     * @param  list<string>  $people
+     */
+    public function ofMessage(RoomMessage $message, MessageOrigin $origin, array $people): ?Act
     {
-        return $message->act !== null
-            ? self::fromStored($message->act)
-            : $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id);
+        if ($message->act === null) {
+            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id);
+        }
+        $act = self::fromStored($message->act);
+        $arrived = array_values(array_filter(array_map(Person::ref(...), $people), fn (EntityRef $person): bool => ! array_any($act->targets, fn (Target $target): bool => $target->entity->is($person))));
+
+        return $arrived === [] ? $act : new Act(
+            $act->effect,
+            $act->initiator,
+            $act->area,
+            $act->topics,
+            [...$act->targets, ...array_map(fn (EntityRef $person): Target => new Target($person, Relation::Recipient), $arrived)],
+            $act->requiresSignedAgreement,
+            $act->consent,
+        );
     }
 
     /** @return StoredAct */

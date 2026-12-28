@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Reason;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -17,6 +19,13 @@ use Tests\Support\Rules;
  * | firma: nabídky nepřipomínej; Novák: u peněz se ptej; k tomu zákazníci: o penězích nepiš | totéž | stejné jako bez druhého zákazu |
  * | firma: o penězích nepiš, potom nabídky připomínej sama; k tomu Novák: ve všem jednej sama | totéž | povoleno před i potom |
  * | zakázka: o penězích jednej sama; zákazníci: na připomínky se ptej / připomínky nepiš | připomenutí o zakázce | týž vztah dvou dohod, ať jsou stejného druhu, nebo různých |
+ * | firma: nabídky nepřipomínej; Novák: o penězích jednej sama | připomenutí nabídky Novákovi | střet: zeptá se; s předností Novákovy dohody povoleno |
+ * | náhodné sady dohod | zpráva Novákovi | přidaný zákaz neuvolní, přidané povolení nezpřísní, pořadí cílů nerozhoduje |
+ *
+ * Zakladatel 28. 12. 2026 ke střetu (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší oblastí):
+ * „Nebude architektonicky nejjednodussi a i nečistší, když při těhle případech se bára zeptá a my budeme mít nějaké
+ * “super” pravidlo na tyto případy mixu? Tzn vzdy kdyz chce provest neco na nejakou domenu. Tzn toto super pravidlo by
+ * dostal pouze novak teď“
  */
 
 beforeEach(function () {
@@ -61,4 +70,70 @@ it('týž vztah dvou dohod rozhodne stejně, ať jsou stejného druhu, nebo růz
 
     // Užší dohoda zákazníků buď povolení zakázky drží v obou případech, nebo ho v obou případech nedrží.
     expect($decided['stejný druh'])->toBe($decided['různé druhy']);
+});
+
+it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zeptá; dohoda s předností střet rozhodne', function (string $kind, array $params) {
+    Rules::written($this->company, $kind, 'company', $this->company->id, $params);
+    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act', 'topic' => 'money']);
+    $decision = Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
+
+    expect($decision->execution)->toBe(Execution::RequireApproval)
+        ->and(array_map(fn (Reason $reason): bool => $reason->conflicts, $decision->reasons))->toBe([true, true]);
+
+    $company = Companies::create('Druhá firma');
+    $person = People::create($company, 'Jan Novák', '+420601000001');
+    Rules::written($company, $kind, 'company', $company->id, $params);
+    Rules::written($company, 'autonomy', 'person', $person, ['level' => 'act', 'topic' => 'money'], prevails: true);
+    $decision = Rules::decide($company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $person));
+
+    expect($decision->execution)->toBe(Execution::Allow)
+        ->and(array_map(fn (Reason $reason): array => [$reason->rule->scopeType, $reason->overruled, $reason->conflicts], $decision->reasons))->toEqualCanonicalizing([['person', false, false], ['company', true, false]]);
+})->with(['proti zákazu' => ['never_initiate', ['forbids' => true, 'topic' => 'quote_follow_ups']], 'proti „zeptej se“' => ['autonomy', ['level' => 'ask', 'topic' => 'quote_follow_ups']]]);
+
+it('vlastnosti skládání nad náhodnými sadami dohod: zákaz neuvolní, povolení nezpřísní, pořadí cílů nerozhoduje', function () {
+    $strictness = fn (Execution $execution): int => (int) array_search($execution, [Execution::Allow, Execution::RequireApproval, Execution::Deny], true);
+    $areas = [null, 'money', 'quote_follow_ups', 'messages', 'appointments'];
+    mt_srand(2537);
+    foreach (range(1, 60) as $case) {
+        $company = Companies::create("Firma {$case}");
+        $person = People::create($company, 'Jan Novák', '+420601000001');
+        $contact = People::create($company, 'Eva Malá', '+420601000002');
+        $job = Jobs::create($company, $person, 'Koupelna');
+        $scopes = [['company', $company->id], ['role', 'customer'], ['person', $person], ['person', $contact], ['job', $job]];
+        $taken = [];
+        $write = function (string $kind, array $params) use ($company, $scopes, $areas, &$taken): bool {
+            [$scopeType, $scopeId] = $scopes[mt_rand(0, count($scopes) - 1)];
+            $area = $areas[mt_rand(0, count($areas) - 1)];
+            if (isset($taken["{$kind}:{$scopeType}:{$scopeId}:{$area}"])) {
+                return false;
+            }
+            $taken["{$kind}:{$scopeType}:{$scopeId}:{$area}"] = true;
+            Rules::written($company, $kind, $scopeType, $scopeId, [...$params, ...($area === null ? [] : ['topic' => $area])]);
+
+            return true;
+        };
+        $any = [['never_initiate', ['forbids' => true]], ['never_initiate', ['forbids' => false]], ['autonomy', ['level' => 'act']], ['autonomy', ['level' => 'ask']]];
+        foreach (range(1, mt_rand(0, 4)) as $ignored) {
+            $write(...$any[mt_rand(0, 3)]);
+        }
+        [$area, $topic, $trusted] = [['quote_follow_ups', 'quote_follow_ups', true], ['money', 'money', true], ['messages', 'money', false], ['messages', null, false], ['appointments', 'appointments', true]][mt_rand(0, 4)];
+        $others = mt_rand(0, 1) === 1 ? [$contact] : [];
+        $jobId = mt_rand(0, 1) === 1 ? $job : null;
+        $decide = fn (bool $reversed = false): Execution => Rules::decide($company, (function () use ($area, $topic, $trusted, $person, $others, $jobId, $reversed) {
+            $act = Rules::initiatedMessage($area, $topic, $trusted, $person, $others, $jobId);
+
+            return $reversed ? new Act($act->effect, $act->initiator, $act->area, $act->topics, array_reverse($act->targets), $act->requiresSignedAgreement) : $act;
+        })())->execution;
+        $before = $decide();
+        $label = "sada {$case}";
+
+        expect($decide(reversed: true))->toBe($before, "{$label}: pořadí cílů");
+        if ($case % 2 === 0) {
+            if ($write('never_initiate', ['forbids' => true])) {
+                expect($strictness($decide()))->toBeGreaterThanOrEqual($strictness($before), "{$label}: přidaný zákaz uvolnil");
+            }
+        } elseif ($write(...$any[mt_rand(1, 2)])) {
+            expect($strictness($decide()))->toBeLessThanOrEqual($strictness($before), "{$label}: přidané povolení zpřísnilo");
+        }
+    }
 });

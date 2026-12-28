@@ -9,9 +9,10 @@ use Closure;
 /**
  * Společná pravidla druhů vázaných na oblast ({@see MessageAreas}): „nikdy nezahajuj“ a samostatnost (#260, #1446).
  * Dohoda bez oblasti platí pro všechny oblasti. Na rozsahu platí v každé oblasti jedna dohoda (`EXCLUDE` nad
- * `rule_version_topic()`). Rozhoduje nejkonkrétnější vrstva, která o oblasti mluví; o úzké oblasti mluví i dohoda o širší,
- * do které patří ({@see MessageAreas::covering()}, zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“),
- * takže na témž rozsahu platí poslední slovo řemeslníka ({@see self::onTopics()}, #56).
+ * `rule_version_topic()`). O úzké oblasti mluví i dohoda o širší, do které patří ({@see MessageAreas::covering()},
+ * zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“). O úkonu rozhoduje `Authorization` ze všech
+ * dohod, které o něm mluví ({@see self::speaksOf()}); {@see self::onTopics()} je pro přehledy, které ukazují jednu
+ * dohodu na oblast (co ví model, nabídka povolení, konec dohody).
  */
 final class AreaAgreements
 {
@@ -53,56 +54,17 @@ final class AreaAgreements
     }
 
     /**
-     * Jediná definice, mezi kterými dohodami z vrstev `$layers` se rozhoduje o úkonu oblasti `$area` s tématem `$topic`
-     * (vlastní zpráva), pro každý druh vázaný na oblast (samostatnost, komunikace; ADR 0051). Bez tématu (šablona) je to
-     * dohoda o oblasti úkonu.
+     * Mluví dohoda o úkonu oblasti `$area` s tématy `$topics`? Ano, když je bez oblasti, o oblasti úkonu (i širší, do
+     * které patří), nebo o některém tématu (i širší oblasti, do které téma patří). Jak se dohody, které o úkonu mluví,
+     * složí, tady není: to říká `Precision`.
      *
-     * - Téma je `$area` nebo je uvnitř ní (potvrzení přijetí ve zprávách): nejkonkrétnější dohoda o tématu (zakladatel
-     *   25. 12. 2026: „Platí nejkonkrétnější dohoda“). Totéž platí uvnitř tématu: nabídky v penězích.
-     * - Téma je jinde (zprávy a termíny): dohody se kříží, konkrétnější není žádná a rozhoduje se mezi dohodou o tématu
-     *   a dohodou o `$area`. Bez dohody o `$area` žádná, ať o tématu platí cokoli; bez dohody o tématu dohoda o `$area`.
-     * - Dohoda „ve všem“ se s dohodou o `$area` nekříží, je jen obecnější: o tématu mluví jen proto, že mluví o všem, a
-     *   dohoda o `$area` je přesnější (zakladatel 27. 12. 2026 k „ve všem se ptej“ a „zprávy piš sama“ u zprávy o
-     *   penězích: „Zprávy piš sama (Recommended)“). Obráceně to neplatí: dohoda o tématu, které určil model, dohodu „ve
-     *   všem“ o `$area` nepřebije (ADR 0051, invariant 3).
-     *
-     * @param  list<RuleInEffect>  $layers
-     * @return list<RuleInEffect> dohoda o tématu a dohoda o oblasti úkonu; jedna, když se nekříží; žádná bez dohody
+     * @param  list<string>  $topics
      */
-    private static function weighed(array $layers, string $area, ?string $topic, MessageAreas $areas): array
+    public static function speaksOf(RuleInEffect $rule, string $area, array $topics, MessageAreas $areas): bool
     {
-        if (! self::crosses($area, $topic, $areas)) {
-            $rule = self::onTopics($layers, $areas->covering($topic ?? $area));
+        $topic = self::topicOf($rule->params);
 
-            return $rule === null ? [] : [$rule];
-        }
-        $own = self::onTopics($layers, $areas->covering($area));
-        $spoken = self::onTopics($layers, $areas->covering((string) $topic));
-        if ($own === null) {
-            return [];
-        }
-
-        return $spoken === null || $spoken === $own || self::topicOf($spoken->params) === null ? [$own] : [$spoken, $own];
-    }
-
-    /**
-     * Která dohoda z vrstev `$layers` o úkonu rozhoduje ({@see self::weighed()}): kde se dvě kříží, vybere `$prevails`
-     * (samostatnost přísnější, komunikace hlasitější).
-     *
-     * @param  list<RuleInEffect>  $layers
-     * @param  Closure(RuleInEffect, RuleInEffect): RuleInEffect  $prevails  dohoda o tématu a dohoda o oblasti úkonu
-     */
-    public static function governing(array $layers, string $area, ?string $topic, MessageAreas $areas, Closure $prevails): ?RuleInEffect
-    {
-        $weighed = self::weighed($layers, $area, $topic, $areas);
-
-        return count($weighed) > 1 ? $prevails(...$weighed) : ($weighed[0] ?? null);
-    }
-
-    /** Je téma `$topic` mimo oblast úkonu `$area`: není to ona ani její část ({@see MessageAreas::covering()})? */
-    public static function crosses(string $area, ?string $topic, MessageAreas $areas): bool
-    {
-        return $topic !== null && ! in_array($area, $areas->covering($topic), true);
+        return $topic === null || array_any([$area, ...$topics], fn (string $each): bool => in_array($topic, $areas->covering($each), true));
     }
 
     /** Mluví dvě oblasti o téže věci? Dohoda bez oblasti mluví o všech. */

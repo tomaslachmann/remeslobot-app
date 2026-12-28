@@ -2,6 +2,9 @@
 
 namespace App\Domain\Proposals\Commands\IssueInvoice;
 
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
@@ -9,8 +12,11 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTargets;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Topic;
 
 /**
  * Co na odeslání faktury, kterou parťák vystaví sám podle dohody, říkají dohody o psaní zákazníkovi (#1617). Jediné místo
@@ -24,14 +30,17 @@ use App\Domain\Rules\RuleTargets;
  */
 final readonly class SendingAgreements
 {
-    public function __construct(private NeverInitiateRules $bans, private RuleTargets $targets) {}
+    public function __construct(private Authorization $authorization) {}
 
     /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
     public function forbids(Document $invoice): bool
     {
-        $target = $this->targets->of($invoice->job_id !== null ? Job::ref($invoice->job_id) : Person::ref(DocumentCustomer::of($invoice)));
+        $about = $invoice->job_id !== null ? Job::ref($invoice->job_id) : Person::ref(DocumentCustomer::of($invoice));
+        $area = MoneyArea::NAME;
+        $decision = $this->authorization->decide(new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target($about, Relation::Subject)]));
 
-        return $this->bans->forbidding($target, MoneyArea::NAME) !== null;
+        // Zákaz, který přebila přesnější dohoda, nedrží; zákaz ve střetu s jinou dohodou drží do slova řemeslníka.
+        return $decision->reason(Execution::Deny) !== null;
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

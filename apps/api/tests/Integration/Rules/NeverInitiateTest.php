@@ -28,8 +28,6 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTargets;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -191,7 +189,7 @@ it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jak�
     [$a, $customer] = outboxCustomer();
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
-    $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, 'test:'.$topic, $customer['input']);
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, null, 'test:'.$topic, $customer['input']);
 
     expect($result->data['code'] ?? null)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and(Outbound::outgoing($a, $customer['room']))->toBe([]);
@@ -203,7 +201,7 @@ it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jak�
 it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s jakýmkoli tématem i bez něj', function (?string $area, string $outcome) {
     [$a, $customer] = outboxCustomer();
     $content = (new CheckedReply(INVOICE_REMINDER, topic: $area))->initiated();
-    $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.($area ?? 'none'), $customer['input']);
+    $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, null, 'test:'.($area ?? 'none'), $customer['input']);
     $message = Outbound::queued($a, $queued);
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
@@ -234,7 +232,7 @@ it('šablona zařazená před zákazem peněz se řídí svým tématem: převze
 it('téma mimo seznam oblastí drží každý zákaz (review #1405 S1)', function () {
     [$a, $customer] = outboxCustomer();
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    $forbidding = fn (?string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Person::ref($customer['person'])), $topic)?->sentence);
+    $forbidding = fn (?string $topic) => Rules::ban($a, $customer['person'], $topic)?->sentence;
 
     expect([$forbidding('warranty'), $forbidding(null), $forbidding('appointments')])->toBe([MONEY_BAN, MONEY_BAN, null]);
 });

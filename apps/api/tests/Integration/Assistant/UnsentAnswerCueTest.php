@@ -116,7 +116,7 @@ function unsentCueHandedOver(Appointments $scene, array $reply): void
 {
     $turn = (string) Proposals::load($scene->company, $reply['card'])->turn_id;
     $message = CompanyContext::run($scene->company->id, fn () => app(MessageTemplates::class)->render(HandoffTemplate::NAME));
-    expect(app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], $message, InitiatedBy::Reply, TurnKey::handoff($turn), $reply['input'])->ok())->toBeTrue();
+    expect(app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], $message, InitiatedBy::Reply, null, TurnKey::handoff($turn), $reply['input'])->ok())->toBeTrue();
 }
 
 /** @return list<string|null> šablony odchozích zpráv místnosti, `null` u vlastního textu */
@@ -197,7 +197,7 @@ it('zákazník mezitím odpověď dostal: podnět zůstane a Hlídač ve složce
     Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
     Outbound::at('2026-11-09 10:20');
-    expect(app(CustomerOutbox::class)->send($this->scene->assistant(), $reply['room'], new CheckedReply('Cenu vám řekneme po zaměření.'), InitiatedBy::Reply, 'test:answered', $reply['input'])->ok())->toBeTrue();
+    expect(app(CustomerOutbox::class)->send($this->scene->assistant(), $reply['room'], new CheckedReply('Cenu vám řekneme po zaměření.'), InitiatedBy::Reply, null, 'test:answered', $reply['input'])->ok())->toBeTrue();
 
     expect(unsentCueThoughtsAt('2026-11-09 11:06'))->toBe([$reply['room']])
         ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $reply['room'])['settled_cards'], 'customer_waiting', 'id')[$reply['card']] ?? null)->toBeFalse();

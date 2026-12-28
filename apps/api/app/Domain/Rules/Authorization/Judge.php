@@ -13,9 +13,9 @@ use App\Domain\Rules\RulesServiceProvider;
 interface Judge
 {
     /**
-     * Co o úkonu říkají platné dohody tohoto druhu pro každý cíl ({@see Ruling::$targets}): každá dohoda, která o něm
-     * rozhoduje, jedním hlasem (víc jich je, když úkon může být o víc tématech a o každém rozhoduje jiná); prázdné,
-     * když se ho druh netýká nebo žádná dohoda neplatí. Soudce mezi hlasy nevybírá, to dělá {@see Authorization}.
+     * Co o úkonu říkají platné dohody tohoto druhu pro každý cíl ({@see Ruling::$targets}): každá dohoda, která o
+     * úkonu pro cíl mluví, jedním hlasem; prázdné, když se ho druh netýká nebo žádná dohoda neplatí. Soudce mezi
+     * dohodami nevybírá ani je neskládá (konkrétnější rozsah, užší oblast, novější): to dělá jen {@see Authorization}.
      * Dohody i cíle jsou připravené: soudce nic nenačítá.
      *
      * @return list<Reason>

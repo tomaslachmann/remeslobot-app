@@ -9,11 +9,12 @@ use App\Domain\Rules\Authorization\Ruling;
 
 /**
  * Co o úkonu říká dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}, #260): zprávu, kterou Bára zahajuje sama, zakáže;
- * odpovědi, předání ani zprávy řemeslníka se netýká. Pro každý cíl úkonu předá všechny zákazy, které o zprávě mluví
- * ({@see NeverInitiateRules::forbiddingAmong()}).
+ * odpovědi, předání ani zprávy řemeslníka se netýká. Pro každý cíl úkonu hlasuje každá dohoda, která o zprávě mluví
+ * ({@see NeverInitiateRules::speaking()}): zákaz ji drží, dohoda, která zákaz ruší („Novákovi piš“), jen ruší zákaz
+ * méně přesné dohody a sama zprávu nepovolí.
  *
- * Téma, které není z kódu (vlastní text, u kterého ho označila Bára), se nepočítá: takovou zprávu drží zákaz na
- * jakékoli téma (orchestrátor 23. 11. 2026; ADR 0051, invariant 3). Kontrola smíšenou zprávu (termín a k tomu doplatek
+ * Téma, které není z kódu (vlastní text, u kterého ho označila Bára), se nepočítá: o takové zprávě mluví dohoda o
+ * jakémkoli tématu (orchestrátor 23. 11. 2026; ADR 0051, invariant 3). Kontrola smíšenou zprávu (termín a k tomu doplatek
  * zálohy s tématem `appointments`) chytila jen v 1 ze 3 běhů (živý běh #1405).
  */
 final readonly class NeverInitiateJudge implements Judge
@@ -27,8 +28,9 @@ final readonly class NeverInitiateJudge implements Judge
         }
         $reasons = [];
         foreach ($ruling->targets as $target) {
-            foreach ($this->rules->forbiddingAmong($ruling->rules(NeverInitiateKind::NAME, $target), $ruling->act->trustedTopics()) as $forbidding) {
-                $reasons[] = new Reason(Execution::Deny, $forbidding, $target);
+            foreach ($this->rules->speaking($ruling->rules(NeverInitiateKind::NAME, $target), $ruling->act->trustedTopics()) as $rule) {
+                $forbids = $rule->params['forbids'] === true;
+                $reasons[] = new Reason($forbids ? Execution::Deny : null, $rule, $target, lifts: ! $forbids);
             }
         }
 

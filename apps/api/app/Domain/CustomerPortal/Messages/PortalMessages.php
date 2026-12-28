@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +158,7 @@ final readonly class PortalMessages
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
             $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $recipient->jobId, $customer, "{$idempotencyKey}:link"));
             $rendered = $this->templates->renderLinked($templateId, $link, ...$claims());
-            $result = $this->outbox->send($actor, $room, $heldAsAssistant ? $rendered->initiated() : $rendered, $initiatedBy, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow, jobId: $recipient->jobId);
+            $result = $this->outbox->send($actor, $room, $heldAsAssistant ? $rendered->initiated() : $rendered, $initiatedBy, $heldAsAssistant ? Consent::Agreement : Consent::Member, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow, jobId: $recipient->jobId);
             if (! $result->ok()) {
                 throw new Rejection($result->rejectionCode(PortalMessageOutcome::SEND_FAILED), $result->reason ?? 'Zpráva neodešla.');
             }

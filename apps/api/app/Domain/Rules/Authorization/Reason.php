@@ -19,10 +19,29 @@ final readonly class Reason
         public ?Inform $inform = null,
         /** O úkonu mluví, ale nerozhodla: přebila ji přesnější dohoda, nebo ji člen pro tenhle úkon pustil ({@see Authorization}). */
         public bool $overruled = false,
+        /** Úkon sama nepovolí ani nedrží, jen ruší zákaz méně přesné dohody („Novákovi piš“ proti „nikdy nezahajuj“). */
+        public bool $lifts = false,
+        /** Střetla se s dohodou, která říká něco jiného a není přesnější ani méně přesná: Bára se zeptá ({@see Precision}). */
+        public bool $conflicts = false,
     ) {}
 
     public function overruled(): self
     {
-        return new self($this->says, $this->rule, $this->target, $this->inform, true);
+        return new self($this->says, $this->rule, $this->target, $this->inform, true, $this->lifts);
+    }
+
+    public function conflicting(): self
+    {
+        return new self($this->says, $this->rule, $this->target, $this->inform, false, $this->lifts, true);
+    }
+
+    /** Co dohoda o provedení říká po složení: ve střetu se Bára zeptá; `null`, když o provedení nerozhoduje. */
+    public function decides(): ?Execution
+    {
+        return match (true) {
+            $this->overruled => null,
+            $this->conflicts => Execution::RequireApproval,
+            default => $this->says,
+        };
     }
 }

@@ -101,7 +101,7 @@ function unsentDeclined(Appointments $scene, string $card): void
  */
 function unsentReplied(Appointments $scene, array $reply, string $text): bool
 {
-    return app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], new CheckedReply($text), InitiatedBy::Reply, "test:{$text}", $reply['input'])->ok();
+    return app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], new CheckedReply($text), InitiatedBy::Reply, null, "test:{$text}", $reply['input'])->ok();
 }
 
 it('zamítnutá odpověď, po které zákazníkovi nic neodešlo: tah i Hlídač vidí, že čeká a odkdy, dokud mu Bára neodpoví', function () {

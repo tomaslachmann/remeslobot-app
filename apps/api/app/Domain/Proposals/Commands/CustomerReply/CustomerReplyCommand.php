@@ -26,6 +26,7 @@ use App\Domain\Proposals\Commands\RoutesMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
@@ -38,6 +39,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -192,7 +194,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
-            $origin,
+            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : Consent::Member,
             $delivery['key'],
             $input['reply_to_input_id'],
             $via,

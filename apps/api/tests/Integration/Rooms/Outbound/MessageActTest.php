@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -14,12 +15,15 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -39,11 +43,12 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek podlahy');
     $this->customer = Outbound::customer($this->company, 'sms');
     $this->novak = $this->customer['person'];
-    $this->send = function (?string $jobId): RoomMessage {
+    $this->queue = function (?string $jobId, ?Consent $consent = null): Result {
         $content = new MessageTemplates([new ReminderTemplate])->render(ReminderTemplate::NAME);
 
-        return Outbound::queued($this->company, app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), $this->customer['room'], $content, InitiatedBy::Assistant, 'test:'.Str::uuid7(), $this->customer['input'], jobId: $jobId));
+        return app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), $this->customer['room'], $content, InitiatedBy::Assistant, $consent, 'test:'.Str::uuid7(), $this->customer['input'], jobId: $jobId);
     };
+    $this->send = fn (?string $jobId, ?Consent $consent = null): RoomMessage => Outbound::queued($this->company, ($this->queue)($jobId, $consent));
     $this->claim = function (RoomMessage $message): array {
         Outbound::at('2026-11-03 10:02');
         $claim = app(Actions::class)->run(Actor::system($this->company->id), new ClaimMessage($message->id));
@@ -121,6 +126,8 @@ it('vlastní text bez určené zakázky zařazení nepustí, když ho drží zá
     $unknownJob = ($this->queued)($this->company, null);
 
     expect([$unknownJob?->reason, $unknownJob?->personId])->toBe([ClaimMessage::AGREEMENT_FORBIDS, strtolower($this->novak)])
+        // Text o Koupelně: zákaz zakázky (užší rozsah, o všem) se střetne s Novákovým povolením zpráv (širší rozsah,
+        // užší oblast); zákaz ve střetu zprávu drží dál.
         ->and(($this->queued)($this->company, $bathroom)?->reason)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and(($this->queued)($this->company, $kitchen))->toBeNull()
         ->and($ban->ok())->toBeTrue();
@@ -149,4 +156,53 @@ it('převzetí zprávy, jejíž příjemce se od zařazení nezměnil, rozhoduje
 
     expect(($this->claim)($message))->toBe(['dispatching', null]);
     fwrite(STDERR, "\n[dotazy převzetí zprávy s nezměněným příjemcem] {$count}\n");
+});
+
+/*
+ * Fronta není cesta kolem dohod („dohody jsou autorizace pro báru na všechny tooly atd“): zprávu, kterou Bára
+ * zahajuje sama, pustí jen rozhodnutí „smí“, nebo souhlas, který na rozhodnutí stačí.
+ *
+ * | Dohody | Souhlas zprávy | Zařazení a převzetí |
+ * |---|---|---|
+ * | firma: nikdy nepiš | nikdo | neodejde: zákaz |
+ * | k tomu Novák: na zprávy se ptej (přesnější, zákaz přebije) | nikdo | neodejde: řemeslník chce být dotázán |
+ * | totéž | člen ji schválil | odejde |
+ * | firma: nikdy nepiš | člen ji schválil | neodejde: zákaz |
+ * | dohoda, která ji pustila, mezitím skončila | dohoda | neodejde |
+ * | žádná | nikdo | odejde |
+ */
+it('přesnější „zeptej se“ zákaz přebije, ale zprávu nepustí: odejde jen se souhlasem člena', function () {
+    Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+    $banned = ($this->queue)(null);
+
+    Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    $asked = ($this->queue)(null);
+
+    expect([$banned->ok(), $banned->rejectionCode('')])->toBe([false, ClaimMessage::AGREEMENT_FORBIDS])
+        ->and([$asked->ok(), $asked->rejectionCode('')])->toBe([false, ClaimMessage::AGREEMENT_ASKS])
+        ->and(($this->claim)(($this->send)(null, Consent::Member)))->toBe(['dispatching', null]);
+});
+
+it('„zeptej se“ řečené po zařazení zprávu stáhne; zprávu schválenou členem ne, tu stáhne jen zákaz', function (array $agreed, ?Consent $consent, array $claimed) {
+    $message = ($this->send)(null, $consent);
+
+    Rules::agree($this->company, ...$agreed);
+
+    expect(($this->claim)($message))->toBe($claimed);
+})->with([
+    'nikdo ji neschválil, „zeptej se“' => [['autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']], null, ['withdrawn', ClaimMessage::AGREEMENT_ASKS]],
+    'schválil ji člen, „zeptej se“' => [['autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']], Consent::Member, ['dispatching', null]],
+    'schválil ji člen, zákaz' => [['never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]], Consent::Member, ['withdrawn', ClaimMessage::AGREEMENT_FORBIDS]],
+]);
+
+it('zprávu puštěnou dohodou drží i to, že dohoda mezitím skončila; zprávu, o které žádná dohoda nemluví a nikdo ji neschválil, fronta nedrží', function () {
+    $allowing = Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
+    $byAgreement = ($this->send)(null, Consent::Agreement);
+    $byNobody = ($this->send)(null);
+
+    Outbound::at('2026-11-03 10:01');
+    CompanyActions::run($this->company, new EndRule($allowing), actor: Rules::tradesman($this->company));
+
+    expect(($this->claim)($byAgreement))->toBe(['withdrawn', ClaimMessage::AGREEMENT_ASKS])
+        ->and(($this->claim)($byNobody))->toBe(['dispatching', null]);
 });

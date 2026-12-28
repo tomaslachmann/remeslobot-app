@@ -33,14 +33,16 @@ final readonly class RuleInEffect
         public ?string $originRef = null,
         /** Podepsalo ji zařízení řemeslníka (povolení peněz, #1617)? */
         public bool $signed = false,
+        /** Má přednost tam, kde se s jinou dohodou střetne a žádná z nich není přesnější (`Precision`)? */
+        public bool $prevails = false,
     ) {}
 
     /**
      * @param  array<string, mixed>  $params
      */
-    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false): self
+    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false, bool $prevails = false): self
     {
-        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed);
+        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed, $prevails);
     }
 
     /** Je to dohoda druhu `$kind` s rozsahem `$scopeType`? (Pro počty ve výčtu {@see RulesInEffect::everything()}.) */

@@ -16,7 +16,6 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
-use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -205,7 +204,9 @@ final readonly class CustomerStop
     }
 
     /**
-     * Zakazují dohody zprávu, kterou Bára do místnosti `$roomId` zahajuje sama (#260)? Týká se jen zprávy s původem,
+     * Drží zprávu, kterou Bára do místnosti `$roomId` zahajuje sama, zákaz z dohody (#260)? Ptá se ten, kdo zprávu
+     * teprve chystá. Drží ji i zákaz, který se střetl s jinou dohodou: bez slova řemeslníka neodejde. „Zeptej se“ tu
+     * nezastaví nic, o tom rozhodne brána kartou. Týká se jen zprávy s původem,
      * který dohoda drží ({@see MessageOrigin::stoppedByAgreement()}); odpověď, předání a zprávu řemeslníka nedrží.
      * Zprávu popisuje šablona `$template`, bez ní je to vlastní text s tématem `$topic`, které označila Bára
      * (zakladatel 22. 11. 2026: „Bára oblast označí“), a zakázka `$jobId`, o které mluví: dává ji záznam, o kterém
@@ -226,22 +227,44 @@ final readonly class CustomerStop
      */
     public static function agreement(string $roomId, MessageOrigin $origin, ?string $template, ?string $jobId = null, array $also = [], ?string $topic = null): ?self
     {
-        return $origin->stoppedByAgreement() ? self::forbidden(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $jobId, ownText: $template === null)) : null;
+        $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $jobId, ownText: $template === null)) : null;
+
+        $ban = $decision?->reason(Execution::Deny);
+
+        return $ban === null ? null : self::forbids($ban);
     }
 
     /**
-     * Drží dohody zprávu s úkonem `$act`? Jen zprávu, kterou Bára zahajuje sama: tu, kterou zakazují, a tu, kterou
-     * pustila dohoda ({@see Consent::Agreement}) a dohody teď výslovně říkají „zeptej se“. Bez dohody („zeptej se“ jen
-     * proto, že žádná neplatí) se nezastaví nic: tak se fronta chovala vždy.
+     * Drží dohody zprávu s úkonem `$act`? Jen zprávu, kterou Bára zahajuje sama, a jen když dohody neřekly „smí“
+     * (ADR 0051: „dohody jsou autorizace pro báru na všechny tooly atd“; fronta není cesta kolem nich):
+     * - souhlas, který zpráva nese, na rozhodnutí stačí ({@see Consent::covers()}): neodrží ji;
+     * - jinak ji drží zákaz (i ten, který se střetl s jinou dohodou) a dohoda, která říká „zeptej se“, nebo se
+     *   střetla s jinou; zprávu puštěnou dohodou
+     *   ({@see Consent::Agreement}) drží i to, že ji už žádná dohoda nedovoluje (dohoda mezitím skončila).
+     *
+     * Zprávu bez souhlasu, o které žádná dohoda nemluví, fronta nedrží: posílá ji kód jako následek události.
      */
     private static function forbidden(?Act $act): ?self
     {
         $decision = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act) : null;
-        $forbids = $decision?->denial()
-            ?? ($act?->consent === Consent::Agreement && $decision?->execution === Execution::RequireApproval ? $decision->reason(Execution::RequireApproval) : null);
+        if ($decision === null || $decision->allowed() || $act->consent?->covers($decision->execution) === true) {
+            return null;
+        }
+        $holds = $decision->holding();
+        $ban = $decision->reason(Execution::Deny);
+        if ($ban !== null) {
+            return self::forbids($ban);
+        }
+        if ($holds === null && $act->consent === null) {
+            return null;
+        }
 
-        return $forbids === null ? null
-            : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, self::owner($forbids));
+        return new self(ClaimMessage::AGREEMENT_ASKS, null, $holds === null ? 'Dohoda, která zprávu pustila, už neplatí: bez řemeslníka neodejde.' : "U téhle zprávy chce být řemeslník napřed dotázán: {$holds->rule->sentence}", $holds?->rule->sentence, $holds === null ? null : self::owner($holds));
+    }
+
+    private static function forbids(Reason $ban): self
+    {
+        return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$ban->rule->sentence}", $ban->rule->sentence, self::owner($ban));
     }
 
     /** Čí dohoda to je: člověk, o jehož cíli dohoda mluví (u zakázky její zákazník); `null` u zprávy bez člověka. */

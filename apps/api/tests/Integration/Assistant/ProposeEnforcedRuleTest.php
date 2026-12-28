@@ -24,10 +24,8 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -341,7 +339,7 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
 
 // Nejběžnější pořadí (review #2367 kolo 2 S1 a L1): výjimku Bára navrhne, jen když nějaký zákaz platí.
 it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: pokaždé platí poslední slovo', function () {
-    $followUps = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Rules::customer($this->scene->customerId)), 'quote_follow_ups')?->sentence);
+    $followUps = fn (): ?string => Rules::ban($this->scene->company, $this->scene->customerId, 'quote_follow_ups')?->sentence;
     $ban = ($this->moneyBan)();
 
     ($this->call)('Nabídky ale připomínej.', ['kind' => 'never_initiate', 'sentence' => 'Nabídky připomínej.', 'scope' => 'company', 'params' => ['forbids' => false, 'topic' => 'quote_follow_ups']]);

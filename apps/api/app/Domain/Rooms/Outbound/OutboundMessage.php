@@ -24,12 +24,12 @@ final readonly class OutboundMessage
         public ?string $replyToId,
         public RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
+        /** Kdo zprávu pustil ({@see Consent}); úkon zprávy ho nese až do odeslání. `null`, když to neví nikdo. */
+        public ?Consent $consent,
         public AssistantPersona $persona,
         /** Počká na okno zpráv firmy, i když ji původ tichými hodinami nedrží („Ráno v …“, #465). */
         public bool $waitsForWindow = false,
         /** Zakázka, o které zpráva mluví (`room_messages.job_id`, #137); `null`, když ji odesílatel nezná. */
         public ?string $jobId = null,
-        /** Kdo zprávu pustil, když to odesílatel ví ({@see Consent}); úkon zprávy ho nese až do odeslání. */
-        public ?Consent $consent = null,
     ) {}
 }

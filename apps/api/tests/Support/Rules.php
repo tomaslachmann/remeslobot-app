@@ -158,9 +158,9 @@ final class Rules
      *
      * @param  array<string, mixed>  $params
      */
-    public static function written(Company $company, string $kind, string $scopeType, string $scopeId, array $params): string
+    public static function written(Company $company, string $kind, string $scopeType, string $scopeId, array $params, bool $prevails = false): string
     {
-        $row = [...self::row($company, self::identity($company), $kind, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scopeType, $scopeId), 'params' => json_encode($params)];
+        $row = [...self::row($company, self::identity($company), $kind, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scopeType, $scopeId), 'params' => json_encode($params), 'prevails' => $prevails];
         self::run($company, new InsertRow('rule_versions', $row));
 
         return $row['id'];
@@ -205,6 +205,12 @@ final class Rules
     public static function target(Company $company, ?EntityRef $of = null): RuleTarget
     {
         return CompanyContext::run($company->id, fn () => app(RuleTargets::class)->of($of));
+    }
+
+    /** Zákaz, který drží zprávu oblasti `$area` (téma z kódu; `null` = neví se, o čem je), kterou Bára zahajuje člověku `$personId`; `null`, když ji zákaz nedrží. */
+    public static function ban(Company $company, string $personId, ?string $area): ?RuleInEffect
+    {
+        return self::decide($company, self::initiatedMessage($area, $area, true, $personId))->denial()?->rule;
     }
 
     /** Úkon s oblastí, který jen mění stav ve firmě a týká se zákazníka `$customerId` (bez něj jen firmy). */

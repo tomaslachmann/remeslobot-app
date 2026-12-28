@@ -27,10 +27,16 @@ final readonly class Decision
         return $this->execution === Execution::Allow;
     }
 
-    /** První dohoda, která o provedení rozhodla `$says` (zákaz, „zeptej se“), nebo `null`. */
+    /** První dohoda, která o provedení říká `$says` (zákaz, „zeptej se“) a nepřebila ji jiná, i když se s jinou střetla; `null`, když žádná. */
     public function reason(Execution $says): ?Reason
     {
         return array_find($this->reasons, fn (Reason $reason): bool => $reason->says === $says && ! $reason->overruled);
+    }
+
+    /** První dohoda, kvůli které úkon sám proběhnout nesmí: zakazuje ho, říká „zeptej se“, nebo se střetla s jinou; `null`, když žádná. */
+    public function holding(): ?Reason
+    {
+        return array_find($this->reasons, fn (Reason $reason): bool => $reason->decides()?->stricterThan(Execution::Allow) === true);
     }
 
     /** Dohoda, která úkon zakázala (první v pořadí), když je rozhodnutí zákaz; jinak `null`. */

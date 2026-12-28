@@ -137,7 +137,7 @@ it('zpráva zařazená před zákazem na zakázce: převzetí ji podle její zak
     $other = Jobs::create($a, $customer['person']);
     $jobId = ['zakázka se zákazem' => $banned, 'jiná zakázka' => $other, 'bez zakázky' => null][$carries];
     $content = new MessageTemplates([new ReminderTemplate])->render(ReminderTemplate::NAME);
-    $message = Outbound::queued($a, app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.Str::uuid7(), $customer['input'], jobId: $jobId));
+    $message = Outbound::queued($a, app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, null, 'test:'.Str::uuid7(), $customer['input'], jobId: $jobId));
     Rules::agree($a, 'never_initiate', 'job', $banned, Rules::COMPOSED, ['forbids' => true]);
 
     Outbound::at('2026-11-03 10:02');

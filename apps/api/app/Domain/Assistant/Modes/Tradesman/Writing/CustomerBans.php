@@ -35,6 +35,8 @@ final readonly class CustomerBans
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
 
+    public const string ASKS = 'U téhle zprávy chce být řemeslník podle dohody napřed dotázán, nic neodešlo. Řekni mu to a zeptej se, jestli ji máš poslat.';
+
     /**
      * Kontaktní osoba zákazníka v režimu „mluvím jen já“ (#137, zakladatel 22. 12. 2026: „Platí i pro kontaktní osobu, vynutit
      * kódem (Doporučeno)“).
@@ -54,6 +56,7 @@ final readonly class CustomerBans
     private const array BANS = [
         ClaimMessage::CONTACT_REFUSED => ['text' => self::REFUSED, 'releasable' => false],
         ClaimMessage::AGREEMENT_FORBIDS => ['text' => self::NEVER, 'releasable' => true],
+        ClaimMessage::AGREEMENT_ASKS => ['text' => self::ASKS, 'releasable' => true],
         ClaimMessage::SILENT_MODE => ['text' => self::SILENT, 'releasable' => true],
     ];
 

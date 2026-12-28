@@ -197,7 +197,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         $content = $this->templates->renderLinked(PackSentTemplate::NAME, new MessageLinkRef(PackLink::NAME, $export->id), PackClaim::of($export));
         // Souhlasila-li dohoda, drží e-mail zákazy i pozdější „zeptej se“ jako zprávu, kterou parťák zahajuje sám.
         $byAgreement = Answer::byAgreement($command->answer);
-        $sent = $this->outbox->send($actor, $room, $byAgreement ? $content->initiated() : $content, InitiatedBy::Tradesman, "{$command->idempotencyKey}:message", via: self::CHANNEL, reachableOnly: true, consent: $byAgreement ? Consent::Agreement : null);
+        $sent = $this->outbox->send($actor, $room, $byAgreement ? $content->initiated() : $content, InitiatedBy::Tradesman, $byAgreement ? Consent::Agreement : Consent::Member, "{$command->idempotencyKey}:message", via: self::CHANNEL, reachableOnly: true);
         if (! $sent->ok()) {
             throw new Rejection($sent->rejectionCode('send_failed'), $sent->reason ?? 'E-mail účetní se nepodařilo odeslat.');
         }

@@ -264,7 +264,7 @@ it('zákazník, který o čtvrtku od domluvy ví z jiné zprávy, potvrzení zno
     $moved = returnedMoveProposed($this);
     CompanyContext::run($this->scene->company->id, function (): void {
         $reminder = app(MessageTemplates::class)->render(TomorrowConfirmTemplate::NAME, AppointmentTime::in(Company::current()->timezone, Appointments::at('2026-11-12 11:00')));
-        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($this->scene->company->id), HoldTurns::room($this->scene), $reminder, InitiatedBy::Assistant, AppointmentMessageKey::of('test:reminder', $this->thursday)));
+        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($this->scene->company->id), HoldTurns::room($this->scene), $reminder, InitiatedBy::Assistant, null, AppointmentMessageKey::of('test:reminder', $this->thursday)));
     });
 
     returnedMoveDeclined($this, $moved);

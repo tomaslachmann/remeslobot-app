@@ -26,9 +26,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
-use App\Domain\Rules\RuleTargets;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -256,7 +254,7 @@ it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; n
     makeRegular($a, $customer['person']);
     $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']));
     Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Person::ref($customer['person'])), $topic)?->sentence);
+    $forbidding = fn (string $topic) => Rules::ban($a, $customer['person'], $topic)?->sentence;
     $before = [$forbidding('appointments'), $forbidding('money')];
     Outbound::at('2026-11-03 10:05');
 

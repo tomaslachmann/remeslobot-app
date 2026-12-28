@@ -4,10 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleState;
-use App\Domain\Rules\RuleTargets;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
@@ -213,7 +210,7 @@ it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té o
     $this->travelTo('2026-11-04 09:00');
     $later = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, $second));
 
-    $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(app(RuleTargets::class)->of(Rules::customer($novak)), 'money'));
+    $forbidding = Rules::ban($a, $novak, 'money');
 
     expect($forbidding?->versionId)->toBe($forbidden ? $later : null);
 })->with([

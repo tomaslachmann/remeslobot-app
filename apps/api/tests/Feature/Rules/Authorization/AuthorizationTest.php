@@ -37,13 +37,13 @@ use Tests\Support\Rules;
  * | úkon s podpisem o penězích | nepodepsaná dohoda „jednej sama“ | zeptá se | oznámení | žádné |
  * | zpráva, která už čeká (bez oblasti), o termínu (téma z kódu) | Novák: o penězích nepiš | povoleno: zákaz ji nedrží | | žádné |
  * | zahájená zpráva, téma označil model | Novák: o penězích nepiš | zakázáno | | zákaz Nováka |
- * | zahájená zpráva o nabídce | firma „jednej sama“ o nabídkách a „nedávej vědět“, Novák: nepiš | zakázáno, přísnější vyhrává | jen deník | zákaz i dohody firmy |
+ * | zahájená zpráva o nabídce | firma „jednej sama“ o nabídkách a „nedávej vědět“, Novák: nepiš | zeptá se: dohody se střetly | jen deník | zákaz i dohody firmy |
  * | zahájená zpráva o zakázce | zákaz na zakázce | zakázáno | | zákaz zakázky |
  * | zahájená zpráva kontaktní osobě | zákaz u kontaktní osoby | zakázáno | | zákaz s člověkem, kterému patří |
  * | odpověď zákazníkovi | Novák „odpovědi napřed ukaž“ | zeptá se | | dohoda Nováka |
  * | odpověď zákazníkovi | firma „odpovídej rovnou“ | povoleno | | dohoda firmy |
  * | odpověď zákazníkovi; zpráva, která už čeká | žádná | povoleno: úkon bez oblasti se na samostatnost neptá | | žádné |
- * | zahájená zpráva o nabídce | firma „zeptej se“ o nabídkách, Novák: nepiš | zakázáno: zákaz je přísnější než „zeptej se“ | | zákaz i dohoda firmy |
+ * | zahájená zpráva o nabídce | firma „zeptej se“ o nabídkách, Novák: nepiš | zeptá se: dohody se střetly | | zákaz i dohoda firmy |
  * | typ s podpisem, který povolení smí nahradit | nepodepsaná dohoda o jeho oblasti | brána nepovolí | | žádné |
  * | úkon z brány | Novák: nepiš, „odpovědi napřed ukaž“ | bez dohody: zákaz zpráv ani dohoda o odpovědích o něm nemluví | | žádné |
  */
@@ -100,7 +100,8 @@ it('konkrétnější „zeptej se“ u člověka přebije povolení firmy a dův
     $decision = authorizationDecide($this->company, Rules::ofArea('appointments', $this->novak));
 
     expect($decision->execution)->toBe(Execution::RequireApproval)
-        ->and(authorizationReasons($decision))->toBe([['RequireApproval', 'Ve věcech o termínech se nejdřív zeptej.', $this->novak]])
+        ->and(authorizationReasons($decision))->toBe([['RequireApproval', 'Ve věcech o termínech se nejdřív zeptej.', $this->novak], ['Allow', 'Ve věcech o termínech jednej sama.', $this->novak]])
+        ->and(array_map(fn (Reason $reason): bool => $reason->overruled, $decision->reasons))->toBe([false, true])
         ->and($decision->reason(Execution::RequireApproval)?->rule->scopeType)->toBe('person')
         ->and(authorizationDecide($this->company, Rules::ofArea('appointments', $other))->allowed())->toBeTrue();
 });
@@ -150,28 +151,31 @@ it('zákaz „nikdy nezahajuj“ zakáže zahájenou zprávu svého tématu; té
     'bez tématu' => [null, false, true],
 ]);
 
-it('zákaz a povolení se potkají: platí přísnější a důvody jmenují obě dohody', function () {
+// Zakladatel 28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“.
+it('zákaz u člověka a povolení firmy o užší oblasti se střetnou: Bára se zeptá a důvody jmenují obě dohody', function () {
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']);
     Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'quote_follow_ups', 'initiated_only' => true]);
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
 
     $decision = authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
 
-    expect([$decision->execution, $decision->inform])->toBe([Execution::Deny, Inform::Log])
+    expect([$decision->execution, $decision->inform])->toBe([Execution::RequireApproval, Inform::Log])
         ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'Allow', null])
+        ->and(array_map(fn (Reason $reason): bool => $reason->conflicts, $decision->reasons))->toBe([true, true, false])
         ->and($decision->reason(Execution::Deny)?->rule->kind)->toBe('never_initiate')
         ->and($decision->reason(Execution::Allow)?->rule->kind)->toBe('autonomy');
 });
 
-it('zákaz je přísnější než „zeptej se“: zahájená zpráva se zákazem u člověka a „zeptej se“ o oblasti je zakázaná', function () {
+it('zákaz u člověka a „zeptej se“ firmy o užší oblasti se střetnou: Bára se zeptá', function () {
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']);
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
     $decision = authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
 
-    expect($decision->execution)->toBe(Execution::Deny)
+    expect($decision->execution)->toBe(Execution::RequireApproval)
         ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'RequireApproval'])
+        ->and($decision->denial())->toBeNull()
         ->and(authorizationDecide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $other))->execution)->toBe(Execution::RequireApproval);
 });
 

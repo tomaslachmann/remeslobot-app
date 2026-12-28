@@ -12,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
@@ -58,7 +59,8 @@ final readonly class InitiatedDelivery
         // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
         $replyTo = $reply?->replyTo;
         $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
+        // Zprávu, kterou Bára zahajuje sama, nepustil nikdo: šablonu z myšlení brána samostatnosti neposuzuje.
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $origin === InitiatedBy::Assistant ? null : Consent::Member, $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
 
         if ($result->ok()) {
             return $outcome;

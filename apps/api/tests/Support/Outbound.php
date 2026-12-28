@@ -160,7 +160,7 @@ final class Outbound
     {
         $content = $content instanceof MessageTemplate ? new MessageTemplates([$content])->render($content->name()) : $content;
 
-        return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, $key ?? 'test:'.Str::uuid7(), $replyTo);
+        return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, null, $key ?? 'test:'.Str::uuid7(), $replyTo);
     }
 
     /** Zpráva, kterou parťák zákazníkovi (nový zákazník, kanál `$channel`) sám zahajuje. */

@@ -8,23 +8,33 @@ use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\Scopes\ScopeTypes;
 
 /**
- * Přesnost dohody: podle ní se skládají dohody různých druhů o témž cíli úkonu (ADR 0051; zakladatel 27. 12. 2026:
- * „Nemá to být přísnější, ale přesnější. Tzn pravidlo na člověka přebije generické pravidlo na lidi“, k zákazu firmy
- * proti povolení u člověka: „Přesnější vyhraje i tady“). Počítá se jen ze dvou údajů, které nese každá dohoda:
- * z rozsahu (pořadí dává registr {@see ScopeTypes}) a z oblasti (`params.topic`, vnoření dává
+ * Jediné pravidlo, kterým se skládají dohody o témž cíli úkonu, ať jsou stejného druhu, nebo různých (ADR 0051;
+ * zakladatel 27. 12. 2026: „Nemá to být přísnější, ale přesnější. Tzn pravidlo na člověka přebije generické pravidlo
+ * na lidi“, k zákazu firmy proti povolení u člověka: „Přesnější vyhraje i tady“). Počítá se jen ze dvou údajů, které
+ * nese každá dohoda: z rozsahu (pořadí dává registr {@see ScopeTypes}) a z oblasti (`params.topic`, vnoření dává
  * {@see MessageAreas::covering()}). Druh dohody ani typ rozsahu se nečte.
+ *
+ * - Dohoda, která je rozsahem i oblastí uvnitř druhé, ji přebíjí ({@see self::within()}).
+ * - Kde žádná z dvojice uvnitř druhé není (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší
+ *   oblastí, dvě skupiny, oblasti vedle sebe), je to střet a Bára se zeptá, i když jedna z nich je zákaz (zakladatel
+ *   28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“).
+ *   Střet rozhodne dohoda s předností ({@see RuleInEffect::$prevails}).
+ * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}), se s jistými neskládá a nestřetává. Mezi sebou se
+ *   takové dohody přebíjejí stejně, jen jejich zákaz se nepřebije nikdy („Téma od modelu drží každý zákaz“).
+ * - Neskládá se nic u cíle, který povolení získat nemůže nebo je jen možný (hranice zákazníka, invariant 2).
  */
 final readonly class Precision
 {
     public function __construct(private ScopeTypes $scopes, private MessageAreas $areas) {}
 
     /**
-     * Je dohoda `$inner` rozsahem i oblastí uvnitř dohody `$outer`, a aspoň v jednom z nich užší?
+     * Je dohoda `$inner` rozsahem i oblastí uvnitř dohody `$outer`?
      *
-     * - Rozsah: konkrétnější typ, nebo týž rozsah. Dva různé rozsahy téhož typu (dvě skupiny) uvnitř sebe nejsou.
-     * - Oblast: `$outer` je bez oblasti, o téže oblasti, nebo o širší, do které oblast `$inner` patří.
-     * - Na témž rozsahu platí poslední slovo: užší oblast je přesnější, jen když je novější než širší („o penězích
-     *   nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky).
+     * - Různý rozsah: konkrétnější typ rozsahu a oblast `$outer` je bez oblasti, táž, nebo širší, do které oblast
+     *   `$inner` patří. Dva různé rozsahy téhož typu (dvě skupiny) uvnitř sebe nejsou.
+     * - Týž rozsah: platí poslední slovo řemeslníka. Novější dohoda je uvnitř starší, když mluví o téže oblasti, o
+     *   užší, nebo o širší („o penězích nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky; „Nová nahradí
+     *   starou“).
      */
     public function within(RuleInEffect $inner, RuleInEffect $outer): bool
     {
@@ -33,50 +43,97 @@ final readonly class Precision
         }
         $area = AreaAgreements::topicOf($inner->params);
         $wider = AreaAgreements::topicOf($outer->params);
-        if ($wider !== null && ($area === null || ! in_array($wider, $this->areas->covering($area), true))) {
-            return false;
-        }
+        $inside = $wider === null || ($area !== null && in_array($wider, $this->areas->covering($area), true));
         if ($inner->scopeType === $outer->scopeType) {
-            return $inner->scopeId === $outer->scopeId && $area !== $wider
+            return $inner->scopeId === $outer->scopeId
+                && ($inside || $area === null || in_array($area, $this->areas->covering($wider), true))
                 && [$inner->validFrom?->format('Y-m-d\TH:i:s.u'), $inner->versionId] > [$outer->validFrom?->format('Y-m-d\TH:i:s.u'), $outer->versionId];
         }
 
-        return $this->scopes->get($inner->scopeType)->specificity() > $this->scopes->get($outer->scopeType)->specificity();
+        return $inside && $this->scopes->get($inner->scopeType)->specificity() > $this->scopes->get($outer->scopeType)->specificity();
     }
 
     /**
-     * Důvody po srovnání přesnosti: dohoda, kterou u téhož cíle přebíjí přesnější dohoda s jiným hlasem, je označená
-     * ({@see Reason::$overruled}) a o provedení nerozhoduje. Mezi různými cíli se nepřebíjí nic: tam platí přísnější.
-     *
-     * Nepřebíjí a není přebita dohoda, která o úkonu nemluví jistě ({@see self::certain()}).
+     * Důvody po složení: dohoda, kterou u téhož cíle přebíjí dohoda s jiným hlasem, je označená
+     * ({@see Reason::$overruled}) a nerozhoduje; dohody, které se střetly, jsou označené ({@see Reason::$conflicts}) a
+     * Bára se zeptá. Mezi různými cíli se neskládá nic: tam platí přísnější.
      *
      * @param  list<Reason>  $reasons
      * @return list<Reason>
      */
     public function settle(Act $act, array $reasons): array
     {
-        $voices = array_values(array_filter($reasons, fn (Reason $reason): bool => $reason->says !== null && $this->certain($act, $reason)));
-        $beaten = fn (Reason $reason): bool => in_array($reason, $voices, true) && array_any(
-            $voices,
-            fn (Reason $rival): bool => $rival->target === $reason->target && $rival->says !== $reason->says && $this->within($rival->rule, $reason->rule),
-        );
+        $settled = fn (Reason $reason): bool => $reason->target->grantable && ! $reason->target->possible;
+        $sure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && $this->certain($act, $reason)));
+        $unsure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && ! $this->certain($act, $reason)));
+        $standing = array_values(array_filter($sure, fn (Reason $reason): bool => ! $this->beaten($reason, $sure)));
+        $clashing = array_values(array_filter($standing, fn (Reason $reason): bool => array_any(self::rivals($reason, $standing), fn (Reason $rival): bool => self::opposed($rival, $reason))));
 
-        return array_map(fn (Reason $reason): Reason => $beaten($reason) ? $reason->overruled() : $reason, $reasons);
+        return array_map(fn (Reason $reason): Reason => match (true) {
+            ! $settled($reason) => $reason,
+            in_array($reason, $unsure, true) => $reason->says !== Execution::Deny && $this->beaten($reason, $unsure) ? $reason->overruled() : $reason,
+            ! in_array($reason, $standing, true) => $reason->overruled(),
+            in_array($reason, $clashing, true) => $reason->conflicting(),
+            default => $reason,
+        }, $reasons);
     }
 
     /**
-     * Mluví dohoda o úkonu jistě? Ne, když její oblast není oblastí úkonu ani tématem z kódu: pak se úkonu týká jen
-     * přes téma, které určil model (ADR 0051, invariant 3). Povolení „nabídky připomínej“ nedokazuje, že vlastní text
-     * je o nabídce.
+     * Přebíjí dohodu u jejího cíle některá z `$among`, která říká něco jiného?
+     *
+     * @param  list<Reason>  $among
      */
-    private function certain(Act $act, Reason $reason): bool
+    private function beaten(Reason $reason, array $among): bool
+    {
+        return array_any(
+            self::rivals($reason, $among),
+            fn (Reason $rival): bool => (self::opposed($rival, $reason) || self::informsElse($rival, $reason)) && $this->beats($rival->rule, $reason->rule),
+        );
+    }
+
+    /**
+     * @param  list<Reason>  $among
+     * @return list<Reason> ostatní dohody o témž cíli
+     */
+    private static function rivals(Reason $reason, array $among): array
+    {
+        return array_values(array_filter($among, fn (Reason $rival): bool => $rival->target === $reason->target && $rival !== $reason));
+    }
+
+    /**
+     * Mluví dohoda o úkonu jistě? Ano, když je bez oblasti, o oblasti úkonu (i širší, do které patří), nebo o tématu
+     * uvnitř oblasti úkonu. Jinak se úkonu týká jen přes téma odjinud (ADR 0051, invariant 3): povolení „nabídky
+     * připomínej“ nedokazuje, že vlastní text ve zprávách je o nabídce. Taková dohoda smí úkon jen zpřísnit.
+     */
+    public function certain(Act $act, Reason $reason): bool
     {
         $topic = AreaAgreements::topicOf($reason->rule->params);
-        $about = array_merge(
-            $act->area === null ? [] : $this->areas->covering($act->area),
-            ...array_map($this->areas->covering(...), $act->trustedTopics() ?? []),
-        );
+        if ($topic === null || $act->area === null) {
+            return $topic === null;
+        }
 
-        return $topic === null || in_array($topic, $about, true);
+        return in_array($topic, $this->areas->covering($act->area), true)
+            || (in_array($act->area, $this->areas->covering($topic), true) && array_any($act->topics, fn (Topic $spoken): bool => $spoken->name === $topic));
+    }
+
+    /** Přebíjí dohoda `$rule` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? */
+    private function beats(RuleInEffect $rule, RuleInEffect $other): bool
+    {
+        return $this->within($rule, $other) || ($rule->prevails && ! $other->prevails && ! $this->within($other, $rule));
+    }
+
+    /** Říkají dvě dohody o provedení úkonu opak? Dohoda, která jen ruší zákaz, stojí proti zákazu a proti ničemu jinému. */
+    private static function opposed(Reason $one, Reason $other): bool
+    {
+        if ($one->lifts || $other->lifts) {
+            return ($one->lifts ? $other->says : $one->says) === Execution::Deny;
+        }
+
+        return $one->says !== null && $other->says !== null && $one->says !== $other->says;
+    }
+
+    private static function informsElse(Reason $one, Reason $other): bool
+    {
+        return $one->inform !== null && $other->inform !== null && $one->inform !== $other->inform;
     }
 }

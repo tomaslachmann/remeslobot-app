@@ -72,7 +72,7 @@ function watcherConfirmation(Appointments $scene, string $id, string $room, stri
 
     return CompanyContext::run($scene->company->id, function () use ($scene, $id, $room, $key, $name) {
         $template = app(MessageTemplates::class)->render($name, AppointmentTime::in(Company::current()->timezone, $scene->load($id)->startsAt()));
-        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($scene->company->id), $room, $template, InitiatedBy::Assistant, $key));
+        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($scene->company->id), $room, $template, InitiatedBy::Assistant, null, $key));
 
         return RoomMessage::query()->where('idempotency_key', $key)->firstOrFail();
     });

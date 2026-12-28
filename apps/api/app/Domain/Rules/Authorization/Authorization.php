@@ -15,12 +15,13 @@ use App\Domain\Rules\RuleTargets;
  *
  * 1. Rozsah se vyřeší jednou: z cílů úkonu jsou cíle dohod ({@see RuleTargets::ofAct()}) a platné dohody firmy se
  *    načtou jedním dotazem ({@see Ruling}).
- * 2. Moduly druhů ({@see Judge}) řeknou, co jejich dohoda znamená pro každý cíl.
+ * 2. Moduly druhů ({@see Judge}) řeknou, co každá jejich dohoda znamená pro každý cíl; mezi dohodami nevybírají.
  * 3. Tady se hlasy složí:
  *    - cíl, pro který povolení získat nejde ({@see RuleTarget::$grantable}), povolení ani ztišení nedostane;
  *    - možný cíl ({@see RuleTarget::$possible}) smí jen zpřísnit, a jen dohodou na sobě samém: jeho zákaz a „zeptej
  *      se“ platí, jeho povolení ani ztišení se nepoužije a povolení odjinud ho nepřebije (invariant 2);
- *    - u téhož cíle platí přesnější dohoda ({@see Precision});
+ *    - u téhož cíle platí přesnější dohoda a kde se dvě střetnou, Bára se zeptá ({@see Precision});
+ *    - dohoda, která o úkonu nemluví jistě (téma odjinud, které určil model), ho smí jen zpřísnit;
  *    - úkon, který člen pustil jako výjimku ({@see Consent::MemberException}), zákaz z dohody nedrží;
  *    - mezi cíli platí přísnější provedení ({@see Execution::stricterThan()}) a hlasitější informování
  *      ({@see Inform::louderThan()}). Cíl, o kterém žádná dohoda nemluví, se chová jako bez dohody: úkon s oblastí se
@@ -50,14 +51,20 @@ final readonly class Authorization
         }
         $execution = null;
         $inform = null;
+        $strictest = fn (?Execution $says, Reason $reason): ?Execution => $reason->decides() !== null && ($says === null || $reason->decides()->stricterThan($says)) ? $reason->decides() : $says;
+        $loudest = fn (?Inform $informs, Reason $reason): ?Inform => $reason->inform !== null && ! $reason->overruled && ($informs === null || $reason->inform->louderThan($informs)) ? $reason->inform : $informs;
         foreach ($ruling->targets as $target) {
             $own = array_filter($reasons, fn (Reason $reason): bool => $reason->target === $target);
-            $says = array_reduce($own, fn (?Execution $strictest, Reason $reason): ?Execution => $reason->says !== null && ! $reason->overruled && ($strictest === null || $reason->says->stricterThan($strictest)) ? $reason->says : $strictest);
-            $informs = array_reduce($own, fn (?Inform $loudest, Reason $reason): ?Inform => $reason->inform !== null && ($loudest === null || $reason->inform->louderThan($loudest)) ? $reason->inform : $loudest);
+            [$sure, $unsure] = [array_filter($own, fn (Reason $reason): bool => $this->precision->certain($act, $reason)), array_filter($own, fn (Reason $reason): bool => ! $this->precision->certain($act, $reason))];
+            $says = array_reduce($sure, $strictest);
+            $informs = array_reduce($sure, $loudest);
             if (! $target->possible) {
                 $says ??= $act->area === null ? Execution::Allow : Execution::RequireApproval;
                 $informs ??= Inform::Alert;
             }
+            // Dohoda, která o úkonu nemluví jistě, ho smí jen zpřísnit: bez jisté dohody platí výchozí stav, ne ona.
+            $says = array_reduce($unsure, $strictest, $says);
+            $informs = array_reduce($unsure, $loudest, $informs);
             $execution = $says !== null && ($execution === null || $says->stricterThan($execution)) ? $says : $execution;
             $inform = $informs !== null && ($inform === null || $informs->louderThan($inform)) ? $informs : $inform;
         }

@@ -47,7 +47,7 @@ final readonly class NeverInitiateRules
         foreach ($known ? $topics : $this->areas->names() as $candidate) {
             $rule = AreaAgreements::onTopics($layers, $this->areas->covering($candidate));
             if ($rule !== null && $rule->params['forbids'] === true) {
-                $forbidding[$rule->versionId] = $rule;
+                $forbidding[(string) $rule->versionId] = $rule;
             }
         }
 

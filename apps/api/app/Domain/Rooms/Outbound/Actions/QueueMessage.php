@@ -38,6 +38,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Authorization\Consent;
 use Carbon\CarbonImmutable;
 
 /**
@@ -101,6 +102,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $resendOf = null,
         /** Zakázka, o které zpráva mluví (ze záznamu nebo z myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
+        /** Kdo zprávu pustil, když to odesílatel ví; úkon zprávy ho nese ({@see MessageActs::queued()}). */
+        public ?Consent $consent = null,
     ) {}
 
     public function customerId(): ?string
@@ -146,7 +149,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
-        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $this->jobId);
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $this->jobId, $this->consent);
         $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);

@@ -81,12 +81,13 @@ final readonly class MessageActs
     /**
      * Zpráva, kterou fronta zařazuje: zahajovaná Bárou (i na pokyn řemeslníka, `$heldAsAssistant`), nebo odpověď
      * zákazníkovi; `null` u zprávy, o které dohody nerozhodují. `$topic` je téma označené Bárou. Zprávu, kterou
-     * řemeslník pustil svým „ano“ k ní jedné (`$released`, {@see CustomerStop::released()}), nese jako jeho výjimku.
+     * řemeslník pustil svým „ano“ k ní jedné (`$released`, {@see CustomerStop::released()}), nese jako jeho výjimku;
+     * jinak nese souhlas `$consent`, který řekl odesílatel.
      */
-    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId): ?Act
+    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId, ?Consent $consent = null): ?Act
     {
         if (CustomerStop::rulesOrigin($origin, $heldAsAssistant)->stoppedByAgreement()) {
-            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $jobId, $template === null && $heldAsAssistant, $released ? Consent::MemberException : null);
+            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $jobId, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent);
         }
 
         return $origin->answersCustomer() ? $this->reply($roomId, $this->people->ofQueued($roomId, $replyToId, heldAsAssistant: false)) : null;

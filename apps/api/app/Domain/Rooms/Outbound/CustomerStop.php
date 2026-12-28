@@ -227,10 +227,16 @@ final readonly class CustomerStop
         return $origin->stoppedByAgreement() ? self::forbidden(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $jobId, ownText: $template === null)) : null;
     }
 
-    /** Zakazují dohody zprávu s úkonem `$act`? Jen zprávu, kterou Bára zahajuje sama. */
+    /**
+     * Drží dohody zprávu s úkonem `$act`? Jen zprávu, kterou Bára zahajuje sama: tu, kterou zakazují, a tu, kterou
+     * pustila dohoda ({@see Consent::Agreement}) a dohody teď výslovně říkají „zeptej se“. Bez dohody („zeptej se“ jen
+     * proto, že žádná neplatí) se nezastaví nic: tak se fronta chovala vždy.
+     */
     private static function forbidden(?Act $act): ?self
     {
-        $forbids = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act)->denial() : null;
+        $decision = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act) : null;
+        $forbids = $decision?->denial()
+            ?? ($act?->consent === Consent::Agreement && $decision?->execution === Execution::RequireApproval ? $decision->reason(Execution::RequireApproval) : null);
 
         return $forbids === null ? null
             : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbids->rule->sentence}", $forbids->rule->sentence, self::owner($forbids));

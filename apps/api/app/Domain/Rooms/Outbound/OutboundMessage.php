@@ -6,6 +6,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
+use App\Domain\Rules\Authorization\Consent;
 
 /**
  * Odchozí zpráva zákazníkovi, jak ji dostane port {@see OutboundMessages} (#36). Skládá ji jen
@@ -28,5 +29,7 @@ final readonly class OutboundMessage
         public bool $waitsForWindow = false,
         /** Zakázka, o které zpráva mluví (`room_messages.job_id`, #137); `null`, když ji odesílatel nezná. */
         public ?string $jobId = null,
+        /** Kdo zprávu pustil, když to odesílatel ví ({@see Consent}); úkon zprávy ho nese až do odeslání. */
+        public ?Consent $consent = null,
     ) {}
 }

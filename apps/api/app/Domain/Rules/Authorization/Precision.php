@@ -79,15 +79,20 @@ final readonly class Precision
     }
 
     /**
-     * Přebíjí dohodu u jejího cíle některá z `$among`, která říká něco jiného?
+     * Přebíjí dohodu u jejího cíle některá z `$among`, která říká něco jiného a sama přebitá není? Přebitá dohoda už
+     * nepřebíjí: povolení na zakázce zruší zákaz u člověka a s ním i to, co ten zákaz přebil. `$chain` hlídá kruh.
      *
      * @param  list<Reason>  $among
+     * @param  list<Reason>  $chain
      */
-    private function beaten(Reason $reason, array $among): bool
+    private function beaten(Reason $reason, array $among, array $chain = []): bool
     {
         return array_any(
             self::rivals($reason, $among),
-            fn (Reason $rival): bool => (self::opposed($rival, $reason) || self::informsElse($rival, $reason)) && $this->beats($rival->rule, $reason->rule),
+            fn (Reason $rival): bool => (self::opposed($rival, $reason) || self::informsElse($rival, $reason))
+                && $this->beats($rival->rule, $reason->rule)
+                && ! in_array($rival, $chain, true)
+                && ! $this->beaten($rival, $among, [...$chain, $reason]),
         );
     }
 

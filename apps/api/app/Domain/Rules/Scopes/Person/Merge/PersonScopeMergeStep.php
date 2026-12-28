@@ -13,7 +13,6 @@ use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 
 /**
  * Krok sloučení lidí pro dohody s rozsahem člověka (#1111, rozhodnutí koordinátora 21. 11. 2026): platná verze dohody
@@ -35,7 +34,7 @@ final readonly class PersonScopeMergeStep implements MergeStep
     public function merge(ActionContext $context, Person $from, Person $into): void
     {
         $merge = PersonMerge::query()->where('from_person_id', $from->id)->sole();
-        $open = RuleVersion::query()->where('scope_type', PersonScopeType::NAME)->where('scope_id', $from->id)
+        $open = RuleVersion::query()->where('scope_type', Person::ENTITY)->where('scope_id', $from->id)
             ->whereRaw('upper_inf(valid_during)')->whereIn('rule_id', Rule::query()->select('id')->where('state', RuleState::Active))
             ->orderBy('id')->get();
 

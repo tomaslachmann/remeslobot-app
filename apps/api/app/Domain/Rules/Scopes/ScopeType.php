@@ -27,11 +27,14 @@ interface ScopeType extends Named
     public function scopeId(?string $scopeId, string $companyId): string;
 
     /**
-     * Co modul ví o entitě s tímto ID: širší rozsahy, do kterých patří, a jestli pro ni jde získat povolení. `null`,
-     * když entita ve firmě z kontextu není: pak pro ni platí jen dohody celé firmy a povolení nedostane
-     * ({@see RuleTargets::resolve()}). Vztah říká jen užší o širším (zakázka ví, komu patří), nikdy obráceně.
+     * Co modul ví o entitách s ID `$ids`, hromadně: širší rozsahy, do kterých každá patří, a jestli pro ni jde získat
+     * povolení. Entita, která ve firmě z kontextu není, ve výsledku chybí: pak pro ni platí jen dohody celé firmy
+     * a povolení nedostane ({@see RuleTargets}). Vztah říká jen užší o širším (zakázka ví, komu patří), nikdy obráceně.
+     *
+     * @param  list<string>  $ids  malými písmeny, bez opakování
+     * @return array<string, Resolved> podle ID
      */
-    public function resolve(string $id): ?Resolved;
+    public function resolve(array $ids): array;
 
     /**
      * Pro koho rozsah s uloženým `scope_id` platí, v 1. pádě pro řemeslníka na kartě dohody (#261):

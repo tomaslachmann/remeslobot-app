@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Proposal;
@@ -28,7 +29,6 @@ use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
@@ -117,10 +117,10 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     }
     $person = ['other_customer' => fn () => $scene->otherCustomer()->customerId, 'this_customer' => fn () => $scene->customerId][$agreements] ?? null;
     if ($person !== null) {
-        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, PersonScopeType::NAME, $person(), Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'appointments']));
+        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, Person::ENTITY, $person(), Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'appointments']));
     }
     if ($agreements === 'never') {
-        Appointments::ok(Rules::agree($scene->company, 'never_initiate', PersonScopeType::NAME, $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
+        Appointments::ok(Rules::agree($scene->company, 'never_initiate', Person::ENTITY, $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
     }
     if ($agreements === 'silent') {
         Outbound::silent($scene->company, $scene->customerId);

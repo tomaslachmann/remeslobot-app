@@ -33,9 +33,9 @@ final readonly class CompanyScopeType implements CompanyWide, ScopeType
         return $companyId;
     }
 
-    public function resolve(string $id): ?Resolved
+    public function resolve(array $ids): array
     {
-        return $id === CompanyContext::active() ? new Resolved([], true) : null;
+        return array_fill_keys(array_filter($ids, fn (string $id): bool => $id === CompanyContext::active()), new Resolved([], true));
     }
 
     public function everything(): EntityRef

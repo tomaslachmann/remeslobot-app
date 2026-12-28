@@ -27,9 +27,9 @@ final readonly class RoleScopeType implements ScopeType
         return (PersonRole::tryFrom((string) $scopeId) ?? throw new Rejection('invalid_rule_scope', 'Takovou roli neznám.'))->value;
     }
 
-    public function resolve(string $id): ?Resolved
+    public function resolve(array $ids): array
     {
-        return PersonRole::tryFrom($id) === null ? null : new Resolved([], true);
+        return array_fill_keys(array_filter($ids, fn (string $id): bool => PersonRole::tryFrom($id) !== null), new Resolved([], true));
     }
 
     /** Lidé s rolí, česky pro řemeslníka (jen popisek, chování role nemají, #132). */

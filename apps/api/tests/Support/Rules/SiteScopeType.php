@@ -36,11 +36,9 @@ final class SiteScopeType implements MayBeConcerned, ScopeType
         return (string) $scopeId;
     }
 
-    public function resolve(string $id): ?Resolved
+    public function resolve(array $ids): array
     {
-        $site = self::$sites[$id] ?? null;
-
-        return $site === null ? null : new Resolved([Person::ref($site['owner'])], $site['grantable']);
+        return array_map(fn (array $site): Resolved => new Resolved([Person::ref($site['owner'])], $site['grantable']), array_intersect_key(self::$sites, array_flip($ids)));
     }
 
     public function concerning(array $scopeIds, RuleTarget $target): array

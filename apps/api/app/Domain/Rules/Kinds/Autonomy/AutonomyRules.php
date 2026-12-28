@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Person;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Internal\RuleLocks;
@@ -19,7 +20,6 @@ use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleTargets;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
@@ -145,7 +145,7 @@ final readonly class AutonomyRules implements AreaGrants
     private static function scopeOf(string $for, ?string $personId): array
     {
         return $for === self::CUSTOMER && $personId !== null
-            ? [PersonScopeType::NAME, PersonMerge::currentId($personId)]
+            ? [Person::ENTITY, PersonMerge::currentId($personId)]
             : [CompanyScopeType::NAME, CompanyContext::active()];
     }
 
@@ -208,7 +208,7 @@ final readonly class AutonomyRules implements AreaGrants
     /** Cíl zákazníka (i sloučeného do jiného), nebo `null`, když ve firmě není nebo je „mluvím jen já“. */
     private function customer(string $personId): ?RuleTarget
     {
-        $target = $this->targets->of(new EntityRef(PersonScopeType::NAME, $personId));
+        $target = $this->targets->of(new EntityRef(Person::ENTITY, $personId));
 
         return $target->grantable ? $target : null;
     }

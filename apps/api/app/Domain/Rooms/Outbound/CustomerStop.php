@@ -205,8 +205,8 @@ final readonly class CustomerStop
 
     /**
      * Drží zprávu, kterou Bára do místnosti `$roomId` zahajuje sama, zákaz z dohody (#260)? Ptá se ten, kdo zprávu
-     * teprve chystá. Drží ji i zákaz, který se střetl s jinou dohodou: bez slova řemeslníka neodejde. „Zeptej se“ tu
-     * nezastaví nic, o tom rozhodne brána kartou. Týká se jen zprávy s původem,
+     * teprve chystá. „Zeptej se“ ani zákaz, který se střetl s jinou dohodou, tu nezastaví nic: o těch se Bára zeptá
+     * kartou a bez souhlasu člena je nepustí fronta ({@see self::forbidden()}). Týká se jen zprávy s původem,
      * který dohoda drží ({@see MessageOrigin::stoppedByAgreement()}); odpověď, předání a zprávu řemeslníka nedrží.
      * Zprávu popisuje šablona `$template`, bez ní je to vlastní text s tématem `$topic`, které označila Bára
      * (zakladatel 22. 11. 2026: „Bára oblast označí“), a zakázka `$jobId`, o které mluví: dává ji záznam, o kterém
@@ -229,7 +229,7 @@ final readonly class CustomerStop
     {
         $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $jobId, ownText: $template === null)) : null;
 
-        $ban = $decision?->reason(Execution::Deny);
+        $ban = $decision?->denial();
 
         return $ban === null ? null : self::forbids($ban);
     }

@@ -1,8 +1,14 @@
 <?php
 
 use App\Domain\Actions\Targets\Certainty;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
+use App\Domain\Jobs\Job;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Initiator;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
@@ -51,4 +57,27 @@ it('rozhodnutí o zprávě bez určené zakázky stojí stejně dotazů při jed
         ->and(count(array_filter($withTwenty->reasons, fn ($reason) => $reason->target->possible)))->toBe(39)
         ->and($twenty)->toBe($one);
     fwrite(STDERR, "\n[dotazy jednoho rozhodnutí] 1 možná zakázka: {$one}, 20 možných zakázek: {$twenty}\n");
+});
+
+it('rozhodnutí stojí stejně dotazů na rozsahy při jedné, dvou i pěti deklarovaných zakázkách', function () {
+    $company = Companies::create('Hájek podlahy');
+    $novak = People::create($company, 'Jan Novák', '+420601000001');
+    Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+    $jobs = array_map(fn (int $number): string => Jobs::create($company, $novak, "Zakázka {$number}"), range(1, 5));
+    $queries = fn (int $declared): int => CompanyContext::run($company->id, function () use ($jobs, $declared): int {
+        $act = new Act(Effect::Outward, Initiator::Assistant, 'messages', [], array_map(fn (string $job): Target => new Target(Job::ref($job), Relation::Subject), array_slice($jobs, 0, $declared)));
+        $count = 0;
+        DB::listen(function () use (&$count): void {
+            $count++;
+        });
+        $from = $count;
+        app(Authorization::class)->decide($act);
+
+        return $count - $from;
+    });
+
+    [$one, $two, $five] = [$queries(1), $queries(2), $queries(5)];
+
+    expect([$two, $five])->toBe([$one, $one]);
+    fwrite(STDERR, "\n[dotazy jednoho rozhodnutí] deklarované zakázky 1: {$one}, 2: {$two}, 5: {$five}\n");
 });

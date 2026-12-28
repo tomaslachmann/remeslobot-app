@@ -2,9 +2,9 @@
 
 namespace App\Domain\Rules\Kinds\Tone;
 
+use App\Domain\People\Person;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use Carbon\CarbonInterface;
 
 /**
@@ -18,6 +18,6 @@ final readonly class ToneRules
     /** Dohoda o tónu jen pro člověka `$personId`; `null`, když pro něj platí tón firmy (i bez známého člověka). */
     public function personal(?string $personId, ?CarbonInterface $at = null): ?RuleInEffect
     {
-        return $personId === null ? null : $this->rules->onScope(ToneKind::NAME, PersonScopeType::NAME, strtolower($personId), $at)[0] ?? null;
+        return $personId === null ? null : $this->rules->onScope(ToneKind::NAME, Person::ENTITY, strtolower($personId), $at)[0] ?? null;
     }
 }

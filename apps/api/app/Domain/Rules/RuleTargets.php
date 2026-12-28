@@ -8,6 +8,7 @@ use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\Rules\Scopes\CompanyWide;
 use App\Domain\Rules\Scopes\MayBeConcerned;
+use App\Domain\Rules\Scopes\Resolved;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use LogicException;
@@ -34,29 +35,69 @@ final readonly class RuleTargets
     /** Cíl entity pro toho, kdo dohody čte (složka, Šuplík); bez entity jen firma. */
     public function of(?EntityRef $entity): RuleTarget
     {
-        return $entity === null ? $this->company() : $this->resolve(new Target($entity, Relation::Subject));
+        return $entity === null ? $this->company() : $this->ofAll([$entity])[0];
     }
 
-    public function resolve(Target $target): RuleTarget
+    /**
+     * Cíle entit `$entities` pro toho, kdo dohody čte, vyřešené najednou.
+     *
+     * @param  list<EntityRef>  $entities
+     * @return list<RuleTarget>
+     */
+    public function ofAll(array $entities): array
     {
-        $scopes = [];
-        $grantable = true;
-        $pending = [$target->entity];
+        return $this->resolve(array_map(fn (EntityRef $entity): Target => new Target($entity, Relation::Subject), $entities));
+    }
+
+    /**
+     * Cíle entit `$targets`. Moduly typů se ptá hromadně a po vrstvách (entity, pak rozsahy, do kterých patří), každé
+     * entity jen jednou: dotazů je tolik, kolik je typů a vrstev, ne kolik je entit.
+     *
+     * @param  list<Target>  $targets
+     * @return list<RuleTarget>
+     */
+    private function resolve(array $targets): array
+    {
+        /** @var array<string, array<string, Resolved|null>> $known podle typu a ID; `null` je entita, kterou modul nenašel */
+        $known = [];
+        $pending = array_map(fn (Target $target): EntityRef => $target->entity, $targets);
         while ($pending !== []) {
-            $entity = array_shift($pending);
-            if (array_any($scopes, $entity->is(...))) {
-                continue;
+            $asked = [];
+            foreach ($pending as $entity) {
+                if (! array_key_exists($entity->id, $known[$entity->type] ?? [])) {
+                    $asked[$entity->type][$entity->id] = true;
+                }
             }
-            $resolved = $this->scopes->find($entity->type)?->resolve($entity->id);
-            $grantable = $grantable && $resolved?->grantable === true;
-            if ($resolved !== null) {
-                $scopes[] = $entity;
-                $pending = [...$pending, ...$resolved->within];
+            $pending = [];
+            foreach ($asked as $type => $ids) {
+                $found = $this->scopes->find($type)?->resolve(array_map(strval(...), array_keys($ids))) ?? [];
+                foreach (array_keys($ids) as $id) {
+                    $known[$type][$id] = $found[$id] ?? null;
+                    $pending = [...$pending, ...($found[$id]->within ?? [])];
+                }
             }
         }
         $everything = $this->everything();
 
-        return new RuleTarget($target, array_any($scopes, $everything->is(...)) ? $scopes : [...$scopes, $everything], $grantable, false);
+        return array_map(function (Target $target) use ($known, $everything): RuleTarget {
+            $scopes = [];
+            $grantable = true;
+            $walk = [$target->entity];
+            while ($walk !== []) {
+                $entity = array_shift($walk);
+                if (array_any($scopes, $entity->is(...))) {
+                    continue;
+                }
+                $resolved = $known[$entity->type][$entity->id] ?? null;
+                $grantable = $grantable && $resolved?->grantable === true;
+                if ($resolved !== null) {
+                    $scopes[] = $entity;
+                    $walk = [...$walk, ...$resolved->within];
+                }
+            }
+
+            return new RuleTarget($target, array_any($scopes, $everything->is(...)) ? $scopes : [...$scopes, $everything], $grantable, false);
+        }, $targets);
     }
 
     /**
@@ -74,7 +115,7 @@ final readonly class RuleTargets
      */
     public function ofAct(array $declared, array $scopesWithAgreement): array
     {
-        $resolved = array_map($this->resolve(...), $declared);
+        $resolved = $this->resolve($declared);
         $targets = array_values(array_filter($resolved, fn (RuleTarget $target): bool => ! array_any(
             $resolved,
             fn (RuleTarget $other): bool => $other !== $target && ! $other->target->entity->is($target->target->entity) && $other->covers($target->target->entity->type, $target->target->entity->id),

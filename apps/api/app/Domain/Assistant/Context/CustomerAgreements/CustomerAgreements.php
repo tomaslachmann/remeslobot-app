@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\CustomerAgreements;
 
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -80,8 +81,7 @@ final readonly class CustomerAgreements
         if ($person === null) {
             return [];
         }
-        $customer = $this->targets->of(Person::ref($person->id));
-        $targets = [...array_map(fn (array $job) => $customer->narrowedTo(Job::ref($job['id'])), $this->jobs->open($person->id)), $customer];
+        $targets = $this->targets->ofAll([...array_map(fn (array $job): EntityRef => Job::ref($job['id']), $this->jobs->open($person->id)), Person::ref($person->id)]);
         $shared = array_map(fn (RuleInEffect $rule) => $rule->versionId, $everyone);
         $found = [];
         foreach ($targets as $target) {

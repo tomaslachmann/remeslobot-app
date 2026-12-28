@@ -3,12 +3,12 @@
 namespace App\Domain\Rules\Kinds\Free;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\SelfDisables;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
-use App\Domain\Rules\Scopes\Job\JobScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 
 /**
@@ -37,7 +37,7 @@ final readonly class FreeKind implements SelfDisables
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, PersonScopeType::NAME, JobScopeType::NAME];
+        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY, Job::ENTITY];
     }
 
     public function params(array $params): array

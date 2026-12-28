@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
@@ -15,7 +16,6 @@ use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 use App\Domain\Rules\Scopes\ScopeType;
 use LogicException;
@@ -77,7 +77,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, PersonScopeType::NAME];
+        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY];
     }
 
     public function params(array $params): array

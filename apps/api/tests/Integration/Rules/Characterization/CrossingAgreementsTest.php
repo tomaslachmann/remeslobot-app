@@ -6,7 +6,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
@@ -72,17 +71,19 @@ function crossingSent(Company $company, string $room): array
     return array_values(array_map(fn ($message) => $message->body, array_filter(Outbound::outgoing($company, $room), fn ($message) => $message->template === null)));
 }
 
-// DNES, změní etapa 2 (#2537): rozhodnutí dnes jmenuje jen dohodu, která zastavila, ne všechny, které se potkaly.
-it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce, i když ji ostatní dohody dovolují', function () {
+// Od #2537: zákaz na zakázce (užší rozsah, o všem) a Novákovo povolení nabídek (širší rozsah, užší oblast) se střetnou.
+// Zakladatel 28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“.
+it('scénář 12: zákaz na zakázce se střetne s povolením nabídek: Bára se zeptá a zpráva odejde, až ji řemeslník schválí', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
 
-    $model = crossingOwnText($this->company, $this->job, stopped: true);
+    crossingOwnText($this->company, $this->job);
+    $asked = [crossingSent($this->company, $this->room), QuoteFollowUps::cards($this->company)];
+    QuoteFollowUps::approve($this->company);
 
-    expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.'), true])
-        ->and(crossingSent($this->company, $this->room))->toBe([])
-        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
-})->group('agreements-today');
+    expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]])
+        ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT]);
+})->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.
 it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda, se zprávami se kříží a platí přísnější z obou', function (?string $notify, array $sent, array $cards) {

@@ -109,7 +109,7 @@ final readonly class WatcherWriting implements CustomerWriting
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
-        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic) !== null;
+        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic, $target['job_id']) !== null;
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

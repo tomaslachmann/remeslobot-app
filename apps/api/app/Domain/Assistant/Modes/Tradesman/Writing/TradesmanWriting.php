@@ -22,7 +22,6 @@ use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableRoom;
-use App\Domain\Rooms\RoomCustomer;
 use LogicException;
 
 /**
@@ -212,7 +211,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || $this->stops->withdrawnUnseen($run, $room, $target['person_id'])
-            || array_any(array_unique([$target['person_id'], RoomCustomer::of($room)]), fn (?string $person): bool => app(OwnTextAgreement::class)->refusal($run, $room, $person, $topic) !== null);
+            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic, $target['job_id']) !== null;
     }
 
     /**

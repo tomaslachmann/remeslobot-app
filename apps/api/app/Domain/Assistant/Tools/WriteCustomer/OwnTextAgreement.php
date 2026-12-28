@@ -7,11 +7,14 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
-use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Authorization\TypeAuthorization;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Dohoda o vlastním textu, který Bára zákazníkovi zahajuje sama ({@see InitiatedText}, #2023): smí ho, a má pak dát
@@ -27,8 +30,8 @@ use App\Domain\Rules\Authorization\TypeAuthorization;
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda o komunikaci říká jinak (ADR 0051).
  *   Vlastní text odejde jen při „jednej sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
- * Čte z rozhodnutí jen samostatnost a informování. Zákaz („nikdy nezahajuj“) tu nerozhoduje: drží ho pojistka nástroje
- * před touhle otázkou a fronta, které znají zakázku zprávy a všechny dotčené lidi.
+ * Zákaz („nikdy nezahajuj“) drží pojistka nástroje před touhle otázkou. Zákaz, který se střetl s jinou dohodou, už
+ * zákazem není: Bára se zeptá kartou jako u „zeptej se“.
  *
  * Rozhodnutí z dohod zná téma i to, jestli dát vědět. Když o zprávě žádná dohoda nemluví, platí port brány
  * ({@see AreaPermissions}; v testech ho zastoupí fake).
@@ -41,23 +44,28 @@ final readonly class OwnTextAgreement
     /** Kód odmítnutí: firma dohodu, která by se zprávy týkala, nemá (třeba ji zrušila). */
     public const string UNAGREED = 'unagreed';
 
-    public function __construct(private AreaPermissions $permissions, private TypeAuthorization $agreements, private AnsweringMember $members) {}
+    public function __construct(private AreaPermissions $permissions, private TypeAuthorization $agreements, private AnsweringMember $members, private MessageActs $acts, private Authorization $authorization) {}
 
     /**
-     * Proč vlastní text do místnosti `$room` zákazníka `$personId` s tématem `$topic` neodejde: kód ({@see ASKS},
-     * {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním.
+     * Proč vlastní text do místnosti `$room` příjemci `$personId` s tématem `$topic` o zakázce `$jobId` neodejde: kód
+     * ({@see ASKS}, {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním.
+     * Rozhoduje se o témž úkonu, o jakém pojistka nástroje a fronta ({@see MessageActs::initiated()}).
      */
-    public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic): ?string
+    public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic, ?string $jobId): ?string
     {
         if ($this->relaysMember($run, $room)) {
             return null;
         }
-        $decision = $this->decision($run, InitiatedText::class, $personId, $topic);
-        if ($decision->reason(Execution::RequireApproval) !== null) {
+        $also = $personId === null || $personId === RoomCustomer::of($room) ? [] : [$personId];
+        $decision = CompanyContext::run($run->turn->companyId, fn (): Decision => $this->authorization->decide($this->acts->initiated($room, $also, null, $topic, $jobId, ownText: true)));
+        if ($decision->allowed()) {
+            return null;
+        }
+        if ($decision->holding() !== null) {
             return self::ASKS;
         }
 
-        return $decision->reason(Execution::Allow) !== null || $this->permissions->granted($run->actor(), InitiatedText::class, RiskPolicy::concerning($personId)) ? null : self::UNAGREED;
+        return $this->permissions->granted($run->actor(), InitiatedText::class, RiskPolicy::concerning($personId)) ? null : self::UNAGREED;
     }
 
     /**

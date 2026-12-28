@@ -21,11 +21,9 @@ use Illuminate\Support\Str;
 /** Jeden člověk firmy. `scope_id` je ID člověka; člověk jiné firmy je 404. */
 final readonly class PersonScopeType implements ErasedWithPerson, NamesBriefly, ScopeType
 {
-    public const string NAME = 'person';
-
     public function name(): string
     {
-        return self::NAME;
+        return Person::ENTITY;
     }
 
     public function specificity(): int
@@ -49,23 +47,25 @@ final readonly class PersonScopeType implements ErasedWithPerson, NamesBriefly, 
 
     /**
      * Člověk patří ke svým rolím a skupinám; sloučený k tomu, do kterého se sloučil (jeho dohody převedl krok sloučení).
-     * V režimu „mluvím jen já“ povolení nedostane (rozhodl orchestrátor 5. 12. 2026).
+     * V režimu „mluvím jen já“ povolení nedostane (rozhodl orchestrátor 5. 12. 2026), vymazaný taky ne.
      */
-    public function resolve(string $id): ?Resolved
+    public function resolve(array $ids): array
     {
-        $current = PersonMerge::currentId($id);
-        if ($current !== strtolower($id)) {
-            return new Resolved([new EntityRef(self::NAME, $current)], true);
+        $ids = array_values(array_filter($ids, Str::isUuid(...)));
+        /** @var list<string> $merged */
+        $merged = PersonMerge::query()->whereIn('from_person_id', $ids)->pluck('from_person_id')->all();
+        $resolved = [];
+        foreach ($merged as $id) {
+            $resolved[$id] = new Resolved([new EntityRef(Person::ENTITY, PersonMerge::currentId($id))], true);
         }
-        $person = Str::isUuid($id) ? Person::query()->with('roles')->find($id) : null;
-        if ($person === null) {
-            return null;
+        foreach (Person::query()->with('roles')->whereIn('id', array_diff($ids, $merged))->get() as $person) {
+            $resolved[$person->id] = new Resolved([
+                ...array_values($person->roles->map(fn (RoleAssignment $role): EntityRef => new EntityRef(RoleScopeType::NAME, $role->role->value))->all()),
+                ...array_map(fn (PersonGroup $group): EntityRef => new EntityRef(GroupScopeType::NAME, $group->value), PersonGroups::of($person)),
+            ], ! RoomCustomer::silentPerson($person) && $person->erased_at === null);
         }
 
-        return new Resolved([
-            ...array_values($person->roles->map(fn (RoleAssignment $role): EntityRef => new EntityRef(RoleScopeType::NAME, $role->role->value))->all()),
-            ...array_map(fn (PersonGroup $group): EntityRef => new EntityRef(GroupScopeType::NAME, $group->value), PersonGroups::of($person)),
-        ], ! RoomCustomer::silentPerson($person));
+        return $resolved;
     }
 
     /** Jméno a první identifikátor, ať řemeslník na kartě rozezná dva stejné jmenovce (review #1265). */

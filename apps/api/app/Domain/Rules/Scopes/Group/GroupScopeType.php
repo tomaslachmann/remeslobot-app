@@ -28,9 +28,9 @@ final readonly class GroupScopeType implements ScopeType
         return (PersonGroup::tryFrom((string) $scopeId) ?? throw new Rejection('invalid_rule_scope', 'Takovou skupinu neznám.'))->value;
     }
 
-    public function resolve(string $id): ?Resolved
+    public function resolve(array $ids): array
     {
-        return PersonGroup::tryFrom($id) === null ? null : new Resolved([], true);
+        return array_fill_keys(array_filter($ids, fn (string $id): bool => PersonGroup::tryFrom($id) !== null), new Resolved([], true));
     }
 
     /** Skupina lidí, česky pro řemeslníka (jen popisek). */

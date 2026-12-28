@@ -111,9 +111,10 @@ final readonly class RiskPolicy
             return $outsideJob;
         }
         if ($action instanceof ConcernsCustomer) {
-            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu.
+            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu. O dohodách rozhoduje tentýž popis akce
+            // jako při schválení karty dohodou: cíle, které akce říká sama, jinak její zákazník.
             $customerId = $action->customerId();
-            $decision = $this->decide($actor, $action::class, $customerId);
+            $decision = $action instanceof HasTargets ? $this->decideAction($actor, $action) : $this->decide($actor, $action::class, $customerId);
             $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
             $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
 

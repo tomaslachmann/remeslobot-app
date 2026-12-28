@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Exports\AccountantPacks;
@@ -32,7 +31,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/declared-targets-'.Str::uuid7()]);
     Queue::fake([BuildExport::class, RenderDocumentPdf::class]);
-    TimeTravel::to($this, '2026-11-03 10:00');
+    $this->travelTo(Appointments::at('2026-11-03 10:00'));
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     $this->run = function (object $action, string $personId): array {

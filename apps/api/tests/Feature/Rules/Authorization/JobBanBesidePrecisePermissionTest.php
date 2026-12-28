@@ -29,3 +29,19 @@ it('zákaz na otevřené zakázce drží zprávu bez určené zakázky, i když 
         // Zákaz firmy přebilo přesnější povolení u Nováka: zprávu o kuchyni, na které zákaz není, Bára poslat smí.
         ->and($kitchenOnly->execution)->toBe(Execution::Allow);
 });
+
+// Soudce předá všechny zákazy, které se zprávy týkají, ne první nalezený: obecný zákaz firmy, který u zákazníka přebije
+// jeho povolení, nesmí zakrýt užší zákaz na zakázce. Výsledek nezávisí na pořadí oblastí v registru.
+it('zákaz jedné oblasti na otevřené zakázce drží vlastní text bez určené zakázky i vedle zákazu firmy na všechno', function (string $forbidden) {
+    $company = Companies::create('Hájek podlahy');
+    $novak = People::create($company, 'Jan Novák', '+420601000001');
+    $bathroom = Jobs::create($company, $novak, 'Koupelna');
+    Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($company, 'autonomy', 'person', $novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
+    $ban = Rules::id(Rules::agree($company, 'never_initiate', 'job', $bathroom, Rules::COMPOSED, ['forbids' => true, 'topic' => $forbidden]));
+
+    $decision = Rules::decide($company, Rules::initiatedMessage('messages', 'messages', false, $novak, certainty: Certainty::Within));
+
+    expect($decision->execution)->toBe(Execution::Deny)
+        ->and($decision->denial()?->rule->versionId)->toBe($ban);
+})->with(['o penězích' => ['money'], 'o termínech' => ['appointments'], 'o podkladech pro účetní' => ['accountant_pack']]);

@@ -266,7 +266,9 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
 // O zprávě vlastními slovy zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“. Dohody o zprávách a o tématu mimo ně
 // (termíny, nabídky, peníze) se kříží, konkrétnější z nich není žádná: platí přísnější (orchestrátor 14. 12. 2026).
-it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější', function (array $levels, ?string $expected, string $topic = 'quote_follow_ups') {
+// Dohoda „ve všem“ se s dohodou o zprávách nekříží, je obecnější (zakladatel 27. 12. 2026 k „ve všem se ptej“ a „zprávy
+// piš sama“ u zprávy o penězích: „Zprávy piš sama (Recommended)“).
+it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká; z dohod o zprávách a o tématu mimo ně přísnější, „ve všem“ je obecnější', function (array $levels, ?string $expected, string $topic = 'quote_follow_ups') {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
@@ -293,9 +295,11 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     'text o penězích, peníze „zeptej se“' => [['messages' => 'act', 'money' => 'ask'], 'ask', 'money'],
     'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'act', 'messages' => 'ask'], 'ask', 'message_receipts'],
     'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'act'], 'act', 'message_receipts'],
-    // Kříží se i s „ve všem“ a s chybějící dohodou o zprávách (zakladatel 26. 12. 2026: rozpor řekne řemeslníkovi, bez karty nic).
-    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'act'], 'ask', 'appointments'],
-    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'act'], 'ask', 'money'],
+    // „Ve všem“ je obecnější než dohoda o zprávách: rozhodne dohoda o zprávách, ať je text o čemkoli (#2537).
+    've všem „zeptej se“, potom zprávy „sama“, text o termínu' => [['' => 'ask', 'messages' => 'act'], 'act', 'appointments'],
+    've všem „zeptej se“, potom zprávy „sama“, text o penězích' => [['' => 'ask', 'messages' => 'act'], 'act', 'money'],
+    've všem „sama“, potom zprávy „zeptej se“, text o penězích' => [['' => 'act', 'messages' => 'ask'], 'ask', 'money'],
+    // Obráceně ne: o zprávách mluví jen „ve všem“ a dohoda o tématu, které určil model, ji nepřebije (invariant 3).
     've všem „zeptej se“, potom zprávy „sama“, text o ostatním' => [['' => 'ask', 'messages' => 'act'], 'act', 'messages'],
     've všem „zeptej se“, potom zprávy „sama“, potvrzení přijetí' => [['' => 'ask', 'messages' => 'act'], 'act', 'message_receipts'],
     've všem „zeptej se“, potom termíny „sama“' => [['' => 'ask', 'appointments' => 'act'], 'ask', 'appointments'],
@@ -321,23 +325,24 @@ function autonomyLayered(AutonomyKind $kind, array $layers, RuleInEffect $new): 
 }
 
 /**
- * Úroveň, kterou by o zprávě vlastními slovy s tématem `$topic` dalo pravidlo před #56: přísnější z první dohody o zprávách
- * a z první dohody o tématu, bez dohody o zprávách nic. Zapsané tady znovu, ať ho změna kódu nezmění s sebou.
+ * Úroveň, kterou o zprávě vlastními slovy s tématem `$topic` dá pravidlo: přísnější z první dohody o zprávách a z první
+ * dohody o tématu, bez dohody o zprávách nic. Dohoda o tématu „ve všem“ se s dohodou o zprávách nekříží a nepočítá se
+ * (#2537). Zapsané tady znovu, ať ho změna kódu nezmění s sebou.
  *
  * @param  list<RuleInEffect>  $layers
  */
 function autonomyStrictest(array $layers, string $topic): ?string
 {
     $wider = ['quote_follow_ups' => 'money', 'message_receipts' => 'messages'];
-    $level = function (array $areas) use ($layers): ?int {
-        $rule = array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
+    $first = fn (array $areas): ?RuleInEffect => array_find($layers, fn (RuleInEffect $rule): bool => in_array($rule->params['topic'] ?? null, [null, ...$areas], true));
+    $level = fn (RuleInEffect $rule): int => (int) array_search($rule->params['level'], ['ask', 'act'], true);
+    $own = $first(['messages']);
+    $spoken = $first([$topic, $wider[$topic] ?? $topic]);
+    if ($own === null) {
+        return null;
+    }
 
-        return $rule === null ? null : array_search($rule->params['level'], ['ask', 'act'], true);
-    };
-    $own = $level(['messages']);
-    $spoken = $level([$topic, $wider[$topic] ?? $topic]);
-
-    return $own === null ? null : ['ask', 'act'][min($own, $spoken ?? $own)];
+    return ['ask', 'act'][$spoken === null || ($spoken->params['topic'] ?? null) === null ? $level($own) : min($level($own), $level($spoken))];
 }
 
 /** Kde `governing()` dá pro vrstvy `$layers` něco jiného než {@see autonomyStrictest()}, ač nerozhoduje užší oblast zpráv. @param list<RuleInEffect> $layers @return list<string> */
@@ -357,7 +362,8 @@ function autonomyLooser(array $layers): array
     return $wrong;
 }
 
-// Review #2429 kolo 4: žádná posloupnost dohod nesmí zprávu pustit volněji než přísnější z dohod, které se jí týkají.
+// Review #2429 kolo 4: žádná posloupnost dohod nesmí zprávu pustit volněji než přísnější z dohod, které se jí týkají;
+// od #2537 s výjimkou dohody „ve všem“, kterou přebije přesnější dohoda o zprávách.
 it('vlastní text: v žádné posloupnosti jedné až tří dohod firmy nevyjde nic volnějšího, kromě užší oblasti zpráv', function () {
     $kind = app(AutonomyKind::class);
     $every = [];

@@ -42,14 +42,22 @@ final readonly class NeverInitiateRules
     }
 
     /**
-     * Oblasti, ve kterých dohoda parťákovi zakazuje zahajovat zprávy pro `$target`, v pořadí registru.
+     * Oblasti, ve kterých dohoda parťákovi zakazuje zahajovat zprávy pro `$target`, v pořadí registru, každá s dohodou,
+     * která v ní zakazuje.
      *
-     * @return list<string>
+     * @return array<string, RuleInEffect>
      */
     public function areas(RuleTarget $target): array
     {
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target);
+        $forbidding = [];
+        foreach ($this->areas->names() as $area) {
+            $rule = AreaAgreements::onTopics($layers, $this->areas->covering($area));
+            if ($rule !== null && $rule->params['forbids'] === true) {
+                $forbidding[$area] = $rule;
+            }
+        }
 
-        return array_values(array_filter($this->areas->names(), fn (string $area): bool => (AreaAgreements::onTopics($layers, $this->areas->covering($area))->params['forbids'] ?? null) === true));
+        return $forbidding;
     }
 }

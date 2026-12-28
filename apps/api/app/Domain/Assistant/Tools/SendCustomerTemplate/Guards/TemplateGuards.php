@@ -86,7 +86,7 @@ final readonly class TemplateGuards
      */
     public function refusal(AssistantTurn $turn, string $room, string $template, ?string $jobId): ?string
     {
-        $refusal = $this->initiating($turn, $room, CustomerStop::topicOf($template), $jobId);
+        $refusal = $this->initiating($turn, $room, CustomerStop::topicOf($template), $jobId, app(InitiatedActs::class)->areaOf($template));
         if ($refusal !== null) {
             return $refusal;
         }
@@ -114,14 +114,15 @@ final readonly class TemplateGuards
      * zprávu stejně zastavila; tady běží předem, ať se za zprávu, která odejít nemůže, neplatí kontrola tvrzení a nevznikne
      * karta (review #1348 S1). Otázce ani oznámení řemeslníkovi nebrání. Tiché hodiny a strop 3 zahájených zpráv denně tu
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
+     * `$area` je oblast šablony: zákaz přebije jen přesnější dohoda o samostatnosti v ní ({@see InitiatedActs}).
      * `$jobId` je zakázka, o které zpráva mluví (ze záznamu, jinak z ohniska tahu), nebo `null`: drží ji i dohoda na
      * jejím rozsahu (#260 b2). Zpráva tu zakázku nese dál (#137), takže zařazení i převzetí rozhodnou podle téhož cíle.
      */
-    public function initiating(AssistantTurn $turn, string $room, ?string $topic, ?string $jobId): ?string
+    public function initiating(AssistantTurn $turn, string $room, ?string $topic, ?string $jobId, ?string $area = null): ?string
     {
         $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
 
-        return $this->stopped($turn, $room, fn (): ?string => ($agreement = CustomerStop::agreement($origin, app(InitiatedActs::class)->composed($room, $topic, $jobId))) === null ? null : sprintf(self::AGREEMENT, $agreement->sentence));
+        return $this->stopped($turn, $room, fn (): ?string => ($agreement = CustomerStop::agreement($origin, app(InitiatedActs::class)->composed($room, $topic, $jobId, area: $area))) === null ? null : sprintf(self::AGREEMENT, $agreement->sentence));
     }
 
     /**

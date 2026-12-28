@@ -28,10 +28,12 @@ final readonly class SendingAgreements
     /**
      * Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? Rozhodují
      * dohody na jednom místě ({@see Authorization}) o zprávě o penězích, kterou parťák zahajuje sám, se zakázkou faktury.
+     * Úkon nese oblast peněz, takže zákaz přebije přesnější podepsaná dohoda o fakturách (firma „o penězích sama nepiš“,
+     * u tohohle zákazníka „faktury vystavuj a posílej sama“); „zeptej se“ tu nic nedrží, o kartě už rozhodla brána.
      */
     public function forbids(Document $invoice): bool
     {
-        $act = Act::initiatedMessage(null, MoneyArea::NAME, true, PersonMerge::currentId(DocumentCustomer::of($invoice)), jobId: $invoice->job_id);
+        $act = Act::initiatedMessage(MoneyArea::NAME, MoneyArea::NAME, true, PersonMerge::currentId(DocumentCustomer::of($invoice)), jobId: $invoice->job_id, needsSignedAgreement: true);
 
         return $this->agreements->decide($act)->denial() !== null;
     }

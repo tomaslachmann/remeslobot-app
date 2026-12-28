@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -36,7 +37,11 @@ use Tests\Support\Rules;
  * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
  * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“; od etapy 2 ji karta jmenuje jako důvod | `require_approval` (DRŽÍ) | 2 (#2537) |
- * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
+ * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ (vše pro celou firmu) | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ): na témž rozsahu platí poslední slovo; karta nové dohody řekne, co ukončuje | 2 (#2537) |
+ * | 34 mezi rozsahy: firma „o penězích nepiš“, u Nováka „nabídky připomínej sama“ | připomenutí neodejde (mezi druhy vyhrával zákaz) | odejde: přesnější dohoda vyhraje i mezi druhy (HOTOVO, zakladatel 27. 12. 2026: „Přesnější vyhraje i tady“) | 2 (#2537) |
+ * | totéž, u Nováka „na nabídky se ptej“ | připomenutí neodejde ani na kartu | karta; po schválení odejde (HOTOVO) | 2 (#2537) |
+ * | firma „o penězích nepiš“ a potom firma „nabídky připomínej sama“ | připomenutí neodejde | odejde: užší oblast řečená později (HOTOVO) | 2 (#2537) |
+ * | 34 mezi rozsahy, vlastní text o nabídce | neodejde | stejně (DRŽÍ): téma vlastního textu určil model, drží ho každý zákaz (invariant 3) | 2 (#2537) |
  */
 
 uses(CleanDatabase::class);
@@ -123,3 +128,62 @@ it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“
     expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($sent)
         ->and(QuoteFollowUps::cards($this->company))->toBe([]);
 })->with(['po druhé větě' => [false, 1], 'po třetí větě' => [true, 0]])->group('agreements-kept');
+
+// Od etapy 2 (#2537): přesnější dohoda vyhraje i mezi druhy (zakladatel 27. 12. 2026: „Přesnější vyhraje i tady“). Zákaz pro
+// celou firmu u jednoho člověka zruší jeho dohoda o samostatnosti v užší oblasti; šablona nese téma z kódu.
+it('scénář 34 mezi rozsahy: firemní „o penězích nepiš“ přebije u Nováka jeho přesnější dohoda o nabídkách', function (?string $level, int $sent, int $cards) {
+    Outbound::at('2026-11-23 10:05');
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    if ($level !== null) {
+        Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => $level, 'area' => 'quote_follow_ups']));
+        Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups', 'person', $this->novak);
+    }
+
+    QuoteFollowUps::thought($this->company, $this->job, $this->quote);
+
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($sent)
+        ->and(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(array_fill(0, $cards, 'approval'));
+})->with([
+    'u Nováka „nabídky připomínej sama“: odejde' => ['act', 1, 0],
+    'u Nováka „na nabídky se ptej“: karta' => ['ask', 0, 1],
+    'Novák bez vlastní dohody: zákaz drží' => [null, 0, 0],
+])->group('agreements-kept');
+
+it('scénář 34 mezi rozsahy: připomenutí, které přesnější dohoda pustila, fronta nezastaví, ani po schválení karty', function (string $level) {
+    Outbound::at('2026-11-23 10:05');
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => $level, 'area' => 'quote_follow_ups']));
+    QuoteFollowUps::thought($this->company, $this->job, $this->quote);
+    if ($level === 'ask') {
+        QuoteFollowUps::approve($this->company);
+    }
+
+    Outbound::dispatch('2026-11-23 10:10');
+
+    expect(array_map(fn ($message) => $message->status, QuoteFollowUps::sent($this->company, $this->room)))->toBe([OutboundStatus::Sent]);
+})->with(['„jednej sama“' => ['act'], '„zeptej se“ a schválená karta' => ['ask']])->group('agreements-kept');
+
+it('scénář 34 na témž rozsahu: „nabídky připomínej sama“ řečené po „o penězích nepiš“ připomenutí pustí', function () {
+    Outbound::at('2026-11-23 10:05');
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    Outbound::at('2026-11-23 10:10');
+    QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'act']);
+    Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups');
+
+    QuoteFollowUps::thought($this->company, $this->job, $this->quote);
+
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1)
+        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
+})->group('agreements-kept');
+
+// DRŽÍ (ADR 0051, invariant 3): téma vlastního textu určil model, povolení „nabídky připomínej“ nedokazuje, že text je o nabídce.
+it('scénář 34 mezi rozsahy: vlastní text o nabídce firemní „o penězích nepiš“ drží dál, i když má Novák nabídky „sama“', function () {
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
+
+    $model = crossingOwnText($this->company, $this->job, stopped: true);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy o penězích.'))
+        ->and(crossingSent($this->company, $this->room))->toBe([])
+        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
+})->group('agreements-kept');

@@ -9,6 +9,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
+use App\Domain\Rules\Authorization\Precision;
 use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
@@ -34,7 +35,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class AutonomyRules implements AreaGrants
 {
-    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans) {}
+    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans, private Precision $precision) {}
 
     /**
      * Vrstvy dohod o samostatnosti pro zákazníka `$personId`, u úkonu o zakázce i s dohodami na jejím rozsahu (`$jobId`);
@@ -58,7 +59,8 @@ final readonly class AutonomyRules implements AreaGrants
      * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama (úroveň `act`); je-li z dohody,
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
      * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
-     * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
+     * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). Oblast, kde zákaz přebíjí přesnější dohoda
+     * o samostatnosti ({@see Precision}), zakázaná není. „Zeptej se“ tu není: úkon bez povolení dá
      * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
      * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.
      *
@@ -66,7 +68,14 @@ final readonly class AutonomyRules implements AreaGrants
      */
     public function forModel(RuleTarget $target): array
     {
-        $forbidden = $this->bans->areas($target);
+        $bans = $this->bans->areas($target);
+        $layers = $bans === [] ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
+        // Zákaz, který v oblasti přebije přesnější dohoda o samostatnosti, zprávu ze šablony nedrží: oblast zakázaná není.
+        $forbidden = array_keys(array_filter($bans, function (RuleInEffect $ban, string $area) use ($layers): bool {
+            $rule = $this->deciding($layers, $area);
+
+            return $rule === null || ! $this->precision->within($rule, $ban);
+        }, ARRAY_FILTER_USE_BOTH));
         $allowed = [];
         foreach ($this->overviewWithVersions($target) as $item) {
             if ($item['allows'] && ! in_array($item['area'], $forbidden, true)) {
@@ -131,11 +140,11 @@ final readonly class AutonomyRules implements AreaGrants
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
         $rule = $this->governing($layers, $area, $topic);
-        // Povolení `$area` převezme jen dohodu o ní a „ve všem“. „Zeptej se“ v tématu mimo ni drží dál, ať mluví o čemkoli;
-        // v užší oblasti by ho ukončilo, a to je výslovná dohoda řemeslníka, podle které se Bára právě ptá.
+        // Povolení `$area` převezme jen dohodu o ní a „ve všem“ (ta je obecnější a přesnější povolení ji přebije).
+        // „Zeptej se“ o jiné oblasti drží dál; v užší oblasti by ho povolení ukončilo, a to je výslovná dohoda
+        // řemeslníka, podle které se Bára právě ptá.
         $spoken = $topic === null ? null : $this->deciding($layers, $topic);
-        $stays = $spoken !== null && ! AutonomyKind::grants(self::levelFrom($spoken))
-            && ($this->crosses($area, $topic) || ! in_array(AreaAgreements::topicOf($spoken->params), [null, $area], true));
+        $stays = $spoken !== null && ! AutonomyKind::grants(self::levelFrom($spoken)) && ! in_array(AreaAgreements::topicOf($spoken->params), [null, $area], true);
         if ($stays || AutonomyKind::grants(self::levelFrom($rule))) {
             return [];
         }
@@ -213,11 +222,8 @@ final readonly class AutonomyRules implements AreaGrants
 
     /**
      * Která dohoda z vrstev `$layers` rozhoduje o úkonu oblasti `$area` s tématem `$topic` (vlastní zpráva), v tahu i u
-     * Hlídače ({@see AreaAgreements::governing()}). Kde se dohody kříží, platí přísnější; bez dohody o `$area` se parťák
-     * zeptá, ať o tématu platí cokoli.
-     *
-     * TODO(#56): rozpor dohod parťák řemeslníkovi řekne a navrhne řešení (zakladatel 26. 12. 2026: „Musí to říct
-     * řemeslníkovi a navrhnout řešení“); vlastní ticket.
+     * Hlídače ({@see AreaAgreements::governing()}). Kde se dohody kříží, platí přísnější; dohoda „ve všem“ se s dohodou
+     * o `$area` nekříží, je obecnější. Bez dohody o `$area` se parťák zeptá, ať o tématu platí cokoli.
      *
      * @param  list<RuleInEffect>  $layers
      */
@@ -228,7 +234,8 @@ final readonly class AutonomyRules implements AreaGrants
 
     /**
      * Dohody z vrstev `$layers`, které o úkonu oblasti `$area` s tématem `$topic` mluví, od nejkonkrétnější: ty, mezi
-     * kterými se rozhoduje ({@see governing()}; `decides`), i ty, které přebila konkrétnější dohoda. Důvody rozhodnutí
+     * kterými se rozhoduje (`decides`; říká to táž funkce jako {@see governing()}, {@see AreaAgreements::weighed()}),
+     * i ty, které přebila konkrétnější dohoda. Důvody rozhodnutí
      * je jmenují všechny (ADR 0051, scénář 12).
      *
      * @param  list<RuleInEffect>  $layers
@@ -236,12 +243,11 @@ final readonly class AutonomyRules implements AreaGrants
      */
     public function met(array $layers, string $area, ?string $topic): array
     {
-        $about = $this->crosses($area, $topic) ? [$area, (string) $topic] : [$topic ?? $area];
-        $deciding = array_map(fn (string $each): ?RuleInEffect => $this->deciding($layers, $each), $about);
-        $spoken = array_merge(...array_map(fn (string $each): array => $this->areas->covering($each), $about));
+        $weighed = AreaAgreements::weighed($layers, $area, $topic, $this->areas);
+        $spoken = array_merge(...array_map(fn (string $each): array => $this->areas->covering($each), $this->crosses($area, $topic) ? [$area, (string) $topic] : [$topic ?? $area]));
         $met = array_filter($layers, fn (RuleInEffect $rule): bool => array_any($spoken, fn (string $each): bool => AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), $each)));
 
-        return array_values(array_map(fn (RuleInEffect $rule): array => ['rule' => $rule, 'decides' => in_array($rule, $deciding, true)], $met));
+        return array_values(array_map(fn (RuleInEffect $rule): array => ['rule' => $rule, 'decides' => in_array($rule, $weighed, true)], $met));
     }
 
     /** Je téma `$topic` mimo oblast úkonu `$area`: není to ona ani její část ({@see MessageAreas::covering()})? */

@@ -3,9 +3,13 @@
 namespace App\Domain\Rooms\Outbound\Stops;
 
 use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Precision;
 
 /**
  * Úkon, o kterém rozhodují dohody ({@see Authorization}, ADR 0051), složený z údajů zprávy, kterou Bára zákazníkovi
@@ -24,17 +28,23 @@ use App\Domain\Rules\Authorization\Authorization;
  * - Zpráva, kterou složil kód ({@see self::composed()}: šablona, zpráva nástroje termínů): téma i zakázku dává záznam,
  *   o kterém je; záznam bez zakázky se žádné netýká a rozsah je jistý.
  *
- * Oblast (`$area`) nese jen úkon, u kterého se rozhoduje i o tom, jestli zprávu Bára smí poslat bez ptaní (volání
- * nástroje). Zpráva, která už vznikla (karta, fronta), se ptá jen, jestli ji nedrží zákaz. Čte ve firmě z
- * `CompanyContext::run()` volajícího.
+ * Oblast (`$area`) nese úkon na každé cestě: vlastní text oblast zpráv vlastními slovy ({@see self::OWN_TEXT_AREA}),
+ * zpráva ze šablony oblast šablony ({@see self::areaOf()}). Při volání nástroje se podle ní rozhoduje, jestli zprávu
+ * Bára smí poslat bez ptaní. Zpráva, která už vznikla (karta, fronta), se ptá jen, jestli ji nedrží zákaz; oblast
+ * potřebuje i tak, protože zákaz přebije přesnější dohoda o samostatnosti ({@see Precision}) a ta mluví jen o úkonu
+ * s oblastí. Bez ní by nástroj zprávu pustil a fronta ji zastavila. Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class InitiatedActs
 {
-    public function __construct(private StopPeople $people) {}
+    /** Oblast vlastního textu, který Bára zákazníkovi zahajuje sama: typ `InitiatedText` je v oblasti zpráv (drží test). */
+    public const string OWN_TEXT_AREA = MessagesArea::NAME;
+
+    public function __construct(private StopPeople $people, private MessageTemplates $templates, private TemplateAreas $areas) {}
 
     /**
      * Vlastní text do místnosti `$roomId` jako odpověď na vstup `$replyToId` (určuje příjemce), s tématem `$topic`,
-     * které označila Bára, a se zakázkou `$jobId`, je-li známá.
+     * které označila Bára, a se zakázkou `$jobId`, je-li známá. `$area` je oblast typu z registru, když ji volající zná
+     * (nástroj; oznámení o šabloně se ptá oblastí šablony); jinak oblast vlastního textu.
      */
     public function ownText(string $roomId, ?string $replyToId, ?string $topic, ?string $jobId, ?string $area = null, bool $needsSignature = false): Act
     {
@@ -43,13 +53,26 @@ final readonly class InitiatedActs
 
     /**
      * Zpráva složená kódem do místnosti `$roomId`: téma `$topic` z její šablony (`null` = neznámé, drží ji každý zákaz)
-     * a zakázka `$jobId` ze záznamu, o kterém je.
+     * a zakázka `$jobId` ze záznamu, o kterém je. `$area` je oblast její šablony ({@see self::areaOf()}); zpráva bez
+     * šablony (nástroj termínů) ji nemá a přesnější dohoda u ní zákaz nepřebije. Povolení v oblasti, která chce podpis,
+     * se počítá jen podepsané.
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
      */
-    public function composed(string $roomId, ?string $topic, ?string $jobId, array $also = []): Act
+    public function composed(string $roomId, ?string $topic, ?string $jobId, array $also = [], ?string $area = null): Act
     {
-        return Act::initiatedMessage(null, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId);
+        return Act::initiatedMessage($area, $topic, $topic !== null, RoomCustomer::of($roomId), $also, $jobId, $area !== null && $this->areas->autonomySigned($area));
+    }
+
+    /**
+     * Jméno oblasti samostatnosti šablony `$template` (`MessageTemplate::area()`), nebo `null`: šablona bez oblasti
+     * i šablona, kterou registr nezná.
+     */
+    public function areaOf(?string $template): ?string
+    {
+        $area = $template === null ? null : $this->templates->find($template)?->area();
+
+        return $area === null ? null : $this->areas->ofClass($area)?->name();
     }
 
     /**
@@ -63,13 +86,13 @@ final readonly class InitiatedActs
         // Text, který Bára nezahajuje (odpověď v rozhovoru, slova řemeslníka), dohody o zahajování nedrží; lidi nese kvůli zákazu kontaktu.
         return $template === null && $heldAsAssistant
             ? $this->text($roomId, $people, $topic, $jobId)
-            : $this->composed($roomId, $template === null ? null : $topic, $jobId, $people);
+            : $this->composed($roomId, $template === null ? null : $topic, $jobId, $people, $this->areaOf($template));
     }
 
     /** @param  list<string>  $people  lidé vedle člověka místnosti */
     private function text(string $roomId, array $people, ?string $topic, ?string $jobId, ?string $area = null, bool $needsSignature = false): Act
     {
-        $act = Act::initiatedMessage($area, $topic, false, RoomCustomer::of($roomId), $people, $jobId, $needsSignature);
+        $act = Act::initiatedMessage($area ?? self::OWN_TEXT_AREA, $topic, false, RoomCustomer::of($roomId), $people, $jobId, $needsSignature);
 
         return $jobId === null ? $act->withUncertainScope() : $act;
     }

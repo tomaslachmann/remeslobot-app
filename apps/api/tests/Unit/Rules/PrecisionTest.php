@@ -124,7 +124,6 @@ it('dohoda je přesnější, když je rozsahem i oblastí uvnitř druhé', funct
     'člověk a zprávy ve firmě bez oblasti' => [['person', PRECISION_NOVAK, 'messages'], ['company', PRECISION_COMPANY, null], true],
     'zakázka v člověku, obě bez oblasti' => [['job', PRECISION_JOB, null], ['person', PRECISION_NOVAK, null], true],
     'týž rozsah, užší oblast, novější' => [['company', PRECISION_COMPANY, 'quote_follow_ups', 5], ['company', PRECISION_COMPANY, 'money'], true],
-    'týž rozsah, užší oblast, stejně stará' => [['company', PRECISION_COMPANY, 'quote_follow_ups'], ['company', PRECISION_COMPANY, 'money'], true],
     'týž rozsah, užší oblast, starší: poslední slovo má širší' => [['company', PRECISION_COMPANY, 'quote_follow_ups'], ['company', PRECISION_COMPANY, 'money', 5], false],
     'týž rozsah a oblast' => [['company', PRECISION_COMPANY, 'money', 5], ['company', PRECISION_COMPANY, 'money'], false],
     'užší rozsah, širší oblast' => [['person', PRECISION_NOVAK, 'money'], ['company', PRECISION_COMPANY, 'quote_follow_ups'], false],
@@ -133,6 +132,15 @@ it('dohoda je přesnější, když je rozsahem i oblastí uvnitř druhé', funct
     'širší rozsah' => [['company', PRECISION_COMPANY, 'quote_follow_ups'], ['person', PRECISION_NOVAK, 'money'], false],
     'dva lidé' => [['person', PRECISION_NOVAK, 'money'], ['person', PRECISION_OTHER, 'money'], false],
 ]);
+
+it('na témž rozsahu ve stejný okamžik je novější dohoda s vyšším ID verze, jako ve vrstvách dohod', function () {
+    $first = precisionRule('company', PRECISION_COMPANY, 'money');
+    $second = precisionRule('company', PRECISION_COMPANY, 'quote_follow_ups');
+    $third = precisionRule('company', PRECISION_COMPANY, 'money');
+
+    expect(precision()->within($second, $first))->toBeTrue()
+        ->and(precision()->within($second, $third))->toBeFalse();
+});
 
 it('výchozí věta bez dohody rozsah nemá: nic nepřebije a nic ji nepřebije', function () {
     $fallback = RuleInEffect::fallback('test', 'Výchozí věta.');

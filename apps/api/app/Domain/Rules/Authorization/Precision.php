@@ -36,8 +36,9 @@ final readonly class Precision
      * - Rozsah: konkrétnější typ (zakázka > člověk > skupina > role > firma), nebo týž rozsah. Dva různé rozsahy téhož
      *   typu (dvě skupiny) uvnitř sebe nejsou.
      * - Oblast: `$outer` je bez oblasti, o téže oblasti, nebo o širší, do které oblast `$inner` patří.
-     * - Na témž rozsahu platí poslední slovo: užší oblast je přesnější, jen když není starší než širší („o penězích
-     *   nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky).
+     * - Na témž rozsahu platí poslední slovo: užší oblast je přesnější, jen když je novější než širší („o penězích
+     *   nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky). Novější se pozná jako ve vrstvách dohod
+     *   (`RulesInEffect`): podle začátku platnosti, při shodě podle ID verze.
      *
      * Výchozí věta bez dohody rozsah nemá a s ničím se neporovnává.
      */
@@ -52,7 +53,8 @@ final readonly class Precision
             return false;
         }
         if ($inner->scopeType === $outer->scopeType) {
-            return $inner->scopeId === $outer->scopeId && $area !== $wider && $inner->validFrom >= $outer->validFrom;
+            return $inner->scopeId === $outer->scopeId && $area !== $wider
+                && [$inner->validFrom?->format('Y-m-d\TH:i:s.u'), $inner->versionId] > [$outer->validFrom?->format('Y-m-d\TH:i:s.u'), $outer->versionId];
         }
 
         return $this->scopes->get($inner->scopeType)->specificity() > $this->scopes->get($outer->scopeType)->specificity();

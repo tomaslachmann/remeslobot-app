@@ -39,8 +39,9 @@ final readonly class OwnTextCardNote
     public function of(OwnTextRuling $ruling, ?string $jobId): string
     {
         $named = $jobId !== null && $ruling->namesJob();
-        // Dohodu jiné zakázky nese jen rozhodnutí bez potvrzené zakázky (`Reason::$scopeUncertain`): platí u té své.
-        $elsewhere = fn (Reason $reason): bool => $named && $reason->scopeUncertain && $reason->rule->scopeId !== $jobId;
+        // Dohodu jiné zakázky nese jen rozhodnutí bez potvrzené zakázky (`Reason::$scopeUncertain`). Dohoda zakázky zprávy
+        // tak nepřijde: rozhodla by stejně i s ní a zakázku by pak nebylo proč potvrzovat.
+        $elsewhere = fn (Reason $reason): bool => $named && $reason->scopeUncertain;
         $here = [];
         $others = [];
         foreach ($ruling->asking() as $reason) {

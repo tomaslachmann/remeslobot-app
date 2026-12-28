@@ -229,6 +229,17 @@ it('nedoručená zpráva o zakázce znovu z myšlení nad touž zakázkou: rozho
     expect(anyOriginResent($company, $customer['room'], $job, 'job', $job, $agree))->toBe($goes ? [$job] : []);
 })->with('job agreements');
 
+// Původní zpráva zakázku nenesla: zakázkou je ta, nad kterou tah přemýšlí, a tu Bára jen navrhuje (#2537, S3).
+it('nedoručená zpráva bez zakázky znovu z myšlení nad zakázkou s povolením jen na ní: sama neodejde, jde na kartu', function () {
+    anyOriginQueue('2026-11-09 10:00');
+    [$company, $customer] = Undelivered::shop();
+    $job = Jobs::create($company, $customer['person']);
+    $agree = fn () => anyOriginAgree($company, $customer['person'], $job, Jobs::create($company, $customer['person']), [['person', true], ['job', false]]);
+
+    expect(anyOriginResent($company, $customer['room'], null, 'job', $job, $agree))->toBe([])
+        ->and(array_filter(Outbound::proposals($company), fn ($card) => $card->type === 'approval'))->toHaveCount(1);
+});
+
 it('nedoručená zpráva o zakázce A znovu z myšlení nad zakázkou B: drží ji zákaz na A i na B, povolení na B ji nepustí', function (array $agreements, bool $goes) {
     anyOriginQueue('2026-11-09 10:00');
     [$company, $customer] = Undelivered::shop();

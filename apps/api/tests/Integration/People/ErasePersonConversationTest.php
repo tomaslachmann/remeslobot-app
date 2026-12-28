@@ -140,7 +140,7 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     $other = $scene->otherCustomer();
     ToolMemories::say($scene, 'Co mám zítra?');
     askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Horáková je z Lipové.');
-    askAbout($scene, 'A co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna u Horákové čeká na obklad.');
+    askAbout($scene, 'A co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna u Horákové čeká na sifon.');
     askAbout($scene, 'Porovnej Horákovou a souseda.', ["people/{$scene->customerId}", "people/{$other->customerId}"], 'Horákovou i souseda máš v lidech.');
     askAbout($scene, 'Co soused?', ["people/{$other->customerId}"], 'Souseda máš v lidech.');
     $before = talk($scene->company, $scene->workerId);
@@ -167,7 +167,7 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     // s escapovanými znaky). Při nálezu ukáže okolí.
     $seen = print_r($model->prompts(), true);
     $around = fn (string $word): string => ($at = strpos($seen, $word)) === false ? '' : substr($seen, max(0, $at - 300), 600);
-    expect([$around('A co koupelna'), $around('obklad'), $around('Porovnej')])->toBe(['', '', ''])
+    expect([$around('A co koupelna'), $around('sifon'), $around('Porovnej')])->toBe(['', '', ''])
         ->and($seen)->toContain('Souseda');
 });
 

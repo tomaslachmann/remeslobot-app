@@ -32,6 +32,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -54,12 +55,15 @@ use Tests\Support\Users\NamedMembers;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     $company = Companies::create('Hájek podlahy');
     $this->scene = Appointments::scene($company, workerId: NamedMembers::add($company, 'Jan Hájek', 'male', null)->id);
     $this->novak = People::create($this->scene->company, 'Jan Novák', '+420602333444');

@@ -29,6 +29,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -45,6 +46,8 @@ beforeEach(function () {
     Proposals::registerTestModules();
     Queue::fake([RunAssistantTurn::class]);
 });
+
+afterEach(fn () => Outbound::resetClock());
 
 /** Konzumenti dvakrát: událost, kterou zapíše konzument (vyřízení návrhu), vidí podněty až v dalším běhu. */
 function cueingConsumers(): void
@@ -125,6 +128,8 @@ it('job.contact_removed: podnět nevzniká (technický přechod)', function () {
 });
 
 it('návrh v místnosti, který nevyšel: podnět event k místnosti', function (string $outcome, Closure $settle) {
+    // Potvrzené zrušení posune hodiny aplikace o 25 h: na skutečných hodinách by večer a v noci podnět zdržela noční stráž.
+    Outbound::at('2026-11-03 10:00');
     $a = Companies::create('Hájek podlahy');
     $room = Proposals::room($a);
     cueingConsumers();

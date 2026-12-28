@@ -37,6 +37,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
@@ -51,12 +52,15 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     $this->agreedId = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
     HoldTurns::consumers();
@@ -291,7 +295,7 @@ it('bez jeho slov z tahu karta nevznikne ani se nic nepřesune', function () {
 });
 
 it('termín, který už začal: karta nevznikne', function () {
-    $this->travelTo(Appointments::at('2026-11-11 09:30'));
+    Outbound::at('2026-11-11 09:30');
 
     [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
 
@@ -384,7 +388,7 @@ it('nový čas, který už začal nebo uplynul: karta nevznikne', function () {
 
 it('nový čas uplyne mezi kartou a schválením: karta selže, nic se nepřesune ani neodejde', function () {
     rescheduleTurn($this, $this->agreedId, ['parts' => [['date' => '2026-11-09', 'from_time' => '14:00', 'to_time' => null]]]);
-    $this->travelTo(Appointments::at('2026-11-09 14:30'));
+    Outbound::at('2026-11-09 14:30');
     $before = count(rescheduleOutbound($this));
 
     $card = rescheduleApprove($this);
@@ -395,7 +399,7 @@ it('nový čas uplyne mezi kartou a schválením: karta selže, nic se nepřesun
 });
 
 it('lhůta přesunu má strop i začátkem původního termínu: přesun začatého termínu zákazník nepotvrdí', function () {
-    $this->travelTo(Appointments::at('2026-11-10 10:00'));
+    Outbound::at('2026-11-10 10:00');
 
     rescheduleTurn($this, $this->agreedId);
     rescheduleApprove($this);

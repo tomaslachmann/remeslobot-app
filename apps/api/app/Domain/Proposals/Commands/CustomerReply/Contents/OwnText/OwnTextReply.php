@@ -84,7 +84,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
         $act = app(InitiatedActs::class)->ownText($command->subject->id, $replyTo, $topic, $jobId);
 
-        return CustomerStop::ofAct($command->subject->id, self::released($reply) ? $act->withMemberRelease() : $act, allowedWhenSilent: false)->text
+        return CustomerStop::ofAct($command->subject->id, self::lifted($reply) ? $act->withMemberRelease() : $act, allowedWhenSilent: false)->text
             ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
@@ -115,7 +115,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
      */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true, ...(self::released($reply) ? ['released_by_tradesman' => true] : [])];
+        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true, ...(self::lifted($reply) ? ['released_by_tradesman' => true] : [])];
     }
 
     /**
@@ -124,7 +124,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
      */
     public function offeredAutonomy(array $input): ?array
     {
-        if (self::released($input)) {
+        if (self::lifted($input)) {
             return null;
         }
         $paper = AttachedPaper::in($input);
@@ -141,8 +141,8 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         return is_string($reply['job_id'] ?? null) ? $reply['job_id'] : null;
     }
 
-    /** @param  array<string, mixed>  $reply */
-    private static function released(array $reply): bool
+    /** Pustil řemeslník tuhle zprávu proti vlastní dohodě ({@see self::RELEASED})? @param  array<string, mixed>  $reply */
+    private static function lifted(array $reply): bool
     {
         return ($reply[self::RELEASED] ?? false) === true;
     }

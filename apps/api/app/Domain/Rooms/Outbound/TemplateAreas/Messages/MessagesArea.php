@@ -4,6 +4,8 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\Messages;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
@@ -12,7 +14,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
  * výslovně ({@see MessageTemplate::area()}, #1613).
  */
-final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesTopic
+final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesInitiatedNotify, DescribesNotify, DescribesTopic
 {
     public const string NAME = 'messages';
 
@@ -34,6 +36,18 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
     public function autonomyAbout(): string
     {
         return 'o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv';
+    }
+
+    /** Znění schválil zakladatel 28. 12. 2026 („Schvaluji (Recommended)“, review #2562 B1). TODO(#746): text pro model bez evalu. */
+    public function notifyAbout(): string
+    {
+        return 'o ostatních zprávách zákazníkům';
+    }
+
+    /** Znění schválil zakladatel 28. 12. 2026 („Schvaluji (Recommended)“, review #2562 B1). */
+    public function notifyInitiatedAbout(): string
+    {
+        return 'o ostatních zprávách, které zákazníkům píšeš';
     }
 
     /** TODO(#746): text bez evalu. */

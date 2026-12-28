@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Rules\Authorization\Act;
@@ -13,6 +15,8 @@ use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Kinds\Notify\NotifyKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -134,9 +138,9 @@ it('firma s alone: po převodu rozhoduje každý řádek tabulky stejně jako p�
             ['autonomy', 'person', 'quote_follow_ups', 'act', 'Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.'],
             ['autonomy', 'person', 'quote_follow_ups', 'ask', 'Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.'],
             ['notify', 'company', 'appointments', 'log initiated_only', 'O zprávách o termínech, které zákazníkům píšeš sama, mi nedávej vědět.'],
-            ['notify', 'company', 'quote_follow_ups', 'log initiated_only', 'O zprávách o připomínání odeslaných nabídek zákazníkům, které zákazníkům píšeš sama, mi nedávej vědět.'],
-            ['notify', 'company', 'messages', 'alert initiated_only', 'O zprávách o ostatním, které zákazníkům píšeš sama, mi dávej vědět.'],
-            ['notify', 'person', 'quote_follow_ups', 'alert initiated_only', 'O zprávách o připomínání odeslaných nabídek zákazníkům, které zákazníkům píšeš sama, mi dávej vědět.'],
+            ['notify', 'company', 'quote_follow_ups', 'log initiated_only', 'O připomínkách nabídek, které zákazníkům píšeš sama, mi nedávej vědět.'],
+            ['notify', 'company', 'messages', 'alert initiated_only', 'O ostatních zprávách, které zákazníkům píšeš sama, mi dávej vědět.'],
+            ['notify', 'person', 'quote_follow_ups', 'alert initiated_only', 'O připomínkách nabídek, které zákazníkům píšeš sama, mi dávej vědět.'],
         )
         // Každá platná dohoda o samostatnosti má právě jednu dohodu o komunikaci na témž rozsahu a oblasti.
         ->and(array_map(fn (array $row): array => [$row[1], $row[2]], array_values(array_filter(agreementsAfter($a), fn (array $row): bool => $row[0] === 'notify'))))
@@ -147,6 +151,9 @@ it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které v
     $a = Companies::create('Hájek podlahy');
     OwnerMigration::down(TWO_LEVELS);
     $source = oldAutonomy($a, 'alone', 'money', 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.');
+    // Ukončená verze o jiné oblasti: dohodu o komunikaci dostane jen to, co při převodu platí.
+    $ended = [...Rules::row($a, Rules::identity($a), 'autonomy', 'Ve věcech o termínech jednej sama a dej vědět.', '[2026-10-01 00:00+00,2026-10-02 00:00+00)'), 'params' => json_encode(['level' => 'do_and_tell', 'topic' => 'appointments'])];
+    Rules::run($a, new InsertRow('rule_versions', $ended));
 
     OwnerMigration::up(TWO_LEVELS);
 
@@ -156,7 +163,8 @@ it('nová dohoda o komunikaci přebírá původ a potvrzení dohody, ze které v
     expect([$twin->origin, $twin->confirmed_by, $twin->confirmed_at])->toBe([$old->origin, $old->confirmed_by, $old->confirmed_at])
         ->and(json_decode((string) $twin->params, true))->toEqual(['mode' => 'log', 'topic' => 'money', 'initiated_only' => true])
         ->and(json_decode((string) $old->params, true))->toEqual(['level' => 'act', 'topic' => 'money'])
-        ->and([$twin->supersedes_id, $twin->same_validity, $twin->state, $twin->version])->toBe([null, true, 'active', 1]);
+        ->and([$twin->supersedes_id, $twin->same_validity, $twin->state, $twin->version])->toBe([null, true, 'active', 1])
+        ->and($owner->table('rule_versions')->where('company_id', $a->id)->where('kind', 'notify')->count())->toBe(1);
 });
 
 // Review kolo 1, S1: u těchhle tří tříd samostatnost před převodem mlčela, Bára se ptala a řemeslník o kartě věděl.
@@ -196,6 +204,25 @@ it('podepsaná alone: nová dohoda o komunikaci nese její podpis a úkon s podp
         ->and(DB::connection(Connections::OWNER)->scalar("select signed_key_fingerprint from rule_versions where company_id = ? and kind = 'notify'", [$a->id]))->toBe($key);
 });
 
+// Převod skládá větu v SQL; tady se drží u znění, které pro tytéž parametry skládá druh (review #2562 B1).
+it('věta z převodu je v každé oblasti i bez ní stejná, jakou pro tytéž parametry složí druh', function () {
+    $a = Companies::create('Hájek podlahy');
+    $areas = app(MessageAreas::class)->names();
+    OwnerMigration::down(TWO_LEVELS);
+    oldAutonomy($a, 'alone', null, 'Ve všem jednej sama.');
+    foreach ($areas as $index => $area) {
+        oldAutonomy($a, $index % 2 === 0 ? 'alone' : 'do_and_tell', $area, 'Ve věcech jednej sama.');
+    }
+
+    OwnerMigration::up(TWO_LEVELS);
+
+    $converted = array_values(array_filter(agreementsAfter($a), fn (array $row): bool => $row[0] === 'notify'));
+    $composed = CompanyContext::run($a->id, fn (): array => array_map(fn (array $row): string => app(NotifyKind::class)->sentence(['mode' => explode(' ', $row[3])[0], 'initiated_only' => true, ...($row[2] === null ? [] : ['topic' => $row[2]])]), $converted));
+    expect(array_column($converted, 4))->toBe($composed)
+        ->and($converted)->toHaveCount(count($areas) + 1)
+        ->and($composed)->toContain('O zprávách s podklady, které účetní píšeš sama, mi dávej vědět.', 'O zprávách, které zákazníkům píšeš sama, mi nedávej vědět.');
+});
+
 it('firma s alone ve všem a novější užší dohodou: v užší oblasti oznámení, jinde jen deník, úkon z brány oznámení', function () {
     $b = companyWithDefaults('Novotný elektro');
     $person = People::create($b, 'Jan Novák', '+420601000001');
@@ -212,7 +239,7 @@ it('firma s alone ve všem a novější užší dohodou: v užší oblasti ozná
         ->and(agreementsAfter($b))->toContain(
             ['autonomy', 'company', null, 'act', 'Ve všem jednej sama.'],
             ['notify', 'company', null, 'log initiated_only', 'O zprávách, které zákazníkům píšeš sama, mi nedávej vědět.'],
-            ['notify', 'company', 'quote_follow_ups', 'alert initiated_only', 'O zprávách o připomínání odeslaných nabídek zákazníkům, které zákazníkům píšeš sama, mi dávej vědět.'],
+            ['notify', 'company', 'quote_follow_ups', 'alert initiated_only', 'O připomínkách nabídek, které zákazníkům píšeš sama, mi dávej vědět.'],
         );
 });
 
@@ -249,12 +276,15 @@ it('návrat migrace vrátí alone i do_and_tell s větami a dohody o komunikaci 
     $a = Companies::create('Hájek podlahy');
     OwnerMigration::down(TWO_LEVELS);
     oldAutonomy($a, 'alone', 'money', 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.');
+    $everything = Companies::create('Novotný elektro');
+    oldAutonomy($everything, 'alone', null, 'Ve všem jednej sama.');
     $before = agreementsAfter($a);
     OwnerMigration::up(TWO_LEVELS);
 
     OwnerMigration::down(TWO_LEVELS);
 
     expect(agreementsAfter($a))->toBe($before)
+        ->and(agreementsAfter($everything))->toBe([['autonomy', 'company', null, 'alone', 'Ve všem jednej sama.']])
         ->and($before)->toContain(['autonomy', 'company', 'money', 'alone', 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.'])
         ->and(DB::connection(Connections::OWNER)->table('rule_versions')->where('kind', 'notify')->count())->toBe(0)
         ->and((string) DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'rule_versions_enforced_overlap'"))->not->toContain('notify');
@@ -280,3 +310,22 @@ it('čekající karta s návrhem dohody na staré úrovni se při převodu stáh
         ->and($after($decided)[0])->not->toBe(ProposalStatus::Withdrawn)
         ->and((string) $owner->scalar("select relforcerowsecurity from pg_class where relname = 'proposals'"))->toBe('1');
 })->with(['„sama“ bez oznámení' => ['alone'], '„udělej a dej vědět“' => ['do_and_tell']]);
+
+// Review kolo 1, L5: migrace čte výsledek akce. Odmítnutí akce tu vyvolá čtení karty uvnitř akce.
+it('stažení karty, které akce odmítne, převod zastaví a karta čeká na další běh; kartu rozhodnutou mezitím přeskočí', function () {
+    $company = Companies::create('Hájek podlahy');
+    $card = Proposals::approval($company, Proposals::room($company), ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'autonomy', 'scope_type' => 'company', 'sentence' => 'Dělej to sama.', 'params' => ['level' => 'act', 'area' => 'appointments']]], text: null);
+    DB::connection(Connections::OWNER)->update("update proposals set payload = jsonb_set(payload, '{command,input,params,level}', '\"alone\"') where id = ?", [$card]);
+    $refuse = fn (string $code) => Proposal::retrieved(fn () => throw new Rejection($code, 'Tenhle návrh teď stáhnout nejde.'));
+
+    $refuse('withdraw_not_allowed');
+    expect(fn () => OwnerMigration::up(OLD_LEVEL_CARDS))->toThrow(RuntimeException::class, "Kartu {$card} s návrhem dohody na staré úrovni se nepodařilo stáhnout: Tenhle návrh teď stáhnout nejde.");
+    Proposal::flushEventListeners();
+    $refuse('already_decided');
+    OwnerMigration::up(OLD_LEVEL_CARDS);
+    Proposal::flushEventListeners();
+
+    expect(Proposals::load($company, $card)->status)->toBe(ProposalStatus::Pending);
+    OwnerMigration::up(OLD_LEVEL_CARDS);
+    expect(Proposals::load($company, $card)->status)->toBe(ProposalStatus::Withdrawn);
+});

@@ -3,11 +3,14 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\NoticeAgreement;
+use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
+use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Rules\Authorization\Act;
@@ -77,10 +80,22 @@ it('větu dohody skládá kód z parametrů a oblast ukládá jako topic', funct
     'zúžená, dávej vědět' => [['mode' => 'alert', 'about' => 'money', 'initiated_only' => true], ['mode' => 'alert', 'topic' => 'money', 'initiated_only' => true], 'O zprávách o penězích, které zákazníkům píšeš sama, mi dávej vědět.'],
     'zúžená bez oblasti' => [['mode' => 'log', 'initiated_only' => true], ['mode' => 'log', 'initiated_only' => true], 'O zprávách, které zákazníkům píšeš sama, mi nedávej vědět.'],
     'zúžení false se neukládá' => [['mode' => 'log', 'about' => 'money', 'initiated_only' => false], ['mode' => 'log', 'topic' => 'money'], 'O penězích mi nedávej vědět.'],
+    // Tři oblasti říkají vlastní tvar (zakladatel 28. 12. 2026: „Schvaluji (Recommended)“; review #2562 B1).
+    'oblast zpráv' => [['mode' => 'log', 'about' => 'messages'], ['mode' => 'log', 'topic' => 'messages'], 'O ostatních zprávách zákazníkům mi nedávej vědět.'],
+    'oblast zpráv, zúžená' => [['mode' => 'log', 'about' => 'messages', 'initiated_only' => true], ['mode' => 'log', 'topic' => 'messages', 'initiated_only' => true], 'O ostatních zprávách, které zákazníkům píšeš sama, mi nedávej vědět.'],
+    'podklady pro účetní' => [['mode' => 'log', 'about' => 'accountant_pack'], ['mode' => 'log', 'topic' => 'accountant_pack'], 'O podkladech pro účetní mi nedávej vědět.'],
+    'podklady pro účetní, zúžená' => [['mode' => 'alert', 'about' => 'accountant_pack', 'initiated_only' => true], ['mode' => 'alert', 'topic' => 'accountant_pack', 'initiated_only' => true], 'O zprávách s podklady, které účetní píšeš sama, mi dávej vědět.'],
+    'připomínání nabídek' => [['mode' => 'log', 'about' => 'quote_follow_ups'], ['mode' => 'log', 'topic' => 'quote_follow_ups'], 'O připomínání odeslaných nabídek zákazníkům mi nedávej vědět.'],
+    'připomínání nabídek, zúžená' => [['mode' => 'log', 'about' => 'quote_follow_ups', 'initiated_only' => true], ['mode' => 'log', 'topic' => 'quote_follow_ups', 'initiated_only' => true], 'O připomínkách nabídek, které zákazníkům píšeš sama, mi nedávej vědět.'],
+    'zúžená, neruš' => [['mode' => 'quiet', 'about' => 'quote_follow_ups', 'initiated_only' => true], ['mode' => 'quiet', 'topic' => 'quote_follow_ups', 'initiated_only' => true], 'O připomínkách nabídek, které zákazníkům píšeš sama, mě neruš, podívám se sám.'],
     'o všem dávej vědět' => [['mode' => 'alert'], ['mode' => 'alert'], 'O všem mi dávej vědět.'],
     'ničím neruš' => [['mode' => 'quiet'], ['mode' => 'quiet'], 'Ničím mě neruš, podívám se sám.'],
     'o ničem nedávej vědět' => [['mode' => 'log'], ['mode' => 'log'], 'O ničem mi nedávej vědět.'],
 ]);
+
+it('popis druhu pro model jmenuje každou oblast tím, o čem dohoda o komunikaci v ní je', function () {
+    expect(app(NotifyKind::class)->guide())->toBe('Jestli máš řemeslníkovi dávat vědět o tom, co jsi udělala sama (mode), v jedné oblasti (about: appointments = o termínech, money = o penězích, invoice_facts = o částce, splatnosti a položkách vystavené faktury, messages = o ostatních zprávách zákazníkům, message_receipts = o potvrzení přijetí, accountant_pack = o podkladech pro účetní, quote_follow_ups = o připomínání odeslaných nabídek zákazníkům, papers = o dokumentech) nebo ve všem. Neříká, co smíš udělat sama: to řídí autonomy.');
+});
 
 it('zúžená věta mluví o parťákovi v jeho rodě', function () {
     CompanyActions::run($this->company, new ChooseAssistantPair('tomas'), actor: Rules::tradesman($this->company));
@@ -220,6 +235,9 @@ it('„dávej vědět“ nic nezmění, dokud nic neztišuje; s tišší dohodou
         ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'appointments'], 0, $quiet))->toBe('vědět o tom dáváš už teď')
         ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'quote_follow_ups'], 0, $quiet))->toBeNull()
         ->and($kind->unchanged(['mode' => 'alert'], 0, $quiet))->toBeNull()
+        // „Neruš“ (z doby před etapou 4 nebo zapsané mimo návrh Báry) taky ztišuje: „dávej vědět“ ji změní.
+        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'money'], 0, [['params' => ['mode' => 'quiet', 'topic' => 'money'], 'specificity' => 0]]))->toBeNull()
+        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'money'], 0, [['params' => ['mode' => 'alert', 'topic' => 'money'], 'specificity' => 0]]))->toBe('vědět o tom dáváš už teď')
         ->and($kind->unchanged(['mode' => 'log', 'topic' => 'appointments'], 0, []))->toBeNull();
 });
 
@@ -239,6 +257,23 @@ it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez t
     'termíny „sama“, o termínech „nedávej vědět“' => [true, 'log', false],
     'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],
     'termíny bez dohody o samostatnosti, o termínech „nedávej vědět“' => [false, 'log', true],
+]);
+
+// Volání, které brána rozhoduje za víc typů (šablona, místo zakázky): oznámení stačí chtít dohodě jednoho z povolených.
+it('oznámení po úkonu z brány s více typy: platí hlasitější z dohod, které typy povolily', function (string $appointments, string $papers, bool $alerts) {
+    foreach (['appointments' => $appointments, 'papers' => $papers] as $area => $mode) {
+        Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => $area]));
+        notifyAgree($this->company, ['mode' => $mode, 'about' => $area]);
+    }
+    $tool = Mockery::mock(CallRiskTypes::class);
+    $tool->shouldReceive('riskType')->andReturn(HoldAppointment::class);
+    $tool->shouldReceive('callRiskTypes')->andReturn([ReleasePaper::class]);
+
+    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_two', 'two_types', '{}'), $this->novak))->toBe($alerts);
+})->with([
+    'termíny „nedávej vědět“, dokumenty „dávej vědět“' => ['log', 'alert', true],
+    'termíny „dávej vědět“, dokumenty „nedávej vědět“' => ['alert', 'log', true],
+    'obojí „nedávej vědět“' => ['log', 'log', false],
 ]);
 
 // Zakladatel 27. 12. 2026: „Mame gender u accountu“. Věta je řemeslníkova, rod je rod účtů firmy.

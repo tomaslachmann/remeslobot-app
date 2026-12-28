@@ -63,6 +63,9 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     /** Začátek věty dohody bez oblasti a bez zúžení. */
     private const array EVERYTHING = ['alert' => 'O všem', 'quiet' => 'Ničím', 'log' => 'O ničem'];
 
+    /** Začátek věty zúžené dohody bez oblasti, až po sloveso jako {@see MessageAreas::notifyInitiatedAbout()}. */
+    private const string INITIATED = 'o zprávách, které zákazníkům píšeš';
+
     public function __construct(private MessageAreas $areas, private AssistantPersonas $personas) {}
 
     public function name(): string
@@ -107,19 +110,21 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     /**
      * Kanonická věta z ověřených parametrů: „O termínech mi nedávej vědět.“, se zúžením „O zprávách o termínech, které
      * zákazníkům píšeš sama, mi nedávej vědět.“ (rod podle parťáka firmy). Skládá se při zápisu ve firmě z kontextu.
+     * O čem dohoda je, říká oblast ({@see MessageAreas::notifyAbout()}, {@see MessageAreas::notifyInitiatedAbout()}).
      */
     public function sentence(array $params): string
     {
         $mode = self::modeOf($params)->value;
         $topic = AreaAgreements::topicOf($params);
-        $about = $topic === null ? null : ($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
         if (self::initiatedOnly($params)) {
+            $about = $topic === null ? self::INITIATED : ($this->areas->notifyInitiatedAbout($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
             $alone = $this->personas->of(CompanyContext::active())->gender->pick('sama', 'sám');
 
-            return 'O zprávách'.($about === null ? '' : " {$about}").", které zákazníkům píšeš {$alone}, ".$this->ending($mode);
+            return ucfirst($about)." {$alone}, ".$this->ending($mode);
         }
+        $about = $topic === null ? self::EVERYTHING[$mode] : ($this->areas->notifyAbout($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
 
-        return ($about === null ? self::EVERYTHING[$mode] : ucfirst($about)).' '.$this->ending($mode);
+        return ucfirst($about).' '.$this->ending($mode);
     }
 
     private function ending(string $mode): string
@@ -160,7 +165,7 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     public function guide(): string
     {
         return 'Jestli máš řemeslníkovi dávat vědět o tom, co jsi udělala sama (mode), v jedné oblasti (about: '
-            .implode(', ', array_map(fn (string $area) => "{$area} = {$this->areas->about($area)}", $this->areas->names()))
+            .implode(', ', array_map(fn (string $area) => "{$area} = {$this->areas->notifyAbout($area)}", $this->areas->names()))
             .') nebo ve všem. Neříká, co smíš udělat sama: to řídí autonomy.';
     }
 

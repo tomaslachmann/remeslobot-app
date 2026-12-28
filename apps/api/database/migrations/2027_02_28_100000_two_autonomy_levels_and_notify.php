@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\DB;
  * - Co `alone` říkala navíc (o zprávě zákazníkovi, kterou Bára zahájila sama, nedávat vědět), nese nová dohoda `notify`
  *   `log` se zúžením `initiated_only` na téže oblasti a rozsahu. Ve firmě s aspoň jednou platnou `alone` dostane každá
  *   jiná platná dohoda o samostatnosti výslovné `notify` `alert` s týmž zúžením: bez něj by ji obecnější ticho přebilo.
- *   Nové dohody přebírají původ, potvrzení i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu rozhoduje
- *   novější, pořadí se tak zachová.
+ *   Nové dohody přebírají původ, potvrzení, podpis i platnost dohody, ze které vznikly: mezi dohodami téhož rozsahu
+ *   rozhoduje novější, pořadí se tak zachová, a úkon s podpisem ztiší dál jen to, co řemeslník podepsal (`NotifyJudge`).
  *
  * Verze dohod zamyká trigger, proto se na dobu převodu vypne (vlastník tabulky). Karty s návrhem dohody na staré
  * úrovni, které při převodu čekají, stáhne následující migrace (jejich obsah je podepsaný otiskem, převést nejde).
@@ -22,17 +22,23 @@ return new class extends Migration
     /** Druhy vynucené kódem před touto migrací; moduly s `enforced()` hlídá `RulesSchemaTest`. */
     private const string BEFORE = "'never_initiate', 'autonomy', 'initiation_window', 'briefing_time', 'customer_replies', 'weekend_reminders'";
 
-    /** O čem jsou zprávy oblasti, jak to v době převodu říkají moduly oblastí (`TemplateArea::about()`). */
+    /**
+     * Začátek věty zúžené dohody o komunikaci v oblasti až po sloveso, jak ho v době převodu říkají moduly oblastí
+     * (`MessageAreas::notifyInitiatedAbout()`; tři vlastní tvary schválil zakladatel 28. 12. 2026).
+     */
     private const array ABOUT = [
-        'appointments' => 'o termínech',
-        'money' => 'o penězích',
-        'invoice_facts' => 'o částce, splatnosti a položkách vystavené faktury',
-        'messages' => 'o ostatním',
-        'message_receipts' => 'o potvrzení přijetí',
-        'accountant_pack' => 'o podkladech pro účetní',
-        'quote_follow_ups' => 'o připomínání odeslaných nabídek zákazníkům',
-        'papers' => 'o dokumentech',
+        'appointments' => 'O zprávách o termínech, které zákazníkům píšeš',
+        'money' => 'O zprávách o penězích, které zákazníkům píšeš',
+        'invoice_facts' => 'O zprávách o částce, splatnosti a položkách vystavené faktury, které zákazníkům píšeš',
+        'messages' => 'O ostatních zprávách, které zákazníkům píšeš',
+        'message_receipts' => 'O zprávách o potvrzení přijetí, které zákazníkům píšeš',
+        'accountant_pack' => 'O zprávách s podklady, které účetní píšeš',
+        'quote_follow_ups' => 'O připomínkách nabídek, které zákazníkům píšeš',
+        'papers' => 'O zprávách o dokumentech, které zákazníkům píšeš',
     ];
+
+    /** Totéž u dohody bez oblasti. */
+    private const string ABOUT_EVERYTHING = 'O zprávách, které zákazníkům píšeš';
 
     private const string TOLD = ' jednej sama a dej vědět.';
 
@@ -46,7 +52,7 @@ return new class extends Migration
 
     private function convert(): void
     {
-        $about = 'case v.params->>\'topic\''.implode('', array_map(fn (string $area, string $text): string => " when '{$area}' then ' {$text}'", array_keys(self::ABOUT), self::ABOUT))." else '' end";
+        $about = 'case v.params->>\'topic\''.implode('', array_map(fn (string $area, string $text): string => " when '{$area}' then '{$text}'", array_keys(self::ABOUT), self::ABOUT))." else '".self::ABOUT_EVERYTHING."' end";
         DB::statement(<<<SQL
             with source as materialized (
                 select v.*, gen_random_uuid() as twin_rule_id, gen_random_uuid() as twin_id, c.assistant_gender
@@ -58,13 +64,13 @@ return new class extends Migration
                 insert into rules (id, company_id, state, version, created_at, updated_at)
                 select twin_rule_id, company_id, 'active', 1, now(), now() from source
             )
-            insert into rule_versions (id, company_id, rule_id, kind, params, scope_type, scope_id, canonical_sentence, origin, origin_ref, confirmed_by, confirmed_at, created_at, updated_at, valid_during)
+            insert into rule_versions (id, company_id, rule_id, kind, params, scope_type, scope_id, canonical_sentence, origin, origin_ref, confirmed_by, confirmed_at, signed_key_fingerprint, created_at, updated_at, valid_during)
             select v.twin_id, v.company_id, v.twin_rule_id, 'notify',
                 jsonb_strip_nulls(jsonb_build_object('mode', case when v.params->>'level' = 'alone' then 'log' else 'alert' end, 'topic', v.params->>'topic', 'initiated_only', true)),
                 v.scope_type, v.scope_id,
-                'O zprávách' || {$about} || ', které zákazníkům píšeš ' || case when v.assistant_gender = 'male' then 'sám' else 'sama' end || ', '
+                {$about} || ' ' || case when v.assistant_gender = 'male' then 'sám' else 'sama' end || ', '
                     || case when v.params->>'level' = 'alone' then 'mi nedávej vědět.' else 'mi dávej vědět.' end,
-                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, now(), now(), v.valid_during
+                v.origin, v.origin_ref, v.confirmed_by, v.confirmed_at, v.signed_key_fingerprint, now(), now(), v.valid_during
             from source v
             SQL);
         $this->relevel(

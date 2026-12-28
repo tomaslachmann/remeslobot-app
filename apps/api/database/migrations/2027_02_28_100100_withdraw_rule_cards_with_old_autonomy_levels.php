@@ -15,15 +15,27 @@ use Illuminate\Support\Facades\DB;
  * Stahuje je táž akce jako každou kartu, která pozbyla smyslu ({@see WithdrawProposal}, důvod „stáhl systém“), ať má
  * Bára fakt o stažení v rozhovoru a karta zmizí všude stejně. Akce běží ve vlastní transakci na spojení aplikace,
  * proto migrace transakci nedrží; opakované spuštění už čekající kartu nenajde.
+ *
+ * Migrace, ne příkaz při nasazení (review #2562, kolo 1): nasazení žádný krok pro jednorázové příkazy nemá a příkaz, který
+ * se nespustí, by karty nechal čekat. Na databázi bez takové karty migrace nedělá nic, takže na pozdější podobě
+ * `WithdrawProposal` závisí jen tam, kde karta opravdu čeká, a změnu, kvůli které by ji akce odmítla, ohlásí pádem.
  */
 return new class extends Migration
 {
     public $withinTransaction = false;
 
+    /** Důvod, kterým akce odmítne kartu, která už nečeká (`Decisions::withdraw()`). */
+    private const string DECIDED_MEANWHILE = 'already_decided';
+
     public function up(): void
     {
         foreach ($this->waiting() as $card) {
-            app(Actions::class)->run(Actor::assistant($card->company_id), new WithdrawProposal($card->id), "two_autonomy_levels:withdraw:{$card->id}");
+            $result = app(Actions::class)->run(Actor::assistant($card->company_id), new WithdrawProposal($card->id), "two_autonomy_levels:withdraw:{$card->id}");
+            // Kartu, kterou mezi čtením a stažením někdo rozhodl, není proč stahovat. Jiné odmítnutí převod zastaví: karta by
+            // čekala dál a migrace by se zapsala jako hotová (review #2562 L5). Další běh stáhne, co ještě čeká.
+            if (! $result->ok() && $result->rejectionCode('') !== self::DECIDED_MEANWHILE) {
+                throw new RuntimeException("Kartu {$card->id} s návrhem dohody na staré úrovni se nepodařilo stáhnout: {$result->reason}");
+            }
         }
     }
 

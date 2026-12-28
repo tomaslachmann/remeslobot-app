@@ -29,6 +29,23 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $area instanceof DescribesAutonomy ? $area->autonomyAbout() : $area?->about();
     }
 
+    public function notifyAbout(string $name): ?string
+    {
+        $area = $this->find($name);
+
+        return $area instanceof DescribesNotify ? $area->notifyAbout() : $area?->about();
+    }
+
+    public function notifyInitiatedAbout(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesInitiatedNotify) {
+            return $area->notifyInitiatedAbout();
+        }
+
+        return $area === null ? null : "o zprávách {$area->about()}, které zákazníkům píšeš";
+    }
+
     public function described(array $names): string
     {
         return implode(', ', array_map(fn (string $name): string => "{$name} = věci ".rtrim((string) $this->autonomyAbout($name), ','), $names));

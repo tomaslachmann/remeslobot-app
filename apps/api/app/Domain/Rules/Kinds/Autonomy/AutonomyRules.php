@@ -5,13 +5,12 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\People\Merge\PersonMerge;
-use App\Domain\People\Person;
-use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\GrantTarget;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
@@ -267,8 +266,6 @@ final readonly class AutonomyRules implements AreaGrants
     /** Cíl zákazníka (i sloučeného do jiného), nebo `null`, když ve firmě není nebo je „mluvím jen já“. */
     private function customer(string $personId): ?RuleTarget
     {
-        $person = Person::query()->with('roles')->find(PersonMerge::currentId($personId));
-
-        return $person === null || RoomCustomer::silentPerson($person) ? null : RuleTarget::forCustomer($person);
+        return GrantTarget::forCustomer($personId);
     }
 }

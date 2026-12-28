@@ -48,14 +48,20 @@ afterEach(fn () => HoldTurns::repair());
 /** Domluvení termínu, který si zákazník scény vybral v rozhovoru; vrátí telefon řemeslníka. */
 function gateNoticeHold(Appointments $scene): TradesmanPhone
 {
+    return gateNoticeHoldResult($scene)[0];
+}
+
+/** @return array{TradesmanPhone, string} telefon řemeslníka a výsledek podržení, jak ho dostal model */
+function gateNoticeHoldResult(Appointments $scene): array
+{
     Proposals::registerTestModules();
     Turns::registerTestModules();
     Queue::fake();
     $phone = TradesmanPhone::of($scene->company->id, $scene->workerId);
 
-    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
 
-    return $phone;
+    return [$phone, $result->text];
 }
 
 // DRŽÍ i po etapě 2 (#2537): úkon z brány se oznamuje i při „sama“ (zakladatel 27. 12. 2026). Vstupy jsou dohody po
@@ -89,13 +95,15 @@ it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, c
     Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => $mode, ...($area === null ? [] : ['about' => $area])]));
 
-    $phone = gateNoticeHold($this->scene);
+    [$phone, $result] = gateNoticeHoldResult($this->scene);
 
     expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::otherProposals($this->scene))->toBe([])
         // Tah scény končí předáním řemeslníkovi (model v něm zákazníkovi neodpoví); zabzučí jen to, oznámení o termínu ne.
-        ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.']);
+        ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.'])
+        // Review kolo 1, S2: Bára se nedozví, že řemeslník dostal zprávu, když žádná nevznikla.
+        ->and($result)->toStartWith('Termín je domluvený, řemeslník o tom podle dohody zprávu nedostal. Zákazníkovi napiš, že je domluveno;');
 })->with([
     '„o termínech mi nedávej vědět“' => ['log', 'appointments'],
     '„ničím mě neruš“' => ['quiet', null],
@@ -105,8 +113,9 @@ it('dohoda o komunikaci v jiné oblasti se úkonu o termínu netýká: oznámen�
     Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'money']));
 
-    $phone = gateNoticeHold($this->scene);
+    [$phone, $result] = gateNoticeHoldResult($this->scene);
 
     expect(HoldTurns::otherProposals($this->scene))->toHaveCount(1)
-        ->and($phone->buzzed())->toHaveCount(1);
+        ->and($phone->buzzed())->toHaveCount(1)
+        ->and($result)->toStartWith('Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;');
 });

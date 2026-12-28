@@ -141,7 +141,11 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         return is_string($reply['job_id'] ?? null) ? $reply['job_id'] : null;
     }
 
-    /** Pustil řemeslník tuhle zprávu proti vlastní dohodě ({@see self::RELEASED})? @param  array<string, mixed>  $reply */
+    /**
+     * Pustil řemeslník tuhle zprávu proti vlastní dohodě ({@see self::RELEASED})?
+     *
+     * @param  array<string, mixed>  $reply
+     */
     private static function lifted(array $reply): bool
     {
         return ($reply[self::RELEASED] ?? false) === true;

@@ -330,7 +330,7 @@ it('show_first false je jako bez něj: při dohodě „sama“ zpráva odejde hn
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
-it('„ukaž mi to nejdřív“ zákaz neobejde: zákaz kontaktu, „nikdy nezahajuj“ i „mluvím jen já“ dál nic nepošlou ani nepřipraví', function (Closure $forbid, string $refusal) {
+it('„ukaž mi to nejdřív“ zákaz neobejde: zákaz kontaktu ani „mluvím jen já“ dál nic nepošlou ani nepřipraví', function (Closure $forbid, string $refusal) {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     $forbid($this->scene, $novakova['person']);
@@ -343,7 +343,6 @@ it('„ukaž mi to nejdřív“ zákaz neobejde: zákaz kontaktu, „nikdy nezah
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 })->with([
     'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), TradesmanWriting::REFUSED],
-    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), TradesmanWriting::NEVER],
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), TradesmanWriting::SILENT],
 ]);
 

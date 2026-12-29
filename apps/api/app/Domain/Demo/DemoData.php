@@ -130,11 +130,11 @@ final readonly class DemoData
 
         $this->name($world, $system, self::JANA, [
             'short_name' => 'Nováková', 'initial' => 'N', 'genitive' => 'Novákové',
-            'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou',
+            'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou', 'gender' => 'female',
         ]);
         $this->name($world, $system, self::PETR, [
             'short_name' => 'Dvořák', 'initial' => 'D', 'genitive' => 'Dvořáka',
-            'dative' => 'Dvořákovi', 'accusative' => 'Dvořáka', 'instrumental' => 'Dvořákem',
+            'dative' => 'Dvořákovi', 'accusative' => 'Dvořáka', 'instrumental' => 'Dvořákem', 'gender' => 'male',
         ], self::KEY);
     }
 

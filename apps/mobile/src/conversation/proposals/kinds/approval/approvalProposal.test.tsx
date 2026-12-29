@@ -103,6 +103,25 @@ it('souhlas odešle přesně volbu z výpisu, ať je zpráva zákazníka vidět,
   expect(answers).toEqual([{ decision: 'approve' }]);
 });
 
+it('zpráva proti dohodě „sama nepiš“ se ptá jen na tuhle jednu: „Poslat tuhle“ a „Neposílat“, odpovědi z výpisu beze změny (#2537)', async () => {
+  const base = reply();
+  const released: OpenProposal = { ...base, payload: { ...base.payload, command: { type: 'customer_reply', input: { initiated_by: 'tradesman', reply: { text: REPLY, released: true }, reply_to_input_id: null, content: 'own_text' } } } } as OpenProposal;
+  const chosen: ProposalChoice[] = [];
+  const card = await showCard(released, (_proposal, choice) => chosen.push(choice));
+  const shown = textsOf(card);
+
+  expect(shown).toContain(REPLY);
+  expect(shown).toContain('Neposílat');
+  expect(shown).not.toContain('Schválit');
+
+  await tap(buttonNamed(card, 'Poslat tuhle'));
+  await tap(buttonNamed(card, 'Neposílat'));
+  const answers: unknown[] = [];
+  for (const choice of chosen) await choice.send({ answer: async (answer) => answers.push(answer), confirmCancel: async () => undefined }, { 'Idempotency-Key': 'k' } as never);
+
+  expect(answers).toEqual([{ decision: 'approve' }, { decision: 'decline' }]);
+});
+
 it('odpověď na SMS ukáže kanál a číslo pod názvem kanálu, před textem zprávy', async () => {
   const card = await showCard(reply(said(), { channel: 'sms', address: '+420 731 000 111' }));
   const shown = textsOf(card);

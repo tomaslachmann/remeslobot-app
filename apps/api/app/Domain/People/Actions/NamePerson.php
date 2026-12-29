@@ -58,12 +58,13 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser, P
         }
 
         $before = self::described($person);
-        $person->applyNameForms($forms);
         $confirmed = $person->vocative;
         if ($displayName !== '' && $displayName !== $person->display_name) {
             $person->rename($displayName);
             $context->record(PersonNamed::class, $person->id);
         }
+        // Až po přejmenování: to zruší rod starého jména.
+        $person->applyNameForms($forms);
         if ($vocative !== null) {
             $person->vocative = $vocative === '' ? null : $vocative;
         }

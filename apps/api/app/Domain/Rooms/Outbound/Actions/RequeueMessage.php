@@ -130,7 +130,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
 
-        return self::confirmedAttempt($context, $message, $now, $reason === null ? $message->confirmed_at : self::confirmedSince($this->proposalId, $now), $this->waitsForWindow);
+        $said = self::confirmedSince($this->proposalId, $now);
+
+        return self::confirmedAttempt($context, $message, $now, $said, $reason === null ? $message->confirmed_at : $said, $this->waitsForWindow);
     }
 
     /**
@@ -138,13 +140,14 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
      * #752), tiché hodiny a otázka na širší okno jako zařazení ({@see QueueMessage}). Sdílí ho „Poslat znovu?“ a puštění
      * připomínky platby po odpovědi řemeslníka (#1522). Volající drží sdílený zámek nastavení ({@see OutboundSettingsLock}).
      *
+     * @param  CarbonImmutable  $saidAt  kdy řemeslník řekl „ano“: od té chvíle platí jeho souhlas proti dohodám ({@see MessageActs::releasedByMember()})
      * @param  CarbonImmutable|null  $confirmedAt  od kdy souhlas platí: přeověření počítá jen to, co přišlo potom (#685)
      * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
+    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, CarbonImmutable $saidAt, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
     {
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
@@ -152,7 +155,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         // ne až převzetí po okně na vrácení: věta souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
         $held = $waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
         $heldUntil = $held ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
-        $message->act = MessageActs::releasedByMember($message->act);
+        $message->act = MessageActs::releasedByMember($message->act, $saidAt);
         $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $confirmedAt);
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);

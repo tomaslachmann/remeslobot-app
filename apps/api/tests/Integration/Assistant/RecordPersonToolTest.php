@@ -68,7 +68,7 @@ function recordPersonSteps(Appointments $scene): array
 it('zapíše nového člověka s telefonem, rolí a tvary jména a krok person_recorded', function () {
     $scene = Appointments::scene();
 
-    $result = recordPersonCall($scene, ['name' => 'Jan Novák', 'phone' => '606 111 222', 'role' => 'customer', ...recordPersonNovakForms()]);
+    $result = recordPersonCall($scene, ['name' => 'Jan Novák', 'phone' => '606 111 222', 'role' => 'customer', ...recordPersonNovakForms(), 'gender' => 'male']);
     $person = recordPersonNamed($scene, 'Jan Novák');
     $loaded = People::load($scene->company, $person->id);
 
@@ -76,7 +76,7 @@ it('zapíše nového člověka s telefonem, rolí a tvary jména a krok person_r
         ->and($result['text'])->toStartWith("Zapsáno: nový člověk Jan Novák (+420 606 111 222) (person_id {$person->id}).")
         ->and($loaded['identifiers'])->toBe(['phone:+420606111222'])
         ->and($loaded['roles'])->toBe(['customer'])
-        ->and([$person->kind->value, $person->short_name, $person->initial, $person->name_forms['dative']])->toBe(['individual', 'Novák', 'N', 'Novákovi'])
+        ->and([$person->kind->value, $person->short_name, $person->initial, $person->name_forms['dative'], $person->gender?->value])->toBe(['individual', 'Novák', 'N', 'Novákovi', 'male'])
         ->and(recordPersonSteps($scene))->toBe(['person_recorded']);
 });
 

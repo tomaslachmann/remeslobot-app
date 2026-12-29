@@ -17,8 +17,11 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
+use App\Domain\Rules\RuleTarget;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -46,7 +49,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Zprávu, kterou zahajuje Bára sama (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
  * zákaz kontaktu a dohoda jako původ `assistant` při zařazení i převzetí ({@see self::rulesOrigin()}); tiché hodiny a strop
  * se dál řídí jejím původem. Když zákazy řemeslníka pustilo jeho „ano“ k téhle jedné zprávě ({@see self::released()}),
- * dohoda ani „mluvím jen já“ ji nedrží, zákaz kontaktu od zákazníka ano, až do převzetí.
+ * dohoda ani „mluvím jen já“ ji nedrží, zákaz kontaktu od zákazníka ano, až do převzetí. Pustilo jen zákazy, které
+ * v tu chvíli platily: dohodu, která začala platit až potom, drží fronta jako u každé schválené zprávy ({@see self::banSince()}).
  */
 final readonly class CustomerStop
 {
@@ -60,6 +64,8 @@ final readonly class CustomerStop
         public ?string $sentence = null,
         /** Čí zákaz to je: člověk místnosti, nebo někdo z `$also`; `null` u místnosti bez člověka. */
         public ?string $personId = null,
+        /** Zákaz platí jen pro něco, čeho se zpráva týkat může, ale neví se to ({@see RuleTarget::$possible}: jedna ze zakázek zákazníka). */
+        public bool $possible = false,
     ) {}
 
     /**
@@ -134,7 +140,7 @@ final readonly class CustomerStop
         $people = app(StopPeople::class)->ofMessage($message);
 
         return self::refusal($message->room_id, self::rulesOrigin($origin, $message->held_as_assistant), $people)
-            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin, $people), fn (): ?self => self::silent($message->room_id, $message->allowed_when_silent, $people));
+            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin, $people), fn (): ?self => self::silent($message->room_id, $message->allowed_when_silent, $people), MessageActs::releasedAt($message));
     }
 
     /**
@@ -247,9 +253,14 @@ final readonly class CustomerStop
      * Zprávu bez souhlasu, o které žádná dohoda nemluví, fronta nedrží: posílá ji kód jako následek události.
      *
      * @param  Closure(): ?self  $silent  drží zprávu „mluvím jen já“?
+     * @param  CarbonImmutable|null  $releasedAt  kdy člen pustil zákazy výjimkou; `null` = teď (schvaluje se) nebo výjimku nemá
      */
-    private static function forbidden(?Act $act, Closure $silent): ?self
+    private static function forbidden(?Act $act, Closure $silent, ?CarbonImmutable $releasedAt = null): ?self
     {
+        $later = $act === null || $releasedAt === null ? null : self::banSince($act, $releasedAt);
+        if ($later !== null) {
+            return self::forbids($later);
+        }
         $decision = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act) : null;
         if ($decision === null || $decision->allowed() || $act->consent?->covers($decision) === true) {
             return null;
@@ -266,9 +277,24 @@ final readonly class CustomerStop
         return new self(ClaimMessage::AGREEMENT_ASKS, null, $holds === null ? 'Dohoda, která zprávu pustila, už neplatí: bez řemeslníka neodejde.' : "U téhle zprávy chce být řemeslník napřed dotázán: {$holds->rule->sentence}", $holds?->rule->sentence, $holds === null ? null : self::owner($holds));
     }
 
+    /**
+     * Zákaz, který začal platit až po `$releasedAt`, kdy člen úkon `$act` pustil výjimkou: o tom nevěděl, takže úkon drží
+     * jako každý jiný schválený ({@see Consent::Member}; přebitý zákaz a „zeptej se“ ho nedrží). Dřívější zákazy pustil.
+     * Rozhodnutí o výjimce samo je všechny označí za přebité, proto se dohody ptáme na týž úkon s obyčejným souhlasem.
+     */
+    private static function banSince(Act $act, CarbonImmutable $releasedAt): ?Reason
+    {
+        $approved = new Act($act->effect, $act->initiator, $act->area, $act->topics, $act->targets, $act->requiresSignedAgreement, Consent::Member);
+
+        return array_find(
+            app(Authorization::class)->decide($approved)->reasons,
+            fn (Reason $reason): bool => $reason->decides() === Execution::Deny && $reason->rule->validFrom?->gt($releasedAt) === true,
+        );
+    }
+
     private static function forbids(Reason $ban): self
     {
-        return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$ban->rule->sentence}", $ban->rule->sentence, self::owner($ban));
+        return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$ban->rule->sentence}", $ban->rule->sentence, self::owner($ban), $ban->target->possible);
     }
 
     /** Čí dohoda to je: člověk, o jehož cíli dohoda mluví (u zakázky její zákazník); `null` u zprávy bez člověka. */

@@ -9,6 +9,7 @@ use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
@@ -21,6 +22,8 @@ use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Rules\Authorization\Initiator;
 use App\Domain\Rules\Authorization\Topic;
+use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Úkon, o kterém rozhodují dohody ({@see Authorization}, ADR 0051), složený z údajů odchozí zprávy. Jedno místo pro
@@ -38,7 +41,7 @@ use App\Domain\Rules\Authorization\Topic;
  * Oblast nese i zpráva, která už vznikla a ptá se jen, jestli ji nedrží zákaz: zákaz přebije přesnější dohoda
  * o samostatnosti a ta mluví jen o úkonu s oblastí. Čte ve firmě z `CompanyContext::run()` volajícího.
  *
- * @phpstan-type StoredAct array{initiator: string, area: ?string, topics: list<array{name: string, trusted: bool}>, targets: list<array{type: string, id: string, relation: string, certainty: string}>, requires_signed_agreement: bool, consent: ?string}
+ * @phpstan-type StoredAct array{initiator: string, area: ?string, topics: list<array{name: string, trusted: bool}>, targets: list<array{type: string, id: string, relation: string, certainty: string}>, requires_signed_agreement: bool, consent: ?string, released_at?: string}
  */
 final readonly class MessageActs
 {
@@ -123,14 +126,41 @@ final readonly class MessageActs
 
     /**
      * Uložený úkon zprávy, kterou člen svým „ano“ poslal znovu: dál ji pouští on, ne dohoda, která ji pustila poprvé
-     * a mezitím mohla skončit. Výjimku ze zákazu, kterou už dal, mu to nebere.
+     * a mezitím mohla skončit. Výjimku ze zákazu, kterou už dal, mu to nebere, jen platí od nového „ano“ (`$at`,
+     * {@see self::releasedAt()}).
      *
      * @param  StoredAct|null  $stored
      * @return StoredAct|null
      */
-    public static function releasedByMember(?array $stored): ?array
+    public static function releasedByMember(?array $stored, CarbonImmutable $at): ?array
     {
-        return $stored === null || $stored['consent'] === Consent::MemberException->value ? $stored : [...$stored, 'consent' => Consent::Member->value];
+        return match (true) {
+            $stored === null => null,
+            $stored['consent'] === Consent::MemberException->value => [...$stored, 'released_at' => $at->toIso8601ZuluString('microsecond')],
+            default => [...$stored, 'consent' => Consent::Member->value],
+        };
+    }
+
+    /**
+     * Kdy člen zprávu pustil výjimkou ze zákazů ({@see Consent::MemberException}): jeho poslední „ano“ k ní, jinak schválení
+     * karty, ze které vznikla. Nový pokus bez jeho „ano“ okamžik neposouvá. `null` u zprávy bez výjimky.
+     */
+    public static function releasedAt(RoomMessage $message): ?CarbonImmutable
+    {
+        $excepted = $message->act === null
+            ? CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent)
+            : $message->act['consent'] === Consent::MemberException->value;
+        if (! $excepted) {
+            return null;
+        }
+        $again = $message->act['released_at'] ?? null;
+        $queued = $message->created_at?->toImmutable() ?? throw new LogicException("Zařazená zpráva {$message->id} nemá čas vzniku.");
+
+        return match (true) {
+            $again !== null => CarbonImmutable::parse($again),
+            $message->proposal_id !== null => RequeueMessage::confirmedSince($message->proposal_id, $queued),
+            default => $queued,
+        };
     }
 
     /** @return StoredAct */

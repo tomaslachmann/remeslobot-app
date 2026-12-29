@@ -26,9 +26,9 @@ use Tests\Support\People;
 
 uses(CleanDatabase::class);
 
-function janaFormsJson(): string
+function janaFormsJson(array $extra = []): string
 {
-    return json_encode(['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    return json_encode(['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou', 'gender' => 'unknown', ...$extra], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 }
 
 it('pojmenovaný člověk pošle job do fronty assistant, nepojmenovaný žádný', function () {
@@ -58,7 +58,7 @@ it('job se zeptá modelu na jméno jako data se schématem a uloží odpověď',
     expect($prompt->purpose)->toBe(PersonNameAsk::PURPOSE)
         ->and($prompt->thinking)->toBe(Thinking::Off)
         ->and(json_decode($prompt->messages[0]->content[0]->text, true))->toBe(['name' => 'Ing. Jana Horáková', 'kind' => 'individual'])
-        ->and(array_keys(json_decode((string) $prompt->outputSchema?->schema, true)['properties']))->toBe(['short_name', 'initial', 'genitive', 'dative', 'accusative', 'instrumental'])
+        ->and(array_keys(json_decode((string) $prompt->outputSchema?->schema, true)['properties']))->toBe(['short_name', 'initial', 'genitive', 'dative', 'accusative', 'instrumental', 'gender'])
         ->and($person->short_name)->toBe('Horáková')
         ->and($person->initial)->toBe('H')
         ->and($person->name_forms['instrumental'])->toBe('Horákovou')
@@ -163,6 +163,7 @@ it('odpověď mimo tvar se nezapíše', function (string $answer) {
     expect(People::load($a, $id)['person']->short_name)->toBeNull();
 })->with([
     'prázdné pole' => [str_replace('"Horákové"', '""', janaFormsJson())],
+    'rod mimo výčet' => [janaFormsJson(['gender' => 'žena'])],
     'dlouhá iniciála' => [str_replace('"H"', '"Hor"', janaFormsJson())],
 ]);
 
@@ -182,3 +183,101 @@ it('tvary bez jména v databázi neprojdou', function () {
     expect(fn () => DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['display_name' => null]))
         ->toThrow(QueryException::class, 'persons_name_forms_need_name_check');
 });
+
+it('rod přijde touž otázkou jako tvary; nejistý se nezapíše a tvary neshodí', function (array $answer, ?string $gender) {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    $model = FakeModel::swap([Reply::withText(janaFormsJson($answer))]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+
+    $person = People::load($a, $id)['person'];
+    expect($model->prompts())->toHaveCount(1)
+        ->and([$person->short_name, $person->gender?->value])->toBe(['Horáková', $gender]);
+})->with([
+    'žena' => [['gender' => 'female'], 'female'],
+    'muž' => [['gender' => 'male'], 'male'],
+    'nejisté jméno' => [['gender' => 'unknown'], null],
+]);
+
+it('firma rod nemá, ani když ho model řekne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::run($a, new CreatePerson('SVJ Lipová 12', PersonKind::Organization))->data['person_id'];
+    FakeModel::swap([Reply::withText(janaFormsJson(['gender' => 'female']))]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+
+    $person = People::load($a, $id)['person'];
+    expect([$person->short_name, $person->gender])->toBe(['Horáková', null])
+        ->and($person->lacksGender())->toBeFalse();
+});
+
+it('starší záznam s tvary bez rodu ho dostane, až když se o něj řekne, a tvary mu zůstanou', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    People::run($a, new NamePerson($id, null, [...json_decode(janaFormsJson(), true), 'short_name' => 'Janička']));
+    $model = FakeModel::swap([Reply::withText(janaFormsJson(['gender' => 'female']))]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+    $ordinary = count($model->prompts());
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+
+    $person = People::load($a, $id)['person'];
+    expect([$ordinary, count($model->prompts())])->toBe([0, 1])
+        ->and([$person->short_name, $person->gender?->value])->toBe(['Janička', 'female']);
+});
+
+it('na rod se u jednoho jména ptá jednou, i když ho neprozradí; po přejmenování znovu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Saša Nováková', '+420 777 123 456');
+    $forms = json_decode(janaFormsJson(), true);
+    People::run($a, new NamePerson($id, null, $forms));
+    $model = FakeModel::swap([Reply::withText(janaFormsJson(['gender' => 'unknown'])), Reply::withText(janaFormsJson(['gender' => 'female']))]);
+
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+    $asked = count($model->prompts());
+    People::run($a, new NamePerson($id, 'Jana Horáková', $forms));
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+
+    expect([$asked, count($model->prompts()), People::load($a, $id)['person']->gender?->value])->toBe([1, 2, 'female']);
+});
+
+it('o rod člověka jiné firmy se model nezeptá a nic nezapíše', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $b = Companies::create('Cizí firma');
+    $foreign = People::create($b, 'Jana Horáková', '+420 777 123 456');
+    $model = FakeModel::swap();
+
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $foreign));
+
+    expect($model->prompts())->toBe([])
+        ->and(People::load($b, $foreign)['person']->gender)->toBeNull();
+});
+
+it('odpověď ke starému jménu po přejmenování rod ani tvary nezapíše', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    FakeModel::swap([function () use ($a, $id) {
+        People::run($a, new NamePerson($id, 'Petr Horák', [...json_decode(janaFormsJson(), true), 'short_name' => 'Horák']));
+
+        return Reply::withText(janaFormsJson(['gender' => 'female']));
+    }]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+
+    $person = People::load($a, $id)['person'];
+    expect([$person->display_name, $person->short_name, $person->gender])->toBe(['Petr Horák', 'Horák', null]);
+});
+
+it('rod mimo výčet, bez jména nebo u firmy databáze nepustí', function (array $row) {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+
+    expect(fn () => DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update($row))->toThrow(QueryException::class, 'persons_gender_check');
+})->with([
+    'mimo výčet' => [['gender' => 'unknown']],
+    'bez jména' => [['gender' => 'female', 'display_name' => null]],
+    'firma' => [['gender' => 'female', 'kind' => 'organization']],
+]);

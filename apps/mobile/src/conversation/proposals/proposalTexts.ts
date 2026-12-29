@@ -75,6 +75,8 @@ export const proposalTexts = {
     title: 'Ke schválení',
     approve: 'Schválit',
     decline: 'Ještě ne.',
+    /** Zpráva na pokyn proti vlastní dohodě „sama nepiš“ (#2537, schválil zakladatel): ano platí jen pro ni. */
+    release: { approve: 'Poslat tuhle', decline: 'Neposílat' },
     forCustomer,
     /** Nadpis návrhu pod slovy zákazníka a co řekne čtečka před nimi: volby agenta k #801, ke kontrole zakladatelem. */
     myReply: 'Moje odpověď',

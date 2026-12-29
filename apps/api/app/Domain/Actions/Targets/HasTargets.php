@@ -18,7 +18,6 @@ interface HasTargets
      * Prázdný seznam znamená „týká se celé firmy“: rozhodují jen dohody firmy a její povolení akci pustí. Akce, která
      * svůj záznam ve firmě nenajde, proto vyhodí výjimku a nikdy nevrátí `[]`.
      *
-     *
      * @return list<Target>
      *
      * @throws ModelNotFoundException cizí nebo neexistující záznam (404, jako akce sama)

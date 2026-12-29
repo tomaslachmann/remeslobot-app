@@ -337,21 +337,18 @@ it('obnovený tah přes bránu vrátí text karty, kterou založilo totéž vol�
         ->and([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId]);
 });
 
-it('s povolením oblasti peníze, když táž platba z téže zprávy čeká na kartě: nic se nezapíše, chyba nese text té karty (#1685)', function () {
+it('platba jde jen kartou: přímé provedení nástroje nic nezapíše', function () {
     sceneInvoice($this->scene, $this->job, 237500);
     $said = (string) Str::uuid7();
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novák mi dal tisícovku.'], entryId: $said);
     $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, $said, 'test-1', CarbonImmutable::now());
     $actor = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
     $call = new ToolCall('call_paid', RecordPaymentTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false]));
-    app(ProposeDecision::class)->apply($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), $actor), new GateVerdict(ProposeDecision::NAME));
-    Turns::drainEvents();
-    [$card] = paymentCards($this->scene);
 
-    // Druhé volání z téže zprávy, tentokrát puštěné k provedení (oblast peníze povolená).
     $outcome = app(RecordPaymentTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 1), $actor));
 
-    expect([$outcome->text, $outcome->isError, $outcome->memory->replaysInputOnly])->toBe([pendingPayment($card), true, true])
+    expect([$outcome->text, $outcome->isError])->toBe([PaymentTarget::CARD_ONLY, true])
+        ->and(paymentCards($this->scene))->toBe([])
         ->and(scenePayments($this->scene))->toBe([]);
 });
 

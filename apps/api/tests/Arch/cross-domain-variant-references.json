@@ -151,7 +151,7 @@
         "app/Domain/Assistant/Tools/ReadPriceList/PhotoItemsCard.php": {"Proposals/Commands/ConfirmPriceListItem": ["name", "name"], "Proposals/Commands/ConfirmPriceListItems": ["name", "name", "used"], "Proposals/Types/Approval": ["name"], "Proposals/Withdrawals/PhotoPrices": ["compared", "name", "used"], "Proposals/Withdrawals/PriceBasis": ["name"]},
         "app/Domain/Assistant/Tools/ReadPriceList/ReadPriceListTool.php": {"Crystallization/Sentences/Item": ["used"]},
         "app/Domain/Assistant/Tools/RecordPayment/PendingPayments.php": {"Proposals/Commands/RecordPayment": ["name"], "Proposals/Types/Approval": ["name"]},
-        "app/Domain/Assistant/Tools/RecordPayment/RecordPaymentTool.php": {"Proposals/Commands/RecordPayment": ["name", "used", "used", "used"], "Proposals/Types/Notice": ["name"]},
+        "app/Domain/Assistant/Tools/RecordPayment/RecordPaymentTool.php": {"Proposals/Commands/RecordPayment": ["name", "used"]},
         "app/Domain/Assistant/Tools/RecordPayment/Watcher/RecordPaymentOnAnswerTool.php": {"Proposals/Commands/RecordPayment": ["name", "used"]},
         "app/Domain/Assistant/Tools/RelayBillingDetails/RelayBillingDetailsTool.php": {"Proposals/Commands/SetPersonBillingDetails": ["name", "used", "used"]},
         "app/Domain/Assistant/Tools/Remember/RememberTool.php": {"Drawer/Records/Memories": ["name"]},

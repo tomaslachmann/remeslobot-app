@@ -72,7 +72,7 @@ final class ReplyTurns
             if ($name === HandoffClaim::NAME) {
                 $claim = [...$claim, 'requested_discount_bp' => $claim['requested_discount_bp'] ?? 0, 'requested_discount_amount' => $claim['requested_discount_amount'] ?? 0];
             }
-            $kind = is_string($name) ? app(ClaimKinds::class)->onSide($name, tradesman: false) : null;
+            $kind = is_string($name) ? app(ClaimKinds::class)->find($name) : null;
             $key = $kind instanceof SingleIdClaim ? $kind->idKey() : null;
             if ($key !== null && array_key_exists($key, $claim)) {
                 $id = $claim[$key];

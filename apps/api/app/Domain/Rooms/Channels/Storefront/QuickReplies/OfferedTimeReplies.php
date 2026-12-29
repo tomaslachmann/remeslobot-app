@@ -85,7 +85,7 @@ final readonly class OfferedTimeReplies
         $now = CarbonImmutable::now();
         $starts = [];
         foreach ($message->claims ?? [] as $claim) {
-            $kind = is_string($claim['kind'] ?? null) ? $this->kinds->onSide($claim['kind'], tradesman: false) : null;
+            $kind = is_string($claim['kind'] ?? null) ? $this->kinds->find($claim['kind']) : null;
             if ($kind instanceof OffersTimes) {
                 foreach ($kind->offeredStarts($claim) as $start) {
                     if ($start > $now && mb_strlen(self::text($start, $timezone)) <= QuickReplies::MAX_LENGTH) {

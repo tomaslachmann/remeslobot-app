@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
@@ -17,6 +18,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
@@ -37,6 +39,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Authorization\Consent;
 use Carbon\CarbonImmutable;
 
 /**
@@ -100,6 +103,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $resendOf = null,
         /** Zakázka, o které zpráva mluví (ze záznamu nebo z myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
+        /** Kdo zprávu pustil, když to odesílatel ví; úkon zprávy ho nese ({@see MessageActs::queued()}). */
+        public ?Consent $consent = null,
     ) {}
 
     public function customerId(): ?string
@@ -145,7 +150,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId);
+        $about = $this->jobId === null ? null : Job::ref($this->jobId);
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->replyToId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }
@@ -186,6 +193,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
             'topic' => $topic,
+            'act' => $act === null ? null : MessageActs::stored($act),
             'link_kind' => $this->linkKind,
             'link_ref' => $this->linkRef,
         ]);

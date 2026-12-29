@@ -12,6 +12,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -72,7 +73,8 @@ final class WriteCustomerScene
     /** Zákazník místnosti `$room` dostane jednu zahájenou zprávu (připomínku), takže představení má za sebou. */
     public static function greeted(Appointments $scene, string $room): void
     {
-        Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant);
+        // Představení je příprava scény, ne zkoumaná zpráva: schválil ji člen, ať ji dohoda „zeptej se“ nedrží.
+        Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant, consent: Consent::Member);
         Outbound::dispatch((string) now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
     }
 

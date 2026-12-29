@@ -7,6 +7,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
+use App\Domain\Rooms\Outbound\TemplateAreas\HoldsOwnTexts;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
 /**
@@ -14,7 +15,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
  * výslovně ({@see MessageTemplate::area()}, #1613).
  */
-final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesInitiatedNotify, DescribesNotify, DescribesTopic
+final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesInitiatedNotify, DescribesNotify, DescribesTopic, HoldsOwnTexts
 {
     public const string NAME = 'messages';
 

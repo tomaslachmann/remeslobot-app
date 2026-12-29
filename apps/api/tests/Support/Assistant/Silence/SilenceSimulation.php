@@ -26,11 +26,11 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -139,7 +139,7 @@ final class SilenceSimulation
         Companies::addMember($company, Companies::user());
         $customers = array_map(fn (int $i) => Outbound::customer($company, 'sms', sprintf('+420731%06d', $i)), range(1, $archetype->subjects + 1));
         $banned = $customers[$archetype->subjects];
-        Rules::agree($company, NeverInitiateKind::NAME, PersonScopeType::NAME, $banned['person'], Rules::COMPOSED, ['forbids' => true]);
+        Rules::agree($company, NeverInitiateKind::NAME, Person::ENTITY, $banned['person'], Rules::COMPOSED, ['forbids' => true]);
         $simulation = new self($company, array_column($customers, 'room'), $banned['room'], new Randomizer(new Mt19937(self::SEED)));
 
         foreach (range(0, self::DAYS - 1) as $offset) {

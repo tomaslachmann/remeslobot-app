@@ -109,6 +109,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     public const string AGREEMENT_FORBIDS = 'agreement_forbids';
 
     /**
+     * Zprávu, kterou zahajuje Bára sama, dohody nezakazují, ale ani nedovolují: řemeslník řekl „zeptej se“, dohody se
+     * střetly, nebo dohoda, která ji pustila, mezitím skončila ({@see CustomerStop}).
+     */
+    public const string AGREEMENT_ASKS = 'agreement_asks';
+
+    /**
      * Řemeslník chce odpověď zákazníkovi nejdřív vidět (dohoda uzavřená po zařazení, #1446): důvod stažení i jméno otázky,
      * která z odpovědi udělá kartu ({@see CustomerStop::unshown()}).
      */

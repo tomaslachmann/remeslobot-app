@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\People\Person;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
@@ -15,7 +16,6 @@ use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Users\Gender\AccountGender;
@@ -80,7 +80,7 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, PersonScopeType::NAME];
+        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY];
     }
 
     public function params(array $params): array

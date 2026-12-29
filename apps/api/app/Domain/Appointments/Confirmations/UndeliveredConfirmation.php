@@ -16,7 +16,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 final readonly class UndeliveredConfirmation
 {
     /** Důvody stažení, kvůli kterým potvrzení do začátku termínu neodejde. */
-    public const array REASONS = [ClaimMessage::PAST_VALID_UNTIL, ClaimMessage::INITIATION_CLOSED];
+    public const array REASONS = [ClaimMessage::PAST_VALID_UNTIL, ClaimMessage::INITIATION_CLOSED, ClaimMessage::AGREEMENT_FORBIDS, ClaimMessage::AGREEMENT_ASKS];
 
     private const array ASK = [' Napiš nebo zavolej, ať to ví.', ' Napište nebo zavolejte, ať to ví.'];
 

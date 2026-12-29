@@ -112,7 +112,7 @@ function offerWindow(Company $company, string $from, string $to, ?string $worker
  */
 function offerReply(Company $company, RoomMessage $input, array $claims, string $text = 'Mohu v těchto časech.'): RoomMessage
 {
-    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $input->room_id, new CheckedReply($text, $claims), InitiatedBy::Reply, 'offer:'.Str::uuid7(), $input->id);
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $input->room_id, new CheckedReply($text, $claims), InitiatedBy::Reply, null, 'offer:'.Str::uuid7(), $input->id);
     $message = Outbound::queued($company, $result);
     app(Dispatcher::class)->dispatchQueued($company->id, $message->id);
 

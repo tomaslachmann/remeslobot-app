@@ -60,4 +60,7 @@ interface MessageAreas
      * @return non-empty-list<string>
      */
     public function covering(string $name): array;
+
+    /** Oblast zpráv, které parťák zákazníkům zahajuje vlastními slovy, nebo `null`, když ji registr nemá. */
+    public function ownTexts(): ?string;
 }

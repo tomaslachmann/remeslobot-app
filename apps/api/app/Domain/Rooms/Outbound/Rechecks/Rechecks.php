@@ -19,7 +19,8 @@ final class Rechecks extends NamedRegistry
      * Zprávy `$messages` bez těch, které přeověření stáhlo, protože jejich obsah přestal platit: neodešly by ani se
      * souhlasem řemeslníka ({@see Recheck::askOnRetry()}). Taková zpráva zákazníkovi nic neřekla, takže se nepočítá
      * jako „tohle už dostal“ a zpráva o novém stavu odejít smí (review #1349 S2: omluva, které mezitím obsadili čas).
-     * Stejně se nepočítá zpráva, kterou fronta stáhla neodeslanou po její platnosti ({@see ClaimMessage::PAST_VALID_UNTIL},
+     * Stejně se nepočítá zpráva, kterou stáhla dohoda řemeslníka: Bára se ho má ještě týž den zeptat kartou (#2537), a
+     * zpráva, kterou fronta stáhla neodeslanou po její platnosti ({@see ClaimMessage::PAST_VALID_UNTIL},
      * taky bez „Poslat i tak?“): připomínku termínu, která do lhůty neodešla, nahradí po „Ještě počkat“ připomínka
      * s novou lhůtou ještě týž den (#231). Nový pokus zprávy, o které se neví, jestli došla (`retries_unknown`), se počítá
      * vždy: první pokus zákazník možná dostal ({@see RoomMessage::mayHaveLeft()}, review #2238 S1).
@@ -29,7 +30,7 @@ final class Rechecks extends NamedRegistry
      */
     public function withoutStale(Builder $messages): Builder
     {
-        $stale = [ClaimMessage::PAST_VALID_UNTIL, ...array_map(fn (Recheck $recheck): string => $recheck->name(), array_values(array_filter($this->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())))];
+        $stale = [ClaimMessage::PAST_VALID_UNTIL, ClaimMessage::AGREEMENT_FORBIDS, ClaimMessage::AGREEMENT_ASKS, ...array_map(fn (Recheck $recheck): string => $recheck->name(), array_values(array_filter($this->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())))];
 
         return $messages->where(fn (Builder $query) => $query->where('status', '!=', OutboundStatus::Withdrawn)->orWhereNull('status_reason')->orWhereNotIn('status_reason', $stale)->orWhere('retries_unknown', true));
     }

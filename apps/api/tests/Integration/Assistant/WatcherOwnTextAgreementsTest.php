@@ -215,13 +215,6 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
         Outbound::at('2026-11-09 10:01');
         expect(CompanyActions::run($company, new EndRule($defaults['messages']), actor: Rules::tradesman($company))->ok())->toBeTrue();
     }, 'appointments'],
-    'zpráva o penězích, ve všem „zeptej se“, potom zprávy „sama“' => [function (Company $company): void {
-        agreedOwnTextDefaults($company);
-        Outbound::at('2026-11-09 10:01');
-        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
-        Outbound::at('2026-11-09 10:02');
-        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
-    }, 'money'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
     'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {
@@ -248,6 +241,21 @@ it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o 
     expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
         ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe($cards);
 })->with(['připomenutí nabídky v penězích' => ['money', 'quote_follow_ups', ['notice']], 'potvrzení přijetí ve zprávách' => ['messages', 'message_receipts', []]]);
+
+// Dohoda „ve všem“ je obecnější než dohoda o zprávách (zakladatel 27. 12. 2026 k „ve všem se ptej“ a „zprávy piš sama“
+// u zprávy o penězích: „Zprávy piš sama (Recommended)“).
+it('ve všem „zeptej se“ a potom zprávy „sama“: vlastní text o penězích odejde bez karty', function () {
+    agreedOwnTextDefaults($this->company);
+    Outbound::at('2026-11-09 10:01');
+    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
+    Outbound::at('2026-11-09 10:02');
+    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
+
+    agreedOwnTextThought($this->company, $this->customer['room'], 'money');
+
+    expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
+        ->and(array_column(agreedOwnTextCards($this->company), 0))->not->toContain('approval');
+});
 
 it('„zeptej se“ a údaj bez opory: nic neodejde ani se nepředloží řemeslníkovi', function () {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');
@@ -370,4 +378,17 @@ it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy a
     $id = agreedOwnTextDefaults($this->company)['messages'];
 
     expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.');
+});
+
+it('zpráva puštěná dohodou čeká na ráno a řemeslník dohodu mezitím zruší: ráno neodejde', function () {
+    $defaults = agreedOwnTextDefaults($this->company);
+    Outbound::at('2026-11-09 21:00');
+    agreedOwnTextThought($this->company, $this->customer['room']);
+    [$message] = Outbound::outgoing($this->company, $this->customer['room']);
+
+    Outbound::at('2026-11-09 21:30');
+    CompanyActions::run($this->company, new EndRule($defaults['messages']), actor: Rules::tradesman($this->company));
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_asks');
 });

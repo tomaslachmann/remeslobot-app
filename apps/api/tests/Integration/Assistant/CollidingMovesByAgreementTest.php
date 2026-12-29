@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
@@ -34,7 +35,6 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -102,7 +102,7 @@ beforeEach(function () {
 
         return $ids['appointments'];
     };
-    $this->askAbout = fn (string $person) => Appointments::ok(Rules::agree($company, AutonomyKind::NAME, PersonScopeType::NAME, $person, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'appointments']));
+    $this->askAbout = fn (string $person) => Appointments::ok(Rules::agree($company, AutonomyKind::NAME, Person::ENTITY, $person, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'appointments']));
     /** Oba termíny scény: [Novákův, druhého zákazníka]; vrátí je a vynuluje počet odeslaných zpráv. */
     $this->both = function () use ($company): array {
         $ids = [$this->scene->agreed(Appointments::slot('2026-11-11 09:00')), $this->other->agreed(Appointments::slot('2026-11-12 10:00'))];
@@ -183,7 +183,7 @@ it('bez dohody, která přesun každého z nich povolí, karta čeká na řemesl
 
 it('dohoda „nikdy mu sama nepiš“: tomu zákazníkovi nic neodejde a Bára řekne proč, druhému napíše sama', function () {
     ($this->defaults)();
-    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', PersonScopeType::NAME, $this->other->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
+    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', Person::ENTITY, $this->other->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
     [$first, $second] = ($this->both)();
 
     [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());

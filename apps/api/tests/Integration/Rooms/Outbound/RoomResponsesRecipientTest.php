@@ -48,7 +48,7 @@ it('zpráva jednomu z nich není reakce na dřívější zprávu druhého', func
     // Dřív psal ten, kdo odpověď nedostane: pozdější zpráva druhého a odpověď na ni ho nesmí odbavit.
     [$waiting, $answered] = $toContact ? [$his(), $hers()] : [$hers(), $his()];
     expect($waiting->roomId)->toBe($answered->roomId);
-    $sent = app(CustomerOutbox::class)->send(Actor::assistant($scene->company->id), (string) $answered->roomId, new CheckedReply('Ve čtvrtek dopoledne.'), InitiatedBy::Tradesman, 'test:answer', (string) $answered->messageId);
+    $sent = app(CustomerOutbox::class)->send(Actor::assistant($scene->company->id), (string) $answered->roomId, new CheckedReply('Ve čtvrtek dopoledne.'), InitiatedBy::Tradesman, null, 'test:answer', (string) $answered->messageId);
     $responded = fn (?string $input): bool => CompanyContext::run($scene->company->id, fn () => app(RoomResponses::class)->respondedTo((string) $answered->roomId, (string) $input));
 
     expect($sent->ok())->toBeTrue()

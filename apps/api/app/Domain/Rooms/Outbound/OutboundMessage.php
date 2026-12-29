@@ -6,6 +6,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
+use App\Domain\Rules\Authorization\Consent;
 
 /**
  * Odchozí zpráva zákazníkovi, jak ji dostane port {@see OutboundMessages} (#36). Skládá ji jen
@@ -23,6 +24,8 @@ final readonly class OutboundMessage
         public ?string $replyToId,
         public RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
+        /** Kdo zprávu pustil ({@see Consent}); úkon zprávy ho nese až do odeslání. `null`, když to neví nikdo. */
+        public ?Consent $consent,
         public AssistantPersona $persona,
         /** Počká na okno zpráv firmy, i když ji původ tichými hodinami nedrží („Ráno v …“, #465). */
         public bool $waitsForWindow = false,

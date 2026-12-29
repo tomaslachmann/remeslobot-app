@@ -2,7 +2,6 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\Actions\InsertRow;
@@ -85,7 +84,7 @@ it('věta jmenuje všech sedm dnů a výslovně zakázaný den odliší od nenas
 it('bez dohody platí výchozí okno Po–Pá 8–18', function () {
     $a = Companies::create('Hájek podlahy');
 
-    expect(Rules::inEffect($a, 'initiation_window', new RuleTarget))->toBeNull()
+    expect(Rules::inEffect($a, 'initiation_window'))->toBeNull()
         ->and(companyWindow($a))->toBe(array_fill_keys([1, 2, 3, 4, 5], [['08:00', '18:00']]));
 });
 

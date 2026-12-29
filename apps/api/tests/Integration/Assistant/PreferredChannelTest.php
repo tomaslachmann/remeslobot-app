@@ -106,7 +106,7 @@ function preferSend(Company $company, string $room, string $key, ?string $replyT
     $template = CompanyContext::run($company->id, fn () => app(MessageTemplates::class)->render($name));
     $content = $replyTo === null ? $template->initiated() : $template;
     $origin = $replyTo === null ? InitiatedBy::Assistant : InitiatedBy::Reply;
-    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $room, $content, $origin, $key, $replyTo);
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $room, $content, $origin, null, $key, $replyTo);
 
     return CompanyContext::run($company->id, fn () => RoomMessage::query()->where('idempotency_key', $key)->value('channel') ?? $result->reason);
 }

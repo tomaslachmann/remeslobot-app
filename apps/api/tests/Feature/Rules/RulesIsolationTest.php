@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Rules\RuleSource;
-use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\InsertRow;
@@ -23,7 +22,7 @@ it('firma B nevidí dohody firmy A a neplatí jí', function () {
         ->and(Rules::count($a, 'rules'))->toBe(1)
         ->and(Rules::count($b))->toBe(0)
         ->and(Rules::count($b, 'rules'))->toBe(0)
-        ->and(Rules::inEffect($b, 'tone', new RuleTarget($novak)))->source->toBe(RuleSource::Default);
+        ->and(Rules::inEffect($b, 'tone', Rules::customer($novak)))->source->toBe(RuleSource::Default);
 });
 
 it('firma B nezaloží dohodu na člověka ani zakázku firmy A: 404', function (string $scopeType) {

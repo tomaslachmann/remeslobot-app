@@ -33,23 +33,25 @@ final readonly class RuleInEffect
         public ?string $originRef = null,
         /** Podepsalo ji zařízení řemeslníka (povolení peněz, #1617)? */
         public bool $signed = false,
+        /** Má přednost tam, kde se s jinou dohodou střetne a žádná z nich není přesnější (`Precision`)? */
+        public bool $prevails = false,
     ) {}
 
     /**
      * @param  array<string, mixed>  $params
      */
-    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false): self
+    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false, bool $prevails = false): self
     {
-        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed);
+        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed, $prevails);
     }
 
-    /** Popisek rozsahu dohody pro člověka (celá firma, jméno člověka…); výchozí věta bez dohody rozsah nemá. */
     /** Je to dohoda druhu `$kind` s rozsahem `$scopeType`? (Pro počty ve výčtu {@see RulesInEffect::everything()}.) */
     public function isOf(string $kind, string $scopeType): bool
     {
         return $this->kind === $kind && $this->scopeType === $scopeType;
     }
 
+    /** Popisek rozsahu dohody pro člověka (celá firma, jméno člověka…); výchozí věta bez dohody rozsah nemá. */
     public function scopeLabel(ScopeTypes $scopes): ?string
     {
         return $this->scopeType === null || $this->scopeId === null ? null : $scopes->get($this->scopeType)->label($this->scopeId);
@@ -70,9 +72,9 @@ final readonly class RuleInEffect
      * Pro koho jen dohoda platí (krátký popisek rozsahu, u člověka jen jméno, {@see NamesBriefly}), když neplatí pro celou
      * firmu ({@see coversEveryone()}); jinak `null`.
      */
-    public function onlyFor(ScopeTypes $scopes): ?string
+    public function onlyFor(ScopeTypes $scopes, RuleTarget $company): ?string
     {
-        if ($this->coversEveryone($scopes)) {
+        if ($this->coversEveryone($company)) {
             return null;
         }
         $type = $scopes->get((string) $this->scopeType);
@@ -80,10 +82,13 @@ final readonly class RuleInEffect
         return $type instanceof NamesBriefly ? $type->briefLabel((string) $this->scopeId) : $type->label((string) $this->scopeId);
     }
 
-    /** Platí pro celou firmu: rozsah pokrývá i prázdný cíl. Výchozí věta bez dohody rozsah nemá a platí pro všechny. */
-    public function coversEveryone(ScopeTypes $scopes): bool
+    /**
+     * Platí pro celou firmu: patří do ní i cíl bez entity `$company` ({@see RuleTargets::company()}). Výchozí věta bez
+     * dohody rozsah nemá a platí pro všechny.
+     */
+    public function coversEveryone(RuleTarget $company): bool
     {
-        return $this->scopeType === null || $this->scopeId === null || $scopes->get($this->scopeType)->covers($this->scopeId, new RuleTarget);
+        return $this->scopeType === null || $this->scopeId === null || $company->covers($this->scopeType, $this->scopeId);
     }
 
     public static function fallback(string $kind, string $sentence): self

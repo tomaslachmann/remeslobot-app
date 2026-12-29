@@ -318,7 +318,7 @@ it('9: odmítnutí při zařazení se přehraje, zpráva se nezařazuje znovu', 
             $this->sends++;
             $forged = $this->sends === 1 ? (string) Str::uuid7() : $message->replyToId;
 
-            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->persona, $message->waitsForWindow), $idempotencyKey);
+            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->consent, $message->persona, $message->waitsForWindow), $idempotencyKey);
         }
 
         public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
@@ -397,7 +397,7 @@ it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vr
         public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
         {
             $queue = app(OutboundQueue::class);
-            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->persona, $this->firstMorning), $idempotencyKey);
+            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->consent, $message->persona, $this->firstMorning), $idempotencyKey);
 
             return $queue->send($actor, $message, $idempotencyKey);
         }

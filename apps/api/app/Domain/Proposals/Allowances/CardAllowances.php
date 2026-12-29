@@ -5,7 +5,9 @@ namespace App\Domain\Proposals\Allowances;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\Answer;
@@ -51,7 +53,7 @@ final readonly class CardAllowances
             if ($target === null) {
                 continue;
             }
-            foreach (ScopedMemo::remember(self::class.':'.implode(':', $target), fn (): array => $this->offered($target)) as $allow) {
+            foreach (ScopedMemo::remember(self::class.":{$target['area']}:{$target['entity']?->id}:{$target['topic']}", fn (): array => $this->offered($target)) as $allow) {
                 $allowing[] = [...$choice, Answer::ALLOW => $allow];
             }
         }
@@ -80,29 +82,29 @@ final readonly class CardAllowances
         if ($target === null || $target['area'] !== $area) {
             throw self::notOffered();
         }
-        $this->grants->lock($context, $for, $target['personId']);
+        $this->grants->lock($context, $for, $target['entity']);
         $allowed = [self::AREA => $area, self::FOR => $for];
-        if ($this->grants->holds($area, $for, $target['personId'])) {
+        if ($this->grants->holds($area, $for, $target['entity'])) {
             return ['rule' => null, 'allowed' => $allowed];
         }
         // Povolení nesmí ukončit dohodu, kterou karta neřekla.
-        if (! in_array($for, $this->grants->offered(...$target), true) || array_diff($this->grants->ends($area, $for, $target['personId']), $told) !== []) {
+        if (! in_array($for, $this->grants->offered(...$target), true) || array_diff($this->grants->ends($area, $for, $target['entity']), $told) !== []) {
             throw self::notOffered();
         }
 
-        return ['rule' => $this->grants->agreement($area, $for, $target['personId'], $proposal->id), 'allowed' => $allowed];
+        return ['rule' => $this->grants->agreement($area, $for, $target['entity'], $proposal->id), 'allowed' => $allowed];
     }
 
     /**
      * Povolení, která karta nabídne, každé s dohodami, které ukončí.
      *
-     * @param  array{area: string, personId: string|null, topic: string|null}  $target
+     * @param  array{area: string, entity: EntityRef|null, topic: string|null}  $target
      * @return list<array{area: string, for: string, ends?: list<string>}>
      */
     private function offered(array $target): array
     {
         return array_map(function (string $for) use ($target): array {
-            $ends = $this->grants->ends($target['area'], $for, $target['personId']);
+            $ends = $this->grants->ends($target['area'], $for, $target['entity']);
 
             return [self::AREA => $target['area'], self::FOR => $for, ...($ends === [] ? [] : [self::ENDS => $ends])];
         }, $this->grants->offered(...$target));
@@ -118,7 +120,7 @@ final readonly class CardAllowances
      * nevyřídí nebo jejíž úkon míří na něco, co ve firmě není, ji taky nemá: výpis kvůli ní nespadne.
      *
      * @param  array<string, mixed>  $answer
-     * @return array{area: string, personId: string|null, topic: string|null}|null
+     * @return array{area: string, entity: EntityRef|null, topic: string|null}|null
      */
     private function target(Proposal $proposal, array $answer, ?string $ofCard): ?array
     {
@@ -135,7 +137,11 @@ final readonly class CardAllowances
             return null;
         }
 
-        return ['area' => $concern->area, 'personId' => $customers[0], 'topic' => $concern->topic];
+        [$customer] = $customers;
+        // Sloučený člověk na výsledného; ve výpisu jednou pro všechny jeho karty jako dohody ({@see extend()}).
+        $entity = $customer === null ? null : ScopedMemo::remember(self::class.":person:{$customer}", fn (): EntityRef => Person::ref(PersonMerge::currentId($customer)));
+
+        return ['area' => $concern->area, 'entity' => $entity, 'topic' => $concern->topic];
     }
 
     /** Míří úkon na zákazníka karty (i sloučeného), nebo karta u žádného zákazníka nečeká (rozhovor s Bárou)? */

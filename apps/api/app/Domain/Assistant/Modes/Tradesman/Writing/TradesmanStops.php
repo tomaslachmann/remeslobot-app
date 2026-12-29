@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
@@ -60,7 +61,7 @@ final readonly class TradesmanStops
 
     /**
      * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
-     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
+     * jakékoli téma ({@see CustomerStop::agreement()}); se zakázkou `$jobId`, o které zpráva mluví, i dohoda na
      * jejím rozsahu (#260 b2). Zpráva ji nese dál, takže zařazení i převzetí rozhodnou stejně (#137).
      *
      * @param  list<string>  $also
@@ -70,7 +71,7 @@ final readonly class TradesmanStops
         $assistant = $this->origins->of(InitiatedBy::Assistant);
 
         return CustomerStop::refusal($room, $assistant, $also)
-            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also);
+            ?? CustomerStop::agreement($room, $assistant, null, $jobId === null ? null : Job::ref($jobId), $also);
     }
 
     /** Tiché hodiny nebo denní strop pro zprávu z vlastní iniciativy do místnosti `$room`: kód, nebo `null`. */

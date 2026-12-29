@@ -11,7 +11,9 @@ use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -25,6 +27,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
@@ -37,14 +40,17 @@ function settleLimitOverride(): void
     app(EventConsumers::class)->run();
 }
 
-function limitOverrideScene(string $channel = 'sms'): array
+function limitOverrideScene(string $channel = 'sms', ?Consent $consent = null): array
 {
     $company = Companies::create('Hájek podlahy');
     $user = Proposals::tradesman($company);
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($company, $channel);
+    if ($consent === Consent::Agreement) {
+        Rules::written($company, 'autonomy', 'company', $company->id, ['level' => 'act', 'topic' => 'messages']);
+    }
     foreach (range(1, 5) as $ignored) {
-        expect(Outbound::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+        expect(Outbound::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, consent: $consent)->ok())->toBeTrue();
     }
     Outbound::dispatch('2026-11-03 10:01');
     settleLimitOverride();
@@ -92,6 +98,22 @@ it('volba poslat i tak je pro jednu zprávu a dvojí kliknutí ji odešle jen je
         ->and(collect(Outbound::outgoing($company, $message->room_id))->where('status', OutboundStatus::Withdrawn))->toHaveCount(1)
         ->and(Outbound::proposals($company))->toHaveCount(1);
 });
+
+// Zprávu teď pouští řemeslník, ne dohoda, která ji pustila poprvé (review #2567).
+it('zprávu pustila dohoda, zastavil ji strop a řemeslník dohodu změnil: po „Poslat i tak“ odejde, jen zákaz ji drží', function (string $kind, array $params, OutboundStatus $status) {
+    [$company, $user, $question, $message] = limitOverrideScene(consent: Consent::Agreement);
+    $person = (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($message->room_id));
+    Rules::written($company, $kind, 'person', $person, $params);
+
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:03');
+
+    expect(Outbound::message($company, $message->id)->status)->toBe($status);
+})->with([
+    '„u zpráv se ptej“' => ['autonomy', ['level' => 'ask', 'topic' => 'messages'], OutboundStatus::Sent],
+    '„sama mu nepiš“' => ['never_initiate', ['forbids' => true], OutboundStatus::Withdrawn],
+]);
 
 it('neposílat a textové potvrzení zavřou otázku bez odeslání', function (array $answer) {
     [$company, $user, $question, $message] = limitOverrideScene();

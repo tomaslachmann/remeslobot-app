@@ -3,9 +3,9 @@
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\ScopeCustomer;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -44,15 +44,16 @@ it('člověk bez jména má na kartě identifikátor', function () {
     expect(CompanyContext::run($a->id, fn () => app(ScopeTypes::class)->get('person')->label($unnamed)))->toBe('+420 777 123 456');
 });
 
-// Zákazník dohody je z databáze, nikdy ze vstupu (review #1265 L5): cizí člověk ani zakázka zákazníkem nejsou.
-it('zákazník rozsahu jiné firmy je 404, ne ID ze vstupu', function (string $type) {
+// Zákazník dohody je z databáze, nikdy ze vstupu (review #1265 L5): cizí člověk ani zakázka zákazníkem nejsou, vlastní ano.
+it('zákazník rozsahu je z databáze firmy, ne ID ze vstupu', function (string $type) {
     $a = Companies::create('Hájek podlahy');
     $other = Companies::create('Svoboda stavby');
     $svoboda = People::create($other, 'Petr Svoboda', '602111222');
     $id = $type === 'person' ? $svoboda : Jobs::create($other, $svoboda);
 
-    CompanyContext::run($a->id, fn () => app(ScopeTypes::class)->get($type)->customerId($id));
-})->with(['person', 'job'])->throws(ModelNotFoundException::class);
+    expect(CompanyContext::run($a->id, fn () => app(ScopeCustomer::class)->of($type, $id)))->toBeNull()
+        ->and(CompanyContext::run($other->id, fn () => app(ScopeCustomer::class)->of($type, $id)))->toBe($svoboda);
+})->with(['person', 'job']);
 
 it('členy počítá každý rozsah, skupinu od #260 b2; adresu záznamu má jen člověk a zakázka', function () {
     $scopes = app(ScopeTypes::class);

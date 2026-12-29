@@ -3,6 +3,7 @@
 namespace App\Domain\Jobs;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
@@ -34,6 +35,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Job extends Model
 {
+    /** Jméno typu entity „zakázka“ v odkazech na entity ({@see EntityRef}). */
+    public const string ENTITY = 'job';
+
+    public static function ref(string $id): EntityRef
+    {
+        return new EntityRef(self::ENTITY, $id);
+    }
+
     use BelongsToCompany, HasUuids;
 
     /** Nejdelší název zakázky ve znacích (sloupec `jobs.title`). */

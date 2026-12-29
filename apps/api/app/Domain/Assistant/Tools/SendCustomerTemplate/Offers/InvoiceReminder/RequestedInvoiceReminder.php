@@ -11,16 +11,19 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\SettleInvoiceReminder\InvoiceReminderDrafts;
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedInvoiceQuestions;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -88,7 +91,10 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
             }
             $document = Document::query()->find($documentId);
             $origin = $this->origins->of(InitiatedBy::Assistant);
-            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null, replyToId: null, jobId: $document?->job_id);
+            // Připomínku chce řemeslník a schválí ji kartou: úkon nese jeho souhlas, takže ji tu drží zákaz, ne „zeptej se“.
+            $about = $document?->job_id === null ? null : Job::ref($document->job_id);
+            $act = app(MessageActs::class)->queued($focus['room_id'], $origin, false, false, $offer->name(), null, null, $about, Consent::Member);
+            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, replyToId: null, act: $act);
             if ($stop !== null) {
                 throw self::refused($stop->text);
             }

@@ -19,6 +19,7 @@ use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
@@ -51,7 +52,7 @@ final readonly class IssuedDocumentMessage
         $id = $issued->data['document_id'] ?? null;
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         if ($document !== null) {
-            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, followUp: true, heldAsAssistant: SendingAgreements::heldAsAssistant($command));
+            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, followUp: true, consent: SendingAgreements::heldAsAssistant($command) ? Consent::Agreement : Consent::Member);
         }
 
         return $issued;
@@ -114,12 +115,12 @@ final readonly class IssuedDocumentMessage
     }
 
     /** Zpráva s dokladem šablonou jeho typu; doklad zakázky i doklad na člověka bez zakázky (#1907), odkaz podle vlastníka. */
-    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp, bool $heldAsAssistant = false): PortalMessageOutcome
+    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp, Consent $consent = Consent::Member): PortalMessageOutcome
     {
         $type = $this->typeOf($document);
         $recipient = CompanyContext::run($document->company_id, fn () => PortalMessageRecipient::ofDocument($document));
 
-        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp, heldAsAssistant: $heldAsAssistant);
+        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp, consent: $consent);
     }
 
     /** Modul typu dokladu `$document`, který se zákazníkovi posílá; typ bez {@see SentToCustomer} je chyba volajícího. */

@@ -19,7 +19,6 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -94,7 +93,7 @@ final readonly class WatcherWriting implements CustomerWriting
 
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
-        return $this->guards->initiating($run->turn, $target['room_id'], CustomerStop::agreementTopic(null, $topic), $target['job_id']);
+        return $this->guards->initiating($run->turn, $target['room_id'], null, $target['job_id'], $topic);
     }
 
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
@@ -110,7 +109,7 @@ final readonly class WatcherWriting implements CustomerWriting
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
-        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic) !== null;
+        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic, $target['job_id']) !== null;
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

@@ -25,6 +25,7 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
@@ -154,13 +155,14 @@ final class Outbound
 
     /**
      * Zpráva parťáka zákazníkovi přes jedinou hranici odchozích zpráv. Modul šablony bez tvrzení
-     * (`new HandoffTemplate`) se vykreslí jako v registru, ať ho testy hranic nemusí registrovat.
+     * (`new HandoffTemplate`) se vykreslí jako v registru, ať ho testy hranic nemusí registrovat. `$consent` říká, kdo
+     * zprávu pustil; bez něj ji nepustil nikdo.
      */
-    public static function send(Company $company, string $roomId, MessageTemplate|RenderedTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
+    public static function send(Company $company, string $roomId, MessageTemplate|RenderedTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null, ?Consent $consent = null): Result
     {
         $content = $content instanceof MessageTemplate ? new MessageTemplates([$content])->render($content->name()) : $content;
 
-        return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, $key ?? 'test:'.Str::uuid7(), $replyTo);
+        return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, $consent, $key ?? 'test:'.Str::uuid7(), $replyTo);
     }
 
     /** Zpráva, kterou parťák zákazníkovi (nový zákazník, kanál `$channel`) sám zahajuje. */

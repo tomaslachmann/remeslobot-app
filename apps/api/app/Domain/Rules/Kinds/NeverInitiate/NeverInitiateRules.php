@@ -5,51 +5,34 @@ namespace App\Domain\Rules\Kinds\NeverInitiate;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTarget;
-use Carbon\CarbonInterface;
 
 /**
- * Zakazuje dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}) zahajovanou zprávu pro cíl? Dohoda s oblastí mluví jen
- * o zprávách té oblasti, proto rozhodne nejkonkrétnější dohoda, která se na zprávu vztahuje: bez oblasti, nebo s oblastí
- * zprávy, u úzké oblasti i s oblastí, do které patří ({@see AreaAgreements::onTopics()}, #56). Konkrétnější dohoda jiné oblasti obecnější zákaz nezruší: „Panu
- * Novákovi sama nepiš o penězích“ nepustí Novákovi zprávu o termínu, když firma má „nikdy nezahajuj“. Zprávu bez známé oblasti (`null`) drží
- * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
- * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
- *
- * Cíl je zákazník s rolemi a skupinami, u zprávy se zakázkou i se zakázkou ({@see RuleTarget::forCustomer()}, #260 b2).
+ * Dohody „nikdy nezahajuj“ ({@see NeverInitiateKind}) pro ty, kdo je čtou: které o zahajované zprávě mluví
+ * ({@see self::speaking()}, pro rozhodnutí o úkonu) a ve kterých oblastech model ví o zákazu ({@see self::areas()}).
+ * Dohoda s oblastí mluví jen o zprávách té oblasti: „Panu Novákovi sama nepiš o penězích“ nepustí Novákovi zprávu o
+ * termínu, když firma má „nikdy nezahajuj“. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final readonly class NeverInitiateRules
 {
-    public function __construct(private RulesInEffect $rules, private MessageAreas $areas) {}
+    public function __construct(private MessageAreas $areas) {}
 
     /**
-     * Dohoda, která zahajovanou zprávu s tématem `$topic` pro `$target` zakazuje, nebo `null`. Téma `null` i oblast mimo
-     * seznam (třeba přejmenovaná oblast u zprávy ve frontě, review #1405 S1) je neznámé: drží ho každý zákaz.
-     */
-    public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
-    {
-        $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        $candidates = $topic !== null && in_array($topic, $this->areas->names(), true) ? [$topic] : $this->areas->names();
-        foreach ($candidates as $candidate) {
-            $rule = AreaAgreements::onTopics($layers, $this->areas->covering($candidate));
-            if ($rule !== null && $rule->params['forbids'] === true) {
-                return $rule;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Oblasti, ve kterých dohoda parťákovi zakazuje zahajovat zprávy pro `$target`, v pořadí registru.
+     * Dohody z `$rules`, které mluví o zahajované zprávě s tématy `$topics`: bez oblasti, s oblastí tématu, u úzké
+     * oblasti i s oblastí, do které patří. Bez témat (`null`) i s tématem mimo seznam oblastí (třeba přejmenovaná
+     * oblast u zprávy ve frontě, review #1405 S1) je téma neznámé a o zprávě mluví každá (orchestrátor 22. 11. 2026:
+     * „Při pochybnosti se zpráva zastaví“).
      *
-     * @return list<string>
+     * @param  list<RuleInEffect>  $rules
+     * @param  non-empty-list<string>|null  $topics
+     * @return list<RuleInEffect>
      */
-    public function areas(RuleTarget $target): array
+    public function speaking(array $rules, ?array $topics): array
     {
-        $layers = $this->rules->layered(NeverInitiateKind::NAME, $target);
+        if ($topics === null || ! array_all($topics, fn (string $topic): bool => in_array($topic, $this->areas->names(), true))) {
+            return $rules;
+        }
+        $spoken = array_merge(...array_map($this->areas->covering(...), $topics));
 
-        return array_values(array_filter($this->areas->names(), fn (string $area): bool => (AreaAgreements::onTopics($layers, $this->areas->covering($area))->params['forbids'] ?? null) === true));
+        return array_values(array_filter($rules, fn (RuleInEffect $rule): bool => in_array(AreaAgreements::topicOf($rule->params), [null, ...$spoken], true)));
     }
 }

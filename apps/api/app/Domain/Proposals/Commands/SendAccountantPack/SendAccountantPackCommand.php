@@ -32,11 +32,9 @@ use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
-use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -59,7 +57,8 @@ use Throwable;
  *
  * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
  * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
- * „Počkat na mě (Doporučeno)“).
+ * „Počkat na mě (Doporučeno)“): akce karty říká, že z ní účetní odejde e-mail ({@see SharePack::effect()}), takže o ní
+ * rozhodují i dohody o psaní. Řemeslník ji schválit smí; e-mail, který schválila dohoda, zákaz zastaví i později.
  */
 final readonly class SendAccountantPackCommand implements ComposesText, GrantedByAgreement, LabelsKind, ReportsOutcome
 {
@@ -99,7 +98,6 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         private PersonContact $contact,
         private MessageTemplates $templates,
         private CustomerOutbox $outbox,
-        private NeverInitiateRules $bans,
     ) {}
 
     public function name(): string
@@ -156,10 +154,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
     public function grantedActions(array $input): array
     {
-        $share = new SharePack(Arr::string($input, 'export_id'), Arr::string($input, 'person_id'));
-        $target = RuleTarget::forCustomer(Person::query()->with('roles')->find($share->customerId()));
-
-        return $this->bans->forbidding($target, AccountantPackArea::NAME) === null ? [$share] : [];
+        return [new SharePack(Arr::string($input, 'export_id'), Arr::string($input, 'person_id'))];
     }
 
     /**
@@ -200,9 +195,9 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         [$export, $person] = $this->checked($command->input);
         $room = $this->contact->room($actor, $person->id, $command->idempotencyKey) ?? throw self::noEmail();
         $content = $this->templates->renderLinked(PackSentTemplate::NAME, new MessageLinkRef(PackLink::NAME, $export->id), PackClaim::of($export));
-        // Souhlasila-li dohoda, drží e-mail zákazy jako zprávu, kterou parťák zahajuje sám, i když přijdou až po zařazení.
-        $content = Answer::byAgreement($command->answer) ? $content->initiated() : $content;
-        $sent = $this->outbox->send($actor, $room, $content, InitiatedBy::Tradesman, "{$command->idempotencyKey}:message", via: self::CHANNEL, reachableOnly: true);
+        // Souhlasila-li dohoda, drží e-mail zákazy i pozdější „zeptej se“ jako zprávu, kterou parťák zahajuje sám.
+        $byAgreement = Answer::byAgreement($command->answer);
+        $sent = $this->outbox->send($actor, $room, $byAgreement ? $content->initiated() : $content, InitiatedBy::Tradesman, $byAgreement ? Consent::Agreement : Consent::Member, "{$command->idempotencyKey}:message", via: self::CHANNEL, reachableOnly: true);
         if (! $sent->ok()) {
             throw new Rejection($sent->rejectionCode('send_failed'), $sent->reason ?? 'E-mail účetní se nepodařilo odeslat.');
         }

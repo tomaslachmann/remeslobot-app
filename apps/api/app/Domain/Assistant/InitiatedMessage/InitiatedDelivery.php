@@ -12,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
@@ -43,9 +44,10 @@ final readonly class InitiatedDelivery
      * Pošle šablonu nebo vlastní text z výsledku `$outcome` do místnosti `$room` s původem `$origin`; výsledek bez nich
      * vrátí beze změny.
      * Odmítnutí odchozími zprávami je chyba volání s textem `$notSent` (`%s` je jejich důvod): zpráva pod klíčem nevznikne
-     * a model se může ozvat řemeslníkovi. Text dodá volající podle toho, s kým Bára v tahu mluví.
+     * a model se může ozvat řemeslníkovi. Zprávu z vlastní iniciativy pustila dohoda, ledaže volající v `$released` řekne, že
+     * člen: bez dohody ji fronta nepustí. Text dodá volající podle toho, s kým Bára v tahu mluví.
      */
-    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant, string $notSent = self::NOT_SENT): ToolOutcome
+    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant, string $notSent = self::NOT_SENT, Consent $released = Consent::Agreement): ToolOutcome
     {
         $reply = $outcome->handover->reply;
         $template = $outcome->handover->template;
@@ -58,7 +60,7 @@ final readonly class InitiatedDelivery
         // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
         $replyTo = $reply?->replyTo;
         $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $this->consent($origin, $template?->name, $released), $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
 
         if ($result->ok()) {
             return $outcome;
@@ -66,5 +68,15 @@ final readonly class InitiatedDelivery
         Log::warning('Odchozí zprávy odmítly zprávu, kterou Bára zahajuje.', ['turn_id' => $turn->id, 'template' => $template?->name, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         return ToolOutcome::error(sprintf($notSent, (string) $result->reason));
+    }
+
+    /** Zpráva na pokyn nese souhlas člena. Šablonu bez oblasti brána neposuzuje, tu nepustil nikdo; jinak platí `$released`. */
+    private function consent(InitiatedBy $origin, ?string $template, Consent $released): ?Consent
+    {
+        if ($origin !== InitiatedBy::Assistant) {
+            return Consent::Member;
+        }
+
+        return $template !== null && $this->templates->get($template)->area() === null ? null : $released;
     }
 }

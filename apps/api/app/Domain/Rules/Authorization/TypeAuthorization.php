@@ -7,6 +7,8 @@ use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Target;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -23,27 +25,28 @@ final readonly class TypeAuthorization implements AreaPermissions
 {
     public function __construct(private Authorization $authorization, private ActionAreas $types) {}
 
-    public function granted(Actor $actor, string $type, ?string $personId): bool
+    public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
     {
-        return $this->decide($actor, $type, $personId)->allowed();
+        return $this->decide($actor, $type, $targets, $effect)->allowed();
     }
 
     /**
-     * Rozhodnutí o úkonu typu `$type` pro zákazníka `$personId`. `$initiatedMessage` říká, že úkon je zpráva zákazníkovi,
-     * kterou Bára zahajuje sama, s tématem `$topic`, které u vlastního textu označila ona (#2023).
+     * Rozhodnutí o úkonu typu `$type`, který se týká entit `$targets` a který Bára dělá sama. Účinek `$effect` říká,
+     * jestli je to zpráva ven; `$topics` jsou témata jejího obsahu (u vlastního textu je označila ona, #2023). Zpráva
+     * typu, o které volající víc neřekne, mluví o oblasti toho typu.
      *
      * @param  class-string  $type
+     * @param  list<Target>  $targets
+     * @param  list<Topic>|null  $topics
      */
-    public function decide(Actor $actor, string $type, ?string $personId, bool $initiatedMessage = false, ?string $topic = null): Decision
+    public function decide(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal, ?array $topics = null): Decision
     {
         $area = $this->types->of($type)?->name();
         $needsSignature = is_a($type, RequiresSignature::class, true);
         if ($area === null || $actor->companyId === null || ($needsSignature && ! is_a($type, GrantReplacesSignature::class, true))) {
             return Decision::withoutAgreement();
         }
-        $act = $initiatedMessage
-            ? Act::initiatedMessage($area, $topic, false, $personId, needsSignedAgreement: $needsSignature)
-            : Act::ofArea($area, $personId, $needsSignature);
+        $act = new Act($effect, Initiator::Assistant, $area, $topics ?? ($effect === Effect::Outward ? [new Topic($area, trusted: true)] : []), $targets, $needsSignature);
 
         return CompanyContext::run($actor->companyId, fn (): Decision => $this->authorization->decide($act));
     }

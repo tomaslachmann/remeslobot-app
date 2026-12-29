@@ -46,6 +46,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $status_reason kód důvodu, proč odchozí zpráva neodešla
  * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
  * @property bool $allowed_when_silent smí odchozí zpráva ven i v režimu „mluvím jen já“ (podle obsahu při zařazení, #1175)
+ *
+ * @phpstan-import-type StoredAct from \App\Domain\Rooms\Outbound\Acts\MessageActs
+ *
+ * @property StoredAct|null $act úkon zprávy, o kterém rozhodují dohody, jak ho složilo zařazení ({@see MessageActs})
  * @property bool $held_as_assistant drží se podle pravidel Báry (vlastnost obsahu při zařazení, ne původ; `initiated_by` beze změny, #2064)
  * @property string|null $limit_waiver kód důvodu stropu odchozích zpráv, který řemeslník pro čekající pokus výslovně prominul
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
@@ -198,6 +202,7 @@ final class RoomMessage extends Model
             'quarantine' => 'array',
             'email_attachment_outcome' => 'array',
             'claims' => 'array',
+            'act' => 'array',
             'confirmed_at' => 'immutable_datetime',
             'age_since' => 'immutable_datetime',
             'retries_unknown' => 'boolean',

@@ -54,7 +54,7 @@ final readonly class TemplateNotice
     public function pending(ToolRun $run, ?string $room, ?string $personId, string $template, string $key): ?PendingNotice
     {
         $area = $this->templates->get($template)->area();
-        $tells = $room !== null && ($area === null || app(OwnTextAgreement::class)->notifies($run, $room, $personId, null, $area));
+        $tells = $room !== null && ($area === null || app(OwnTextAgreement::class)->notifies($run, $room, $personId, null, $template));
 
         return $tells
             ? new PendingNotice(fn (): string => $this->initiated($run->turn, $key, $personId, $template), null)

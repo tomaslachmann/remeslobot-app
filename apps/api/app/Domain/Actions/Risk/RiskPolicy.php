@@ -9,7 +9,13 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\Certainty;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use Closure;
 use LogicException;
@@ -28,7 +34,19 @@ final readonly class RiskPolicy
     ) {}
 
     /**
-     * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje.
+     * Jediný převod zákazníka na cíle dohod pro akce, které své cíle zatím neříkají samy ({@see HasTargets}): akce se
+     * týká něčeho u zákazníka, a čeho přesně, se neví. Zmizí, až poslední volající (brána nástrojů před načtením akce a
+     * akce s {@see ConcernsCustomer}) cíle deklaruje; pak zůstane jen {@see self::decideFor()}.
+     *
+     * @return list<Target>
+     */
+    public static function concerning(?string $personId): array
+    {
+        return $personId === null ? [] : [new Target(Person::ref($personId), Relation::Subject, Certainty::Within)];
+    }
+
+    /**
+     * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje, pro akci zákazníka `$personId` ({@see self::concerning()}).
      *
      * @param  class-string  $type
      * @param  string|null  $personId  zákazník, kterého se akce týká (rozsah povolení oblasti)
@@ -37,10 +55,21 @@ final readonly class RiskPolicy
      */
     public function decide(Actor $actor, string $type, ?string $personId = null): RiskDecision
     {
+        return $this->decideFor($actor, $type, self::concerning($personId));
+    }
+
+    /**
+     * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje, pro akci s cíli `$targets`.
+     *
+     * @param  class-string  $type
+     * @param  list<Target>  $targets
+     */
+    public function decideFor(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): RiskDecision
+    {
         $known = null;
 
-        return $this->fold($actor, $type, function () use ($actor, $type, $personId, &$known): bool {
-            return $known ??= $this->permissions->granted($actor, $type, $personId);
+        return $this->fold($actor, $type, function () use ($actor, $type, $targets, $effect, &$known): bool {
+            return $known ??= $this->permissions->granted($actor, $type, $targets, $effect);
         });
     }
 
@@ -82,9 +111,10 @@ final readonly class RiskPolicy
             return $outsideJob;
         }
         if ($action instanceof ConcernsCustomer) {
-            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu.
+            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu. O dohodách rozhoduje tentýž popis akce
+            // jako při schválení karty dohodou: cíle, které akce říká sama, jinak její zákazník.
             $customerId = $action->customerId();
-            $decision = $this->decide($actor, $action::class, $customerId);
+            $decision = $action instanceof HasTargets ? $this->decideAction($actor, $action) : $this->decide($actor, $action::class, $customerId);
             $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
             $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
 
@@ -95,13 +125,15 @@ final readonly class RiskPolicy
     }
 
     /**
-     * Rozhodnutí pro skutečnou akci: povolení oblasti v rozsahu jejího zákazníka ({@see ConcernsCustomer}), akce
+     * Rozhodnutí pro skutečnou akci: povolení oblasti pro cíle, které sama říká ({@see HasTargets}), jinak v rozsahu
+     * jejího zákazníka ({@see ConcernsCustomer}), akce
      * výslovně bez zákazníka ({@see ConcernsNoCustomer}) jen s povoleními pro všechny. Akce, která neřekne ani jedno,
      * povolení oblasti nedostane (fail-closed, review #348 S3). Čte ho strop verdiktu i schválení karty dohodou.
      */
     public function decideAction(Actor $actor, Action $action): RiskDecision
     {
         return match (true) {
+            $action instanceof HasTargets => $this->decideFor($actor, $action::class, $action->targets(), $action->effect()),
             $action instanceof ConcernsCustomer => $this->decide($actor, $action::class, $action->customerId()),
             $action instanceof ConcernsNoCustomer => $this->decide($actor, $action::class),
             default => $this->fold($actor, $action::class, fn (): bool => false),

@@ -6,12 +6,10 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
-use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Notify\NotifyKind;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -67,7 +65,7 @@ beforeEach(function () {
 
         return array_values(array_filter(HoldTurns::otherProposals($this->scene), fn (array $proposal): bool => $proposal[0] === 'notice'));
     };
-    $this->agreed = fn (): array => Rules::inEffect($this->scene->company, NotifyKind::NAME, new RuleTarget)?->params ?? [];
+    $this->agreed = fn (): array => Rules::inEffect($this->scene->company, NotifyKind::NAME)?->params ?? [];
 });
 
 afterEach(fn () => HoldTurns::repair());
@@ -89,7 +87,7 @@ it('zúžení od Báry: dohoda jen o zprávách, které zahajuje sama, termín z
 
     $notices = ($this->hold)();
 
-    $message = CompanyContext::run($this->scene->company->id, fn () => app(Authorization::class)->decide(Act::initiatedMessage('appointments', null, false, $this->scene->customerId)));
+    $message = CompanyContext::run($this->scene->company->id, fn () => app(Authorization::class)->decide(Rules::initiatedMessage('appointments', null, false, $this->scene->customerId)));
     expect($card)->toBe('Mám se tím řídit? „O zprávách o termínech, které zákazníkům píšeš sama, mi nedávej vědět.“ Platí pro: celá firma.')
         ->and(($this->agreed)())->toEqual(['mode' => 'log', 'topic' => 'appointments', 'initiated_only' => true])
         ->and(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)

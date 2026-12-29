@@ -2,6 +2,7 @@
 
 namespace App\Domain\People;
 
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\PersonIdentifier;
@@ -45,6 +46,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Person extends Model
 {
+    /** Jméno typu entity „člověk“ v odkazech na entity ({@see EntityRef}). */
+    public const string ENTITY = 'person';
+
+    public static function ref(string $id): EntityRef
+    {
+        return new EntityRef(self::ENTITY, $id);
+    }
+
     use BelongsToCompany, HasUuids;
 
     protected $table = 'persons';

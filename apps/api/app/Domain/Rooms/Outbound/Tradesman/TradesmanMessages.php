@@ -12,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rules\Authorization\Consent;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -75,7 +76,7 @@ final readonly class TradesmanMessages
         }
 
         try {
-            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text, $tradesman->id), InitiatedBy::Tradesman, $idempotencyKey, $this->contact->lastInput($roomId), $channel ?? $this->contact->ofLastWriter($roomId)->replyChannel, reachableOnly: true, waitsForWindow: $morning);
+            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text, $tradesman->id), InitiatedBy::Tradesman, Consent::Member, $idempotencyKey, $this->contact->lastInput($roomId), $channel ?? $this->contact->ofLastWriter($roomId)->replyChannel, reachableOnly: true, waitsForWindow: $morning);
         } catch (IdempotencyKeyConflict $conflict) {
             // Souběh: první pokus skončil mezi čtením výše a zámkem klíče a zákazník mezitím napsal.
             return $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey, $morning) ?? throw $conflict;

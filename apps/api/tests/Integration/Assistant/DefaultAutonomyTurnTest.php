@@ -228,7 +228,7 @@ it('výchozí dohody dají povolení oblasti termínů i s jejími šablonami a 
 it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
     $scene = defaultAutonomyBase();
     $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);
-    $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, $scene->customerId)));
+    $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, RiskPolicy::concerning($scene->customerId))));
 
     expect($granted)->toBe([AcceptOfferedTime::class, CancelForTradesman::class, HoldAppointment::class, ProposeAppointmentTime::class, ReleaseAppointment::class])
         ->and(app(RiskPolicy::class)->decide($forUser, RecordManualPayment::class, $scene->customerId)->verdict->value)->toBe('propose');

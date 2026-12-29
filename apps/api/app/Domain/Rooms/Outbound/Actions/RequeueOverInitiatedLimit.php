@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
@@ -58,6 +59,7 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             'age_since' => $message->ageSince(),
             'status_reason' => null,
             'limit_waiver' => InitiatedLimit::NAME,
+            'act' => MessageActs::releasedByMember($message->act),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];

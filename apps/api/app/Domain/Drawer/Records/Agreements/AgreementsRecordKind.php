@@ -20,6 +20,7 @@ use App\Domain\Rules\Book\RuleBookEntry;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\Builder;
@@ -59,7 +60,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
      */
     private WeakMap $entries;
 
-    public function __construct(private RuleBook $book, private ScopeTypes $scopes, private AutonomyRules $autonomy)
+    public function __construct(private RuleBook $book, private ScopeTypes $scopes, private AutonomyRules $autonomy, private RuleTargets $targets)
     {
         $this->entries = new WeakMap;
     }
@@ -144,7 +145,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
      */
     public function aboutCustomer(?Person $person, ?string $jobId = null): array
     {
-        $target = RuleTarget::forCustomer($person, $jobId);
+        $target = $this->targets->of($jobId !== null ? Job::ref($jobId) : ($person === null ? null : Person::ref($person->id)));
         // Přehled je pro cíl celá samostatnost (i dohody přebité konkrétnější a „mluvím jen já“ s prázdným přehledem), takže
         // se v `agreements` žádná dohoda o samostatnosti neopakuje: brána jiné nečte (review #2148 kolo 2, S1).
         $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => $entry->rule->kind !== AutonomyKind::NAME));
@@ -208,8 +209,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     }
 
     /**
-     * Cíl dohod z filtrů: zákazník s rolemi a skupinami, u zakázky i ona (jediné místo, kde se cíl skládá,
-     * {@see RuleTarget::forCustomer()}); `null`, když člověk ani zakázka ve firmě nejsou, nebo zakázka je jiného člověka.
+     * Cíl dohod z filtrů: zákazník, nebo jeho zakázka ({@see RuleTargets::of()}); `null`, když člověk ani zakázka ve firmě nejsou, nebo zakázka je jiného člověka.
      */
     private function target(?string $person, ?string $job): ?RuleTarget
     {
@@ -219,11 +219,10 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
                 return null;
             }
 
-            return RuleTarget::forCustomer(Person::query()->with('roles')->find($found->customer_person_id), $found->id);
+            return $this->targets->of(Job::ref($found->id));
         }
-        $customer = Person::query()->with('roles')->find($person);
 
-        return $customer === null ? null : RuleTarget::forCustomer($customer);
+        return $person === null || ! Person::query()->whereKey($person)->exists() ? null : $this->targets->of(Person::ref($person));
     }
 
     /** Věta dohody, pod ní rozsah a od kdy platí. */

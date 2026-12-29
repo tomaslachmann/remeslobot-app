@@ -368,7 +368,7 @@ it('kontaktní osoba tichého zákazníka, která je sama zákazník: vlastní t
     Outbound::silent($this->company, $this->scene->customerId);
 
     [$result] = ($this->ask)([($this->write)(['person_id' => $both->customerId])]);
-    $own = app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), (string) ($this->in)(fn () => RoomCustomer::roomIdOfPerson($both->customerId)), (new CheckedReply('Váš termín platí.'))->initiated(), InitiatedBy::Assistant, 'test:own');
+    $own = app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), (string) ($this->in)(fn () => RoomCustomer::roomIdOfPerson($both->customerId)), (new CheckedReply('Váš termín platí.'))->initiated(), InitiatedBy::Assistant, null, 'test:own');
 
     expect($result)->toBe([TradesmanWriting::SILENT_CONTACT.($this->owner)(), true])->and($own->ok())->toBeTrue();
 });

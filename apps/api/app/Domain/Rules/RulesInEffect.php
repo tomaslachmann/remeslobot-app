@@ -12,12 +12,11 @@ use UnexpectedValueException;
 
 /**
  * Která dohoda daného druhu pro cíl platí (ADR 0044, #259): ze všech platných verzí aktivních
- * dohod, jejichž rozsah cíl pokrývá, vyhraje ta nejkonkrétnější (zakázka > člověk > skupina >
- * role > firma). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
+ * dohod, do jejichž rozsahu cíl patří, vyhraje ta nejkonkrétnější (pořadí dává registr typů rozsahu). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  *
- * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool}
+ * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool, prevails: bool}
  */
 final readonly class RulesInEffect
 {
@@ -118,6 +117,17 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
+     * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function ranked(): array
+    {
+        return $this->mostSpecificFirst($this->candidates(null, null));
+    }
+
+    /**
      * @param  array<array-key, VersionRow>  $rows
      * @return list<RuleInEffect>
      */
@@ -138,15 +148,24 @@ final readonly class RulesInEffect
         $covering = [];
 
         foreach ($this->candidates($module->name(), $at) as $row) {
-            $scope = $this->scopes->get($row->scope_type);
-            if (! $scope->covers($row->scope_id, $target)) {
-                continue;
+            if ($target->covers($row->scope_type, $row->scope_id)) {
+                $covering[] = $row;
             }
-            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)];
         }
-        usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
-        return array_column($covering, 'rule');
+        return $this->mostSpecificFirst($covering);
+    }
+
+    /**
+     * @param  list<VersionRow>  $rows
+     * @return list<RuleInEffect>
+     */
+    private function mostSpecificFirst(array $rows): array
+    {
+        $ranked = array_map(fn (object $row): array => ['rank' => [$this->scopes->get($row->scope_type)->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)], $rows);
+        usort($ranked, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+
+        return array_column($ranked, 'rule');
     }
 
     /** @param  VersionRow  $row */
@@ -157,7 +176,7 @@ final readonly class RulesInEffect
         $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
             ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
 
-        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed);
+        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed, $row->prevails);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect
@@ -184,7 +203,7 @@ final readonly class RulesInEffect
         /** @var list<VersionRow> */
         return DB::select(<<<SQL
             select v.id, v.rule_id, v.kind, v.params, v.scope_type, v.scope_id, v.canonical_sentence, v.origin, v.origin_ref,
-                   v.signed_key_fingerprint is not null as signed,
+                   v.signed_key_fingerprint is not null as signed, v.prevails,
                    to_char(lower(v.valid_during) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as valid_from
             from rule_versions v
             join rules r on r.company_id = v.company_id and r.id = v.rule_id

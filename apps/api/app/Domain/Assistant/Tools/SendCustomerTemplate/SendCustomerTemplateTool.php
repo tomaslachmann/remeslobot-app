@@ -3,6 +3,9 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate;
 
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -18,6 +21,7 @@ use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
+use App\Domain\Assistant\Tools\HasCallTargets;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -27,6 +31,8 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -72,7 +78,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, InitiatesCustomerMessage
+final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, HasCallTargets, InitiatesCustomerMessage
 {
     public const string NAME = 'send_customer_template';
 
@@ -131,6 +137,28 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         $area = $offer === null ? null : $this->templates->get($offer->name())->area();
 
         return $area === null ? [] : [$area];
+    }
+
+    public function effect(): Effect
+    {
+        return Effect::Outward;
+    }
+
+    /** Zákazník, kterému zpráva jde, a zakázka záznamu, o kterém mluví, jinak zakázka tahu ({@see self::draft()}). */
+    public function callTargets(ToolCall $call, AssistantTurn $turn): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn): array {
+            $focus = $this->focus($turn);
+            $offer = $this->drafts->offer($call);
+            $ids = $offer === null ? null : $this->drafts->ids($call, $offer);
+            $person = $focus['person_id'] ?? null;
+            $jobId = ($ids === null ? null : $offer->jobId($ids)) ?? $focus['job_id'] ?? null;
+
+            return [
+                ...($person === null ? [] : [new Target(Person::ref($person), Relation::Recipient)]),
+                ...($jobId === null ? [] : [new Target(Job::ref($jobId), Relation::Subject)]),
+            ];
+        });
     }
 
     /** Zákazník místnosti, kam zpráva půjde, ze složky subjektu tahu; nikdy z argumentu modelu. */

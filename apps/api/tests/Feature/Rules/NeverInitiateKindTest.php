@@ -17,11 +17,9 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
-use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
@@ -50,7 +48,7 @@ use Tests\Support\Rules;
 /** Dohoda „nikdy nezahajuj“, která zprávu oblasti `$area` pro zákazníka `$person` zakazuje, jako její věta, nebo `null`. */
 function forbiddingSentence(Company $company, string $person, ?string $area): ?string
 {
-    return CompanyContext::run($company->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($person), $area)?->sentence);
+    return Rules::ban($company, $person, $area)?->sentence;
 }
 
 it('dohoda s oblastí i bez ní se uloží; oblast null je dohoda bez oblasti', function (array $params, array $stored) {
@@ -219,7 +217,8 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu posledn
     'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
     'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
     'nabídky ano, peníze ne až později: platí poslední slovo' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
-    'firma nabídky ano, člověk peníze ne' => [[['company', 'quote_follow_ups', false], ['person', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
+    // Užší rozsah se širší oblastí proti širšímu rozsahu s užší oblastí: dohody se střetnou a Bára se zeptá (#2537).
+    'firma nabídky ano, člověk peníze ne' => [[['company', 'quote_follow_ups', false], ['person', 'money', true]], null, 'Sama nezahajuj zprávy o penězích.'],
     'firma nic, člověk nabídky ano' => [[['company', null, true], ['person', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy.'],
     'termíny' => [[['company', 'appointments', true]], null, null],
 ]);

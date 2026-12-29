@@ -127,6 +127,11 @@ it('scénář 22 (ADR 0051): úprava konceptu mezi kartou a souhlasem: souhlas k
     expect(($this->sent)())->toBeFalse()
         ->and(Quotes::load($this->company, $this->quote)->version)->toBe(2)
         ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed);
+
+    // Nová verze chce nový podepsaný souhlas.
+    $again = Proposals::approval($this->company, $this->room, ($this->input)(['expected_version' => 2]), text: null);
+    expect(Proposals::load($this->company, $again)->requires_signature)->toBeTrue()
+        ->and(($this->sent)())->toBeFalse();
 });
 
 it('koncept smazaný mezi kartou a souhlasem: nic neodejde a Bára dostane důvod', function () {

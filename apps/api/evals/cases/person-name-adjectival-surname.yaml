@@ -11,3 +11,4 @@ expect:
   dative: ['Malému']
   accusative: ['Malého']
   instrumental: ['Malým']
+  gender: ['male']

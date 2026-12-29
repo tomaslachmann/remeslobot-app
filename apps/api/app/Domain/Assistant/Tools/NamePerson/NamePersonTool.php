@@ -73,7 +73,7 @@ final readonly class NamePersonTool implements TurnTool
                 'person_id' => ['type' => 'string', 'description' => 'ID nebo adresa people/… člověka z hledání, ze záznamu zakázky nebo z kandidátů, i z dřívějšího tahu. S ním name vynech.'],
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen bez person_id: jeho dosavadní celé jméno v 1. pádě (nebo tolik z něj, kolik řekl), telefon či e-mail. Nové jméno sem nepatří, to je display_name.'],
                 'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Řekne-li jen nové příjmení, křestní jméno nech (Petr Malý, nově Velký → Petr Velký). Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
-                ...NameForms::schemaProperties(),
+                ...NameForms::personProperties(),
                 'vocative' => ['type' => 'string', 'maxLength' => NameForms::MAX_SALUTATION_LENGTH, 'description' => self::VOCATIVE],
             ],
             'required' => array_keys(NameForms::schemaProperties()),
@@ -119,7 +119,7 @@ final readonly class NamePersonTool implements TurnTool
         }
         [$displayName, $vocative] = array_map(fn (string $key): ?string => is_string($call->input[$key] ?? null) ? $call->input[$key] : null, ['display_name', 'vocative']);
 
-        return self::outcome($actions->run($run->actor(), new NamePerson($person->id, $displayName, array_intersect_key($call->input, NameForms::schemaProperties()), $vocative), $run->idempotencyKey));
+        return self::outcome($actions->run($run->actor(), new NamePerson($person->id, $displayName, array_intersect_key($call->input, NameForms::personProperties()), $vocative), $run->idempotencyKey));
     }
 
     /** Text je z dat výsledku akce, takže je po obnově stejný. */

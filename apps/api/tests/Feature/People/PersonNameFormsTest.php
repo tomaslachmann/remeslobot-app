@@ -219,3 +219,19 @@ it('identifikátor se ukáže čitelně a hledání bez druhu najde přesnou sho
             ->and($lookup->byAnyIdentifier('+420 603 118 427'))->toBeNull();
     });
 });
+
+it('rod patří ke jménu: přejmenování starý zruší, oprava tvarů bez rodu ho nechá', function () {
+    [$a] = Companies::two();
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    $gender = fn (): ?string => People::load($a, $id)['person']->gender?->value;
+
+    People::run($a, new NamePerson($id, null, horakovaForms(['gender' => 'female'])));
+    $known = $gender();
+    People::run($a, new NamePerson($id, null, horakovaForms(['short_name' => 'Janička', 'gender' => 'unknown'])));
+    $corrected = $gender();
+    People::run($a, new NamePerson($id, 'Saša Horák', horakovaForms(['gender' => 'unknown'])));
+    $renamed = $gender();
+    People::run($a, new NamePerson($id, 'Petr Horák', horakovaForms(['gender' => 'male'])));
+
+    expect([$known, $corrected, $renamed, $gender()])->toBe(['female', 'female', null, 'male']);
+});

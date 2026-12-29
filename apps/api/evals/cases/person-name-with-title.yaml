@@ -11,3 +11,4 @@ expect:
   dative: ['Horákové']
   accusative: ['Horákovou']
   instrumental: ['Horákovou']
+  gender: ['female']

@@ -49,7 +49,7 @@ use Tests\Support\PersonalData;
 
 const ERASE_TRADESMAN = '0190a000-0000-7000-8000-000000000001';
 
-const ERASE_FORMS = ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou'];
+const ERASE_FORMS = ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou', 'gender' => 'female'];
 
 const ERASE_PERSONAL = ['Jana Horáková', 'paní Jano', 'Horákové', 'Horákovou', '+420777000111', '+420602111222', 'jana@example.cz', 'soukroma@example.cz', 'Horáková interiéry', 'Lipová', 'Kolín', '08812349', 'CZ08812349'];
 

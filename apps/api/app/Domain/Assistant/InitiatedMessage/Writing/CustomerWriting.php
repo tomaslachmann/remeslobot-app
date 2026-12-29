@@ -60,6 +60,15 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
 
     /**
+     * Zákaz z vlastní dohody řemeslníka, který by zprávu odmítl v {@see refusal()}, ale řemeslník ho pro ni smí pustit kartou;
+     * `null`, když ji nic takového nedrží. Jestli zprávu opravdu chtěl, řekne až kontrola ({@see origin()}): bez jeho pokynu
+     * zákaz platí ({@see LiftableBan::$refusal}). Čte ve firmě tahu.
+     *
+     * @param  Target  $target
+     */
+    public function liftable(ToolRun $run, array $target): ?LiftableBan;
+
+    /**
      * Má model v kontextu tahu větu o představení pro výchozí kanál místnosti (`OpeningBrief::ofRoom()` bez kanálu)? Jinou
      * větu (jiný kanál z volání, nebo žádnou v kontextu) dostane od nástroje (`OpeningCheck`, review #2070 S3).
      */

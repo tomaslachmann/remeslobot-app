@@ -68,8 +68,9 @@ final readonly class ReplyRoute
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      * @param  OutboundContent  $content  zpráva, jak by ji schválení předalo odchozím zprávám
+     * @param  Consent  $consent  souhlas, který by jí schválení dalo ({@see ReplyContent::delivery()})
      */
-    public function of(array $input, Proposal $proposal, OutboundContent $content): ?MessageRoute
+    public function of(array $input, Proposal $proposal, OutboundContent $content, Consent $consent): ?MessageRoute
     {
         $origin = $this->origin($input, $proposal->turn_id);
         $route = $this->chosen($input, $proposal->company_id, $proposal->subject_id, $proposal->turn_id, $content->partOfConversation());
@@ -82,7 +83,7 @@ final readonly class ReplyRoute
         $jobId = $this->jobId($input, $proposal->turn_id);
         [$rules, $held, $silent, $replyTo] = [$this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), self::replyTo($input)];
         // Schválí ji řemeslník: úkon nese jeho souhlas, takže ji drží zákaz, ne „zeptej se“, na které právě odpovídá.
-        $act = app(MessageActs::class)->queued($route->roomId, $rules, $held, CustomerStop::released($held, $silent), $references['template'] ?? null, $references['topic'] ?? null, $replyTo, $jobId === null ? null : Job::ref($jobId), Consent::Member);
+        $act = app(MessageActs::class)->queued($route->roomId, $rules, $held, CustomerStop::released($held, $silent), $references['template'] ?? null, $references['topic'] ?? null, $replyTo, $jobId === null ? null : Job::ref($jobId), $consent);
         $stop = CustomerStop::queued($route->roomId, $rules, $held, $silent, $replyTo, $act);
 
         return $stop === null ? $route : null;
@@ -114,7 +115,7 @@ final readonly class ReplyRoute
      * schválí, ještě není.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
-     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}|null
      */
     public function delivery(array $input, Proposal $proposal): ?array
     {

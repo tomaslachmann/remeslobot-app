@@ -194,7 +194,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
-            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : Consent::Member,
+            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : $delivery['consent'] ?? Consent::Member,
             $delivery['key'],
             $input['reply_to_input_id'],
             $via,
@@ -244,7 +244,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     {
         $delivery = $this->replyRoute->delivery($input, $proposal);
 
-        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false));
+        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member);
     }
 
     /**

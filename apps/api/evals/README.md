@@ -101,6 +101,7 @@ expect:
   dative: [Horákové]
   accusative: [Horákovou]
   instrumental: [Horákovou]
+  gender: [female]               # nebo male, unknown (nejisté jméno, firma)
 ```
 
 ## `kind: account_gender`: rod člena firmy

@@ -34,7 +34,7 @@ final readonly class PersonNameKind implements CaseKind
         $file->assertKeys(['name', 'person_kind', 'expect']);
         $data = $file->data;
         $kind = Shape::optionalString($data['person_kind'] ?? null, 'person_kind', PersonKind::Individual->value);
-        $fields = array_keys(NameForms::schemaProperties());
+        $fields = array_keys(NameForms::personProperties());
         $expect = Shape::map($data['expect'] ?? null, 'expect', $fields);
 
         if (array_diff($fields, array_keys($expect)) !== []) {

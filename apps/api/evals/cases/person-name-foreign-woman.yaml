@@ -11,3 +11,4 @@ expect:
   dative: ['Smith']
   accusative: ['Smith']
   instrumental: ['Smith']
+  gender: ['female']

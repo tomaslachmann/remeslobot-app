@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -20,7 +21,8 @@ use LogicException;
  * 21. 12. 2026: „Ano, vše Bářino (Doporučeno)“). Platí při volání, ještě než cokoli vznikne: zpráva neodejde, karta ani
  * úkon nevzniknou a Bára řemeslníkovi řekne proč (zakladatel 17. 12. 2026: „Nic, řekne Vám to (Doporučeno)“; zákaz se
  * ruší změnou pravidla, ne schválením karty). Výjimkou je zrušení termínu: proběhne bez zprávy a u zákazu řemeslníka se
- * ho Bára po zrušení zeptá, jestli má jedna zpráva o něm odejít (zakladatel 21. a 22. 12. 2026, {@see CancelAppointmentTool}).
+ * ho Bára po zrušení zeptá, jestli má jedna zpráva o něm odejít (zakladatel 21. a 22. 12. 2026, {@see CancelAppointmentTool}),
+ * a vlastní text na výslovný pokyn proti vlastní dohodě: jestli má odejít jen ten, se zeptá karta ({@see liftable()}, #2537).
  * Zákaz kontaktu má přednost jako v {@see CustomerStop::of()}: „nepište mi“ řekl zákazník ({@see SetContactRefusal} volá
  * jen jeho rozhovor a telefon), takže ho řemeslníkovo „ano“ nepustí. Pravidla sama nemá: ptá se {@see CustomerStop::silent()} a
  * {@see TradesmanStops::forbidden()}. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
@@ -83,10 +85,32 @@ final readonly class CustomerBans
      */
     public function ofText(string $room, ?string $recipient, ?string $jobId): ?string
     {
-        $stop = $this->stop($room, $jobId, app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient)));
-        if ($stop === null) {
-            return null;
-        }
+        $stop = $this->textStop($room, $recipient, $jobId);
+
+        return $stop === null ? null : self::textBan($stop, $recipient);
+    }
+
+    /**
+     * Dohoda „nikdy nezahajuj“, kterou smí řemeslník pro jednu vlastní zprávu pustit (scénář 24), nebo `null`. Zákaz kontaktu
+     * a „mluvím jen já“ mají přednost a karta je nepustí. Ani zákaz jen na zakázce, u které se neví, jestli se jí zpráva
+     * týká (scénář 14): dohoda o celém zákazníkovi nemluví.
+     */
+    public function liftable(string $room, ?string $recipient, ?string $jobId): ?LiftableBan
+    {
+        $stop = $this->textStop($room, $recipient, $jobId);
+
+        return $stop?->reason === ClaimMessage::AGREEMENT_FORBIDS && $stop->sentence !== null && ! $stop->possible
+            ? new LiftableBan($stop->sentence, self::textBan($stop, $recipient)) : null;
+    }
+
+    private function textStop(string $room, ?string $recipient, ?string $jobId): ?CustomerStop
+    {
+        return $this->stop($room, $jobId, app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient)));
+    }
+
+    /** Text pro model k zákazu `$stop` u vlastního textu příjemci `$recipient`. */
+    private static function textBan(CustomerStop $stop, ?string $recipient): string
+    {
         $owner = $stop->personId === null || $recipient === null || $stop->personId === $recipient ? null : Person::query()->with('identifiers')->find($stop->personId);
         if ($owner === null) {
             return self::ban($stop)['text'];

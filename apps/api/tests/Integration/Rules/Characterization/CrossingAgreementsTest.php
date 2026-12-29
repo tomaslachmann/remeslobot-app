@@ -114,7 +114,7 @@ it('střet zákazu na zakázce s Novákovým „nabídky připomínej sama“ u 
 
 it('scénář 23: zákaz na zakázce a povolení na člověku: o té zakázce nic neodejde, o jiné jeho zakázce ano', function () {
     $other = Jobs::create($this->company, $this->novak, 'Schody');
-    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act']));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
 
     crossingOwnText($this->company, $this->job, stopped: true);

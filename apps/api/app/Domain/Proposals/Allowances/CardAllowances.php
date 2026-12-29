@@ -65,7 +65,7 @@ final readonly class CardAllowances
             }
         }
 
-        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->morningAt);
+        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->morningAt, $options->because);
     }
 
     /** Věta, proč se Bára na kartu `$proposal` ptá, když se u některé z jejích odpovědí `$options` kříží dvě dohody; jinak `null`. */

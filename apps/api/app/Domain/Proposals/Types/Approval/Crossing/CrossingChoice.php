@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Approval\Crossing;
+
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\SettlesCrossing;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rules\Authorization\Crossing;
+use App\Domain\Rules\Authorization\Crossings;
+
+/**
+ * Volba „Jednej sama“ / „Ptej se dál“ u schválení ({@see ApprovalType}) dohody, která se kříží s jinou (#2470). Nabízí
+ * a přijímá ji jen příkaz, který umí {@see SettlesCrossing}; střet se počítá pokaždé znovu podle dnešních dohod.
+ */
+final class CrossingChoice
+{
+    /** Druhá část karty za větou nové dohody (schválil zakladatel 29. 12. 2026). */
+    private const string BECAUSE = 'Tohle se kříží s naší dohodou „%s“ Mám v tom jednat sama, nebo se ptát dál?';
+
+    /** @param  array{DeferredCommand, CommandCall}|null  $stored */
+    public static function of(?array $stored): ?Crossing
+    {
+        return $stored !== null && $stored[0] instanceof SettlesCrossing ? $stored[0]->crossing($stored[1]->input) : null;
+    }
+
+    public static function because(Crossing $crossing): string
+    {
+        return sprintf(self::BECAUSE, $crossing->with->sentence);
+    }
+
+    /**
+     * Pole, kterými se souhlas rozšíří, v pořadí na kartě.
+     *
+     * @return list<array<string, string>>
+     */
+    public static function choices(Crossing $crossing): array
+    {
+        return array_map(
+            fn (string $choice): array => [SettlesCrossing::ANSWER => $choice, SettlesCrossing::WITH => (string) $crossing->with->versionId],
+            [SettlesCrossing::ACT, SettlesCrossing::ASK],
+        );
+    }
+
+    /**
+     * Pole volby z odpovědi tak, jak přišla, ať podpis zařízení sedí na uloženou odpověď. Souhlas s dohodou, která se teď
+     * kříží, musí odpovídat na tenhle střet; když střet mezitím zmizel, volba nevadí a nic nedělá.
+     *
+     * @param  array<string, mixed>  $answer
+     * @param  array{DeferredCommand, CommandCall}|null  $stored
+     * @return array<string, string>
+     *
+     * @throws Rejection `invalid_answer`, `rule_crossing_changed`
+     */
+    public static function answer(array $answer, bool $approved, ?array $stored): array
+    {
+        $given = array_intersect_key($answer, [SettlesCrossing::ANSWER => true, SettlesCrossing::WITH => true]);
+        if ($given !== []) {
+            if (! $approved || $stored === null || ! $stored[0] instanceof SettlesCrossing) {
+                throw new Rejection('invalid_answer', 'Takovou odpověď návrh nenabízí.');
+            }
+            $given = [
+                SettlesCrossing::ANSWER => PayloadFields::oneOf($given, SettlesCrossing::ANSWER, [SettlesCrossing::ACT, SettlesCrossing::ASK], 'invalid_answer'),
+                SettlesCrossing::WITH => (string) PayloadFields::id($given, SettlesCrossing::WITH, 'invalid_answer'),
+            ];
+        }
+        $crossing = $approved ? self::of($stored) : null;
+        if ($crossing !== null && ($given[SettlesCrossing::WITH] ?? null) !== $crossing->with->versionId) {
+            throw Crossings::changed();
+        }
+
+        return $given;
+    }
+}

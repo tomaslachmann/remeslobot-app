@@ -45,6 +45,12 @@ final readonly class RuleInEffect
         return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed, $prevails);
     }
 
+    /** Táž dohoda, jako by ji řemeslník řekl znovu v `$since` a dal jí přednost ve střetu. */
+    public function prevailing(CarbonImmutable $since): self
+    {
+        return new self($this->kind, $this->sentence, $this->source, $this->params, $this->versionId, $this->scopeType, $this->scopeId, $since, $this->ruleId, $this->origin, $this->originRef, $this->signed, true);
+    }
+
     /** Je to dohoda druhu `$kind` s rozsahem `$scopeType`? (Pro počty ve výčtu {@see RulesInEffect::everything()}.) */
     public function isOf(string $kind, string $scopeType): bool
     {

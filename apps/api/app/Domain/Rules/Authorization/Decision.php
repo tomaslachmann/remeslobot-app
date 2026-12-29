@@ -53,14 +53,26 @@ final readonly class Decision
      */
     public function crossing(): ?array
     {
+        return $this->crossings()[0] ?? null;
+    }
+
+    /**
+     * Všechny dvojice, kvůli jejichž střetu se Bára ptá, každá jednou a ve stejném pořadí jako {@see self::crossing()}.
+     *
+     * @return list<array{Reason, Reason}>
+     */
+    public function crossings(): array
+    {
         $crossed = $this->execution === Execution::RequireApproval ? array_values(array_filter($this->reasons, fn (Reason $reason): bool => $reason->conflicts)) : [];
-        foreach ($crossed as $one) {
-            $other = array_find($crossed, fn (Reason $reason): bool => $reason->target === $one->target && Precision::opposed($one, $reason));
-            if ($other !== null) {
-                return [$one, $other];
+        $pairs = [];
+        foreach ($crossed as $at => $one) {
+            foreach (array_slice($crossed, $at + 1) as $other) {
+                if ($other->target === $one->target && Precision::opposed($one, $other)) {
+                    $pairs[] = [$one, $other];
+                }
             }
         }
 
-        return null;
+        return $pairs;
     }
 }

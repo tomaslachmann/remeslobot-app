@@ -15,6 +15,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
@@ -34,6 +35,7 @@ use Tests\Support\Rules;
  * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
  * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
+ * | 23: zákaz na zakázce, povolení na člověku | o té zakázce nic neodejde, o jiné ano | `deny` / `allow` (DRŽÍ) | 2 (#2537) |
  * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
  */
 
@@ -108,6 +110,20 @@ it('střet zákazu na zakázce s Novákovým „nabídky připomínej sama“ u 
 
     expect($asked)->toBe([[], ['approval']])
         ->and(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1);
+})->group('agreements-kept');
+
+it('scénář 23: zákaz na zakázce a povolení na člověku: o té zakázce nic neodejde, o jiné jeho zakázce ano', function () {
+    $other = Jobs::create($this->company, $this->novak, 'Schody');
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act']));
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
+
+    crossingOwnText($this->company, $this->job, stopped: true);
+    $aboutBanned = crossingSent($this->company, $this->room);
+    crossingOwnText($this->company, $other);
+
+    expect($aboutBanned)->toBe([])
+        ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT])
+        ->and(array_filter(QuoteFollowUps::cards($this->company), fn (array $card): bool => $card[0] === 'approval'))->toBe([]);
 })->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.

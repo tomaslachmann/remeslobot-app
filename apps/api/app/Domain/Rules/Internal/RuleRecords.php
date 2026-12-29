@@ -120,6 +120,24 @@ final class RuleRecords
     }
 
     /**
+     * Dá platné verzi `$versionId` přednost ve střetu s dohodou `$over`, která se právě zapsala (#2470): zapíše ji znovu
+     * jako poslední slovo, protože přednost platí jen nad dohodami staršími než ona. Druh, parametry, rozsah i podpis
+     * zůstanou. Zámky obou rozsahů drží volající ({@see RuleLocks::both()}).
+     *
+     * @throws Rejection `rule_version_not_current`
+     */
+    public static function prevail(ActionContext $context, string $versionId, RuleDraft $over): void
+    {
+        $old = AggregateLookup::find(RuleVersion::class, $versionId);
+        $rule = LockedAggregate::find(Rule::class, $old->rule_id);
+        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+            throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí, mezitím se změnila.');
+        }
+
+        self::replace($context, $rule, $old, RuleDraft::prevailingAgain($old, $over->origin, $over->originRef), CarbonImmutable::now());
+    }
+
+    /**
      * Ukončí dohodu bez náhrady (#1616): platná verze `$versionId` dostane konec `valid_during`, dohoda přejde do
      * `$state` (`ended`, u samovypnutí `disabled_auto`, #1219) a přestane platit všude, kde se dohody čtou ({@see RulesInEffect}). ID verze je očekávaná verze jako
      * `supersedes` u nahrazení: mezitím nahrazená nebo jinak ukončená verze je konflikt a nic se nezapíše. Zámky

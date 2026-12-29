@@ -9,7 +9,10 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Rules\Authorization\Crossing;
+use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Internal\RuleDraft;
+use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
@@ -46,6 +49,8 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
      * @param  bool  $prevails  přednost ve střetu s jinou dohodou (`Precision`): dává ji jen řemeslník volbou na kartě,
      *                          která ze střetu vznikla; model ji nastavit nemůže
+     * @param  string|null  $crosses  ID platné verze, se kterou se tahle dohoda kříží a u které řemeslník na kartě řekl
+     *                                „jednej sama“: přednost dostane ta z obou, která povoluje ({@see Crossings}, #2470)
      */
     public function __construct(
         public string $kind,
@@ -58,6 +63,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $supersedes = null,
         public ?array $ends = null,
         public bool $prevails = false,
+        public ?string $crosses = null,
     ) {}
 
     public static function personalInput(): array
@@ -125,9 +131,31 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             throw new Rejection('tradesman_only', 'Dohodu potvrzuje jen řemeslník.');
         }
         $draft = RuleDraft::from($this, $context->companyId(), $context->signedBy);
+        $crossing = $this->crosses === null ? null : $this->confirmedCrossing($context, $draft, $this->crosses);
+        $draft = $crossing?->newAllows === true ? $draft->prevailing() : $draft;
 
-        return $this->supersedes === null
+        $written = $this->supersedes === null
             ? RuleRecords::agree($context, $draft, $this->ends)
             : RuleRecords::supersede($context, $draft, $this->supersedes, $this->ends);
+        if ($crossing?->newAllows === false) {
+            RuleRecords::prevail($context, (string) $crossing->with->versionId, $draft);
+        }
+
+        return $written;
+    }
+
+    /**
+     * Střet, u kterého řemeslník řekl „jednej sama“, spočítaný znovu pod zámky obou dohod. Mezitím mohl zmizet (`null`,
+     * přednost není nad čím dát); střet s jinou dohodou, než jakou viděl, zápis odmítne.
+     *
+     * @throws Rejection `rule_crossing_changed`
+     */
+    private function confirmedCrossing(ActionContext $context, RuleDraft $draft, string $crosses): ?Crossing
+    {
+        $with = RuleVersion::query()->find($crosses) ?? throw Crossings::changed();
+        RuleLocks::both($context, $draft, $with);
+        $crossing = app(Crossings::class)->of($this);
+
+        return $crossing === null || $crossing->with->versionId === $with->id ? $crossing : throw Crossings::changed();
     }
 }

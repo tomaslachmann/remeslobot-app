@@ -56,6 +56,17 @@ final readonly class Authorization
         return array_map(fn (Act $act): Decision => $this->ruled(new Ruling($act, $targets, $rules)), $acts);
     }
 
+    /**
+     * Rozhodnutí o úkonu `$act` pro cíl `$target` nad dohodami `$rules`, které volající už načetl a cíl vyřešil: pro toho,
+     * kdo zkouší víc úkonů nad dohodami, které teprve vznikají ({@see Crossings}).
+     *
+     * @param  list<RuleInEffect>  $rules  jako {@see RulesInEffect::ranked()}
+     */
+    public function over(Act $act, RuleTarget $target, array $rules): Decision
+    {
+        return $this->ruled(new Ruling($act, [$target], $rules));
+    }
+
     private function ruled(Ruling $ruling): Decision
     {
         $act = $ruling->act;

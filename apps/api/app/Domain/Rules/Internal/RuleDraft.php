@@ -101,6 +101,26 @@ final readonly class RuleDraft
      */
     public static function movedTo(RuleVersion $version, string $scopeId, RuleOrigin $origin, string $originRef): self
     {
+        return self::again($version, $scopeId, $origin, $originRef, prevails: false);
+    }
+
+    /**
+     * Táž dohoda řečená znovu a s předností ve střetu (#2470): řemeslník u nové dohody, která se s ní kříží, řekl „jednej
+     * sama“. Zůstane i s podpisem, původ je karta, na které to řekl.
+     */
+    public static function prevailingAgain(RuleVersion $version, RuleOrigin $origin, ?string $originRef): self
+    {
+        return self::again($version, $version->scope_id, $origin, $originRef, prevails: true);
+    }
+
+    /** Tenhle návrh s předností ve střetu. */
+    public function prevailing(): self
+    {
+        return new self($this->kind, $this->scopeType, $this->scopeId, $this->params, $this->sentence, $this->origin, $this->originRef, $this->signedKeyFingerprint, prevails: true);
+    }
+
+    private static function again(RuleVersion $version, string $scopeId, RuleOrigin $origin, ?string $originRef, bool $prevails): self
+    {
         /** @var array<string, mixed> $params */
         $params = json_decode($version->params, true, flags: JSON_THROW_ON_ERROR);
 
@@ -113,7 +133,7 @@ final readonly class RuleDraft
             $origin,
             $originRef,
             $version->signed_key_fingerprint,
-            prevails: false,
+            $prevails,
         );
     }
 }

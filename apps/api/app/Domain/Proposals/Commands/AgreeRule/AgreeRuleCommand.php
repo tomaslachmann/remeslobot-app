@@ -10,12 +10,17 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
+use App\Domain\Rules\Authorization\Crossing;
+use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\RuleOrigin;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -37,11 +42,14 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * rozsah, na kterém druh platit nemůže, cizí člověk, nahrazení jiného rozsahu), návrh nezaloží.
  * Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
  *
+ * Dohoda, která se kříží s jinou platnou, se na kartě zeptá, co v místě střetu platí ({@see SettlesCrossing}, #2470).
+ * „Jednej sama“ dá přednost té z obou, která povoluje; „ptej se dál“ zapíše dohodu bez přednosti.
+ *
  * Povolení peněz chce podpis zařízení ({@see AgreeRule::needsSignature()}, #1617; zakladatel 5. 11. 2026: „Obličej při
  * potvrzení a povolení (Recommended)“): podepsaný souhlas zapíše {@see AgreeSignedRule}, nepodepsaný odmítne už odpověď
  * na kartu a podruhé zápis dohody.
  */
-final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, SignsByContent
+final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, SettlesCrossing, SignsByContent
 {
     public const string NAME = 'agree_rule';
 
@@ -60,7 +68,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     /** Kterou odporující dohodu zápis ukončí (#260 b3, review #1431 kolo 2 S1). */
     private const string CARD_ENDS = ' Ukončí dohodu „%s“';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private Crossings $crossings) {}
 
     public function name(): string
     {
@@ -148,6 +156,18 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
         }
     }
 
+    /** Ve výpisu karet jednou pro všechny otázky na tutéž kartu ({@see ScopedMemo}); vstup, který dohodu nedá, střet nemá. */
+    public function crossing(array $input): ?Crossing
+    {
+        return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?Crossing {
+            try {
+                return $this->crossings->of(self::rule($input));
+            } catch (Rejection|ModelNotFoundException) {
+                return null;
+            }
+        });
+    }
+
     public function actor(ApprovedCommand $command): Actor
     {
         return Actor::tradesman($command->companyId, $command->approvedBy);
@@ -155,7 +175,9 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $rule = self::rule($command->input, $command->proposalId);
+        // Odpověď ověřilo schválení ({@see CrossingChoice}); „ptej se dál“ dohodu nemění.
+        $crosses = ($command->answer[self::ANSWER] ?? null) === self::ACT ? $command->answer[self::WITH] ?? null : null;
+        $rule = self::rule($command->input, $command->proposalId, is_string($crosses) ? $crosses : null);
         $action = $command->signature === null ? $rule : AgreeSignedRule::fromApproved($command, $rule);
 
         return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
@@ -175,7 +197,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
      *
      * @param  array<string, mixed>  $input
      */
-    private static function rule(array $input, ?string $proposalId = null): AgreeRule
+    private static function rule(array $input, ?string $proposalId = null, ?string $crosses = null): AgreeRule
     {
         $text = fn (string $field): ?string => is_string($input[$field] ?? null) ? $input[$field] : null;
 
@@ -190,6 +212,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
             supersedes: $text('supersedes'),
             // Karta bez `ends` žádné ukončení neslíbila: zápis pak nesmí ukončit nic.
             ends: array_values(array_filter(is_array($input['ends'] ?? null) ? $input['ends'] : [], 'is_string')),
+            crosses: $crosses,
         );
     }
 }

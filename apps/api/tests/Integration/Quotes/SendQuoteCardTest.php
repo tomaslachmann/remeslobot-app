@@ -118,7 +118,7 @@ it('souhlas bez podpisu nebo s neplatným podpisem nabídku neodešle', function
         ->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::DRAFT);
 })->with(['bez podpisu' => [null], 'neplatný podpis' => ['forged']]);
 
-it('úprava konceptu mezi kartou a souhlasem: souhlas ke staré verzi nic neodešle a návrh skončí failed', function () {
+it('scénář 22 (ADR 0051): úprava konceptu mezi kartou a souhlasem: souhlas ke staré verzi nic neodešle a nová chce nový podepsaný souhlas', function () {
     $proposal = ($this->card)();
     Quotes::run($this->company, new EditQuote($this->quote, 1, Quotes::content('Pokládka dlažby')));
 

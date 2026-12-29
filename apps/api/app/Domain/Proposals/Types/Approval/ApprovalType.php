@@ -12,11 +12,13 @@ use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
@@ -45,7 +47,8 @@ use App\Domain\Proposals\Types\WordedFromData;
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
- * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
+ * Schválení dohody, která se kříží s jinou, nabídne místo souhlasu volbu „Jednej sama“ / „Ptej se dál“ ({@see CrossingChoice},
+ * #2470) a odpovídá se na ně jen na kartě. Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
 final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, PayloadForModel, RefusableType, SupersedableType, WordedFromData
 {
@@ -124,9 +127,12 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     }
 
     /** @throws Rejection */
-    public function sentenceAnswers(Proposal $proposal): AnswerOptions
+    public function sentenceAnswers(Proposal $proposal): ?AnswerOptions
     {
-        return $this->answerOptions($proposal);
+        $options = $this->answerOptions($proposal);
+
+        // Přednost ve střetu dvou dohod dává jen řemeslník na kartě: „jo“ neříká, jestli má jednat, nebo se ptát.
+        return $options->because === null ? $options : null;
     }
 
     public function signable(): bool
@@ -147,23 +153,33 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return 'offer_cancel';
     }
 
-    /** Volbu „Ráno v …“ v odpovědi posoudí {@see MorningChoice}. */
+    /** Volbu „Ráno v …“ v odpovědi posoudí {@see MorningChoice}, volbu při střetu dohod {@see CrossingChoice}. */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
-        $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $this->stored($proposal->payload));
+        $stored = $this->stored($proposal->payload);
+        $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $stored);
+        $crossing = CrossingChoice::answer($answer, $decision === self::APPROVE, $stored);
 
-        return new Answer(['decision' => $decision, ...$morning], binding: $decision === self::APPROVE);
+        return new Answer(['decision' => $decision, ...$morning, ...$crossing], binding: $decision === self::APPROVE);
     }
 
     /**
      * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. V noci u příkazu se
      * zprávou zákazníkovi i souhlas s volbou „Ráno v …“ a okamžik, kdy by zpráva odešla ({@see OffersMorning::morning()}).
+     * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see CrossingChoice}).
      */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
-        $morning = MorningChoice::at($proposal, $this->stored($proposal->payload));
+        $stored = $this->stored($proposal->payload);
+        $crossing = CrossingChoice::of($stored);
+        if ($crossing !== null) {
+            $approvals = array_map(fn (array $choice): array => ['decision' => self::APPROVE, ...$choice], CrossingChoice::choices($crossing));
+
+            return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: CrossingChoice::because($crossing));
+        }
+        $morning = MorningChoice::at($proposal, $stored);
         $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];
 
         return new AnswerOptions([['decision' => self::APPROVE], ...$later, ['decision' => self::DECLINE]], morningAt: $morning);

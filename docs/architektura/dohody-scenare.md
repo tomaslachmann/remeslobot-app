@@ -52,7 +52,8 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 44 | Řemeslník ve 23:00 zvolí „Poslat ráno v 8:00“; do rána přibude zákaz | čeká do 8:00; pak nové `decide`: `deny`, neodejde a Bára řekne proč |
 | 44b | Řemeslník ve 23:00 zvolí „Poslat hned“ | odejde hned; noc drží jen Báru samu |
 | 45 | „Kolik jsem měl v listopadu nákladů?“ při vypnuté aktivitě balíku | odpověď na otázku; balík se nepřipraví ani nenabídne, i kdyby se hodil |
-| 46 | Platí „na zprávy se ptej“; řemeslník potvrzuje „termíny vyřizuj sama“ | karta dohody řekne, že zprávy o termínech budou dál na kartu, a nabídne řešení; bez odpovědi platí přísnější |
+| 46 | Platí „na zprávy se ptej“; řemeslník potvrzuje „termíny vyřizuj sama“ | karta dohody řekne, že zprávy o termínech budou dál na kartu, a nabídne řešení; bez odpovědi platí přísnější. Dnes karta mlčí: téma vlastní zprávy určil model, takže ji povolení termínů pustit nemůže ani s předností (invariant 3); jestli to změnit, je otevřené (#2470) |
+| 46b | Platí „běžné zprávy zákazníkům sama nepiš“; řemeslník potvrzuje „u Novákové ve všem jednej sama“ (nebo v opačném pořadí) | karta dohody řekne střet a zeptá se; „Jednej sama“ dá přednost povolení a zprávy Novákové jdou bez karty, „Ptej se dál“ zapíše dohodu bez přednosti a každá jde na kartu, „Zamítnout“ nezapíše nic (#2470) |
 | 47 | „Balík mi nepřipomínej“; balík, který vznikl sám, se nepodařilo připravit | I `quiet`: vidět v aplikaci a v deníku, bez push |
 | 48 | Totéž, o balík si řemeslník řekl | I `alert` vždy |
 | 49 | Na firmě platí `activity` balík zapnuto a `activity` týdenní shrnutí vypnuto | obě platí vedle sebe (různý `topic`); druhá dohoda o téže činnosti nahradí první |

@@ -53,7 +53,7 @@ final readonly class CardAllowances
             if ($target === null) {
                 continue;
             }
-            foreach (ScopedMemo::remember(self::class.':'."{$target['area']}:{$target['entity']?->id}:{$target['topic']}", fn (): array => $this->offered($target)) as $allow) {
+            foreach (ScopedMemo::remember(self::class.":{$target['area']}:{$target['entity']?->id}:{$target['topic']}", fn (): array => $this->offered($target)) as $allow) {
                 $allowing[] = [...$choice, Answer::ALLOW => $allow];
             }
         }
@@ -137,7 +137,11 @@ final readonly class CardAllowances
             return null;
         }
 
-        return ['area' => $concern->area, 'entity' => $customers[0] === null ? null : Person::ref(PersonMerge::currentId($customers[0])), 'topic' => $concern->topic];
+        [$customer] = $customers;
+        // Sloučený člověk na výsledného; ve výpisu jednou pro všechny jeho karty jako dohody ({@see extend()}).
+        $entity = $customer === null ? null : ScopedMemo::remember(self::class.":person:{$customer}", fn (): EntityRef => Person::ref(PersonMerge::currentId($customer)));
+
+        return ['area' => $concern->area, 'entity' => $entity, 'topic' => $concern->topic];
     }
 
     /** Míří úkon na zákazníka karty (i sloučeného), nebo karta u žádného zákazníka nečeká (rozhovor s Bárou)? */

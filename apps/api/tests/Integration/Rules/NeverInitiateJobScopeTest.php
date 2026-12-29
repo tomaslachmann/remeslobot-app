@@ -100,6 +100,8 @@ afterEach(function () {
 });
 
 it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', function (string $tool, array $input) {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     $ban = 'Sama nezahajuj zprávy.';
@@ -117,6 +119,8 @@ it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', functio
 ]);
 
 it('zákaz na zakázce drží i zprávu o jejím termínu z myšlení nad místností; o termínu jiné zakázky zpráva odejde', function (bool $banned) {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install(granted: ! $banned);
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'never_initiate', 'job', $banned ? $scene->jobId : Jobs::create($scene->company, $scene->customerId), Rules::COMPOSED, ['forbids' => true]);
@@ -285,6 +289,8 @@ it('povolení na zakázce nepustí vlastní text z myšlení nad jinou zakázkou
 })->with(['jiná zakázka' => true, 'místnost' => false]);
 
 it('zákaz na zakázce jen o penězích: připomínku termínu z myšlení nad ní zastaví zákaz člověka', function () {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
@@ -425,6 +431,7 @@ it('zákaz na zakázce drží zprávu o ní i po převodu na jiného zákazníka
 it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zprávu původního při převzetí nepustí', function (bool $moved, OutboundStatus $status) {
     GrantedAreas::install();
     [$scene] = jobScopeQueue('2026-11-09 10:00');
+    Rules::messagesDefault($scene->company);
     $job = jobScopeMovable($scene, function (string $job) use ($scene): void {
         Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
         Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => false]);

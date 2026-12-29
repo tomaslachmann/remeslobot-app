@@ -19,6 +19,7 @@ use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
+use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -90,7 +91,7 @@ final readonly class CustomerStop
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
 
         return self::refusal($roomId, $rules, $also)
-            ?? self::forbidden($act)
+            ?? self::forbidden($act, fn (): ?self => self::silent($roomId, $allowedWhenSilent, $also))
             ?? (self::released($heldAsAssistant, $allowedWhenSilent) ? null : self::silent($roomId, $allowedWhenSilent, $also));
     }
 
@@ -133,7 +134,7 @@ final readonly class CustomerStop
         $people = app(StopPeople::class)->ofMessage($message);
 
         return self::refusal($message->room_id, self::rulesOrigin($origin, $message->held_as_assistant), $people)
-            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin, $people));
+            ?? self::forbidden(app(MessageActs::class)->ofMessage($message, $origin, $people), fn (): ?self => self::silent($message->room_id, $message->allowed_when_silent, $people));
     }
 
     /**
@@ -240,11 +241,14 @@ final readonly class CustomerStop
      * - souhlas, který zpráva nese, na rozhodnutí stačí ({@see Consent::covers()}): neodrží ji;
      * - jinak ji drží zákaz (i ten, který se střetl s jinou dohodou) a dohoda, která říká „zeptej se“, nebo se
      *   střetla s jinou; zprávu puštěnou dohodou
-     *   ({@see Consent::Agreement}) drží i to, že ji už žádná dohoda nedovoluje (dohoda mezitím skončila).
+     *   ({@see Consent::Agreement}) drží i to, že ji už žádná dohoda nedovoluje (dohoda mezitím skončila). Zákazníkovi
+     *   v režimu „mluvím jen já“ nedovoluje nic žádná dohoda: tu zprávu drží ten režim (`$silent`) se svým důvodem a otázkou.
      *
      * Zprávu bez souhlasu, o které žádná dohoda nemluví, fronta nedrží: posílá ji kód jako následek události.
+     *
+     * @param  Closure(): ?self  $silent  drží zprávu „mluvím jen já“?
      */
-    private static function forbidden(?Act $act): ?self
+    private static function forbidden(?Act $act, Closure $silent): ?self
     {
         $decision = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act) : null;
         if ($decision === null || $decision->allowed() || $act->consent?->covers($decision) === true) {
@@ -255,7 +259,7 @@ final readonly class CustomerStop
         if ($ban !== null) {
             return self::forbids($ban);
         }
-        if ($holds === null && $act->consent === null) {
+        if ($holds === null && ($act->consent === null || $silent() !== null)) {
             return null;
         }
 

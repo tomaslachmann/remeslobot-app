@@ -382,11 +382,11 @@ it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy a
 
 it('zpráva puštěná dohodou čeká na ráno a řemeslník dohodu mezitím zruší: ráno neodejde', function () {
     $defaults = agreedOwnTextDefaults($this->company);
-    Outbound::at('2026-11-09 23:00');
+    Outbound::at('2026-11-09 21:00');
     agreedOwnTextThought($this->company, $this->customer['room']);
     [$message] = Outbound::outgoing($this->company, $this->customer['room']);
 
-    Outbound::at('2026-11-09 23:30');
+    Outbound::at('2026-11-09 21:30');
     CompanyActions::run($this->company, new EndRule($defaults['messages']), actor: Rules::tradesman($this->company));
     Outbound::dispatch('2026-11-10 09:00');
 

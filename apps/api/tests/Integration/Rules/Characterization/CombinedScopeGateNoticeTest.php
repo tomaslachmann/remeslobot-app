@@ -119,3 +119,13 @@ it('dohoda o komunikaci v jiné oblasti se úkonu o termínu netýká: oznámen�
         ->and($phone->buzzed())->toHaveCount(1)
         ->and($result)->toStartWith('Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;');
 });
+
+it('nezúžená „nedávej vědět“ jen u zákazníka ztiší úkon z brány u něj', function () {
+    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    Rules::id(Rules::agree($this->scene->company, 'notify', 'person', $this->scene->customerId, Rules::COMPOSED, ['mode' => 'log', 'about' => 'appointments']));
+
+    gateNoticeHold($this->scene);
+
+    expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(HoldTurns::otherProposals($this->scene))->toBe([]);
+})->group('agreements-kept');

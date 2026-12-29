@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
+use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingText;
@@ -94,7 +95,7 @@ final readonly class CheckedText
     {
         $actor = $run->actor();
         $person = CompanyContext::run($run->turn->companyId, fn () => RoomCustomer::of($roomId));
-        $decision = $this->replyClaims->decision($claims, $actor, $person);
+        $decision = $this->replyClaims->decision($claims, $actor, CallTargets::concerning($person));
 
         return $decision !== null && ($actor->ceiling ?? VerdictCeiling::freeOnly())->refusal($decision) !== null;
     }

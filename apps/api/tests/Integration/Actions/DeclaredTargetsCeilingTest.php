@@ -5,7 +5,11 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
+use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Exports\Actions\SharePack;
@@ -67,3 +71,19 @@ it('balík pro účetní pod stropem: z akce odejde e-mail, takže ji drží i z
 
     expect(($this->run)(new SharePack(AccountantPacks::ready($this->company, '2026-09-01'), $accountant), $accountant))->toBe([false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING]);
 });
+
+it('akce nad termínem pod stropem: rozhoduje zakázka termínu, ne jiná zakázka téhož zákazníka', function (Closure $action, Outcome $outcome = Outcome::Ok, ?string $code = null) {
+    $other = Jobs::create($this->company, $this->scene->customerId, 'Kuchyň');
+    Rules::agree($this->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
+    Rules::written($this->company, 'autonomy', 'job', $other, ['level' => 'ask', 'topic' => 'appointments']);
+    $offered = fn (string $job, string $at): string => CompanyActions::string(CompanyActions::run($this->company, new HoldAppointment($job, $this->scene->workerId, AppointmentKind::Survey, [Appointments::slot($at)]), actor: $this->scene->tradesman())->data['appointment_id'] ?? null, 'Termín nevznikl.');
+
+    expect(($this->run)($action($offered($this->scene->jobId, '2026-11-11 09:00')), $this->scene->customerId))->toBe([true, $outcome, $code])
+        ->and(($this->run)($action($offered($other, '2026-11-12 09:00')), $this->scene->customerId))->toBe([false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING]);
+})->with([
+    'jiný čas' => [fn (string $appointment) => new ProposeAppointmentTime($appointment, [Appointments::slot('2026-11-13 09:00')], 1)],
+    'uvolnění' => [fn (string $appointment) => new ReleaseAppointment($appointment, 1)],
+    'zrušení' => [fn (string $appointment) => new CancelForTradesman($appointment, 1)],
+    // Za zákazníka smí potvrdit jen Bára v jeho rozhovoru: strop akci pustí a odmítne ji až ona sama.
+    'potvrzení nabídnutého času' => [fn (string $appointment) => new AcceptOfferedTime($appointment, 1), Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED],
+]);

@@ -7,12 +7,18 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms;
 use App\Domain\Appointments\Proposer;
+use App\Domain\Jobs\Job;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 
 /**
@@ -39,7 +45,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
  * ({@see Proposer::confirmableForCustomerBy()}). Čas, který řemeslník sám schválil, potvrdí i bez dohody a po jejím
  * odvolání: třída rizika ho bez povolení provede rovnou (ne kartou) a akce ho podle původu pustí (#1083).
  */
-final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersion, InAppointmentsArea, RequestUntilGranted
+final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersion, HasTargets, InAppointmentsArea, RequestUntilGranted
 {
     /** Čas termínu neschválil řemeslník, nebo za zákazníka nejedná strana zákazníka ({@see AppointmentStates::acceptOffer()}). */
     public const string NOT_OFFERED = 'not_offered_by_tradesman';
@@ -52,6 +58,18 @@ final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersi
     public function customerId(): string
     {
         return AppointmentCustomer::ofAppointment($this->appointmentId);
+    }
+
+    /** Termín jen mění stav ve firmě; zprávu o něm zákazníkovi posílá jiný úkon. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky, ke které termín patří; čte ji ze záznamu termínu. */
+    public function targets(): array
+    {
+        return [new Target(Job::ref(AppointmentJob::ofAppointment($this->appointmentId)), Relation::Subject)];
     }
 
     /** @throws Rejection */

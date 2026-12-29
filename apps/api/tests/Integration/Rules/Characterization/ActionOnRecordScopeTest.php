@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\CancelForTradesman;
@@ -14,6 +15,7 @@ use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
@@ -24,21 +26,21 @@ use Tests\Support\Jobs;
 use Tests\Support\Rules;
 
 /*
- * Charakterizace dnešního chování (#2537): akce nad záznamem jedné zakázky (termín, koncept dokladu, dokument) o dohodách
- * dnes rozhoduje jako „něco u zákazníka, a čeho přesně, se neví“, i když zakázku záznamu zná. Podržení termínu, které
- * svou zakázku říká jistě (`HasTargets`), se v označených řádcích chová jinak (`DeclaredTargetsCeilingTest`,
- * `CompositionTest`).
+ * Akce nad záznamem jedné zakázky (termín, koncept dokladu, dokument) svou zakázku zná ze záznamu a dohodám ji říká jistě
+ * (`HasTargets`, #2537): rozhoduje dohoda na ní, ne dohoda na jiné zakázce téhož zákazníka. Stejně jako podržení termínu
+ * (`DeclaredTargetsCeilingTest`, `CompositionTest`).
  *
- * | Zákazník | Zakázka | Povolí dohoda akci dnes | S jistou zakázkou záznamu |
- * |---|---|---|---|
- * | sama | – | ano | stejně |
- * | sama | zakázka záznamu: zeptej se | ne | stejně |
- * | sama | jiná otevřená zakázka zákazníka: zeptej se | ne | ano |
- * | – | zakázka záznamu: sama | ne | ano |
- * | sama | zakázka záznamu, už zavřená: zeptej se | ano | ne |
- * | sama | zakázka záznamu: sama nepiš | ano (akce sama nic neposílá) | stejně |
+ * | Zákazník | Zakázka | Povolí dohoda akci |
+ * |---|---|---|
+ * | sama | – | ano |
+ * | sama | zakázka záznamu: zeptej se | ne |
+ * | sama | jiná otevřená zakázka zákazníka: zeptej se | ano |
+ * | – | zakázka záznamu: sama | ano |
+ * | sama | zakázka záznamu, už zavřená: zeptej se | ne |
+ * | sama | zakázka záznamu: sama nepiš | ano (akce sama nic neposílá) |
  *
- * Samostatnost na zakázce řemeslník zatím dát neumí (`AutonomyKind::scopeTypes()`), test ji zapisuje rovnou do databáze.
+ * Samostatnost na zakázce řemeslník zatím dát neumí (`AutonomyKind::scopeTypes()`, poslední test), test ji proto zapisuje
+ * rovnou do databáze.
  */
 
 uses(CleanDatabase::class);
@@ -48,6 +50,13 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
     $this->other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň');
 });
+
+dataset('akce nad záznamem', [
+    'jiný čas termínu' => [ProposeAppointmentTime::class, 'appointments'],
+    'potvrzení nabídnutého času' => [AcceptOfferedTime::class, 'appointments'],
+    'uvolnění termínu' => [ReleaseAppointment::class, 'appointments'],
+    'zrušení termínu' => [CancelForTradesman::class, 'appointments'],
+]);
 
 /** Akce `$type` nad novým záznamem zakázky scény. */
 function actionOnRecord(Appointments $scene, string $type): Action
@@ -70,7 +79,22 @@ function actionOnRecord(Appointments $scene, string $type): Action
     };
 }
 
-it('akci nad záznamem zakázky dnes povolí nebo podrží dohoda takhle', function (string $type, string $area, bool $personActs, ?string $level, bool $own, bool $closed, bool $granted) {
+/** Akce `$type` nad záznamem, který není nikde. */
+function missingRecord(string $type): Action
+{
+    $id = (string) Str::uuid7();
+
+    return match ($type) {
+        ProposeAppointmentTime::class => new ProposeAppointmentTime($id, [Appointments::slot('2026-11-12 09:00')]),
+        AcceptOfferedTime::class => new AcceptOfferedTime($id, 1),
+        ReleaseAppointment::class => new ReleaseAppointment($id),
+        CancelForTradesman::class => new CancelForTradesman($id, 1),
+        IssueDocument::class => IssueDocument::direct($id, 1, 1, 'otisk'),
+        ReleasePaper::class => new ReleasePaper($id, (string) Str::uuid7()),
+    };
+}
+
+it('akci nad záznamem zakázky povolí nebo podrží dohoda na zakázce toho záznamu', function (string $type, string $area, bool $personActs, ?string $level, bool $own, bool $closed, bool $granted) {
     $company = $this->scene->company;
     $action = actionOnRecord($this->scene, $type);
     $job = $own ? $this->scene->jobId : $this->other;
@@ -89,18 +113,23 @@ it('akci nad záznamem zakázky dnes povolí nebo podrží dohoda takhle', funct
     }
 
     expect(CompanyContext::run($company->id, fn (): bool => app(RiskPolicy::class)->decideAction($this->scene->assistantFor(), $action)->granted))->toBe($granted);
-})->with([
-    'jiný čas termínu' => [ProposeAppointmentTime::class, 'appointments'],
-    'potvrzení nabídnutého času' => [AcceptOfferedTime::class, 'appointments'],
-    'uvolnění termínu' => [ReleaseAppointment::class, 'appointments'],
-    'zrušení termínu' => [CancelForTradesman::class, 'appointments'],
-    'vystavení dokladu' => [IssueDocument::class, 'money'],
-    'odeslání dokumentu' => [ReleasePaper::class, 'papers'],
-])->with([
+})->with('akce nad záznamem')->with([
     'zákazník „sama“' => [true, null, true, false, true],
     'zakázka záznamu „zeptej se“' => [true, 'ask', true, false, false],
-    'jiná zakázka „zeptej se“' => [true, 'ask', false, false, false],
-    'jen zakázka záznamu „sama“' => [false, 'act', true, false, false],
-    'zavřená zakázka záznamu „zeptej se“' => [true, 'ask', true, true, true],
+    'jiná zakázka „zeptej se“' => [true, 'ask', false, false, true],
+    'jen zakázka záznamu „sama“' => [false, 'act', true, false, true],
+    'zavřená zakázka záznamu „zeptej se“' => [true, 'ask', true, true, false],
     'zakázka záznamu „sama nepiš“' => [true, 'never', true, false, true],
-])->group('agreements-today');
+])->group('agreements-kept');
+
+it('akce nad záznamem, který ve firmě není, o dohodách nerozhodne: 404 jako akce sama', function (string $type, string $area, bool $foreign) {
+    $action = $foreign ? actionOnRecord(Appointments::scene(), $type) : missingRecord($type);
+
+    expect(fn () => CompanyContext::run($this->scene->company->id, fn () => app(RiskPolicy::class)->decideAction($this->scene->assistantFor(), $action)))->toThrow(ModelNotFoundException::class);
+})->with('akce nad záznamem')->with(['záznam jiné firmy' => [true], 'záznam neexistuje' => [false]])->group('agreements-kept');
+
+it('dohodu o samostatnosti na zakázce řemeslník uzavřít nemůže, takže řádky s ní jsou dnes nedosažitelné', function (string $type, string $area, string $level) {
+    $agreed = Rules::agree($this->scene->company, AutonomyKind::NAME, 'job', $this->scene->jobId, Rules::COMPOSED, ['level' => $level, 'area' => $area]);
+
+    expect([$agreed->outcome, $agreed->data['code'] ?? null])->toBe([Outcome::Rejected, 'scope_not_allowed']);
+})->with('akce nad záznamem')->with(['ask', 'act'])->group('agreements-kept');

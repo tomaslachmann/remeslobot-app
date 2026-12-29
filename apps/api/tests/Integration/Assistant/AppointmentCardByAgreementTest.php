@@ -117,7 +117,7 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     }
     $person = ['other_customer' => fn () => $scene->otherCustomer()->customerId, 'this_customer' => fn () => $scene->customerId][$agreements] ?? null;
     if ($person !== null) {
-        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, PersonScopeType::NAME, $person(), Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, PersonScopeType::NAME, $person(), Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'appointments']));
     }
     if ($agreements === 'never') {
         Appointments::ok(Rules::agree($scene->company, 'never_initiate', PersonScopeType::NAME, $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));

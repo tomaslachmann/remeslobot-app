@@ -30,7 +30,7 @@ use App\Support\Tenancy\CompanyContext;
  * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ a tvrdý strop útraty ({@see TemplateGuards::initiating()}). Když
  * nejkonkrétnější dohoda o tématu nebo o zprávách říká „zeptej se“ nebo žádná není ({@see OwnTextAgreement}), vznikne
  * z téhož ověřeného znění karta ({@see needsApproval()}, #1281 A4), stejně jako v rozhovoru s řemeslníkem: o odeslání
- * nebo kartě rozhoduje dohoda, ne model. Při úrovni „udělá a dá vědět“ dostane řemeslník po předání oznámení s textem
+ * nebo kartě rozhoduje dohoda, ne model. Když dohoda o komunikaci neříká jinak, dostane řemeslník po předání oznámení s textem
  * zprávy ({@see TemplateNotice::queued()}; zakladatel 14. 12. 2026: „Oznámení po odeslání (Doporučeno)“).
  *
  * Dohoda a pojistky se berou z kontejneru až při volání: registr nástrojů žije celý běh workeru ({@see TurnTools})

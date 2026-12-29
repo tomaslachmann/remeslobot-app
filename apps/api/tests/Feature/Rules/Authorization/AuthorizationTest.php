@@ -29,14 +29,14 @@ use Tests\Support\Rules;
  * | Úkon | Dohody | Provedení | Informování | Důvody |
  * |---|---|---|---|---|
  * | úkon z brány o termínech | žádná | zeptá se | oznámení | žádné |
- * | úkon z brány o termínech | firma „dej vědět“ | povoleno | oznámení | dohoda firmy |
- * | úkon z brány o termínech | firma „sama“ | povoleno | oznámení (úkon z brány se oznamuje vždy) | dohoda firmy |
- * | zpráva, kterou Bára zahájila, o nabídce | firma „sama“ | povoleno | jen deník | dohoda firmy |
- * | úkon z brány o termínech | firma „dej vědět“, Novák „zeptej se“ | zeptá se | oznámení | dohoda Nováka |
- * | úkon s podpisem o penězích | nepodepsaná dohoda „dej vědět“ | zeptá se | oznámení | žádné |
+ * | úkon z brány o termínech | firma „jednej sama“ | povoleno | oznámení | dohoda firmy |
+ * | zpráva, kterou Bára zahájila, o nabídce | firma „jednej sama“ | povoleno | oznámení | dohoda firmy |
+ * | zpráva, kterou Bára zahájila, o nabídce | firma „jednej sama“ a „o zprávách, které píšeš sama, nedávej vědět“ | povoleno | jen deník | obě dohody |
+ * | úkon z brány o termínech | firma „jednej sama“, Novák „zeptej se“ | zeptá se | oznámení | dohoda Nováka |
+ * | úkon s podpisem o penězích | nepodepsaná dohoda „jednej sama“ | zeptá se | oznámení | žádné |
  * | zpráva, která už čeká (bez oblasti), o termínu (téma z kódu) | Novák: o penězích nepiš | povoleno: zákaz ji nedrží | | žádné |
  * | zahájená zpráva, téma označil model | Novák: o penězích nepiš | zakázáno | | zákaz Nováka |
- * | zahájená zpráva o nabídce | firma „sama“ o nabídkách, Novák: nepiš | zakázáno, přísnější vyhrává | jen deník | zákaz i dohoda firmy |
+ * | zahájená zpráva o nabídce | firma „jednej sama“ o nabídkách a „nedávej vědět“, Novák: nepiš | zakázáno, přísnější vyhrává | jen deník | zákaz i dohody firmy |
  * | zahájená zpráva o zakázce | zákaz na zakázce | zakázáno | | zákaz zakázky |
  * | zahájená zpráva kontaktní osobě | zákaz u kontaktní osoby | zakázáno | | zákaz s člověkem, kterému patří |
  * | odpověď zákazníkovi | Novák „odpovědi napřed ukaž“ | zeptá se | | dohoda Nováka |
@@ -52,10 +52,10 @@ function authorizationDecide(Company $company, Act $act): Decision
     return CompanyContext::run($company->id, fn (): Decision => app(Authorization::class)->decide($act));
 }
 
-/** @return list<array{string, string, ?string}> co dohoda říká, její věta a člověk */
+/** @return list<array{?string, string, ?string}> co dohoda říká, její věta a člověk */
 function authorizationReasons(Decision $decision): array
 {
-    return array_map(fn (Reason $reason): array => [$reason->says->name, $reason->rule->sentence, $reason->personId], $decision->reasons);
+    return array_map(fn (Reason $reason): array => [$reason->says?->name, $reason->rule->sentence, $reason->personId], $decision->reasons);
 }
 
 beforeEach(function () {
@@ -70,28 +70,29 @@ it('bez dohody se Bára zeptá a řemeslník se o úkonu dozví', function () {
         ->and($decision->allowed())->toBeFalse();
 });
 
-it('úkon z brány povolí dohoda o samostatnosti a jmenuje se v důvodech; oznamuje se i při „sama“', function (string $level, string $sentence) {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => 'appointments']);
+it('úkon z brány povolí dohoda o samostatnosti a jmenuje se v důvodech; řemeslník se o něm dozví', function () {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
     $decision = authorizationDecide($this->company, Act::ofArea('appointments', $this->novak));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, Inform::Alert])
-        ->and(authorizationReasons($decision))->toBe([['Allow', $sentence, $this->novak]]);
-})->with([
-    '„dej vědět“' => ['do_and_tell', 'Ve věcech o termínech jednej sama a dej vědět.'],
-    '„sama“' => ['alone', 'Ve věcech o termínech jednej sama.'],
-]);
+        ->and(authorizationReasons($decision))->toBe([['Allow', 'Ve věcech o termínech jednej sama.', $this->novak]]);
+});
 
-it('zprávu, kterou Bára zahájila sama, ztiší jen úroveň „sama“', function (string $level, Inform $inform) {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => 'quote_follow_ups']);
+it('samostatnost o informování nemluví: zprávu, kterou Bára zahájila sama, ztiší jen dohoda o komunikaci', function (?string $mode, Inform $inform) {
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']);
+    if ($mode !== null) {
+        Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => $mode, 'about' => 'quote_follow_ups', 'initiated_only' => true]);
+    }
 
     $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', null, false, $this->novak));
 
-    expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, $inform]);
-})->with(['„sama“' => ['alone', Inform::Log], '„dej vědět“' => ['do_and_tell', Inform::Alert]]);
+    expect([$decision->execution, $decision->inform])->toBe([Execution::Allow, $inform])
+        ->and(array_column(authorizationReasons($decision), 0))->toBe($mode === null ? ['Allow'] : ['Allow', null]);
+})->with(['jen „jednej sama“' => [null, Inform::Alert], 'k tomu „o zprávách, které píšeš sama, nedávej vědět“' => ['log', Inform::Log]]);
 
 it('konkrétnější „zeptej se“ u člověka přebije povolení firmy a důvod jmenuje jeho dohodu', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
     Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
     $other = People::create($this->company, 'Petr Dvořák', '+420601000002');
 
@@ -104,14 +105,14 @@ it('konkrétnější „zeptej se“ u člověka přebije povolení firmy a dův
 });
 
 it('úkon s podpisem nepovolí dohoda, kterou řemeslník nepodepsal', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
     expect(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak, needsSignedAgreement: true)))->toEqual(Decision::withoutAgreement())
         ->and(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak))->allowed())->toBeTrue();
 });
 
 it('brána: úkon s podpisem, který povolení smí nahradit, pustí jen podepsaná dohoda; bez firmy a bez oblasti nic', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
     $signed = new class implements GrantReplacesSignature, InAppointmentsArea
     {
         public function handle(ActionContext $context): array
@@ -149,13 +150,14 @@ it('zákaz „nikdy nezahajuj“ zakáže zahájenou zprávu svého tématu; té
 ]);
 
 it('zákaz a povolení se potkají: platí přísnější a důvody jmenují obě dohody', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'quote_follow_ups']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']);
+    Rules::agree($this->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'quote_follow_ups', 'initiated_only' => true]);
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
 
     $decision = authorizationDecide($this->company, Act::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
 
     expect([$decision->execution, $decision->inform])->toBe([Execution::Deny, Inform::Log])
-        ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'Allow'])
+        ->and(array_column(authorizationReasons($decision), 0))->toBe(['Deny', 'Allow', null])
         ->and($decision->reason(Execution::Deny)?->rule->kind)->toBe('never_initiate')
         ->and($decision->reason(Execution::Allow)?->rule->kind)->toBe('autonomy');
 });
@@ -229,7 +231,7 @@ it('odpověď zákazníkovi chce řemeslník nejdřív vidět jen podle dohody o
 it('každý druh mluví jen o svém úkonu: zákaz zpráv ani dohoda o odpovědích nerozhodují o úkonu z brány', function () {
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
     Rules::agree($this->company, 'customer_replies', 'person', $this->novak, Rules::COMPOSED, ['show_first' => true]);
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
 
     expect(array_column(authorizationReasons(authorizationDecide($this->company, Act::ofArea('appointments', $this->novak))), 0))->toBe(['Allow'])
         ->and(array_column(authorizationReasons(authorizationDecide($this->company, Act::reply($this->novak))), 0))->toBe(['RequireApproval'])

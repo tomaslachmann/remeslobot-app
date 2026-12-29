@@ -80,6 +80,16 @@ final class Rules
         return CompanyActions::run($company, $rule, actor: $actor ?? self::tradesman($company));
     }
 
+    /**
+     * Dohoda o komunikaci jen o zprávách, které Bára zákazníkům zahajuje sama (`initiated_only`), v oblasti `$area`
+     * (`null` = o všech) na rozsahu: `log` je ticho, které dřív nesla úroveň samostatnosti, `alert` výslovné „dávej
+     * vědět“, které při převodu dostaly ostatní dohody firmy (ADR 0051, Převod `alone`). Vrátí ID verze.
+     */
+    public static function agreeInitiatedNotify(Company $company, string $mode, ?string $area, string $scopeType = 'company', ?string $scopeId = null): string
+    {
+        return self::id(self::agree($company, 'notify', $scopeType, $scopeId, self::COMPOSED, ['mode' => $mode, 'initiated_only' => true, ...($area === null ? [] : ['about' => $area])]));
+    }
+
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
     public static function agreeSigned(Company $company, AgreeRule $rule): Result
     {

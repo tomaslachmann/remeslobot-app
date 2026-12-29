@@ -68,8 +68,8 @@ use Tests\Support\Rules;
  * | zpráva s odkazem k nabídce neodešla | nic neodejde, `NO_LINK` |
  * | šablona bez částky a platnosti | text bez nich; předmět e-mailu „Připomenutí nabídky“ |
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
- * | výchozí dohody jako po registraci / jen zprávy „sama“ | odejde a řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
- * | připomínání nabídek „sama“, i po dřívějším „u peněz se ptej“ | odejde, oznámení ne |
+ * | výchozí dohody jako po registraci / „nedávej vědět“ jen o zprávách vlastními slovy | odejde a řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
+ * | o nabídkách „nedávej vědět“ (zúžená dohoda o komunikaci), i po dřívějším „u peněz se ptej“ | odejde, oznámení ne |
  * | myšlení po odpovědi řemeslníka na kartu Hlídače k zakázce, i při „dej vědět“ | odejde, oznámení ne: řemeslník o tom ví |
  * | zákaz zahajovat o nabídkách / o penězích / o termínech | nic / nic / odejde |
  * | pád po zařazení připomenutí, před oznámením; obnovený tah | jedno připomenutí, jedno oznámení |
@@ -202,7 +202,8 @@ it('po nové verzi nabídky připomene verzi 2 s její částkou', function () {
 // Zakladatel 25. 12. 2026: „Cena staré verze není opora (Doporučeno)“.
 it('nad odeslanou verzí čeká novější neodeslaná: starou cenu nepřipomene sama ani na kartě, po zahození úpravy ano', function (string $level) {
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
-    QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => $level]);
+    // „Sama“ je výchozí dohoda; ať test počítá jen karty ke schválení, o připomenutí Bára nedává vědět.
+    $level === 'ask' ? QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']) : Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups');
     QuoteFollowUps::unsentRevision($this->company, $quote);
 
     $model = QuoteFollowUps::thought($this->company, $this->job, $quote);
@@ -217,7 +218,7 @@ it('nad odeslanou verzí čeká novější neodeslaná: starou cenu nepřipomene
 
     expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($level === 'ask' ? 0 : 1)
         ->and(QuoteFollowUps::cards($this->company))->toHaveCount($level === 'ask' ? 1 : 0);
-})->with(['dohoda „sama“' => ['alone'], 'dohoda „zeptej se“' => ['ask']]);
+})->with(['dohoda „sama“ a „nedávej vědět“' => ['act'], 'dohoda „zeptej se“' => ['ask']]);
 
 it('připomenutí čeká na ráno, řemeslník nabídku upraví a úpravu zase zahodí: ráno odejde', function () {
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
@@ -303,9 +304,11 @@ it('zákaz zahajovat: připomenutí drží zákaz o nabídkách i o penězích, 
     'termíny' => [['appointments' => true], 1],
 ]);
 
-it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, ledaže je „sama“', function (array $changes, bool $told) {
+it('připomenutí odejde samo a řemeslník se o něm dozví, ledaže dohoda o komunikaci v té oblasti říká „nedávej vědět“', function (?string $quiet, bool $told) {
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
-    QuoteFollowUps::agree($this->company, $this->agreed, $changes);
+    if ($quiet !== null) {
+        Rules::agreeInitiatedNotify($this->company, 'log', $quiet);
+    }
 
     QuoteFollowUps::thought($this->company, $this->job, $quote);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
@@ -314,9 +317,9 @@ it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, leda�
     expect($queued->body)->toEndWith(QuoteFollowUps::TEXT)
         ->and(QuoteFollowUps::cards($this->company))->toBe($told ? [['notice', $notice]] : []);
 })->with([
-    'výchozí dohody jako po registraci' => [[], true],
-    'nabídky „sama“' => [['quote_follow_ups' => 'alone'], false],
-    'jen zprávy „sama“: rozhoduje dohoda o připomínání nabídek' => [['messages' => 'alone'], true],
+    'výchozí dohody jako po registraci' => [null, true],
+    'o nabídkách „nedávej vědět“' => ['quote_follow_ups', false],
+    'jen o zprávách vlastními slovy „nedávej vědět“: rozhoduje oblast připomínání nabídek' => ['messages', true],
 ]);
 
 it('připomenutí po odpovědi řemeslníka na kartu Hlídače odejde bez oznámení: řemeslník o něm ví', function () {
@@ -338,7 +341,8 @@ it('„u peněz se ptej“ a potom „nabídky připomínej sama“: platí posl
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
     QuoteFollowUps::agree($this->company, $this->agreed, ['money' => 'ask']);
     Outbound::at('2026-11-23 10:05');
-    QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'alone']);
+    QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'act']);
+    Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups');
 
     QuoteFollowUps::thought($this->company, $this->job, $quote);
 

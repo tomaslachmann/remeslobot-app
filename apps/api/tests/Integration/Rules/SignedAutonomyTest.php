@@ -81,7 +81,7 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
     TradesmanTurns::ask($this->scene, 'Horákové dělej všechno sama.', [
         Reply::withToolCall(ProposeRuleTool::NAME, [
             'about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Horákové dělej všechno sama.',
-            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->scene->customerId), 'params' => ['level' => 'do_and_tell'],
+            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->scene->customerId), 'params' => ['level' => 'act'],
         ], id: 'call_rule'),
         Reply::withText('Potvrď mi to.'),
     ]);
@@ -92,7 +92,7 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
     Turns::drainEvents();
 
     expect($card->requires_signature)->toBeTrue()
-        ->and($card->payload['text'])->toContain('„Ve všem jednej sama a dej vědět.“ Platí pro: ')
+        ->and($card->payload['text'])->toContain('„Ve všem jednej sama.“ Platí pro: ')
         ->and([$unsigned->outcome, $unsigned->data['code'] ?? null])->toBe([Outcome::Rejected, 'signature_required'])
         ->and(autonomyInForce($this->scene))->toBe([]);
 
@@ -102,8 +102,8 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
 
     expect($signed->ok())->toBeTrue()
         ->and(autonomyInForce($this->scene))->toBe([[
-            'canonical_sentence' => 'Ve všem jednej sama a dej vědět.',
-            'level' => 'do_and_tell',
+            'canonical_sentence' => 'Ve všem jednej sama.',
+            'level' => 'act',
             'scope_id' => $this->scene->customerId,
             'signed_key_fingerprint' => hash('sha256', base64_decode($this->key->public)),
         ]])
@@ -113,13 +113,12 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
 it('podpis chce jen karta, která povoluje peníze', function (array $params, bool $signature) {
     expect(autonomyCard($this->scene, $params)->requires_signature)->toBe($signature);
 })->with([
-    'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], true],
-    'peníze: sama' => [['level' => 'alone', 'area' => 'money'], true],
-    've všem: sama' => [['level' => 'alone'], true],
+    'peníze: jedná sama' => [['level' => 'act', 'area' => 'money'], true],
+    've všem: sama' => [['level' => 'act'], true],
     'peníze: zeptej se' => [['level' => 'ask', 'area' => 'money'], false],
     've všem: zeptej se' => [['level' => 'ask'], false],
-    'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], false],
-    'zprávy: sama' => [['level' => 'alone', 'area' => 'messages'], false],
+    'termíny: jedná sama' => [['level' => 'act', 'area' => 'appointments'], false],
+    'zprávy: sama' => [['level' => 'act', 'area' => 'messages'], false],
 ]);
 
 it('co server nepozná, podpis chce: neznámá oblast i vstup, ze kterého dohoda nejde složit', function () {
@@ -128,7 +127,7 @@ it('co server nepozná, podpis chce: neznámá oblast i vstup, ze kterého dohod
 });
 
 it('tentýž podpis podruhé neprojde, ani na tutéž kartu, ani na jinou', function () {
-    $card = autonomyCard($this->scene, ['level' => 'do_and_tell', 'area' => 'money']);
+    $card = autonomyCard($this->scene, ['level' => 'act', 'area' => 'money']);
     $consent = consentOf($this, $card);
     expect(Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve'], $consent)->ok())->toBeTrue();
     Turns::drainEvents();
@@ -136,7 +135,7 @@ it('tentýž podpis podruhé neprojde, ani na tutéž kartu, ani na jinou', func
     $this->travelTo(Appointments::at('2026-11-09 10:05'));
     $granted = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('rule_versions')->value('id'));
     Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money'], supersedes: $granted));
-    $other = autonomyCard($this->scene, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    $other = autonomyCard($this->scene, ['level' => 'act', 'area' => 'appointments']);
 
     $again = Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve'], $consent);
     $elsewhere = Proposals::answer($this->scene->company, $this->scene->workerId, $other->id, ['decision' => 'approve'], new DeviceSignature($other->payload_hash, $consent->signature));
@@ -151,7 +150,7 @@ it('nepodepsaný zápis povolení peněz mimo kartu se odmítne a dřívější 
     $asks = $replaces ? Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money'])) : null;
     $this->travelTo(Appointments::at('2026-11-09 10:05'));
 
-    $result = CompanyActions::run($this->scene->company, new AgreeRule(AutonomyKind::NAME, 'company', null, '', 'sentence', ['level' => 'do_and_tell', 'area' => 'money'], supersedes: $asks), actor: Rules::tradesman($this->scene->company));
+    $result = CompanyActions::run($this->scene->company, new AgreeRule(AutonomyKind::NAME, 'company', null, '', 'sentence', ['level' => 'act', 'area' => 'money'], supersedes: $asks), actor: Rules::tradesman($this->scene->company));
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'signature_required'])
         ->and(array_column(autonomyInForce($this->scene), 'level'))->toBe($replaces ? ['ask'] : []);
@@ -160,7 +159,7 @@ it('nepodepsaný zápis povolení peněz mimo kartu se odmítne a dřívější 
 it('Bára si peníze nepovolí ani s platným podpisem řemeslníka', function () {
     $company = $this->scene->company;
     $approved = new ApprovedCommand($company->id, $this->scene->workerId, (string) Str::uuid7(), hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
-    $rule = new AgreeRule(AutonomyKind::NAME, 'company', null, '', 'sentence', ['level' => 'alone', 'area' => 'money']);
+    $rule = new AgreeRule(AutonomyKind::NAME, 'company', null, '', 'sentence', ['level' => 'act', 'area' => 'money']);
 
     $result = app(Actions::class)->run(Actor::assistantFor($company->id, $this->scene->workerId), AgreeSignedRule::fromApproved($approved, $rule), signature: $this->key->sign($approved->signedMessage()));
 
@@ -171,7 +170,7 @@ it('Bára si peníze nepovolí ani s platným podpisem řemeslníka', function (
 it('sloučení lidí nechá povolení peněz podepsané', function () {
     $company = $this->scene->company;
     $kept = People::create($company, 'Jana Horáková', '+420602000111');
-    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'money']));
+    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']));
     [$before] = autonomyInForce($this->scene);
     $this->travelTo(Appointments::at('2026-11-09 10:05'));
 

@@ -40,8 +40,8 @@ use Tests\Support\Rules;
  *
  * | Dohoda | Každá ze sedmi šablon |
  * |---|---|
- * | výchozí „o termínech jednej sama a dej vědět“ | odejde a řemeslník dostane jedno oznámení s textem zprávy |
- * | „o termínech jednej sama“ | odejde, oznámení ne |
+ * | výchozí „o termínech jednej sama“ | odejde a řemeslník dostane jedno oznámení s textem zprávy |
+ * | k tomu „o zprávách o termínech, které píšeš sama, mi nedávej vědět“ | odejde, oznámení ne |
  * | „u termínů se zeptej“ | jen karta s textem; po schválení odejde |
  * | „nezahajuj zprávy o termínech“ | nic: ani zpráva, ani karta |
  *
@@ -180,10 +180,10 @@ it('výchozí dohoda: šablona o termínu odejde bez ptaní a řemeslník dostan
         ->and(agreementDelivered($this->scene, $template))->toBe(OutboundStatus::Sent);
 })->with(appointmentTemplates());
 
-it('„o termínech jednej sama“: šablona odejde a oznámení řemeslník nedostane', function (string $template, Closure $prepare) {
+it('„o zprávách o termínech, které píšeš sama, mi nedávej vědět“: šablona odejde a oznámení řemeslník nedostane', function (string $template, Closure $prepare) {
     $appointment = $prepare($this->scene);
 
-    [, $cards] = agreementThought($this->scene, $template, $appointment, fn () => QuoteFollowUps::agree($this->scene->company, $this->agreed, ['appointments' => 'alone']));
+    [, $cards] = agreementThought($this->scene, $template, $appointment, fn () => Rules::agreeInitiatedNotify($this->scene->company, 'log', 'appointments'));
 
     expect($cards)->toBe([])
         ->and(agreementDelivered($this->scene, $template))->toBe(OutboundStatus::Sent);

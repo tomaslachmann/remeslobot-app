@@ -26,7 +26,7 @@ use Tests\Support\Rules;
  * | zákaz psát o podkladech pro účetní (`never_initiate`) | totéž | skládání řídí `activity`, ne zákaz zpráv | 3 (#2538) |
  * | „u podkladů se ptej“ (`autonomy` `ask`) | totéž: složí se a oznámí | složí se; poslání účetní na kartu (scénář 3) | 3 (#2538) |
  * | „O víkendu mi nepiš.“ (volná), v sobotu vznikne oznámení | telefon zabzučí | v pilotu stejně: volná dohoda s přiznáním; okno pro push po pilotu (scénáře 33, 42) | 5 (#2541) |
- * | „ve všem jednej sama“ (`alone`), vznikne oznámení, které není o zprávě zahájené Bárou | telefon zabzučí | stejně: převod `alone` ztiší jen zprávy zahájené Bárou (DRŽÍ) | 2 (#2537) |
+ * | ticho převedené z „ve všem jednej sama“ (`alone`; zúžené `notify` `log`), vznikne oznámení, které není o zprávě zahájené Bárou | telefon zabzučí | stejně: převod `alone` ztiší jen zprávy zahájené Bárou (DRŽÍ) | 2 (#2537) |
  */
 
 uses(CleanDatabase::class);
@@ -59,8 +59,8 @@ it('prvního ráno se balík pro účetní složí a oznámí, ať o něm řemes
     '„u podkladů se ptej“' => ['autonomy', Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']],
 ])->group('agreements-today');
 
-// Volná dohoda: DNES, okno pro push přinese až etapa 5 (#2541), v pilotu to DRŽÍ. `alone`: DRŽÍ i po etapě 2 (#2537).
-it('oznámení řemeslníkovi zabzučí v telefonu v sobotu večer i při dohodě „o víkendu mi nepiš“ a „ve všem jednej sama“', function (string $kind, string $sentence, array $params) {
+// Volná dohoda: DNES, okno pro push přinese až etapa 5 (#2541), v pilotu to DRŽÍ. Převedené `alone`: DRŽÍ i po etapě 2 (#2537).
+it('oznámení řemeslníkovi zabzučí v telefonu v sobotu večer i při dohodě „o víkendu mi nepiš“ a při tichu jen o zprávách zahájených Bárou', function (string $kind, string $sentence, array $params) {
     Queue::fake();
     Rules::id(Rules::agree($this->company, $kind, 'company', null, $sentence, $params));
     $this->travelTo(CarbonImmutable::parse('2026-10-24 19:30Z'));
@@ -71,5 +71,5 @@ it('oznámení řemeslníkovi zabzučí v telefonu v sobotu večer i při dohod�
     expect($phone->buzzed())->toBe(['Balík pro účetní za září je připravený.']);
 })->with([
     'volná dohoda o víkendu' => ['free', 'O víkendu mi nepiš.', []],
-    '„ve všem jednej sama“' => ['autonomy', Rules::COMPOSED, ['level' => 'alone']],
+    '„o zprávách, které zákazníkům píšeš sama, mi nedávej vědět“ (převedené `alone`)' => ['notify', Rules::COMPOSED, ['mode' => 'log', 'initiated_only' => true]],
 ])->group('agreements-kept');

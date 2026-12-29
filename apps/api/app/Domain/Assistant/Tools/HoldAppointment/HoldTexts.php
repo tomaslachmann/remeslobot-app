@@ -24,9 +24,16 @@ final readonly class HoldTexts
     /** Text pro model podle stavu termínu po podržení. */
     private const array STATE_TEXT = [
         // #1790: zákazník uslyší domluvu bez karty, tvrzení `accepted_time` ji ověří proti tomuto podržení.
-        'agreed' => 'Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno; čas řekni tvrzením accepted_time s appointment_id z tohoto výsledku.',
+        // `%s` říká, jestli se o tom řemeslník dozvěděl ({@see self::TOLD}).
+        'agreed' => 'Termín je domluvený%s. Zákazníkovi napiš, že je domluveno; čas řekni tvrzením accepted_time s appointment_id z tohoto výsledku.',
         'awaiting_tradesman' => 'Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at. Řemeslník ho potvrdí, navrhne jiný čas, nebo odmítne; nic, co na tom závisí, neslibuj.',
     ];
+
+    /**
+     * Dostal řemeslník o domluveném termínu zprávu? Když ji podle dohody o komunikaci nechce, nevznikne (#2537) a Bára
+     * to nesmí tvrdit. TODO(#746): text pro model bez evalu.
+     */
+    private const array TOLD = [true => ' a řemeslník dostal zprávu', false => ', řemeslník o tom podle dohody zprávu nedostal'];
 
     /**
      * Zpráva řemeslníkovi podle stavu termínu: věta parťáka v jeho rodě (žena, muž; `%s` je čas
@@ -73,15 +80,16 @@ final readonly class HoldTexts
 
     /**
      * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
+     * `$told` říká, jestli řemeslník o domluveném termínu dostal zprávu.
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
      * @param  list<TimeRange>  $parts  části podrženého termínu
      * @param  ?array{id: string, title: string}  $pickedJob
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null, bool $told = true): string
     {
         $state = self::state($hold);
-        $text = (self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."))
+        $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), self::TOLD[$told])
             .(self::collides($hold) ? self::COLLISION_TEXT : '');
 
         $expires = $hold->data['hold_expires_at'] ?? null;

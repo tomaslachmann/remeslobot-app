@@ -21,8 +21,8 @@ use App\Domain\Rules\Authorization\TypeAuthorization;
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
  * - Jinak platí nejkonkrétnější dohoda, která se tématu zprávy týká (zakladatel 25. 12. 2026:
  *   „Platí nejkonkrétnější dohoda“), a kde se dohody kříží, přísnější; rozhodují dohody na jednom místě ({@see TypeAuthorization}).
- * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
- *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
+ * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda o komunikaci říká jinak (ADR 0051).
+ *   Vlastní text odejde jen při „jednej sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
  * Čte z rozhodnutí jen samostatnost a informování. Zákaz („nikdy nezahajuj“) tu nerozhoduje: drží ho pojistka nástroje
  * před touhle otázkou a fronta, které znají zakázku zprávy a všechny dotčené lidi.

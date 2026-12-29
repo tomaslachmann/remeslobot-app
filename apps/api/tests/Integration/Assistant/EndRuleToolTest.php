@@ -66,7 +66,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“';
+const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“';
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -275,22 +275,22 @@ it('ID dohody jiné firmy: stejná odpověď jako neexistující dohoda, karta n
         ->and(endCards($this->scene))->toBe([]);
 });
 
-it('osobní dohodu převezme firemní „jednej sama a dej vědět“: karta i výsledek to řeknou', function () {
+it('osobní dohodu převezme firemní „jednej sama“: karta i výsledek to řeknou', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
     $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
 
     $model = endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
     [$card] = endCards($this->scene);
 
-    expect($card['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. Pak platí: „Ve věcech o termínech jednej sama a dej vědět.“')
+    expect($card['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. Pak platí: „Ve věcech o termínech jednej sama.“')
         ->and(endResults($model)[1])->toBe([CardInResults::said($card['payload']['text']), false]);
 });
 
 it('osobní dohodu převezme nejbližší obecnější vrstva: dohoda pro zákazníky před firemní', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
-    endAutonomy($this->scene, 'role', 'customer', 'alone', 'appointments');
+    endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
+    endAutonomy($this->scene, 'role', 'customer', 'act', 'appointments');
     $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
@@ -299,25 +299,25 @@ it('osobní dohodu převezme nejbližší obecnější vrstva: dohoda pro zákaz
 });
 
 it('firemní výchozí dohoda, nad kterou nic obecnějšího není: pak se Bára zeptá', function () {
-    $default = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    $default = endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'messages', 'default');
 
     endCall($this->scene, [[], ['rule_version_id' => $default]], 'Termíny mi už sama nepotvrzuj.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech jednej sama a dej vědět.“ Platí pro: celá firma. Pak se zeptám.');
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech jednej sama.“ Platí pro: celá firma. Pak se zeptám.');
 });
 
 it('končí dohoda o zprávách a potvrzení přijetí má vlastní: karta řekne, že ta platí dál', function () {
-    $messages = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'message_receipts', 'default');
+    $messages = endAutonomy($this->scene, 'company', null, 'act', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'message_receipts', 'default');
 
     endCall($this->scene, [[], ['rule_version_id' => $messages]], 'Zákazníkům už sama nepiš.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama a dej vědět.“ Jinak se zeptám.');
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama.“ Jinak se zeptám.');
 });
 
 it('končí „u peněz se ptej“ a na nabídky se ptá vlastní dohoda: karta řekne obě, zprávy o penězích pustí dohoda o zprávách', function () {
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'messages', 'default');
     $money = endAutonomy($this->scene, 'company', null, 'ask', 'money');
     endAutonomy($this->scene, 'company', null, 'ask', 'quote_follow_ups');
 
@@ -328,14 +328,14 @@ it('končí „u peněz se ptej“ a na nabídky se ptá vlastní dohoda: karta 
 
 it('osobní dohoda bez oblasti: převezmou ji firemní dohody oblastí, ve zbytku se Bára zeptá', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
-    endAutonomy($this->scene, 'company', null, 'alone', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'messages', 'default');
     $own = endAutonomy($this->scene, 'person', $novak, 'ask', null);
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na všechno neptej.');
 
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve všem se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. '
-        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
+        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ „Ve věcech o termínech jednej sama.“ Jinak se zeptám.');
 });
 
 it('okno zpráv: po ukončení platí výchozí okno z kódu, karta ho řekne větou dohody', function () {
@@ -348,7 +348,7 @@ it('okno zpráv: po ukončení platí výchozí okno z kódu, karta ho řekne v�
 });
 
 it('výpis řekne, která dohoda je výchozí a která vynucená', function () {
-    $default = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    $default = endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
     $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
 
     $model = endCall($this->scene, [[]]);
@@ -360,7 +360,7 @@ it('výpis řekne, která dohoda je výchozí a která vynucená', function () {
 
 it('končí dohoda skupiny a pro roli platí jiná: karta i výsledek řeknou, že u takového člena platí ta', function () {
     $regular = endAutonomy($this->scene, 'group', 'regular', 'ask', 'appointments');
-    endAutonomy($this->scene, 'role', 'customer', 'alone', 'appointments');
+    endAutonomy($this->scene, 'role', 'customer', 'act', 'appointments');
 
     $model = endCall($this->scene, [[], ['rule_version_id' => $regular]], 'Stálých se na termíny už neptej.');
     [$card] = endCards($this->scene);
@@ -372,7 +372,7 @@ it('končí dohoda skupiny a pro roli platí jiná: karta i výsledek řeknou, �
 
 it('dohoda skupiny bez jiné dohody pro roli nebo skupinu: věta o členech na kartě není', function () {
     $regular = endAutonomy($this->scene, 'group', 'regular', 'ask', 'appointments');
-    endAutonomy($this->scene, 'role', 'customer', 'alone', 'money');
+    endAutonomy($this->scene, 'role', 'customer', 'act', 'money');
 
     endCall($this->scene, [[], ['rule_version_id' => $regular]], 'Stálých se na termíny už neptej.');
 
@@ -382,7 +382,7 @@ it('dohoda skupiny bez jiné dohody pro roli nebo skupinu: věta o členech na k
 it('zákazník „mluvím jen já“: karta nic nepřevezme, brána mu jednat sama nedovolí', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
     Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($novak, ReplyMode::Silent)));
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'appointments', 'default');
     $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
@@ -401,15 +401,15 @@ it('končí „zeptej se“ v oblasti: karta řekne dohodu o zprávách, která 
 
     expect(endCards($this->scene)[0]['payload']['text'])->toEndWith("se nejdřív zeptej.“ Platí pro: celá firma.{$ends}");
 })->with([
-    'peníze, zprávy sama' => ['money', 'do_and_tell', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
-    'termíny, zprávy sama' => ['appointments', 'do_and_tell', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
+    'peníze, zprávy sama' => ['money', 'act', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
+    'termíny, zprávy sama' => ['appointments', 'act', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
     'peníze, bez dohody o zprávách' => ['money', null, ' Pak se zeptám.'],
     'peníze, i na zprávy se ptá' => ['money', 'ask', ' Pak se zeptám.'],
 ]);
 
 it('končí osobní „zeptej se“: obecnější „zeptej se“ zprávy drží dál, povolení je pustí a karta řekne obě dohody', function (string $company, string $ends) {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'messages', 'default');
     endAutonomy($this->scene, 'company', null, $company, 'appointments');
     $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
 
@@ -418,11 +418,11 @@ it('končí osobní „zeptej se“: obecnější „zeptej se“ zprávy drží
     expect(endCards($this->scene)[0]['payload']['text'])->toEndWith("+420 777 888 999. Pak platí: {$ends}");
 })->with([
     'firma se ptá' => ['ask', '„Ve věcech o termínech se nejdřív zeptej.“'],
-    'firma jedná sama' => ['do_and_tell', '„Ve věcech o termínech jednej sama a dej vědět.“ '.END_OWN_TEXTS],
+    'firma jedná sama' => ['act', '„Ve věcech o termínech jednej sama.“ '.END_OWN_TEXTS],
 ]);
 
 it('končí „zeptej se“ pro zákazníky a stálí mají vlastní dohodu o zprávách: karta řekne, že u nich platí ta', function () {
-    endAutonomy($this->scene, 'group', 'regular', 'alone', 'messages');
+    endAutonomy($this->scene, 'group', 'regular', 'act', 'messages');
     $asking = endAutonomy($this->scene, 'role', 'customer', 'ask', 'money');
 
     endCall($this->scene, [[], ['rule_version_id' => $asking]], 'Na peníze už se mě neptej.');
@@ -456,20 +456,20 @@ it('končí „nabídky připomínej“ pro stálé a zákazníci mají zákaz o
 });
 
 it('končí samostatnost v připomínání nabídek: převezme ji dohoda o penězích, karta ji řekne', function () {
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'money');
-    $own = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'quote_follow_ups', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'money');
+    $own = endAutonomy($this->scene, 'company', null, 'act', 'quote_follow_ups', 'default');
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'Na nabídky se mě zase ptej.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“');
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.“');
 });
 
 it('končí „u peněz se ptej“ u Nováka: karta řekne, že připomínat nabídky mu Bára zase začne sama', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
-    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'quote_follow_ups', 'default');
+    endAutonomy($this->scene, 'company', null, 'act', 'quote_follow_ups', 'default');
     $asking = endAutonomy($this->scene, 'person', $novak, 'ask', 'money');
 
     endCall($this->scene, [[], ['rule_version_id' => $asking]], 'U Nováka už se mě na peníze neptej.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('+420 777 888 999. Pak platí: „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Jinak se zeptám.');
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('+420 777 888 999. Pak platí: „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.“ Jinak se zeptám.');
 });

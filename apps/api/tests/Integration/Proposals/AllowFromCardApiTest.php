@@ -188,8 +188,8 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
     $rules = allowRules($this);
     expect($rules)->toHaveCount(1)
         ->and($rules[0])->scopeType->toBe('person')->scopeId->toBe($this->scene->customerId)->origin->toBe(RuleOrigin::Proposal)->originRef->toBe($card)
-        ->and($rules[0]->params)->toBe(['level' => 'do_and_tell', 'topic' => 'appointments'])
-        ->and($rules[0]->sentence)->toBe('Ve věcech o termínech jednej sama a dej vědět.')
+        ->and($rules[0]->params)->toBe(['level' => 'act', 'topic' => 'appointments'])
+        ->and($rules[0]->sentence)->toBe('Ve věcech o termínech jednej sama.')
         ->and(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed);
 
     $this->travel(1)->minutes();
@@ -234,7 +234,7 @@ it('dohodu „zeptej se“ v téže oblasti povolení nahradí', function (strin
 
     allowAnswer($this, $card, ['option' => 'confirm', 'allow' => ['area' => 'appointments', 'for' => $for]])->assertOk();
 
-    expect(array_map(fn (RuleInEffect $rule) => $rule->params['level'], allowRules($this)))->toBe(['do_and_tell']);
+    expect(array_map(fn (RuleInEffect $rule) => $rule->params['level'], allowRules($this)))->toBe(['act']);
 })->with(['firma' => ['everyone', false], 'zákazník' => ['customer', true]]);
 
 it('povolení projde i vedle dohody firmy „ve všem se zeptej“', function () {
@@ -256,25 +256,25 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     'zpráva bez tématu' => [fn () => null, null, ['customer', 'everyone']],
     'firma „zeptej se“' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'messages', ['customer', 'everyone']],
     '„zeptej se“ jen u toho zákazníka' => [fn ($test) => allowAgreed($test, 'ask', 'messages', $test->scene->customerId), 'messages', ['customer']],
-    'už povoleno' => [fn ($test) => allowAgreed($test, 'do_and_tell', 'messages'), 'messages', []],
+    'už povoleno' => [fn ($test) => allowAgreed($test, 'act', 'messages'), 'messages', []],
     '„zeptej se“ v tématu zprávy' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'appointments', []],
     '„zeptej se“ v širší oblasti tématu' => [fn ($test) => allowAgreed($test, 'ask', 'money'), 'quote_follow_ups', []],
     '„zeptej se“ v širší oblasti a potom povolení v tématu' => [function ($test): void {
         allowAgreed($test, 'ask', 'money');
-        allowAgreed($test, 'do_and_tell', 'quote_follow_ups');
+        allowAgreed($test, 'act', 'quote_follow_ups');
     }, 'quote_follow_ups', ['customer', 'everyone']],
     // Potvrzení přijetí patří do zpráv (#56): dohodu o zprávách povolení nahradí. Vlastní „zeptej se“ potvrzení by ukončilo,
     // jeho karta ho proto nenabídne: vzala by řemeslníkovi dohodu, podle které se právě ptá.
     'firma „zeptej se“ o zprávách, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'message_receipts', ['customer', 'everyone']],
     '„zeptej se“ v tématu uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'message_receipts'), 'message_receipts', []],
-    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
+    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
     've všem „zeptej se“, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', null), 'message_receipts', ['customer', 'everyone']],
     // Povolení zpráv „ve všem se zeptej“ u peněz ani termínů nezruší, Bára by se ptala dál (review #2429 kolo 4 S2).
     've všem „zeptej se“, zpráva o penězích' => [fn ($test) => allowAgreed($test, 'ask', null), 'money', []],
     've všem „zeptej se“, zpráva o termínu' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', []],
     've všem „zeptej se“, zpráva o ostatním' => [fn ($test) => allowAgreed($test, 'ask', null), 'messages', ['customer', 'everyone']],
     'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
-        allowAgreed($test, 'do_and_tell', 'appointments');
+        allowAgreed($test, 'act', 'appointments');
         allowAgreed($test, 'ask', 'messages');
     }, 'appointments', ['customer', 'everyone']],
     'zprávy i téma mimo ně „zeptej se“' => [function ($test): void {
@@ -297,7 +297,7 @@ it('volba řekne dohodu, kterou povolení ukončí, a bez ní se nezapíše nic'
     allowNothingWritten($this, $card, rules: 2);
 
     allowAnswer($this, $card, ['decision' => 'approve', 'allow' => $told])->assertOk();
-    expect(array_map(fn (RuleInEffect $rule) => $rule->params, allowRules($this)))->toBe([['level' => 'do_and_tell', 'topic' => 'messages']]);
+    expect(array_map(fn (RuleInEffect $rule) => $rule->params, allowRules($this)))->toBe([['level' => 'act', 'topic' => 'messages']]);
 });
 
 it('karta bez zákazníka nabídne jen povolení pro všechny a povolení pro zákazníka odmítne', function () {

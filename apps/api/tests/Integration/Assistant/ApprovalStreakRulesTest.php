@@ -85,7 +85,7 @@ it('schválení starší než změna dohody jednoho zákazníka řadu firmy neut
     AreaStepCards::decided($company, $this->scene->workerId, $this->room, 'money', ['approve'], $other->customerId);
     // Dohoda jen pro zákazníka scény, nastavená a zrušená před víc než měsícem.
     TimeTravel::to($this, '2026-11-10 12:00:00');
-    $agreed = Rules::id(Rules::agree($company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'money']));
+    $agreed = Rules::id(Rules::agree($company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'money']));
     $this->travel(1)->minutes();
     CompanyActions::run($company, new EndRule($agreed), actor: $this->scene->tradesman());
     TimeTravel::to($this, '2026-12-15 18:00:00');

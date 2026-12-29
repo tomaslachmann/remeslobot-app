@@ -43,8 +43,8 @@ function modelPermissionsAgreed(Company $company): void
         Rules::id(Rules::agree($company, $kind, 'company', null, Rules::COMPOSED, $params));
     };
     $agree('autonomy', ['level' => 'ask']);
-    $agree('autonomy', ['level' => 'do_and_tell', 'area' => 'appointments']);
-    $agree('autonomy', ['level' => 'alone', 'area' => 'quote_follow_ups']);
+    $agree('autonomy', ['level' => 'act', 'area' => 'appointments']);
+    $agree('autonomy', ['level' => 'act', 'area' => 'quote_follow_ups']);
     $agree('never_initiate', ['forbids' => true, 'topic' => 'money']);
     $agree('never_initiate', ['forbids' => false, 'topic' => 'quote_follow_ups']);
     $agree('autonomy', ['level' => 'ask', 'area' => 'accountant_pack']);
@@ -80,8 +80,8 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
 
     foreach ([$tradesman, $dossier] as $facts) {
         expect($facts['autonomy'])->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell'],
-            ['area' => 'quote_follow_ups', 'level' => 'alone'],
+            ['area' => 'appointments', 'level' => 'act'],
+            ['area' => 'quote_follow_ups', 'level' => 'act'],
         ])->and($facts['never_initiate'])->toBe(['money']);
     }
     modelPermissionsWithoutAsk(modelPermissionsText($prompt));
@@ -92,7 +92,7 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
 
 it('oblast pod zákazem je v tahu řemeslníka i ve složce myšlení jen mezi zákazy, ne i mezi povoleními', function () {
     $scene = Appointments::scene();
-    foreach (['appointments' => 'do_and_tell', 'quote_follow_ups' => 'alone'] as $area => $level) {
+    foreach (['appointments' => 'act', 'quote_follow_ups' => 'act'] as $area => $level) {
         Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area]));
     }
     Rules::id(Rules::agree($scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
@@ -101,7 +101,7 @@ it('oblast pod zákazem je v tahu řemeslníka i ve složce myšlení jen mezi z
     $tradesman = json_decode((string) strtok(strstr($prompt->system, '{"known_so_far":') ?: '', "\n"), true, flags: JSON_THROW_ON_ERROR);
 
     foreach ([$tradesman, Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)] as $facts) {
-        expect($facts['autonomy'])->toBe([['area' => 'appointments', 'level' => 'do_and_tell']])
+        expect($facts['autonomy'])->toBe([['area' => 'appointments', 'level' => 'act']])
             ->and($facts['never_initiate'])->toBe(['money', 'quote_follow_ups']);
     }
 });

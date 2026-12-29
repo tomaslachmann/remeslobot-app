@@ -92,7 +92,7 @@ it('faktura vystavená dohodou: ve zprávě není volný text a po výmazu v ní
     $draft = Issuing::draft($company, [Issuing::freeRow()]);
     $card = Proposals::approval($company, CreditNotes::room($company, $draft), ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($company, $draft)], text: null);
     $hash = Proposals::load($company, $card)->payload_hash;
-    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'money']));
+    Rules::id(Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'money']));
 
     $answered = CompanyActions::run($company, new AnswerCardByAgreement($card, awaitedInTurn: true), actor: Actor::assistantFor($company->id, $tradesman));
     expect($answered->ok())->toBeTrue((string) $answered->reason);

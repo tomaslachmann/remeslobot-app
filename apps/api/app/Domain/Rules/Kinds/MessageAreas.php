@@ -23,6 +23,18 @@ interface MessageAreas
     public function autonomyAbout(string $name): ?string;
 
     /**
+     * O čem je dohoda o komunikaci v oblasti `$name` (začátek její věty malým písmenem a popis pro model: „o termínech“),
+     * nebo `null`, když oblast není. Většinou totéž co {@see about()}; oblast, které to nesedí, řekne vlastní tvar (#2537).
+     */
+    public function notifyAbout(string $name): ?string;
+
+    /**
+     * Začátek věty dohody o komunikaci zúžené na zprávy, které parťák v oblasti `$name` zahajuje sám, malým písmenem až
+     * po sloveso („o zprávách o termínech, které zákazníkům píšeš“), nebo `null`, když oblast není (#2537).
+     */
+    public function notifyInitiatedAbout(string $name): ?string;
+
+    /**
      * Výčet oblastí `$names` s tím, o čem je dohoda o samostatnosti v nich, pro model: „appointments = věci o termínech, …“.
      *
      * @param  list<string>  $names

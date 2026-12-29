@@ -53,8 +53,8 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | firma s výchozími dohodami (jako po registraci) | zpráva odejde a řemeslník dostane oznámení s jejím textem |
- * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“ |
- * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
+ * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ |
+ * | k dohodě o zprávách dohoda o komunikaci „nedávej vědět“ | zpráva odejde bez oznámení |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní, nebo ji zrušila), i zpráva o termínu, u kterých jedná sama | karta stejně |
  * | zpráva o penězích, „ve všem se zeptej“ a potom „zprávy piš sama“ | karta |
@@ -179,8 +179,9 @@ it('firma s výchozími dohodami jako po registraci: Hlídač napíše zákazní
         ->and(Outbound::proposals($this->company)[0]->subject_id)->toBe($this->customer['room']);
 });
 
-it('dohoda o zprávách „sama“: zpráva odejde a oznámení nevznikne', function () {
-    agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'alone');
+it('k dohodě o zprávách „o zprávách, které píšeš sama, mi nedávej vědět“: zpráva odejde a oznámení nevznikne', function () {
+    agreedOwnTextDefaults($this->company);
+    Rules::agreeInitiatedNotify($this->company, 'log', 'messages');
 
     agreedOwnTextThought($this->company, $this->customer['room']);
 
@@ -219,7 +220,7 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
         Outbound::at('2026-11-09 10:01');
         Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
         Outbound::at('2026-11-09 10:02');
-        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
     }, 'money'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
@@ -229,7 +230,7 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
     }, 'money'],
     'zpráva o penězích, peníze „sama“, zprávy „zeptej se“' => [function (Company $company): void {
         agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask');
-        agreedOwnTextMoney($company, 'alone');
+        agreedOwnTextMoney($company, 'act');
     }, 'money'],
 ]);
 
@@ -238,7 +239,9 @@ it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o 
     $defaults = agreedOwnTextDefaults($this->company);
     $wider === 'money' ? agreedOwnTextMoney($this->company, 'ask') : agreedOwnTextLevel($this->company, $defaults, $wider, 'ask');
     Outbound::at('2026-11-09 10:02');
-    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => $topic]));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => $topic]));
+    // Ticho, které dřív nesla úroveň `alone`, nese po převodu zúžená dohoda o komunikaci v téže oblasti (ADR 0051).
+    Rules::agreeInitiatedNotify($this->company, 'log', $topic);
 
     agreedOwnTextThought($this->company, $this->customer['room'], $topic);
 
@@ -366,5 +369,5 @@ it('témata zprávy mají pro psaní i kontrolu jeden výčet, i s užšími obl
 it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy a potvrzení přijetí, ne „věci o ostatním“', function () {
     $id = agreedOwnTextDefaults($this->company)['messages'];
 
-    expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.');
+    expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.');
 });

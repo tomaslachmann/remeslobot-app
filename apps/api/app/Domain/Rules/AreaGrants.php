@@ -49,7 +49,7 @@ interface AreaGrants
     public function ends(string $area, string $for, ?string $personId): array;
 
     /**
-     * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama a dej vědět“), s odkazem na kartu `$proposalId`; dohodu
+     * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama“), s odkazem na kartu `$proposalId`; dohodu
      * o téže oblasti na stejném rozsahu nahradí. Jen pro to, co vrátilo {@see self::offered()}.
      */
     public function agreement(string $area, string $for, ?string $personId, string $proposalId): AgreeRule;

@@ -10,7 +10,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
 
 /**
  * Úzká oblast: potvrzení, že Bára zprávu od zákazníka předala (šablona `receipt_confirmation` z myšlení, #56). Zakladatel
- * 25. 12. 2026: „vsechny akce jsou rizene dohodou“; vlastní oblast s výchozí „jednej sama a dej vědět“: „Ano, takto
+ * 25. 12. 2026: „vsechny akce jsou rizene dohodou“; vlastní oblast s výchozí „jednej sama“: „Ano, takto
  * (Doporučeno)“. Bez dohody vznikne karta jako v každé oblasti.
  *
  * Je uvnitř zpráv ({@see NarrowsArea}): co řemeslník řekne o zprávách, platí i pro potvrzení přijetí, dokud pro ně neřekne

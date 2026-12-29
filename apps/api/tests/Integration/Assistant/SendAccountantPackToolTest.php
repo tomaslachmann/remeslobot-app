@@ -130,7 +130,7 @@ it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde 
 it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu vyřídí dohoda', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
 
     [$text, $error] = ($this->say)();
 
@@ -150,18 +150,18 @@ it('co dohoda nepovolí, na to se Bára zeptá', function (Closure $agreements) 
     expect(($this->statuses)())->toBe([ProposalStatus::Pending])
         ->and(($this->emails)())->toBe([]);
 })->with([
-    'dohoda jen o zprávách zákazníkům' => [fn ($test) => ($test->agree)('do_and_tell', 'messages')],
+    'dohoda jen o zprávách zákazníkům' => [fn ($test) => ($test->agree)('act', 'messages')],
     '„na podklady se mě vždycky zeptej“' => [fn ($test) => ($test->agree)('ask')],
     'firma sama, u téhle účetní „zeptej se“' => [function ($test, string $accountant) {
-        ($test->agree)('do_and_tell');
+        ($test->agree)('act');
         ($test->agree)('ask', scope: 'person', id: $accountant);
     }],
     'firma sama, téhle účetní „nikdy sama nepiš“' => [function ($test, string $accountant) {
-        ($test->agree)('do_and_tell');
+        ($test->agree)('act');
         expect(Rules::agree($test->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
     }],
     'firma sama, s účetní „mluvím jen já“' => [function ($test, string $accountant) {
-        ($test->agree)('do_and_tell');
+        ($test->agree)('act');
         Outbound::silent($test->company, $accountant);
     }],
 ]);
@@ -186,7 +186,7 @@ it('balík, který ještě není, se začne připravovat jednou a hotový jde po
 it('balík, který už odešel, se podruhé nepošle; na výslovné přání se sestaví nový', function () {
     AccountantPacks::accountant($this->company);
     $sent = AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
 
     $again = ($this->say)();
@@ -207,7 +207,7 @@ it('balík, který už odešel, se podruhé nepošle; na výslovné přání se 
 it('odeslaný celý balík, kterému už odkaz vypršel, se sám od sebe znovu nesestaví', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
     expect(($this->emails)())->toHaveCount(1);
 
@@ -223,7 +223,7 @@ it('odeslaný celý balík, kterému už odkaz vypršel, se sám od sebe znovu n
 it('„udělej mi balík“, který už účetní odešel, řekne kdy a z kdy je; nový vznikne jen na výslovné přání', function (string $later) {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
     $made = 'v úterý 3. listopadu v 10:00';
 
@@ -243,7 +243,7 @@ it('„udělej mi balík“, který už účetní odešel, řekne kdy a z kdy je
 it('odeslaný balík z běžícího měsíce řekne, že je z doby před koncem měsíce; nový se připraví, až když něco přibylo', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company, '2026-11-01');
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)(['month' => '2026-11']);
     ($this->emails)();
     $this->day = '2026-12-01';
@@ -265,7 +265,7 @@ it('odeslaný balík z běžícího měsíce řekne, že je z doby před koncem 
 it('balík, jehož e-mail řemeslník vrátil, účetní neodešel: Bára ho dál nabídne', function () {
     AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
     CompanyActions::run($this->company, new RunStatement("update room_messages set status = 'undone' where link_ref = ?", [$export]));
 
@@ -275,7 +275,7 @@ it('balík, jehož e-mail řemeslník vrátil, účetní neodešel: Bára ho dá
 it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posílá sama', function (bool $alone) {
     AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
-    $alone && ($this->agree)('do_and_tell');
+    $alone && ($this->agree)('act');
     // Dvě věci chybí, ale zapsaná je u záznamu jen jedna: druhá je z části, která se nesložila.
     foreach (["update company_export_items set missing = '[\"datum\", \"fotka\"]' where export_id = ?", 'update company_exports set missing = 2 where id = ?'] as $damage) {
         CompanyActions::run($this->company, new RunStatement($damage, [$export]));
@@ -291,7 +291,7 @@ it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posí
 it('balík za běžící měsíc to řekne; když po odeslání něco přibylo, místo „už odešly“ se sestaví nový a řekne, že nahrazuje odeslané', function (string $later) {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company, '2026-11-01');
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     $november = ['month' => '2026-11'];
 
     expect(($this->say)($november))->toBe([CardByAgreement::REPORTED.' '.PackClaim::BEFORE_MONTH_END, false])
@@ -333,7 +333,7 @@ it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta s
 it('starší měsíc, který neodešel, Bára připomene u novějšího a prošlý na pokyn připraví znovu', function (bool $alone) {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    $alone && ($this->agree)('do_and_tell');
+    $alone && ($this->agree)('act');
     $this->day = '2026-12-01';
     ($this->at)($this->minute);
     AccountantPacks::ready($this->company, '2026-11-01');
@@ -350,7 +350,7 @@ it('starší měsíc, který neodešel, Bára připomene u novějšího a prošl
 it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
     $accountant = AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
     expect(($this->statuses)())->toBe([ProposalStatus::Answered])
         ->and(Rules::agree($this->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue()
@@ -377,7 +377,7 @@ it('podklady se od přípravy změnily: karta starého balíku se stáhne, sesta
 it('odeslaný balík se kvůli nákladu, který přibyl potom, sám znovu nesestaví', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
-    ($this->agree)('do_and_tell');
+    ($this->agree)('act');
     ($this->say)();
     AccountantPacks::cost($this->company);
 

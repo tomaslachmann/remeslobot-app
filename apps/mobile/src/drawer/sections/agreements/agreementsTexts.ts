@@ -7,7 +7,7 @@ const aloneCapital = assistantSays('Sama', 'Sám');
 const learned = assistantSays('naučila', 'naučil');
 
 /**
- * Texty přihrádky Dohody (#295, návrh 33a, 33b). Úvod, nadpisy oddílů, úrovně samostatnosti, „Řekni
+ * Texty přihrádky Dohody (#295, návrh 33a, 33b). Úvod, nadpisy oddílů, „Řekni
  * „tohle zapomeň“…“, věty pevných hranic a „Tyhle nejdou vypnout.“ jsou z návrhu 33; „Na všechno se ptám“
  * a „Změnit“ z ticketu (zakladatel 25. 11. 2026). Hranice o penězích a o slevě, stornu a faktuře: zakladatel 22. 12. 2026 (#1617). Ostatní znění jsou volby agenta, ke kontrole zakladatelem.
  * Jméno parťáka v pádě a rod sloves o něm jsou z API (#457, `useAssistant`).
@@ -22,7 +22,8 @@ export const agreementsTexts = {
     title: (assistant: Assistant) => `Co smí ${assistant.name} ${assistantAlone(assistant)}`,
     empty: (assistant: Assistant) => ({ title: 'Na všechno se ptám', message: `Až mi řekneš, co smím dělat ${assistantAlone(assistant)}, uvidíš to tady.` }),
     areas: autonomyAreas,
-    levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone: assistantAlone } as Readonly<Record<string, string | ByAssistant>>,
+    /** Dvě úrovně (ADR 0051, #2537); znění zakladatel 27. 12. 2026: „Ano (Recommended)“. Rod podle parťáka. */
+    levels: { ask: 'Zeptej se mě', act: assistantSays('Jednej sama', 'Jednej sám') } as Readonly<Record<string, string | ByAssistant>>,
     /** Úroveň, která dnes nic nepovolí (`allows: false`): v oblasti zatím žádný úkon samostatnost nemá. */
     notYet: 'zatím se stejně zeptá',
   },

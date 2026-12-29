@@ -96,7 +96,7 @@ it('„co smíš sama?“: výpis nese dohody o samostatnosti od nejnovější; 
     $scene = Appointments::scene();
     expect(agreementsListed($scene)->count)->toBe(0);
 
-    $messages = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    $messages = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
     $this->travelTo(Appointments::at('2026-11-04 10:00'));
     $money = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']));
 
@@ -244,7 +244,7 @@ it('firma „ptá se“ a Novák „sama“ u téže oblasti: výpis nese obě, 
     $this->travelTo(Appointments::at('2026-11-04 09:00'));
     $scene = Appointments::scene();
     $firm = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']));
-    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money']));
+    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']));
 
     $rows = collect(agreementsListed($scene, ['person_id' => $scene->customerId])->items)->keyBy(fn (RecordRow $row) => $row->address->id);
 
@@ -279,8 +279,8 @@ it('person_id sloučeného člověka: dohody toho, do koho byl sloučen', functi
 
 it('zákazník „mluvím jen já“: výpis dá dohody firmy a jeho (brána z nich nepovolí nic, řádky jen říkají, co je zapsáno)', function () {
     $scene = Appointments::scene();
-    $firm = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
-    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    $firm = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
+    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
     CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
 
     expect(agreementIds(agreementsListed($scene, ['person_id' => $scene->customerId])))->toEqualCanonicalizing([$firm, $mine]);

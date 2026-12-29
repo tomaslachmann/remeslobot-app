@@ -22,6 +22,8 @@ use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateJudge;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\Notify\NotifyJudge;
+use App\Domain\Rules\Kinds\Notify\NotifyKind;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
@@ -56,12 +58,12 @@ final class RulesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, WeekendRemindersKind::class, ToneKind::class, FreeKind::class], self::KINDS);
+        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, NotifyKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, WeekendRemindersKind::class, ToneKind::class, FreeKind::class], self::KINDS);
         $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
 
         RuleKinds::bind($this->app, self::KINDS);
         // Druhy, které rozhodují o úkonech (ADR 0051): jedno místo se jich zeptá a složí, co řekly.
-        $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
+        $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, NotifyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
         $this->app->when(Authorization::class)->needs('$judges')->giveTagged(self::JUDGES);
         $this->app->bind(AreaPermissions::class, TypeAuthorization::class);
         $this->app->bind(AreaGrants::class, AutonomyRules::class);

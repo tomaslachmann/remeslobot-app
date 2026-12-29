@@ -257,6 +257,7 @@ it('„odpovídej rovnou“ nic nemění jen tam, kde „napřed ukaž“ neplat
 ]);
 
 it('zpráva na pokyn řemeslníka odejde bez karty, ať dohoda vznikla před ní, nebo až když čeká ve frontě', function (bool $before) {
+    Rules::messagesDefault($this->company);
     $jana = WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
     if ($before) {
         repliesShownFirst($this, true);

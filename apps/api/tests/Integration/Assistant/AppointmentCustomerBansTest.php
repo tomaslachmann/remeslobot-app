@@ -226,7 +226,7 @@ it('zákaz od řemeslníka u zrušení: nejdřív jen schválení zrušení bez 
         ->and(bansCardsAndSent($this))->toBe([2, 0]);
 })->with('tradesman bans');
 
-it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další write_customer témuž zákazníkovi zákaz dál odmítne', function (Closure $ban, string $reason) {
+it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další write_customer témuž zákazníkovi hned neodejde', function (Closure $ban, string $reason) {
     $notice = bansCancelled($this, $ban);
 
     bansSays($this, $notice, 'Ano, napiš mu.', 'approve');
@@ -245,7 +245,10 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
         Reply::withText('Nepíšu mu.'),
     ]);
 
-    expect(ReplyTurns::results($model))->toBe([[$reason, true]])
+    [[$text, $isError]] = ReplyTurns::results($model);
+    // Na pokyn proti vlastní dohodě se zeptá karta (#2537); zákazník první zprávu ještě nedostal, takže Bára nejdřív dostane větu o představení.
+    expect($isError)->toBeTrue()
+        ->and($text)->toStartWith($reason === CustomerBans::NEVER ? 'Nic neodešlo: zprávu zákazníkovi' : $reason)
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
 

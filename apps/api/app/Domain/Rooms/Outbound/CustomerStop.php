@@ -19,6 +19,7 @@ use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
+use App\Domain\Rules\RuleTarget;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -60,6 +61,8 @@ final readonly class CustomerStop
         public ?string $sentence = null,
         /** Čí zákaz to je: člověk místnosti, nebo někdo z `$also`; `null` u místnosti bez člověka. */
         public ?string $personId = null,
+        /** Zákaz platí jen pro něco, čeho se zpráva týkat může, ale neví se to ({@see RuleTarget::$possible}: jedna ze zakázek zákazníka). */
+        public bool $possible = false,
     ) {}
 
     /**
@@ -268,7 +271,7 @@ final readonly class CustomerStop
 
     private static function forbids(Reason $ban): self
     {
-        return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$ban->rule->sentence}", $ban->rule->sentence, self::owner($ban));
+        return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$ban->rule->sentence}", $ban->rule->sentence, self::owner($ban), $ban->target->possible);
     }
 
     /** Čí dohoda to je: člověk, o jehož cíli dohoda mluví (u zakázky její zákazník); `null` u zprávy bez člověka. */

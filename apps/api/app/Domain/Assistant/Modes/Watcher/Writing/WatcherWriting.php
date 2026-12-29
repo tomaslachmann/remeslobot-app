@@ -96,6 +96,12 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->initiating($run->turn, $target['room_id'], null, $target['job_id'], $topic);
     }
 
+    /** Zamyšlení je vlastní iniciativa Báry: zákaz v něm nikdo nepustí. */
+    public function liftable(ToolRun $run, array $target): null
+    {
+        return null;
+    }
+
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
     public function openingInContext(): bool
     {

@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -66,13 +67,13 @@ final readonly class WaitingOwnText
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
-     * zpráva; `null`, když smí. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
+     * zpráva; `null`, když smí. Dohodu `$ban`, na jejíž puštění se zeptá karta, tady neodmítá. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string}  $target
      */
-    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?ToolOutcome
+    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic, ?LiftableBan $ban = null): ?ToolOutcome
     {
-        $refusal = $writing->refusal($call, $run, $target, $topic);
+        $refusal = $ban === null ? $writing->refusal($call, $run, $target, $topic) : null;
 
         return $refusal === null
             ? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id'])

@@ -26,6 +26,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
+use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -59,6 +61,7 @@ use Tests\Support\Rules;
  * | „ne, zavolám sám“ | nic neodejde, nic dalšího se nezruší |
  * | zrušení × zákaz kontaktu (vyžádal si ho zákazník; i spolu s „mluvím jen já“ i když přijde až po otázce) | zpráva neodejde nikdy, otázka nevznikne |
  * | „ano“ s „Ráno v …“, v noci zákaz kontaktu / nic nového | ráno se stáhne s `contact_refused` / odejde i přes zákaz řemeslníka |
+ * | „ano“ s „Ráno v …“, v noci další vlastní zákaz (firma, zakázka termínu; scénář 44, #2537) | ráno neodejde a řemeslník to ví hned při jeho zadání: „ano“ pustilo jen zákazy, které tehdy platily |
  * | „ano“ po začátku zrušeného termínu; termín jiného zákazníka | zpráva neodejde |
  * | „Ráno v 8:00“ × zrušený termín v 7:00 / 8:00 / 9:00 | nenabídne se a odpověď ji odmítne / totéž / nabídne se a projde |
  * | otázku na zprávu založit nejde | zrušení se vrátí, termín platí |
@@ -406,6 +409,24 @@ it('„ano“ s „Ráno v …“: zákaz řemeslníka zprávu ráno nezastaví,
     expect([$message->status, $message->status_reason])->toBe($refused ? [OutboundStatus::Withdrawn, ClaimMessage::CONTACT_REFUSED] : [OutboundStatus::Sent, null])
         ->and($message->body)->toContain('bohužel nestihne, termín ruší.');
 })->with('tradesman bans')->with(['bez zákazu kontaktu' => [false], 'v noci zákaz kontaktu' => [true]]);
+
+it('„ano“ s „Ráno v …“, v noci další vlastní zákaz: zprávu stáhne pod sebou a řemeslník to ví hned (scénář 44, #2537)', function (Closure $ban, string $reason, Closure $later) {
+    bansEvening();
+    $held = bansMorning($this, bansCancelled($this, $ban));
+    $note = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(StoppedQueue::class)->note());
+    $before = $note();
+    Outbound::at('2026-11-10 01:00');
+    expect($later($this)->ok())->toBeTrue();
+    $after = $note();
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect($before)->toBeNull()
+        ->and((string) $after)->toContain(StopFacts::why(ClaimMessage::AGREEMENT_FORBIDS))
+        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::AGREEMENT_FORBIDS);
+})->with('tradesman bans')->with([
+    'pro celou firmu' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true])],
+    'na zakázce termínu' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'job', $test->scene->jobId, Rules::COMPOSED, ['forbids' => true])],
+]);
 
 it('zpráva o zrušeném termínu platí do jeho začátku: „ano“ po něm ji nepošle a zpráva z fronty se po něm stáhne', function (Closure $ban) {
     bansEvening();

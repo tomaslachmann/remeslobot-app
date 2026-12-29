@@ -87,6 +87,9 @@ final readonly class CustomerCard
     /** Za výsledkem pro model u karty proti dohodě; `%s` je věta dohody. TODO(#746): nový text pro model bez evalu. */
     public const string BAN = ' Podle dohody „%s“ tomuhle zákazníkovi sama nepíšeš, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
 
+    /** Totéž u obnoveného tahu; `%s` je věta karty, která dohodu cituje. TODO(#746): nový text pro model bez evalu. */
+    public const string BAN_REPLAYED = ' Zpráva jde proti vaší dohodě, že zákazníkovi sama nepíšeš, a dohoda platí dál. Řemeslník má u sebe otázku: „%s“';
+
     /** Věta karty s dokumentem (#2288): `%2$s` je jeho název; ženský, mužský tvar. */
     private const array PAPER_CARD = ['Poslat dokument „%2$s“? Komu: %1$s. Napsala bych k němu takhle.', 'Poslat dokument „%2$s“? Komu: %1$s. Napsal bych k němu takhle.'];
 
@@ -286,7 +289,17 @@ final readonly class CustomerCard
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
 
-        return $raised === null ? null : app(CardByAgreement::class)->resumed($run) ?? $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
+        return $raised === null ? null : app(CardByAgreement::class)->resumed($run) ?? $this->raised($run->turn->companyId, $raised, $writing->pending($run, null).$this->liftFact($run->turn->companyId, $raised), self::NOT_PENDING);
+    }
+
+    /** {@see self::BAN_REPLAYED} karty `$raised`, která jde proti dohodě; jinak prázdné. */
+    private function liftFact(string $companyId, Result $raised): string
+    {
+        $id = $raised->data['proposal_id'] ?? null;
+        $payload = is_string($id) ? CompanyContext::run($companyId, fn () => Proposal::query()->find($id)?->payload) : null;
+        $question = data_get($payload, 'text');
+
+        return data_get($payload, 'command.input.reply.released') === true && is_string($question) ? sprintf(self::BAN_REPLAYED, $question) : '';
     }
 
     /**

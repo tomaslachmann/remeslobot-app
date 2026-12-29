@@ -7871,7 +7871,7 @@
         "schemas": {
             "AccountGender": {
                 "type": "string",
-                "description": "Rod \u00fa\u010dtu: v jak\u00e9m rod\u011b aplikace o \u010dlenovi firmy mluv\u00ed (\u201e\u0159ekla Jana\u201c, \u201e\u0159ekla jsi\u201c). K\u00f3d ho ze jm\u00e9na neodvozuje (ADR 0041); \u00fa\u010det bez rodu nem\u00e1 \u017e\u00e1dn\u00fd a mluv\u00ed se o n\u011bm jako dosud (\u201e\u0159ekl\u201c).\n",
+                "description": "Rod \u00fa\u010dtu: v jak\u00e9m rod\u011b aplikace o \u010dlenovi firmy mluv\u00ed (\u201e\u0159ekla Jana\u201c, \u201e\u0159ekla jsi\u201c). K\u00f3d ho ze jm\u00e9na neodvozuje (ADR 0041); \u00fa\u010det bez rodu nem\u00e1 \u017e\u00e1dn\u00fd a mluv\u00ed se o n\u011bm jako dosud (\u201e\u0159ekl\u201c). Tent\u00fd\u017e typ m\u00e1 rod \u010dlov\u011bka, se kter\u00fdm \u0159emesln\u00edk jedn\u00e1 (`persons.gender`, #2537): bez rodu v\u011bta z\u00e1jmeno vynech\u00e1.\n",
                 "enum": [
                     "female",
                     "male"

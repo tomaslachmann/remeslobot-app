@@ -1,11 +1,17 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;
@@ -16,7 +22,16 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Channels\Sms\SmsTransport;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
+use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -30,6 +45,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Persona\FixedPersonas;
 use Tests\Support\Proposals;
@@ -46,12 +62,15 @@ use Tests\Support\Rules;
  * | „Neposílat“ | nic neodejde |
  * | Bára chce napsat sama od sebe | odmítnutí jako dřív, karta nevznikne |
  * | zákaz od zákaznice („nepište mi“, scénář 25) nebo „mluvím jen já“, před kartou i kdykoli po ní | nic neodejde |
+ * | další vlastní zákaz až po „Poslat tuhle“ (člověk, firma, zakázka; scénář 44) | zpráva neodejde pod tím novým zákazem a řemeslník to ví hned, jak ho zadá; „ano“ pustí jen zákazy, které v tu chvíli platily |
  * | rod zákazníka | „jí“, „mu“, neznámý se nejmenuje a doplní se na příště |
  */
 
 uses(CleanDatabase::class);
 
 const INSTRUCTED_BAN = 'Sama nezahajuj zprávy o ostatním.';
+
+const INSTRUCTED_LATER = 'Sama nezahajuj zprávy.';
 
 const INSTRUCTED_TEXT = 'Dobrý den, paní Nováková, pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
 
@@ -209,6 +228,144 @@ it('schválená na ráno: vlastní dohoda ji nezadrží, zákaz od zákaznice an
     'zákaz kontaktu od zákaznice' => [fn (Appointments $scene, string $person) => CompanyActions::run($scene->company, new SetContactRefusal($person, true)), OutboundStatus::Withdrawn],
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), OutboundStatus::Withdrawn],
 ]);
+
+/** Zpráva proti dohodě u Novákové, kterou řemeslník schválil ve 23:00 na ráno; čeká ve frontě. */
+function instructedMorning(mixed $test): RoomMessage
+{
+    ($test->ban)('person', $test->novakova['person']);
+    Outbound::at('2026-11-09 23:00');
+    instructedAsk($test->scene);
+    instructedAnswer($test->scene, 'approve', morning: true);
+    Outbound::at('2026-11-10 01:00');
+
+    return WriteCustomerScene::sent($test->scene)[0];
+}
+
+/** Co řemeslník uslyší o čekajících zprávách, když dohodu zadá. */
+function instructedNote(Appointments $scene): ?string
+{
+    return CompanyContext::run($scene->company->id, fn () => app(StoppedQueue::class)->note());
+}
+
+dataset('instructed_later_bans', [
+    'u zákaznice' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'person', $test->novakova['person'], Rules::COMPOSED, ['forbids' => true])],
+    'pro celou firmu' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true])],
+    'na její zakázce' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'job', Jobs::create($test->scene->company, $test->novakova['person']), Rules::COMPOSED, ['forbids' => true])],
+]);
+
+it('scénář 44: zákaz přidaný až po schválení zprávu stáhne a řemeslník to ví hned při jeho zadání', function (Closure $ban) {
+    $message = instructedMorning($this);
+    $before = instructedNote($this->scene);
+
+    expect($ban($this)->ok())->toBeTrue();
+    $note = instructedNote($this->scene);
+    $stop = CompanyContext::run($this->scene->company->id, fn () => CustomerStop::forbidding($message, app(MessageOrigins::class)->of(InitiatedBy::Tradesman)));
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect($before)->toBeNull()
+        ->and((string) $note)->toContain('Jana Nováková', StopFacts::why(ClaimMessage::AGREEMENT_FORBIDS))
+        // Důvod je nový zákaz, ne ten, který „ano“ pustilo.
+        ->and($stop?->sentence)->toBe(INSTRUCTED_LATER)
+        ->and(Outbound::message($this->scene->company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::AGREEMENT_FORBIDS);
+})->with('instructed_later_bans');
+
+it('druhý zákaz, který platil už při schválení, zprávu nezastaví, ani když je novější než karta', function (Closure $ban) {
+    ($this->ban)('person', $this->novakova['person']);
+    Outbound::at('2026-11-09 22:50');
+    instructedAsk($this->scene);
+    Outbound::at('2026-11-09 23:00');
+    expect($ban($this)->ok())->toBeTrue();
+    instructedAnswer($this->scene, 'approve', morning: true);
+    $note = instructedNote($this->scene);
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect($note)->toBeNull()
+        ->and(instructedSent($this->scene))->toBe([[INSTRUCTED_TEXT, OutboundStatus::Sent]]);
+})->with('instructed_later_bans');
+
+it('pozdější zákaz, který přebíjí přesnější povolení u zákaznice, ani pozdější „ptej se“ zprávu nezastaví: na tu už řekl „ano“', function (Closure $rule) {
+    $message = instructedMorning($this);
+    $rule($this);
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect(Outbound::message($this->scene->company, $message->id)->status)->toBe(OutboundStatus::Sent);
+})->with([
+    'zákaz firmy, u zákaznice „piš sama“' => [function ($test) {
+        Rules::agree($test->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+        Rules::agree($test->scene->company, 'autonomy', 'person', $test->novakova['person'], Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
+    }],
+    '„na zprávy se ptej“' => [fn ($test) => Rules::agree($test->scene->company, 'autonomy', 'person', $test->novakova['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'])],
+]);
+
+it('zákaz zadaný mezi „ano“ a zařazením zprávy platí taky: rozhoduje, kdy řemeslník řekl „ano“', function () {
+    ($this->ban)('person', $this->novakova['person']);
+    Outbound::at('2026-11-09 23:00');
+    instructedAsk($this->scene);
+    Proposals::answer($this->scene->company, $this->scene->workerId, WriteCustomerScene::cards($this->scene)[0]['id'], ['decision' => 'approve', OffersMorning::ANSWER => true]);
+    Outbound::at('2026-11-09 23:01');
+    Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+    Outbound::at('2026-11-09 23:02');
+    WriteCustomerScene::drain();
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect(instructedSent($this->scene))->toBe([[INSTRUCTED_TEXT, OutboundStatus::Withdrawn]]);
+});
+
+it('nový pokus po „Poslat znovu?“: platí okamžik posledního „ano“, ne prvního a ne okamžik pokusu', function (string $banned, OutboundStatus $status) {
+    ($this->ban)('person', $this->novakova['person']);
+    instructedAsk($this->scene);
+    instructedAnswer($this->scene, 'approve');
+    app()->bind(SmsTransport::class, fn () => new TestTransport('sms'));
+    TestTransport::$send = 'timeout';
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-09 10:%02d', 30 + $minute));
+    }
+    TestTransport::$send = 'sent';
+    expect(instructedSent($this->scene)[0][1])->toBe(OutboundStatus::Unknown);
+    $ban = fn () => Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
+
+    Outbound::at('2026-11-09 11:00');
+    $banned === 'před' ? $ban() : null;
+    Outbound::at('2026-11-09 23:00');
+    instructedAnswer($this->scene, 'approve', morning: true);
+    Outbound::at('2026-11-09 23:30');
+    $banned === 'po' ? $ban() : null;
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect(instructedSent($this->scene))->toBe([[INSTRUCTED_TEXT, $status]]);
+})->with([
+    'zákaz před novým „ano“' => ['před', OutboundStatus::Sent],
+    'zákaz po novém „ano“' => ['po', OutboundStatus::Withdrawn],
+]);
+
+it('obnovený tah po kartě: Bára ví, že karta jde proti dohodě, a druhá nevznikne', function () {
+    ($this->ban)('person', $this->novakova['person']);
+    instructedAsk($this->scene);
+    $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
+    [$key] = app(TurnJournal::class)->steps($turn)->callKeys(WriteCustomerTool::NAME);
+
+    $replayed = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['name' => 'Jana Nováková', 'text' => INSTRUCTED_TEXT, 'topic' => 'messages'], JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistantFor($this->scene->company->id, $this->scene->workerId)));
+
+    expect($replayed->text)->toBe(CustomerCard::PENDING.sprintf(CustomerCard::BAN_REPLAYED, INSTRUCTED_CARD))
+        ->and(instructedCards($this->scene))->toHaveCount(1);
+});
+
+it('jméno, které rod neprozradí: model se na něj zeptá jednou, další karta už ne', function () {
+    ($this->ban)('person', $this->novakova['person']);
+    $forms = ['short_name' => 'Nováková', 'initial' => 'N', 'genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'];
+    DB::connection('pgsql_owner')->table('persons')->where('id', $this->novakova['person'])->update(['short_name' => 'Nováková', 'initial' => 'N', 'name_forms' => json_encode(array_slice($forms, 2), JSON_THROW_ON_ERROR), 'gender' => null]);
+    app(FakeModel::class)->answering(PersonNameAsk::PURPOSE, Reply::withText(json_encode([...$forms, 'gender' => 'unknown'], JSON_THROW_ON_ERROR)));
+
+    $asked = fn (): int => DB::connection('pgsql_owner')->table('model_calls')->where('purpose', PersonNameAsk::PURPOSE)->count();
+    $before = $asked();
+
+    foreach (['call_write', 'call_again', 'call_third'] as $call) {
+        instructedAsk($this->scene, $call);
+        instructedAnswer($this->scene, 'decline');
+    }
+
+    expect($asked() - $before)->toBe(1);
+});
 
 it('věta karty podle rodu zákazníka a rodu asistenta; neznámý rod zákazníka nejmenuje', function (?string $gender, AssistantGender $assistant, string $sentence) {
     ($this->ban)('person', $this->novakova['person']);

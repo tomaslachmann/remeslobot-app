@@ -22,6 +22,8 @@ use RuntimeException;
  * Model se nevolá, když není co doplnit: člověk bez jména, s tvary (dodal je nástroj rovnou), nebo
  * sloučený do jiného. Kdo má tvary z doby před rodem, dostane rod touž otázkou, až když ho něco potřebuje
  * ({@see self::forGender()}); hromadně se nedoplňuje nikdo.
+ * Na samotný rod se model ptá nejvýš jednou: jméno, které ho neprozradí, by jinak zkoušel při každé kartě. Přejmenovaný
+ * člověk přijde i o tvary a rod dostane s nimi. Poznačí to klíč zápisu, který proběhl.
  * Zápis nepřepíše nic novějšího ({@see RecordPersonNameForms}).
  */
 final class FillPersonNameForms implements ShouldQueue
@@ -57,9 +59,14 @@ final class FillPersonNameForms implements ShouldQueue
         if ($person === null || $person->display_name === null || ($person->short_name !== null && ! ($this->genderWanted && $person->lacksGender()))) {
             return;
         }
+        $actor = Actor::system($this->companyId);
+        $key = $person->short_name === null ? null : "person-gender:{$person->id}";
+        if ($key !== null && $actions->completed($actor, RecordPersonNameForms::class, $key) !== null) {
+            return;
+        }
         $forms = CompanyContext::actingFor($this->companyId, fn () => $ask->ask((string) $person->display_name, $person->kind))
             ?? throw new RuntimeException('Model vrátil tvary jména mimo tvar.');
 
-        $actions->run(Actor::system($this->companyId), new RecordPersonNameForms($this->personId, $forms->toArray(), $person->display_name));
+        $actions->run($actor, new RecordPersonNameForms($this->personId, $forms->toArray(), $person->display_name), $key);
     }
 }

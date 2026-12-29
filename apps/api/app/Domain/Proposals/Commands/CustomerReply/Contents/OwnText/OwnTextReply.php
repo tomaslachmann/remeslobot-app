@@ -42,8 +42,9 @@ use App\Domain\Rules\Authorization\Consent;
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
  * Zprávu, kterou řemeslník sám chtěl proti vlastní dohodě „sama nepiš“, jeho „ano“ na kartě pustí (`released`,
- * scénář 24, #2537): dohody ji nedrží při schválení ani ve frontě, pro ostatní zprávy platí dál. Zákaz kontaktu od zákazníka
- * a „mluvím jen já“ ji drží pořád.
+ * scénář 24, #2537): dohody, které v tu chvíli platí, ji nedrží při schválení ani ve frontě, pro ostatní zprávy platí dál.
+ * Zákaz, který přibude až po jeho „ano“, ji ve frontě zastaví ({@see CustomerStop::forbidding()}, scénář 44). Zákaz kontaktu od
+ * zákazníka a „mluvím jen já“ ji drží pořád.
  *
  * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
  * schválení se ověří, že je to pořád poslední verze dokumentu téhož zákazníka.

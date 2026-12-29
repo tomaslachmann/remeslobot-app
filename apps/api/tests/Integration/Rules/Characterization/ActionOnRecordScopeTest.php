@@ -7,7 +7,9 @@ use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
+use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
@@ -56,6 +58,7 @@ dataset('akce nad záznamem', [
     'potvrzení nabídnutého času' => [AcceptOfferedTime::class, 'appointments'],
     'uvolnění termínu' => [ReleaseAppointment::class, 'appointments'],
     'zrušení termínu' => [CancelForTradesman::class, 'appointments'],
+    'vystavení dokladu' => [IssueDocument::class, 'money'],
 ]);
 
 /** Akce `$type` nad novým záznamem zakázky scény. */
@@ -77,6 +80,13 @@ function actionOnRecord(Appointments $scene, string $type): Action
         ReleaseAppointment::class => new ReleaseAppointment($appointment),
         CancelForTradesman::class => new CancelForTradesman($appointment, 1),
     };
+}
+
+/** Platná dohoda o samostatnosti na rozsahu, podepsaná (povolení peněz platí jen podepsané, #1617); zapsaná rovnou do databáze. */
+function scopeAgreement(Appointments $scene, string $scope, string $id, string $level, string $area): void
+{
+    $row = Rules::row($scene->company, Rules::identity($scene->company), AutonomyKind::NAME, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scope, $id);
+    Rules::run($scene->company, new InsertRow('rule_versions', [...$row, 'params' => json_encode(['level' => $level, 'topic' => $area]), 'signed_key_fingerprint' => str_repeat('a', 64)]));
 }
 
 /** Akce `$type` nad záznamem, který není nikde. */
@@ -104,9 +114,7 @@ it('akci nad záznamem zakázky povolí nebo podrží dohoda na zakázce toho z�
     if ($level === 'never') {
         Rules::agree($company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => true]);
     } elseif ($level !== null) {
-        // Povolení peněz platí jen podepsané (#1617).
-        $row = Rules::row($company, Rules::identity($company), AutonomyKind::NAME, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', 'job', $job);
-        Rules::run($company, new InsertRow('rule_versions', [...$row, 'params' => json_encode(['level' => $level, 'topic' => $area]), 'signed_key_fingerprint' => str_repeat('a', 64)]));
+        scopeAgreement($this->scene, 'job', $job, $level, $area);
     }
     if ($closed) {
         Appointments::ok(CompanyActions::run($company, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($company, $job)->version, CloseReason::CustomerRejected)));
@@ -120,6 +128,25 @@ it('akci nad záznamem zakázky povolí nebo podrží dohoda na zakázce toho z�
     'jen zakázka záznamu „sama“' => [false, 'act', true, false, true],
     'zavřená zakázka záznamu „zeptej se“' => [true, 'ask', true, true, false],
     'zakázka záznamu „sama nepiš“' => [true, 'never', true, false, true],
+])->group('agreements-kept');
+
+it('vystavení dokladu bez zakázky: rozhoduje jeho člověk, dohoda na zakázce téhož zákazníka ani na jiném člověku ne', function (string $who, string $scope, string $level, bool $granted) {
+    $company = $this->scene->company;
+    $action = IssueDocument::direct(CompanyActions::string(CompanyActions::run($company, CreateDocumentDraft::forPerson($this->scene->customerId, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept nevznikl.'), 1, 1, 'otisk');
+    $id = $scope === 'job' ? $this->scene->jobId : ($who === 'on' ? $this->scene->customerId : $this->scene->otherCustomer()->customerId);
+    if ($level === 'ask') {
+        Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']);
+    }
+    scopeAgreement($this->scene, $scope, $id, $level, 'money');
+
+    expect(CompanyContext::run($company->id, fn (): bool => app(RiskPolicy::class)->decideAction($this->scene->assistantFor(), $action)->granted))->toBe($granted);
+})->with([
+    'on „sama“' => ['on', 'person', 'act', true],
+    'firma „sama“, on „zeptej se“' => ['on', 'person', 'ask', false],
+    'jiný člověk „sama“' => ['jiný', 'person', 'act', false],
+    'firma „sama“, jiný člověk „zeptej se“' => ['jiný', 'person', 'ask', true],
+    'jen jeho zakázka „sama“' => ['on', 'job', 'act', false],
+    'firma „sama“, jeho zakázka „zeptej se“' => ['on', 'job', 'ask', true],
 ])->group('agreements-kept');
 
 it('akce nad záznamem, který ve firmě není, o dohodách nerozhodne: 404 jako akce sama', function (string $type, string $area, bool $foreign) {

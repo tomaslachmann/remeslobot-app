@@ -237,6 +237,17 @@ it('skupina × firma: povolení pro nové zákazníky proti zákazu firmy', func
         ->and(agreeInForce($this))->toBe([['autonomy', 'group', true], ['never_initiate', 'company', false]]);
 });
 
+it('povolení peněz chce podpis a karta s ním počítá: střet se zákazem zpráv o penězích řekne', function () {
+    $ban = agreeEarlier($this, ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'money']], 'company');
+    // Nabídky už u něj rozhoduje přesnější dohoda: zbývají peníze samy, kde povolení bez podpisu neplatí.
+    agreeEarlier($this, ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'quote_follow_ups']], 'person', $this->novak);
+    $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
+
+    expect(agreeShown($this, $card)['answer_options'] ?? null)->toBe(agreeChoices($ban))
+        ->and(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]))->toBeNull()
+        ->and(Rules::ban($this->company, $this->novak, 'money'))->toBeNull();
+});
+
 it('bez střetu je karta jako dřív: prosté schválení a zamítnutí', function (Closure $given) {
     $shown = agreeShown($this, $given($this));
 

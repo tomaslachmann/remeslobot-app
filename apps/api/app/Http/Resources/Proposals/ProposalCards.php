@@ -42,17 +42,25 @@ final readonly class ProposalCards
     public function __construct(private JobLookup $jobs, private ProposalTypes $types, private MessageRecipients $recipients, private CardAllowances $allowances) {}
 
     /**
+     * Celý výpis je jeden běh {@see ScopedMemo}: volby, důvod dotazu i příjemce karty se opírají o totéž ověření zprávy.
+     *
      * @param  list<OpenProposal>  $proposals
      * @return list<ProposalCard> ve stejném pořadí
      */
     public function of(array $proposals): array
     {
-        $proposals = ScopedMemo::run(function () use ($proposals): array {
-            AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+        return ScopedMemo::run(fn (): array => $this->composed($proposals));
+    }
 
-            return array_map(fn (OpenProposal $open): array => [$this->allowing($open), $this->allowances->because($open->proposal, $open->options)], $proposals);
-        });
-        [$proposals, $because] = [array_column($proposals, 0), array_column($proposals, 1)];
+    /**
+     * @param  list<OpenProposal>  $proposals
+     * @return list<ProposalCard>
+     */
+    private function composed(array $proposals): array
+    {
+        AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+        $because = array_map(fn (OpenProposal $open): ?string => $this->allowances->because($open->proposal, $open->options), $proposals);
+        $proposals = array_map($this->allowing(...), $proposals);
         $appointmentIds = [];
         $customerIds = [];
         foreach ($proposals as $open) {

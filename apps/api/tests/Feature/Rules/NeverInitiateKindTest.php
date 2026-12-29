@@ -142,7 +142,7 @@ it('kanonickou větu skládá druh z parametrů, věta volajícího se nepoužij
 })->with([
     'zákaz' => [['forbids' => true], 'Sama nezahajuj zprávy.'],
     'zákaz peněz' => [['forbids' => true, 'topic' => 'money'], 'Sama nezahajuj zprávy o penězích.'],
-    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Sama nezahajuj zprávy o ostatním.'],
+    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Ostatní zprávy zákazníkům sama nepiš.'],
     'zrušení' => [['forbids' => false], 'Zákaz zahajovat zprávy tu neplatí.'],
     'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'Zákaz zahajovat zprávy o termínech tu neplatí.'],
 ]);

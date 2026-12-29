@@ -127,7 +127,7 @@ final readonly class ReplyRoute
      * Odpověď z karty a s čím by odešla, kdyby ji řemeslník schválil teď ({@see ReplyContent::delivery()}); `null`, když by ji
      * schválení odmítlo už podle obsahu: stejná kontrola jako v {@see CustomerReplyCommand::execute()} (u vlastního textu
      * Báry zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo
-     * schválí, ještě není.
+     * schválí, ještě není. Ve výpisu se ptá trasa i dohody karty a obsah se ověří jednou ({@see ScopedMemo}).
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
@@ -139,6 +139,17 @@ final readonly class ReplyRoute
         if ($reply === null) {
             return null;
         }
+
+        return ScopedMemo::remember(self::class.":delivery:{$proposal->id}:".hash('xxh128', serialize($input)), fn (): ?array => $this->delivered($input, $reply, $proposal));
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $reply
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
+     */
+    private function delivered(array $input, array $reply, Proposal $proposal): ?array
+    {
         $replyTo = self::replyTo($input);
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
         $content = CustomerReplyCommand::content($input);

@@ -22,6 +22,16 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $this->find($name)?->about();
     }
 
+    public function banSentence(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesBan) {
+            return $area->banSentence();
+        }
+
+        return $area === null ? null : "Sama nezahajuj zprávy {$area->about()}.";
+    }
+
     public function autonomyAbout(string $name): ?string
     {
         $area = $this->find($name);

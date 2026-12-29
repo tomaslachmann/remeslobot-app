@@ -18,7 +18,7 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * - Kde žádná z dvojice uvnitř druhé není (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší
  *   oblastí, dvě skupiny, oblasti vedle sebe), je to střet a Bára se zeptá, i když jedna z nich je zákaz (zakladatel
  *   28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“).
- *   Střet rozhodne dohoda s předností ({@see RuleInEffect::$prevails}).
+ *   Střet rozhodne dohoda s předností ({@see RuleInEffect::$prevails}), ale jen s dohodami staršími než ona.
  * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}), se s jistými neskládá a nestřetává. Mezi sebou se
  *   takové dohody přebíjejí stejně, jen jejich zákaz se nepřebije nikdy („Téma od modelu drží každý zákaz“).
  * - Neskládá se nic u cíle, který povolení získat nemůže nebo je jen možný (hranice zákazníka, invariant 2).
@@ -50,7 +50,7 @@ final readonly class Precision
         if ($inner->scopeType === $outer->scopeType) {
             return $inner->scopeId === $outer->scopeId
                 && ($inside || $area === null || in_array($area, $this->areas->covering($wider), true))
-                && [$inner->validFrom?->format('Y-m-d\TH:i:s.u'), $inner->versionId] > [$outer->validFrom?->format('Y-m-d\TH:i:s.u'), $outer->versionId];
+                && self::later($inner, $outer);
         }
 
         return $inside && $this->scopes->get($inner->scopeType)->specificity() > $this->scopes->get($outer->scopeType)->specificity();
@@ -128,10 +128,19 @@ final readonly class Precision
             || (in_array($act->area, $this->areas->covering($topic), true) && array_any($act->topics, fn (Topic $spoken): bool => $spoken->name === $topic));
     }
 
-    /** Přebíjí dohoda `$one` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? */
+    /**
+     * Přebíjí dohoda `$one` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? Přednost rozhoduje jen nad
+     * dohodami, které platily, když ji řemeslník dal. Co řekl později, je jeho poslední slovo: zase střet, a Bára se zeptá.
+     */
     private function beats(Reason $one, Reason $other): bool
     {
-        return $this->within($one, $other) || ($one->rule->prevails && ! $other->rule->prevails && ! $this->within($other, $one));
+        return $this->within($one, $other) || ($one->rule->prevails && self::later($one->rule, $other->rule) && ! $this->within($other, $one));
+    }
+
+    /** Řekl řemeslník dohodu `$one` později než `$other`? */
+    private static function later(RuleInEffect $one, RuleInEffect $other): bool
+    {
+        return [$one->validFrom?->format('Y-m-d\TH:i:s.u'), $one->versionId] > [$other->validFrom?->format('Y-m-d\TH:i:s.u'), $other->versionId];
     }
 
     /** Říkají dvě dohody o provedení úkonu opak? Dohoda, která jen ruší zákaz, stojí proti zákazu a proti ničemu jinému. */

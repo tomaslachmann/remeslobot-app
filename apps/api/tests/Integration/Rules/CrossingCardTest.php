@@ -57,7 +57,9 @@ use Tests\Support\Rules;
  * | zákaz mezitím přibyl (u zákazníka, přes téma od modelu) | volba zmizí a stará karta s ní je odmítnutá |
  * | střet mezitím zmizel: povoleno / jen „zeptej se“ / zákaz | karta se potvrdí bez dohody / běžná dohoda bez přednosti / odmítnuto |
  * | dvě karty s touž volbou potvrzené zároveň | potvrdí se obě, dohoda jedna |
- * | sloučení lidí | přednost zůstane |
+ * | zákaz řečený až po volbě: na téže i na nové zakázce, firemní v užší oblasti | zase střet a karta, nová volba ho vyřeší |
+ * | firemní zákaz téže oblasti po volbě | platí dál přesnější dohoda u zákazníka |
+ * | sloučení lidí | přednost se nepřenese |
  * | přednost od Báry (`propose_rule`) | nenabízí se a odmítne se |
  * | jiná firma | její střet, karty ani přednost se nemění |
  */
@@ -66,7 +68,7 @@ uses(CleanDatabase::class);
 
 const CROSSED_PATH = '/companies/{company}/proposals';
 
-const CROSSED_BECAUSE = 'Ptám se, protože se tu kříží dvě naše dohody: „Sama nezahajuj zprávy o ostatním.“ a „Ve všem jednej sama.“';
+const CROSSED_BECAUSE = 'Ptám se, protože se tu kříží dvě naše dohody: „Ostatní zprávy zákazníkům sama nepiš.“ a „Ve všem jednej sama.“';
 
 const CROSSED_CUSTOMER = ['area' => 'messages', 'for' => 'customer'];
 
@@ -354,13 +356,69 @@ it('dvě karty potvrzené zároveň s touž volbou: projdou obě a dohoda s pře
     expect(crossedPrevailing($this))->toHaveCount(1);
 });
 
-it('sloučení lidí přednost přenese: u výsledného zákazníka střet dál rozhoduje', function () {
+it('platí poslední slovo: zákaz řečený až po volbě se s ní zase střetne a Bára se zeptá; starší zákaz dál nedrží', function (Closure $later) {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    crossedAgree($this, 'autonomy', 'person', $this->novak, ['level' => 'act', 'area' => 'quote_follow_ups']);
+    $ban = crossedAgree($this, 'never_initiate', 'job', $this->job, ['forbids' => true]);
+    QuoteFollowUps::thought($this->company, $this->job, $quote);
+    $allow = ['area' => 'quote_follow_ups', 'for' => 'customer'];
+    crossedApprove($this, crossedCards($this)[0]['id'], $allow)->assertOk();
+    Outbound::dispatch('2026-11-23 10:30');
+    Outbound::at('2026-11-24 10:00');
+
+    [$job, $quote] = $later($this, $ban, $quote);
+    QuoteFollowUps::thought($this->company, $job, $quote);
+    $cards = crossedCards($this);
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1)
+        ->and(array_column($cards, 'asks_because'))->toBe(['Ptám se, protože se tu kříží dvě naše dohody: „Sama nezahajuj zprávy.“ a „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.“'])
+        ->and(crossedOffered($cards[0]))->toBe([$allow]);
+
+    // Nová volba je zase poslední slovo.
+    Outbound::at('2026-11-24 10:20');
+    $this->withToken($this->token)->postJson("/api/companies/{$this->company->id}/proposals/{$cards[0]['id']}/answer", ['answer' => ['decision' => 'approve', 'allow' => $allow]], IdempotencyKey::header())->assertOk();
+    Turns::drainEvents();
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(2)
+        ->and(crossedPrevailing($this))->toHaveCount(1);
+})->with([
+    'na téže zakázce' => [function ($test, string $ban, string $quote): array {
+        QuoteFollowUps::secondRevision($test->company, $test->job, $test->novak, $quote);
+        expect(CompanyActions::run($test->company, new EndRule($ban), actor: Rules::tradesman($test->company))->ok())->toBeTrue();
+        Outbound::at('2026-11-24 10:05');
+        Rules::id(Rules::agree($test->company, 'never_initiate', 'job', $test->job, Rules::COMPOSED, ['forbids' => true]));
+
+        return [$test->job, $quote];
+    }],
+    'na zakázce založené až po volbě' => [function ($test): array {
+        $job = Jobs::create($test->company, $test->novak, 'Schody');
+        $quote = QuoteFollowUps::quote($test->company, $job, $test->novak);
+        Outbound::at('2026-11-24 10:05');
+        Rules::id(Rules::agree($test->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => true]));
+
+        return [$job, $quote];
+    }],
+]);
+
+it('firemní zákaz řečený po volbě: v téže oblasti platí dál přesnější dohoda u Nováka, v užší je to střet a Bára se zeptá', function (string $topic, int $sent) {
+    crossedMessages($this);
+    crossedApprove($this, crossedCard($this), CROSSED_CUSTOMER)->assertOk();
+    $ban = array_find(CompanyContext::run($this->company->id, fn (): array => app(RulesInEffect::class)->everything()), fn (RuleInEffect $rule): bool => $rule->kind === 'never_initiate');
+    expect(CompanyActions::run($this->company, new EndRule((string) $ban?->versionId), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
+    crossedLater($this);
+    crossedAgree($this, 'never_initiate', 'company', null, ['forbids' => true, 'topic' => $topic]);
+
+    crossedWrite($this, $this->job, 'Dobrý den, další zpráva.', $topic);
+
+    expect(crossedSent($this, $this->room))->toHaveCount($sent)
+        ->and(array_map(fn (array $card): bool => isset($card['asks_because']), crossedCards($this)))->toBe($sent === 2 ? [] : [true]);
+})->with(['táž oblast' => ['messages', 2], 'užší oblast' => ['message_receipts', 1]]);
+
+it('sloučení lidí přednost nepřenese: nad zákazem řečeným mezitím by jinak omládla, Bára se zeptá znovu', function () {
     crossedMessages($this);
     crossedApprove($this, crossedCard($this), CROSSED_CUSTOMER)->assertOk();
     $into = People::create($this->company, 'Jan Novák', '+420602333444');
 
     expect(CompanyActions::run($this->company, new MergePersons($this->novak, $into), actor: Rules::tradesman($this->company))->ok())->toBeTrue()
-        ->and(crossedPrevailing($this))->toBe([['person', $into, ['level' => 'act', 'topic' => 'messages']]]);
+        ->and(crossedPrevailing($this))->toBe([]);
 });
 
 it('Bára přednost nastavit nemůže: nástroj ji nenabízí a příkaz karty s ní odmítne', function () {

@@ -81,7 +81,8 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     }
 
     /**
-     * Kanonická věta z ověřených parametrů (#260 b3): „Sama nezahajuj zprávy o penězích.“, „Zákaz zahajovat zprávy tu
+     * Kanonická věta z ověřených parametrů (#260 b3): „Sama nezahajuj zprávy o penězích.“ (oblast ji může mít vlastní,
+     * {@see MessageAreas::banSentence()}), „Zákaz zahajovat zprávy tu
      * neplatí.“ (`forbids: false` zákaz jen ruší, nic nepovoluje; zakladatel 23. 11. 2026). Pro koho dohoda platí, říká
      * karta a výpis rozsahem, ne věta. Skládá se jen při zápisu po {@see self::params()}, čtení bere uloženou větu, takže
      * oblast mimo seznam sem nedojde.
@@ -89,9 +90,14 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     public function sentence(array $params): string
     {
         $topic = AreaAgreements::topicOf($params);
-        $about = $topic !== null ? ' '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu.")) : '';
+        if ($topic === null) {
+            return ($params['forbids'] ?? null) === false ? 'Zákaz zahajovat zprávy tu neplatí.' : 'Sama nezahajuj zprávy.';
+        }
+        $unknown = fn (): never => throw new LogicException("Oblast {$topic} není v seznamu.");
 
-        return ($params['forbids'] ?? null) === false ? "Zákaz zahajovat zprávy{$about} tu neplatí." : "Sama nezahajuj zprávy{$about}.";
+        return ($params['forbids'] ?? null) === false
+            ? 'Zákaz zahajovat zprávy '.($this->areas->about($topic) ?? $unknown()).' tu neplatí.'
+            : $this->areas->banSentence($topic) ?? $unknown();
     }
 
     public function fallback(): ?string

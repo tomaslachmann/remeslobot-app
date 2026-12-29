@@ -8,6 +8,7 @@ use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -233,13 +234,21 @@ final readonly class RulesInEffect
 
     /**
      * Jediné místo, které říká, co „platí“: verze platné v okamžiku `$at` (bez něj teď) u aktivních dohod,
-     * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text.
+     * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text. Dohody
+     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}).
      *
      * @return list<VersionRow>
      */
     private function candidates(?string $kind, ?CarbonInterface $at): array
     {
-        $bindings = [RuleState::Active->value, ($at ?? CarbonImmutable::now())->toIso8601ZuluString('microsecond')];
+        return $at !== null ? $this->read($kind, $at)
+            : ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now()));
+    }
+
+    /** @return list<VersionRow> */
+    private function read(?string $kind, CarbonInterface $at): array
+    {
+        $bindings = [RuleState::Active->value, $at->toIso8601ZuluString('microsecond')];
         $kindFilter = $kind === null ? '' : 'and v.kind = ?';
         if ($kind !== null) {
             $bindings[] = $kind;

@@ -30,7 +30,7 @@ function accountForms(array $override = []): array
 
 function formsAnswer(array $override = []): Reply
 {
-    return Reply::withText(json_encode(accountForms($override), JSON_THROW_ON_ERROR));
+    return Reply::withText(json_encode([...accountForms($override), 'gender' => 'male'], JSON_THROW_ON_ERROR));
 }
 
 /** @return array<string, mixed> */
@@ -67,7 +67,7 @@ it('job se zeptá modelu na jméno jako osobu, se schématem pádů, a zapíše 
     expect($prompt->purpose)->toBe(PersonNameAsk::PURPOSE)
         ->and($prompt->thinking)->toBe(Thinking::Off)
         ->and(json_decode($prompt->messages[0]->content[0]->text, true))->toBe(['name' => 'Jana Horáková', 'kind' => 'individual'])
-        ->and(array_keys($schema['properties']))->toBe(['short_name', 'initial', 'genitive', 'dative', 'accusative', 'instrumental'])
+        ->and(array_keys($schema['properties']))->toBe(['short_name', 'initial', 'genitive', 'dative', 'accusative', 'instrumental', 'gender'])
         ->and([$stored['short_name'], $stored['initial']])->toBe(['Horáková', 'H'])
         ->and(json_decode($stored['name_forms'], true))->toEqual(['genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou'])
         ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', PersonNameAsk::PURPOSE)->count()))->toBe(1);

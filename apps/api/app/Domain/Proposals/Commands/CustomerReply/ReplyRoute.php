@@ -69,8 +69,9 @@ final readonly class ReplyRoute
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      * @param  OutboundContent  $content  zpráva, jak by ji schválení předalo odchozím zprávám
+     * @param  Consent  $consent  souhlas, který by jí schválení dalo ({@see ReplyContent::delivery()})
      */
-    public function of(array $input, Proposal $proposal, OutboundContent $content): ?MessageRoute
+    public function of(array $input, Proposal $proposal, OutboundContent $content, Consent $consent): ?MessageRoute
     {
         $origin = $this->origin($input, $proposal->turn_id);
         $route = $this->chosen($input, $proposal->company_id, $proposal->subject_id, $proposal->turn_id, $content->partOfConversation());
@@ -81,7 +82,7 @@ final readonly class ReplyRoute
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
         [$rules, $held, $silent, $replyTo] = [$this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), self::replyTo($input)];
         // Schválí ji řemeslník: úkon nese jeho souhlas, takže ji drží zákaz, ne „zeptej se“, na které právě odpovídá.
-        $act = $this->act($input, $proposal, $content, $route->roomId, Consent::Member);
+        $act = $this->act($input, $proposal, $content, $route->roomId, $consent);
         $stop = CustomerStop::queued($route->roomId, $rules, $held, $silent, $replyTo, $act);
 
         return $stop === null ? $route : null;
@@ -130,7 +131,7 @@ final readonly class ReplyRoute
      * schválí, ještě není. Ve výpisu se ptá trasa i dohody karty a obsah se ověří jednou ({@see ScopedMemo}).
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
-     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}|null
      */
     public function delivery(array $input, Proposal $proposal): ?array
     {
@@ -146,7 +147,7 @@ final readonly class ReplyRoute
     /**
      * @param  array<string, mixed>  $input
      * @param  array<string, mixed>  $reply
-     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}|null
      */
     private function delivered(array $input, array $reply, Proposal $proposal): ?array
     {

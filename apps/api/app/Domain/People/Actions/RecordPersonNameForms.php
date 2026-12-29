@@ -14,8 +14,9 @@ use App\Domain\People\Names\NameForms;
 use InvalidArgumentException;
 
 /**
- * Zapíše tvary jména, které model doplnil na pozadí. Odpověď modelu přichází se zpožděním, proto
- * nepřepíše nic novějšího: když člověk tvary mezitím dostal (řemeslník ho větou přejmenoval nebo
+ * Zapíše tvary jména a rod, které model doplnil na pozadí; doplní jen to, co člověku chybí (rod i staršímu záznamu,
+ * který tvary už má, #2537). Odpověď modelu přichází se zpožděním, proto nepřepíše nic novějšího: když se člověk
+ * mezitím jmenuje jinak, než na co se model ptal (`$askedName`), když tvary mezitím dostal (řemeslník ho větou přejmenoval nebo
  * opravil, {@see NamePerson} je ukládá vždy s jménem), nebo mezitím přišel o jméno (výmaz #296,
  * tvary jsou jeho osobní údaje a nesmí se vrátit), nic nezmění a vrátí `recorded: false`.
  */
@@ -27,21 +28,29 @@ final readonly class RecordPersonNameForms implements Action, CustomerNever, Fre
     public function __construct(
         public string $personId,
         public array $forms,
+        public ?string $askedName = null,
     ) {}
 
     public static function personalInput(): array
     {
-        return ['forms'];
+        return ['forms', 'askedName'];
     }
 
     public function handle(ActionContext $context): array
     {
         $person = UnmergedPerson::lock($this->personId);
-        if ($person->short_name !== null || $person->display_name === null) {
+        $forms = NameForms::fromModel($this->forms) ?? throw new InvalidArgumentException('Tvary jména nemají tvar.');
+        if ($person->display_name !== null && ($this->askedName === null || $this->askedName === $person->display_name)) {
+            match (true) {
+                $person->short_name === null => $person->applyNameForms($forms),
+                $person->gender === null => $person->knowGender($forms->gender),
+                default => null,
+            };
+        }
+        if (! $person->isDirty()) {
             return ['recorded' => false, 'version' => $person->version];
         }
 
-        $person->applyNameForms(NameForms::fromModel($this->forms) ?? throw new InvalidArgumentException('Tvary jména nemají tvar.'));
         $person->save();
         $context->record(PersonNameFormsRecorded::class, $person->id);
         AggregateVersion::advance($person, $person->version);

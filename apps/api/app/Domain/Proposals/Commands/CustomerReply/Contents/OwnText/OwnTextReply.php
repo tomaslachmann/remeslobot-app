@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Consent;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
@@ -40,6 +41,11 @@ use App\Domain\Rooms\RoomCustomer;
  * rozsahu ({@see ReplyRoute::jobId()}, #137). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
+ * Zprávu, kterou řemeslník sám chtěl proti vlastní dohodě „sama nepiš“, jeho „ano“ na kartě pustí (`released`,
+ * scénář 24, #2537): dohody, které v tu chvíli platí, ji nedrží při schválení ani ve frontě, pro ostatní zprávy platí dál.
+ * Zákaz, který přibude až po jeho „ano“, ji ve frontě zastaví ({@see CustomerStop::forbidding()}, scénář 44). Zákaz kontaktu od
+ * zákazníka a „mluvím jen já“ ji drží pořád.
+ *
  * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
  * schválení se ověří, že je to pořád poslední verze dokumentu téhož zákazníka.
  */
@@ -54,13 +60,16 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', 'released'], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
         }
         if (array_key_exists('job_id', $reply)) {
             PayloadFields::id($reply, 'job_id', 'invalid_payload');
+        }
+        if (array_key_exists('released', $reply) && $reply['released'] !== true) {
+            throw new Rejection('invalid_payload', 'Puštění dohody je buď `true`, nebo v odpovědi není.');
         }
         AttachedPaper::validate($reply);
     }
@@ -72,15 +81,14 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
         $jobId = app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id);
 
-        return CustomerStop::of(
-            $command->subject->id,
-            app(MessageOrigins::class)->of(InitiatedBy::Assistant),
-            allowedWhenSilent: false,
-            template: null,
-            topic: $topic,
-            also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
-            about: $jobId === null ? null : Job::ref($jobId),
-        )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
+        $room = $command->subject->id;
+        $assistant = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
+        $people = app(StopPeople::class)->ofText($room, $replyTo);
+        $stop = self::liftsAgreement($reply)
+            ? CustomerStop::refusal($room, $assistant, $people) ?? CustomerStop::silent($room, allowedWhenSilent: false, also: $people)
+            : CustomerStop::of($room, $assistant, allowedWhenSilent: false, template: null, topic: $topic, also: $people, about: $jobId === null ? null : Job::ref($jobId));
+
+        return $stop->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
     /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */
@@ -107,21 +115,31 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true];
+        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true, ...(self::liftsAgreement($reply) ? ['consent' => Consent::MemberException] : [])];
     }
 
     /**
      * S dohodou o zprávách by Bára vlastní text poslala bez karty, ledaže se má ptát v jeho tématu (#488). Šablony ji nemají:
-     * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
+     * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“). Karta proti dohodě se ptá jen na
+     * jednu zprávu, trvalé povolení nenabízí.
      */
-    public function offeredAutonomy(array $input): array
+    public function offeredAutonomy(array $input): ?array
     {
+        if (self::liftsAgreement($input)) {
+            return null;
+        }
         $paper = AttachedPaper::in($input);
         if ($paper !== null) {
             return ['area' => 'papers', 'topic' => null, 'action' => $paper->release()];
         }
 
         return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null, 'action' => null];
+    }
+
+    /** @param  array<string, mixed>  $reply */
+    private static function liftsAgreement(array $reply): bool
+    {
+        return ($reply['released'] ?? false) === true;
     }
 
     /** Zakázka termínu, dokumentu nebo znovu posílané zprávy, o které text je; dodal ji kód, který kartu založil. */

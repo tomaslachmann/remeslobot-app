@@ -199,7 +199,7 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
-            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : Consent::Member,
+            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : $delivery['consent'] ?? Consent::Member,
             $delivery['key'],
             $input['reply_to_input_id'],
             $via,
@@ -247,20 +247,25 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
-        $reply = $this->outgoing($input, $proposal);
+        $outgoing = $this->outgoing($input, $proposal);
 
-        return $reply === null ? null : $this->replyRoute->of($input, $proposal, $reply);
+        return $outgoing === null ? null : $this->replyRoute->of($input, $proposal, ...$outgoing);
     }
 
     /**
      * Zpráva, akce obsahu před ní (poslání dokumentu) a údaje, o kterých mluví (částka faktury): o každém rozhoduje dohoda
-     * zvlášť. `null`, když by ji schválení odmítlo už podle obsahu.
+     * zvlášť. `null`, když by ji schválení odmítlo už podle obsahu. Zprávu, kterou řemeslník pouští proti vlastní dohodě,
+     * by žádná dohoda sama neposlala: karta se ptá jen na ni, důvod má ve své větě a trvalé povolení nenabízí.
      */
     public function acts(array $input, Proposal $proposal): ?array
     {
-        $reply = $this->outgoing($input, $proposal);
-        if ($reply === null) {
+        $outgoing = $this->outgoing($input, $proposal);
+        if ($outgoing === null) {
             return null;
+        }
+        [$reply, $consent] = $outgoing;
+        if ($consent === Consent::MemberException) {
+            return [];
         }
         $types = app(TypeAuthorization::class);
         $customer = RiskPolicy::concerning(RoomCustomer::of($proposal->subject_id));
@@ -271,15 +276,16 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
     }
 
     /**
-     * Zpráva, jak by ji schválení teď předalo odchozím zprávám; `null`, když by ji odmítlo podle obsahu ({@see ReplyRoute::delivery()}).
+     * Zpráva a souhlas, jak by je schválení teď předalo odchozím zprávám; `null`, když by ji odmítlo podle obsahu ({@see ReplyRoute::delivery()}).
      *
      * @param  array<string, mixed>  $input
+     * @return array{ApprovedReply, Consent}|null
      */
-    private function outgoing(array $input, Proposal $proposal): ?ApprovedReply
+    private function outgoing(array $input, Proposal $proposal): ?array
     {
         $delivery = $this->replyRoute->delivery($input, $proposal);
 
-        return $delivery === null ? null : new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false);
+        return $delivery === null ? null : [new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member];
     }
 
     /**

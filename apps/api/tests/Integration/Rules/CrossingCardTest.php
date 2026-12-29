@@ -60,6 +60,7 @@ use Tests\Support\Rules;
  * | zákaz řečený až po volbě: na téže i na nové zakázce, firemní v užší oblasti | zase střet a karta, nová volba ho vyřeší |
  * | firemní zákaz téže oblasti po volbě | platí dál přesnější dohoda u zákazníka |
  * | sloučení lidí | přednost se nepřenese |
+ * | karta „jen tuhle jednu zprávu“ proti zákazu (#2569) | bez věty o střetu a bez volby; výjimku ze zákazů nese jen ona |
  * | přednost od Báry (`propose_rule`) | nenabízí se a odmítne se |
  * | jiná firma | její střet, karty ani přednost se nemění |
  */
@@ -126,6 +127,12 @@ function crossedSent(mixed $test, string $room): array
     return array_values(array_map(fn ($message) => $message->body, array_filter(Outbound::outgoing($test->company, $room), fn ($message) => $message->template === null)));
 }
 
+/** Souhlasy, se kterými zprávy vlastními slovy stojí ve frontě. @return list<string|null> */
+function crossedConsents(mixed $test): array
+{
+    return array_values(array_map(fn ($message) => $message->act['consent'] ?? null, array_filter(Outbound::outgoing($test->company, $test->room), fn ($message) => $message->template === null)));
+}
+
 /** Karty ke schválení, jak je dostane telefon. @return list<array<string, mixed>> */
 function crossedCards(mixed $test): array
 {
@@ -161,10 +168,10 @@ function crossedPrevailing(mixed $test): array
     )));
 }
 
-/** Karta s vlastním textem, kterou nezaložilo myšlení; `$input` je zpráva, na kterou navazuje. */
-function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages'): string
+/** Karta s vlastním textem, kterou nezaložilo myšlení; `$input` je zpráva, na kterou navazuje, `$released` ptá se jen na tuhle jednu proti dohodě. */
+function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages', bool $released = false): string
 {
-    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic], $input, OwnTextReply::NAME);
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic, ...($released ? ['released' => true] : [])], $input, OwnTextReply::NAME);
 
     return Proposals::approval($test->company, $test->room, ['type' => $call->name, 'input' => $call->input]);
 }
@@ -355,6 +362,27 @@ it('dvě karty potvrzené zároveň s touž volbou: projdou obě a dohoda s pře
     Outbound::resetClock();
     expect(crossedPrevailing($this))->toHaveCount(1);
 });
+
+it('karta „jen tuhle jednu zprávu“ proti zákazu o střetu nemluví a trvalou volbu nemá, ani když se dohody mezitím zkříží', function (bool $crossed) {
+    $crossed ? crossedMessages($this) : crossedAgree($this, 'never_initiate', 'person', $this->novak, ['forbids' => true, 'topic' => 'messages']);
+    $id = crossedCard($this, released: true);
+    $card = array_find(crossedCards($this), fn (array $card): bool => $card['id'] === $id);
+
+    expect($card)->not->toHaveKey('asks_because')
+        ->and(array_filter(crossedOffered($card)))->toBe([])
+        ->and(crossedApprove($this, $id, CROSSED_CUSTOMER)->status())->toBe(422);
+
+    crossedApprove($this, $id)->assertOk();
+    expect(crossedConsents($this))->toBe(['member_exception'])
+        ->and(crossedPrevailing($this))->toBe([]);
+})->with(['jen zákaz' => [false], 'zákaz se kříží s povolením' => [true]]);
+
+it('karta ze střetu nese jen běžný souhlas, ne výjimku ze zákazů', function (?array $allow) {
+    crossedMessages($this);
+    crossedApprove($this, crossedCard($this), $allow)->assertOk();
+
+    expect(crossedConsents($this))->toBe(['member']);
+})->with(['„Schválit“' => [null], '„příště se neptat“' => [CROSSED_CUSTOMER]]);
 
 it('platí poslední slovo: zákaz řečený až po volbě se s ní zase střetne a Bára se zeptá; starší zákaz dál nedrží', function (Closure $later) {
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);

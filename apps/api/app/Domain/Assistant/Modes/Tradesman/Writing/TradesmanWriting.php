@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
@@ -48,7 +49,8 @@ use LogicException;
  * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, {@see held()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
  * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
- * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
+ * zákaz přišel mezitím ({@see OwnTextReply::refusal()}). Výjimkou je zpráva, kterou sám chtěl proti vlastní dohodě „nikdy
+ * nezahajuj“: karta se zeptá, jestli má odejít jen tahle jedna, a dohoda platí dál ({@see liftable()}, scénář 24, #2537).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
@@ -191,6 +193,17 @@ final readonly class TradesmanWriting implements CustomerWriting
         }
 
         return $this->bans->ofText($room, $person, $target['job_id']);
+    }
+
+    /**
+     * Pustit zákaz může jen on a jen když v tomhle tahu něco řekl; druhou zprávu témuž příjemci v tahu drží {@see refusal()} dál.
+     */
+    public function liftable(ToolRun $run, array $target): ?LiftableBan
+    {
+        ['room_id' => $room, 'person_id' => $person, 'job_id' => $jobId] = $target;
+
+        return $this->stops->handedTo($run, $room, $person) === null && app(TradesmanSaid::class)->spoke($run)
+            ? $this->bans->liftable($room, $person, $jobId) : null;
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */

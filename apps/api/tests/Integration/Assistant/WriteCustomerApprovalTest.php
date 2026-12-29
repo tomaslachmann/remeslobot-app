@@ -269,7 +269,7 @@ it('tah bez jeho slov v okně zpráv a pod denním stropem: zpráva odejde hned 
         ->and(array_filter(wcaCards($this->scene), fn (Proposal $card) => ($card->payload['command']['input']['reply']['text'] ?? null) === WCA_TEXT))->toBe([]);
 });
 
-it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou „zeptej se“: nic neodejde, karta nevznikne a Bára to řekne', function (Closure $forbid, string $refusal) {
+it('zákaz kontaktu a „mluvím jen já“ i s dohodou „zeptej se“: nic neodejde, karta nevznikne a Bára to řekne', function (Closure $forbid, string $refusal) {
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
     $forbid($this->scene, $novakova['person']);
@@ -283,7 +283,6 @@ it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou �
         ->and(wcaSent($this->scene))->toBe([]);
 })->with([
     'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), TradesmanWriting::REFUSED],
-    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), TradesmanWriting::NEVER],
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), TradesmanWriting::SILENT],
 ]);
 

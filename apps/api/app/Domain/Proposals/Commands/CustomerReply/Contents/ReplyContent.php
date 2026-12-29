@@ -6,7 +6,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Registry\Named;
 use Carbon\CarbonImmutable;
 
@@ -42,10 +44,11 @@ interface ReplyContent extends Named
      * `held_as_assistant` říká, že zprávu zahajuje Bára sama (vlastní text, #2064): pravidla zákazníka, která drží
      * {@see refusal()} při schválení, pak drží i frontu až do odeslání; bez klíče ne.
      * `released_by_tradesman` k tomu říká, že zákazy řemeslníka (dohodu a „mluvím jen já“) pustilo jeho „ano“ k téhle zprávě;
-     * zákaz kontaktu od zákazníka ji drží dál.
+     * zákaz kontaktu od zákazníka ji drží dál. `consent` je souhlas, který schválením dostane, když jím není obyčejné „ano“
+     * ({@see Consent::MemberException}: řemeslník jí pustil vlastní dohodu, „mluvím jen já“ ji drží dál). Dohodu, která začne platit až po něm, to „ano“ nepustí ({@see CustomerStop::forbidding()}).
      *
      * @param  array<string, mixed>  $reply
-     * @return array{key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}
+     * @return array{key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}
      */
     public function delivery(ApprovedCommand $command, array $reply): array;
 

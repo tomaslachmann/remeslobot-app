@@ -11,3 +11,4 @@ expect:
   dative: ['Smithovi']
   accusative: ['Smitha']
   instrumental: ['Smithem']
+  gender: ['male']

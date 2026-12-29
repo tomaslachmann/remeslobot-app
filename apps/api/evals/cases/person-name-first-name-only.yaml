@@ -11,3 +11,4 @@ expect:
   dative: ['Janě']
   accusative: ['Janu']
   instrumental: ['Janou']
+  gender: ['female']

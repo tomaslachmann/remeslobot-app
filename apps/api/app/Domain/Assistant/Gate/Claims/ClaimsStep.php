@@ -14,8 +14,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  * Krok brány podle scénáře (sloupec scénáře tabulky, návrh §1.4, §2.3, #625): odpověď zákazníkovi
  * rozhodne podle tvrzení, o která se opírá. Každé tvrzení ověřené scénářem ({@see ReplyClaims})
  * rozhodne třída rizika svého druhu ({@see ClaimKind::riskType()}) za aktéra volání ({@see CallActor}, stejně jako
- * krok třídy rizika, #1927) v rozsahu zákazníka
- * tahu a platí nejpřísnější: cena bez povolení oblasti jde na návrh, s povolením odejde a řemeslník
+ * krok třídy rizika, #1927) nad cíli volání a platí nejpřísnější: cena bez povolení oblasti jde na návrh, s povolením odejde a řemeslník
  * dostane zprávu, odpověď, která nic nového neslibuje, odejde sama. Krok se podle druhu nevětví.
  *
  * Nástroj rozhodnutí ověří znovu nad svým snímkem scénáře proti stropu verdiktu z brány: cena, která
@@ -50,7 +49,7 @@ final readonly class ClaimsStep implements GateStep
         }
         $claims = app(ReplyClaims::class);
         [, $resolved] = $claims->of($call->call, $call->turn);
-        $decision = $claims->decision($resolved, $this->actors->of($call->mode, $call->turn, $call->tool(), $call->call), $call->person());
+        $decision = $claims->decision($resolved, $this->actors->of($call->mode, $call->turn, $call->tool(), $call->call), $call->targets());
 
         return $decision === null ? StepVerdict::pass() : StepVerdict::of($decision);
     }

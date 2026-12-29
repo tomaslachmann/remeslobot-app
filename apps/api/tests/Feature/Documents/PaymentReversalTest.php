@@ -147,7 +147,7 @@ it('třída rizika: storno je vždy na kartě, i s povolením oblasti; zákazní
         }
     };
 
-    expect(app()->make(RiskPolicy::class, ['permissions' => $permissions])->decide($actorOf($company, $owner), ReversePayment::class)->verdict)->toBe($verdict);
+    expect(app()->make(RiskPolicy::class, ['permissions' => $permissions])->decideFor($actorOf($company, $owner), ReversePayment::class, [])->verdict)->toBe($verdict);
 })->with([
     'vlastník sám' => [fn (Company $c, User $o) => Actor::tradesman($c->id, $o->id), false, Verdict::Execute],
     'Bára za vlastníka bez povolení' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), false, Verdict::Propose],

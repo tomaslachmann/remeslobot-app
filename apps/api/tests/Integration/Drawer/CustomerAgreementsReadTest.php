@@ -3,7 +3,8 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
-use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\People\Person;
 use App\Domain\Rules\Actions\EndRule;
@@ -140,7 +141,7 @@ it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje
     foreach ([[$scene, "people/{$scene->customerId}"], [$scene, "jobs/{$scene->jobId}"], [$other, "people/{$other->customerId}"]] as [$who, $address]) {
         $levels = array_column(customerRead($scene, $address)['autonomy'], 'level', 'area');
         foreach ($types as $type) {
-            $gate = (app(TypeAuthorization::class)->decide($actor, $type, RiskPolicy::concerning($who->customerId))->reasons[0] ?? null)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
+            $gate = (app(TypeAuthorization::class)->decide($actor, $type, [new Target(Person::ref($who->customerId), Relation::Subject)])->reasons[0] ?? null)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
             $checked[] = [$address, $type, $levels[app(ActionAreas::class)->of($type)?->name()] ?? AutonomyKind::WITHOUT_AGREEMENT, $gate];
         }
     }

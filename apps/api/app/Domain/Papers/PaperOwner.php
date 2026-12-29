@@ -5,8 +5,10 @@ namespace App\Domain\Papers;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Snapshot\Parties;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
@@ -59,6 +61,17 @@ final readonly class PaperOwner
             $personId !== null => PersonCustomer::of($personId),
             default => null,
         };
+    }
+
+    /**
+     * Čeho se dokument týká pro dohody: jeho zakázky, nebo bez ní přímo jeho člověka (sloučený vede na výsledného).
+     * Vyplněné je právě jedno z obou, hlídá to CHECK `papers_owner_check`.
+     *
+     * @throws ModelNotFoundException člověk ve firmě není
+     */
+    public static function subject(Paper $paper): EntityRef
+    {
+        return $paper->job_id !== null ? Job::ref($paper->job_id) : Person::ref(PersonCustomer::of((string) $paper->person_id));
     }
 
     /**

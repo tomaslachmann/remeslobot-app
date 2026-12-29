@@ -23,10 +23,10 @@ final readonly class RuleTarget
         public bool $possible,
     ) {}
 
-    /** Týž cíl zúžený na entitu `$narrower`, kterou do něj řadí volající (zakázka zákazníka). */
-    public function narrowedTo(EntityRef $narrower, bool $possible = false): self
+    /** Možný cíl ({@see self::$possible}) uvnitř tohohle: entita `$narrower`, které se úkon týkat může (zakázka zákazníka). */
+    public function narrowedTo(EntityRef $narrower): self
     {
-        return new self(new Target($narrower, $this->target->relation), [$narrower, ...$this->scopes], $this->grantable, $possible);
+        return new self(new Target($narrower, $this->target->relation), [$narrower, ...$this->scopes], $this->grantable, true);
     }
 
     /** Patří cíl do rozsahu dohody? */

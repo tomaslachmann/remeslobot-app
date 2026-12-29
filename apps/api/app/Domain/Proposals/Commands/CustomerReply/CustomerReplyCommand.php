@@ -9,7 +9,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
@@ -268,7 +268,7 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
             return [];
         }
         $types = app(TypeAuthorization::class);
-        $customer = RiskPolicy::concerning(RoomCustomer::of($proposal->subject_id));
+        $customer = CallTargets::concerning(RoomCustomer::of($proposal->subject_id))->targets;
         /** @var array{reply: array<string, mixed>} $input ověřený vstup */
         $claims = array_map(fn (string $type): ?Act => $types->act($type, $customer), app(ApprovedClaims::class)->riskTypes(JsonObjects::listed($input['reply']['claims'] ?? null)));
 

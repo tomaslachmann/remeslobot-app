@@ -148,7 +148,7 @@ final readonly class VerdictCeiling
      * Rozsah podle zákazníka dvě místnosti bez člověka nerozliší; nástroje proto berou místnost
      * z tahu (`subjectId`), žádný argument modelu ji neurčuje (`ToolRoomFromTurnTest`).
      *
-     * @param  RiskDecision  $decision  rozhodnutí třídy rizika pro skutečný typ akce a jejího zákazníka
+     * @param  RiskDecision  $decision  rozhodnutí třídy rizika pro skutečnou akci
      * @param  string|null  $customerId  zákazník z načteného agregátu akce, `null` = agregát zákazníka nemá
      */
     public function scopeRefusal(RiskDecision $decision, ?string $customerId): ?Rejection

@@ -7,8 +7,6 @@ use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
@@ -42,10 +40,9 @@ final readonly class SendingAgreements
     /** Odeslání faktury `$invoice` jako zpráva o penězích, kterou Bára zahajuje sama. */
     public static function act(Document $invoice): Act
     {
-        $about = $invoice->job_id !== null ? Job::ref($invoice->job_id) : Person::ref(DocumentCustomer::of($invoice));
         $area = MoneyArea::NAME;
 
-        return new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target($about, Relation::Subject)]);
+        return new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target(DocumentCustomer::subject($invoice), Relation::Subject)]);
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

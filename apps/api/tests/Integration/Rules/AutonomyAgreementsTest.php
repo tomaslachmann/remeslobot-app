@@ -7,12 +7,13 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
-use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Certainty;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
-use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -26,8 +27,6 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Authorization\Inform;
-use App\Domain\Rules\Authorization\Topic;
-use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
@@ -184,8 +183,9 @@ it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po s
 
 it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samostatností ve všem', function (string $type, Closure $person, bool $granted) {
     autonomyAgreed($this->scene, 'act');
+    $id = $person($this->scene);
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, RiskPolicy::concerning($person($this->scene))))->toBe($granted);
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, $id === null ? [] : [new Target(Person::ref($id), Relation::Subject)]))->toBe($granted);
 })->with([
     'podržení termínu zákazníka' => [HoldAppointment::class, fn (Appointments $scene) => $scene->customerId, true],
     'podržení bez zákazníka: dohoda firmy' => [HoldAppointment::class, fn () => null, true],
@@ -202,8 +202,8 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
 it('akce bez zákazníka: dohoda jen pro zákazníka povolení nedá', function () {
     autonomyAgreed($this->scene, 'act', 'appointments', 'person', $this->scene->customerId);
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning(null)))->toBeFalse()
-        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning($this->scene->customerId)))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, []))->toBeFalse()
+        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)]))->toBeTrue();
 });
 
 it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z podepsané dohody (review #1804 S2)', function () {
@@ -221,8 +221,8 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
         }
     };
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $signed::class, RiskPolicy::concerning($this->scene->customerId)))->toBeFalse()
-        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, RiskPolicy::concerning($this->scene->customerId)))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $signed::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)]))->toBeFalse()
+        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)]))->toBeTrue();
 });
 
 it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
@@ -273,7 +273,7 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
     }
 
-    $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, RiskPolicy::concerning($this->scene->customerId), Effect::Outward, $topic === null ? [] : [new Topic($topic, trusted: false)]);
+    $decision = Rules::decide($this->scene->company, Rules::initiatedMessage('messages', $topic, false, $this->scene->customerId, certainty: Certainty::Within));
 
     expect($decision->allowed())->toBe($expected === 'act')
         // Samostatnost o informování nemluví (ADR 0051): bez dohody o komunikaci se řemeslník dozví.
@@ -325,7 +325,7 @@ it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby 
     autonomyAgreed($this->scene, 'act', $area);
     $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
 
-    expect(app(RiskPolicy::class)->decide($forUser, $type, $this->scene->customerId)->verdict)->toBe(Verdict::Propose);
+    expect(app(RiskPolicy::class)->decideFor($forUser, $type, [new Target(Person::ref($this->scene->customerId), Relation::Subject)])->verdict)->toBe(Verdict::Propose);
 })->with([
     'peníze: ruční platba' => ['money', RecordManualPayment::class],
     've všem: ruční platba' => [null, RecordManualPayment::class],

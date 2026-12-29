@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
@@ -19,6 +21,7 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\Person;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -284,7 +287,7 @@ it('třída rizika: samotný název je přejmenování, adresa nebo potvrzení m
     $scene = $this->scene;
     $tool = app(UpdateJobTool::class);
     $call = fn (array $input) => new ToolCall('call_risk', UpdateJobTool::NAME, (string) json_encode(['job_id' => $scene->jobId, 'title' => null, 'address' => null, 'place_id' => null, ...$input]));
-    $decide = fn (string $type): string => app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value;
+    $decide = fn (string $type): string => app(RiskPolicy::class)->decideFor(Actor::assistant($scene->company->id), $type, [new Target(Person::ref($scene->customerId), Relation::Subject)])->verdict->value;
     $types = fn (array $input): array => [$tool->riskType(), ...$tool->callRiskTypes($call($input))];
 
     expect($types(['title' => 'Nový']))->toBe([RenameJob::class])

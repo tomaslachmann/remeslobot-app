@@ -225,10 +225,10 @@ it('povolená oblast potvrzení ani podpis nevypne a parťák odebrání jen nav
     $policy = app(RiskPolicy::class);
     $account = removalAdd($owner, $company, '19-2000145399/0800');
 
-    expect($policy->decide($assistant, RemoveBankAccount::class)->verdict)->toBe(Verdict::Propose)
-        ->and($policy->decide($owner, RemoveBankAccount::class)->verdict)->toBe(Verdict::Execute)
-        ->and($policy->decide(Actor::assistant($company->id), RemoveBankAccount::class)->verdict)->toBe(Verdict::Reject)
-        ->and($policy->decide(Actor::customerLink($company->id, (string) $owner->id), RemoveBankAccount::class)->verdict)->toBe(Verdict::Reject)
+    expect($policy->decideFor($assistant, RemoveBankAccount::class, [])->verdict)->toBe(Verdict::Propose)
+        ->and($policy->decideFor($owner, RemoveBankAccount::class, [])->verdict)->toBe(Verdict::Execute)
+        ->and($policy->decideFor(Actor::assistant($company->id), RemoveBankAccount::class, [])->verdict)->toBe(Verdict::Reject)
+        ->and($policy->decideFor(Actor::customerLink($company->id, (string) $owner->id), RemoveBankAccount::class, [])->verdict)->toBe(Verdict::Reject)
         ->and(RemoveBankAccount::direct('x', 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
         ->and(removalRun($assistant, RemoveBankAccount::direct($account, removalVersion($company)), null)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(removalAccounts($company))->toBe([Issuing::ACCOUNT_IBAN => true]);

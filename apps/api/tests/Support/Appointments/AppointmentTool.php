@@ -39,7 +39,7 @@ use Illuminate\Database\LostConnectionException;
  */
 final class AppointmentTool implements TurnTool
 {
-    public const string CONFIRM = 'confirm_appointment';
+    public const string PROPOSE = 'propose_appointment_time';
 
     /** Kolik dalších spuštění spadne výjimkou dřív, než akci provede (pád workeru po rozhodnutí brány). */
     public static int $crashes = 0;
@@ -123,13 +123,13 @@ final class AppointmentTool implements TurnTool
         $during = fn (array $in): array => [new TimeRange(CarbonImmutable::parse((string) $in['starts_at']), CarbonImmutable::parse((string) $in['ends_at']))];
 
         return [
-            self::CONFIRM => [ConfirmAppointment::class, fn (array $in) => new ConfirmAppointment($id($in))],
+            'confirm_appointment' => [ConfirmAppointment::class, fn (array $in) => new ConfirmAppointment($id($in))],
             'decline_appointment' => [DeclineAppointment::class, fn (array $in) => new DeclineAppointment($id($in))],
             // Jiný název než skutečný `cancel_appointment` (#1602): registr nástrojů jména nezdvojí.
             'test_cancel_appointment' => [CancelAppointment::class, fn (array $in) => new CancelAppointment($id($in))],
             'release_appointment' => [ReleaseAppointment::class, fn (array $in) => new ReleaseAppointment($id($in))],
             'extend_appointment_hold' => [ExtendAppointmentHold::class, fn (array $in) => new ExtendAppointmentHold($id($in))],
-            'propose_appointment_time' => [ProposeAppointmentTime::class, fn (array $in) => new ProposeAppointmentTime($id($in), $during($in))],
+            self::PROPOSE => [ProposeAppointmentTime::class, fn (array $in) => new ProposeAppointmentTime($id($in), $during($in))],
         ];
     }
 

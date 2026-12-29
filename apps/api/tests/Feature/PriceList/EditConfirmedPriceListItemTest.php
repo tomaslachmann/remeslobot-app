@@ -124,7 +124,7 @@ it('bez platného podpisu neprojde ani za parťáka, parťák úpravu jen navrhn
     expect(PriceList::edit($a, $id, 'Vinyl', signature: null)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(PriceList::edit($a, $id, 'Vinyl', signature: 'forged')->outcome)->toBe(Outcome::RejectedSignature)
         ->and(PriceList::edit($a, $id, 'Vinyl', signature: null, actor: $assistant)->outcome)->toBe(Outcome::RejectedSignature)
-        ->and(app(RiskPolicy::class)->decide($assistant, EditConfirmedPriceListItem::class)->verdict)->toBe(Verdict::Propose)
+        ->and(app(RiskPolicy::class)->decideFor($assistant, EditConfirmedPriceListItem::class, [])->verdict)->toBe(Verdict::Propose)
         ->and(PriceList::edit($a, $id, 'Vinyl', version: 1)->outcome)->toBe(Outcome::Conflict)
         ->and(PriceList::load($a, $id)->name)->toBe('Pokládka vinylu');
 });

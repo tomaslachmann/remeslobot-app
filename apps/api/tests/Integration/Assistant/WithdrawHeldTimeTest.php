@@ -111,7 +111,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
     $result = heldTimeWithdrawnInTurn($this);
     $new = array_slice(heldTimeProposals($this->scene), count($before));
 
-    expect(Turns::steps($this->scene->company))->toContain('gate_decision:'.($granted ? 'execute_and_notify' : 'execute'))
+    expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)

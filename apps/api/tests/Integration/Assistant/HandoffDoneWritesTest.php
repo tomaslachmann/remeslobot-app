@@ -84,26 +84,15 @@ it('tah založil kartu ke schválení: předání na ni odkáže a nezdvojí ji,
         ->and($payload['done_writes'])->toBe(['Náklad je zapsaný: 2 000 Kč (cesta k Novákovi).']);
 });
 
-it('zápis bez odpovědi: věta o něm je na kartě předání (platba s částkou a dokladem, paměť)', function (string $tool, Closure $input, string $sentence) {
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    $job = DocumentDrafts::job($this->scene->company);
-    BlindFake::knows($job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání, test ten krok vynechává');
-    $document = DocumentDrafts::create($this->scene->company, job: $job);
-    CompanyActions::run($this->scene->company, new IssueDocumentContent($document, lumpSum: 500000));
+it('zápis paměti bez odpovědi: věta o něm je na kartě předání', function () {
+    $payload = ($this->failedTurn)([Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'fact', 'text' => 'Klíče jsou pod rohožkou.', 'affects_customer_or_money' => false, 'about_money' => false], id: 'call_write')]);
 
-    $payload = ($this->failedTurn)([Reply::withToolCall($tool, $input($job), id: 'call_write')]);
-
-    expect($payload['done_writes'])->toHaveCount(1)
-        ->and($payload['done_writes'][0])->toStartWith($sentence)
-        // Oznámení „proveď a oznam“ není karta k rozhodnutí.
+    expect($payload['done_writes'])->toBe(['Jedna věc je zapamatovaná.'])
         ->and($payload)->not->toHaveKey('waiting_cards');
-})->with([
-    'platba' => [RecordPaymentTool::NAME, fn (string $job) => ['job_id' => $job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false], 'Platba 1 000 Kč je zapsaná k dokladu č. '],
-    'paměť' => [RememberTool::NAME, fn () => ['subject' => 'none', 'kind' => 'fact', 'text' => 'Klíče jsou pod rohožkou.', 'affects_customer_or_money' => false, 'about_money' => false], 'Jedna věc je zapamatovaná.'],
-]);
+});
 
-it('platba bez povolené oblasti peníze je karta ke schválení: věta o zapsané platbě není, karta je ve waiting_cards', function () {
-    GrantedAreas::install(false, onlyType: RecordManualPayment::class);
+it('platba je i s povolením oblasti peníze karta ke schválení: věta o zapsané platbě není, karta je ve waiting_cards', function () {
+    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     $job = DocumentDrafts::job($this->scene->company);
     BlindFake::knows($job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání, test ten krok vynechává');
     CompanyActions::run($this->scene->company, new IssueDocumentContent(DocumentDrafts::create($this->scene->company, job: $job), lumpSum: 500000));

@@ -45,7 +45,7 @@ beforeEach(function () {
 function assistantThroughGate(mixed $test, RequiresSignature $action): Actor
 {
     $actor = Actor::assistantFor($test->company->id, $test->user);
-    $decision = app(RiskPolicy::class)->decide($actor, $action::class);
+    $decision = app(RiskPolicy::class)->decideFor($actor, $action::class, []);
 
     return $actor->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted));
 }
@@ -229,9 +229,12 @@ it('předstíraný strop s povolením bez skutečného povolení oblasti nic nep
 it('změna ceníku a smazání po povolení dál vyžadují podpis (zakladatel 25. 11. 2026)', function (RequiresSignature $command) {
     grantMoneyArea($this);
 
-    $result = app(Actions::class)->run(assistantThroughGate($this, $command), $command);
+    $throughGate = app(Actions::class)->run(assistantThroughGate($this, $command), $command);
+    $approved = app(Actions::class)->run(Actor::assistantFor($this->company->id, $this->user)->under(VerdictCeiling::explicit()), $command);
 
-    expect($result->outcome)->toBe(Outcome::RejectedSignature)
+    // Povolení oblasti se příkazu bez oblasti netýká, takže ho brána jen navrhne; ani schválený se bez podpisu neprovede.
+    expect([$throughGate->outcome, $throughGate->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
+        ->and($approved->outcome)->toBe(Outcome::RejectedSignature)
         ->and(RiskActions::$executed)->toBe([]);
 })->with([
     'změna ceníku' => fn () => new ChangePrices,
@@ -241,7 +244,7 @@ it('změna ceníku a smazání po povolení dál vyžadují podpis (zakladatel 2
 it('parťák v rozhovoru se zákazníkem povolením podpis nenahradí', function () {
     grantMoneyArea($this);
     $actor = Actor::assistant($this->company->id);
-    $decision = app(RiskPolicy::class)->decide($actor, IssueInvoice::class);
+    $decision = app(RiskPolicy::class)->decideFor($actor, IssueInvoice::class, []);
 
     $result = app(Actions::class)->run($actor->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted)), new IssueInvoice);
 

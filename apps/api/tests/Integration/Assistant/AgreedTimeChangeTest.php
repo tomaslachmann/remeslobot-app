@@ -169,7 +169,7 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
 
     $result = agreedTimeTurn($this, 'Ruším to, nepřijeďte.', CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null]);
 
-    expect(Turns::steps($this->scene->company))->toContain('gate_decision:'.($granted ? 'execute_and_notify' : 'execute'))
+    expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled'])
@@ -290,7 +290,7 @@ it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, 
 
     $result = agreedTimeTurn($this, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove());
 
-    expect(Turns::steps($this->scene->company))->toContain('gate_decision:'.($granted ? 'execute_and_notify' : 'execute'))
+    expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($this->scene->load(HoldTurns::facts($result)['appointment_id'])->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and(array_values(array_filter(agreedTimeProposals($this->scene, $before), fn (array $proposal) => $proposal[0] === 'notice')))->toBe([['notice', 'appointment', AGREED_NOTICE]]);

@@ -34,6 +34,7 @@ final readonly class RuleDraft
         public RuleOrigin $origin,
         public ?string $originRef,
         public ?string $signedKeyFingerprint,
+        public bool $prevails,
     ) {}
 
     /**
@@ -71,6 +72,7 @@ final readonly class RuleDraft
             $origin,
             $command->originRef === null ? null : strtolower($command->originRef),
             $signedBy?->keyFingerprint,
+            $command->prevails,
         );
     }
 
@@ -94,7 +96,7 @@ final readonly class RuleDraft
 
     /**
      * Táž dohoda na jiném rozsahu téhož typu (sloučení lidí, #1111): druh, parametry i kanonická věta
-     * zůstanou i s podpisem, mění se jen ID rozsahu a původ.
+     * zůstanou i s podpisem a předností, mění se jen ID rozsahu a původ.
      */
     public static function movedTo(RuleVersion $version, string $scopeId, RuleOrigin $origin, string $originRef): self
     {
@@ -110,6 +112,7 @@ final readonly class RuleDraft
             $origin,
             $originRef,
             $version->signed_key_fingerprint,
+            $version->prevails,
         );
     }
 }

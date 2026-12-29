@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\RejectedMissingAggregate;
@@ -20,6 +21,7 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\CardPreview\SpokenCardPreview;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -31,6 +33,7 @@ use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsUnseen;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
@@ -40,6 +43,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\SpokenTime;
 
@@ -68,7 +72,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
+final readonly class IssueInvoiceCommand implements ActsUnderAgreement, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
 {
     use IssuesDraftInPlace;
 
@@ -242,6 +246,15 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
     public function grantedActions(array $input): array
     {
         return [IssueDocument::ofCard($input)];
+    }
+
+    /** Vystavení a s kanálem na kartě i odeslání: fakturu drží dohoda o kterémkoli z nich ({@see SendingAgreements::forbids()}). */
+    public function acts(array $input, Proposal $proposal): ?array
+    {
+        $issue = IssueDocument::ofCard($input);
+        $act = app(TypeAuthorization::class)->actOf($issue);
+
+        return $act === null ? null : [$act, ...(($input['channel'] ?? null) === null ? [] : [SendingAgreements::act(AggregateLookup::find(Document::class, $issue->documentId))])];
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

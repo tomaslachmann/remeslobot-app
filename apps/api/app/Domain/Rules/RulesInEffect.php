@@ -2,12 +2,17 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use UnexpectedValueException;
 
 /**
@@ -23,7 +28,20 @@ final readonly class RulesInEffect
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
+        /** Dohoda, která ještě zapsaná není ({@see self::assuming()}). */
+        private ?RuleDraft $assumed = null,
     ) {}
+
+    /**
+     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule`. Dohody, které by nahradila nebo ukončila, stojí na témž
+     * rozsahu a novější je tam přebíjí, takže je není třeba vynechat. Nic se nezapíše; ptá se ten, kdo dohodu teprve nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
+     *
+     * @throws Rejection dohodu by nešlo zapsat
+     */
+    public function assuming(AgreeRule $rule): self
+    {
+        return new self($this->kinds, $this->scopes, RuleDraft::from($rule, CompanyContext::active()));
+    }
 
     /**
      * Jedna dohoda druhu pro cíl: nejkonkrétnější, na stejné úrovni novější; bez dohody výchozí
@@ -124,7 +142,34 @@ final readonly class RulesInEffect
      */
     public function ranked(): array
     {
-        return $this->mostSpecificFirst($this->candidates(null, null));
+        return $this->mostSpecificFirst($this->withAssumed($this->candidates(null, null)));
+    }
+
+    /**
+     * @param  list<VersionRow>  $rows
+     * @return list<VersionRow>
+     */
+    private function withAssumed(array $rows): array
+    {
+        $draft = $this->assumed;
+        if ($draft === null) {
+            return $rows;
+        }
+
+        return [...$rows, (object) [
+            'id' => (string) Str::uuid7(),
+            'rule_id' => (string) Str::uuid7(),
+            'kind' => $draft->kind->name(),
+            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
+            'scope_type' => $draft->scopeType,
+            'scope_id' => $draft->scopeId,
+            'canonical_sentence' => $draft->sentence,
+            'origin' => $draft->origin->value,
+            'origin_ref' => $draft->originRef,
+            'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
+            'signed' => false,
+            'prevails' => $draft->prevails,
+        ]];
     }
 
     /**

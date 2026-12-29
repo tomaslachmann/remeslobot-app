@@ -28,11 +28,12 @@ use App\Support\Memo\ScopedMemo;
  * podle dnešního stavu, takže se karta doplňuje na místě.
  *
  * Souhlas nabídne i s volbou „příště se neptat“ ({@see CardAllowances}, #488), jen tady: Bára ji ve své složce nemá.
+ * Karta, na kterou se Bára ptá, protože se kříží dvě dohody, to řekne ({@see CardAllowances::because()}, #2537).
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
  * pět dotazů: zákazníci a zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek; k tomu dohody
- * o samostatnosti jednou na zákazníka karty s volbou.
+ * o úkonech každé karty, na kterou se Bára ptá podle nich (karty s týmiž úkony jednou).
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
@@ -49,8 +50,9 @@ final readonly class ProposalCards
         $proposals = ScopedMemo::run(function () use ($proposals): array {
             AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
 
-            return array_map($this->allowing(...), $proposals);
+            return array_map(fn (OpenProposal $open): array => [$this->allowing($open), $this->allowances->because($open->proposal, $open->options)], $proposals);
         });
+        [$proposals, $because] = [array_column($proposals, 0), array_column($proposals, 1)];
         $appointmentIds = [];
         $customerIds = [];
         foreach ($proposals as $open) {
@@ -68,7 +70,7 @@ final readonly class ProposalCards
         $companyBriefs = EnquiryBrief::ofJobs($briefIds, BriefSide::Company);
         $recipients = $this->recipients->of($proposals);
 
-        return array_map(fn (OpenProposal $open) => new ProposalCard(
+        return array_map(fn (OpenProposal $open, ?string $asksBecause) => new ProposalCard(
             $open,
             $open->appointments === []
                 ? $enquiries[$open->customer->id ?? ''] ?? []
@@ -77,7 +79,8 @@ final readonly class ProposalCards
             $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $recipients[$open->proposal->id] ?? null,
-        ), $proposals);
+            $asksBecause,
+        ), $proposals, $because);
     }
 
     /** Karta s volbami „příště se neptat“ mezi odpověďmi; `customer` je zákazník, u kterého karta čeká. */

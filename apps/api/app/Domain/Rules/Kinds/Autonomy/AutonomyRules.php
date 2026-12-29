@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\EntityRef;
@@ -165,7 +166,7 @@ final readonly class AutonomyRules implements AreaGrants
         return array_map(fn (RuleInEffect $rule): string => $rule->sentence, $this->contradicted($area, $this->onScope($for, $entity)));
     }
 
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId): AgreeRule
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, bool $prevails = false): AgreeRule
     {
         [$scopeType, $scopeId] = self::scopeOf($for, $entity);
         $onScope = $this->onScope($for, $entity);
@@ -173,7 +174,19 @@ final readonly class AutonomyRules implements AreaGrants
 
         // Větu dohody skládá druh z parametrů sám.
         return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId,
-            ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)));
+            ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)), prevails: $prevails);
+    }
+
+    public function lets(AgreeRule $agreement, array $acts): bool
+    {
+        try {
+            // Totéž rozhodnutí jako u příštího úkonu, jen nad dohodami, které by platily po přijetí volby.
+            $then = app(Authorization::class, ['rules' => $this->rules->assuming($agreement)]);
+
+            return ! $agreement->needsSignature() && array_all($acts, fn (Act $act): bool => $then->decide($act)->allowed());
+        } catch (Rejection) {
+            return false;
+        }
     }
 
     /** @return list<RuleInEffect> platné dohody o samostatnosti přesně na rozsahu povolení `$for` */

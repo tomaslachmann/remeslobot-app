@@ -135,7 +135,7 @@ final readonly class Precision
     }
 
     /** Říkají dvě dohody o provedení úkonu opak? Dohoda, která jen ruší zákaz, stojí proti zákazu a proti ničemu jinému. */
-    private static function opposed(Reason $one, Reason $other): bool
+    public static function opposed(Reason $one, Reason $other): bool
     {
         if ($one->lifts || $other->lifts) {
             return ($one->lifts ? $other->says : $one->says) === Execution::Deny;

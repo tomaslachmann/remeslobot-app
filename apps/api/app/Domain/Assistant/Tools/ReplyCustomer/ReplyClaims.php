@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
@@ -140,6 +141,13 @@ final readonly class ReplyClaims implements ApprovedClaims
 
             return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
         });
+    }
+
+    public function riskTypes(array $claims): array
+    {
+        $types = array_filter(array_map(fn (array $claim): ?string => $this->kindOf($claim)?->riskType(), $claims));
+
+        return array_values(array_unique(array_filter($types, fn (string $type): bool => app(ActionAreas::class)->of($type) !== null)));
     }
 
     /**

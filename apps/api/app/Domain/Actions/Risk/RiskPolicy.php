@@ -132,11 +132,24 @@ final readonly class RiskPolicy
      */
     public function decideAction(Actor $actor, Action $action): RiskDecision
     {
+        $reach = self::reach($action);
+
+        return $reach === null ? $this->fold($actor, $action::class, fn (): bool => false) : $this->decideFor($actor, $action::class, ...$reach);
+    }
+
+    /**
+     * Cíle a účinek skutečné akce, jak o nich rozhodují dohody ({@see self::decideAction()}); `null` u akce, která
+     * neřekne ani cíle, ani zákazníka, ani že žádného nemá.
+     *
+     * @return array{list<Target>, Effect}|null
+     */
+    public static function reach(Action $action): ?array
+    {
         return match (true) {
-            $action instanceof HasTargets => $this->decideFor($actor, $action::class, $action->targets(), $action->effect()),
-            $action instanceof ConcernsCustomer => $this->decide($actor, $action::class, $action->customerId()),
-            $action instanceof ConcernsNoCustomer => $this->decide($actor, $action::class),
-            default => $this->fold($actor, $action::class, fn (): bool => false),
+            $action instanceof HasTargets => [$action->targets(), $action->effect()],
+            $action instanceof ConcernsCustomer => [self::concerning($action->customerId()), Effect::Internal],
+            $action instanceof ConcernsNoCustomer => [[], Effect::Internal],
+            default => null,
         };
     }
 

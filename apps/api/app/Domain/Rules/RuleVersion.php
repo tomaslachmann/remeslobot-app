@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $confirmed_by
  * @property string|null $supersedes_id
  * @property string|null $signed_key_fingerprint otisk klíče zařízení, které dohodu podepsalo (#1617)
+ * @property bool $prevails má přednost ve střetu s jinou dohodou (#2537)
  */
 final class RuleVersion extends Model
 {
@@ -40,6 +41,7 @@ final class RuleVersion extends Model
         return [
             'origin' => RuleOrigin::class,
             'confirmed_at' => 'immutable_datetime',
+            'prevails' => 'boolean',
         ];
     }
 }

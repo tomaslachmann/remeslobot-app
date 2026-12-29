@@ -79,6 +79,7 @@ use Tests\Support\Rules;
  * | řetěz přesunů jednoho zákazníka v rozhovoru s Bárou | povolení dostane zákazník termínů |
  * | druhá karta s týmž povolením, i potvrzená zároveň | karta se potvrdí, dohoda jedna (L1) |
  * | v noci u „Ráno v …“ | volba jde dát i s ním |
+ * | žádost o termín a nepotvrzený termín, kde se kříží dvě dohody (#2537; zprávy drží `CrossingCardTest`) | řeknou proč, nabídnou jen zákazníka a po volbě střet není |
  * | karta cizí firmy; Bára větou za uživatele | 404; odmítnuto |
  */
 
@@ -505,6 +506,35 @@ it('kartu cizí firmy s povolením nepotvrdí', function () {
 
     allowNothingWritten($this, $card);
 });
+
+it('žádost o termín i dotaz na nepotvrzený termín, kde se kříží dvě dohody: řeknou proč a volba střet u zákazníka vyřeší', function (string $kind) {
+    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act']));
+    $this->travel(1)->minutes();
+    allowAgreed($this, 'ask', 'appointments');
+    if ($kind === 'appointment_request') {
+        allowHeld($this, $this->scene);
+    } else {
+        $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 13:00'));
+        $this->travelTo(Appointments::at('2026-11-10 14:00'));
+        foreach (range(1, 2) as $ignored) {
+            Appointments::timers();
+            app(EventConsumers::class)->run();
+        }
+    }
+    $cards = fn (): array => array_values(array_filter($this->withToken($this->token)->getJson("/api/companies/{$this->companyId}/proposals")->assertOk()->json('proposals'), fn (array $card): bool => $card['type'] === 'question'));
+    [$card] = $cards();
+    $offered = allowOffered($this, $card['id']);
+
+    expect($card['payload']['kind'])->toBe($kind)
+        ->and($card['asks_because'])->toBe('Ptám se, protože se tu kříží dvě naše dohody: „Ve všem jednej sama.“ a „Ve věcech o termínech se nejdřív zeptej.“')
+        ->and(array_column($offered, 'allow'))->toBe([ALLOW_APPOINTMENTS]);
+
+    allowAnswer($this, $card['id'], $offered[0])->assertOk();
+
+    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->prevails));
+    expect($cards())->toBe([])
+        ->and(array_map(fn (RuleInEffect $rule): array => [$rule->scopeId, $rule->params], $prevailing))->toBe([[$this->scene->customerId, ['level' => 'act', 'topic' => 'appointments']]]);
+})->with(['appointment_request', 'appointment_unconfirmed']);
 
 it('Bára povolení za uživatele větou dát nemůže', function () {
     $card = allowMessageCard($this);

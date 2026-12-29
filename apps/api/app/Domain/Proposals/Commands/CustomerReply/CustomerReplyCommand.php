@@ -2,13 +2,16 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
@@ -39,7 +42,9 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -85,7 +90,7 @@ use Throwable;
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -242,9 +247,39 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
+        $reply = $this->outgoing($input, $proposal);
+
+        return $reply === null ? null : $this->replyRoute->of($input, $proposal, $reply);
+    }
+
+    /**
+     * Zpráva, akce obsahu před ní (poslání dokumentu) a údaje, o kterých mluví (částka faktury): o každém rozhoduje dohoda
+     * zvlášť. `null`, když by ji schválení odmítlo už podle obsahu.
+     */
+    public function acts(array $input, Proposal $proposal): ?array
+    {
+        $reply = $this->outgoing($input, $proposal);
+        if ($reply === null) {
+            return null;
+        }
+        $types = app(TypeAuthorization::class);
+        $customer = RiskPolicy::concerning(RoomCustomer::of($proposal->subject_id));
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $claims = array_map(fn (string $type): ?Act => $types->act($type, $customer), app(ApprovedClaims::class)->riskTypes(JsonObjects::listed($input['reply']['claims'] ?? null)));
+
+        return array_values(array_filter([$this->replyRoute->act($input, $proposal, $reply, $proposal->subject_id, topic: is_string($input['reply']['topic'] ?? null) ? $input['reply']['topic'] : null), ...array_map(fn (Action $action): ?Act => $types->actOf($action), $this->grantedActions($input)), ...$claims]));
+    }
+
+    /**
+     * Zpráva, jak by ji schválení teď předalo odchozím zprávám; `null`, když by ji odmítlo podle obsahu ({@see ReplyRoute::delivery()}).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function outgoing(array $input, Proposal $proposal): ?ApprovedReply
+    {
         $delivery = $this->replyRoute->delivery($input, $proposal);
 
-        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false));
+        return $delivery === null ? null : new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false);
     }
 
     /**

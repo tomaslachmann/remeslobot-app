@@ -18,4 +18,13 @@ interface ApprovedClaims
      * @param  array<string, mixed>  $reply
      */
     public function refusal(string $companyId, string $roomId, string $inputId, array $reply): ?string;
+
+    /**
+     * Typy, podle kterých o tvrzeních `$claims` odpovědi rozhodují dohody (částka faktury má svou oblast); tvrzení
+     * bez oblasti chybí.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return list<class-string>
+     */
+    public function riskTypes(array $claims): array;
 }

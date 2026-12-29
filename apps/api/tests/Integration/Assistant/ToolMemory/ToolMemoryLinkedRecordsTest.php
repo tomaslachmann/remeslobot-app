@@ -17,7 +17,7 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
-use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Costs\Actions\AttachCostReceipt;
 use App\Domain\Costs\Actions\CancelCost;
@@ -76,7 +76,6 @@ use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Quotes;
-use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rules;
 
 /*
@@ -93,7 +92,8 @@ use Tests\Support\Rules;
  * | výpis faktur | vystavený dobropis k faktuře (událost dobropisu) | dřívější stav |
  * | výpis faktur | platba na jinou fakturu | výpis nese obě faktury: dřívější stav |
  * | čtení jedné faktury | platba na jinou fakturu | beze značky |
- * | výsledek `record_payment` („Na dokladu zbývá zaplatit…“) | další platba téhož dokladu | dřívější stav |
+ * | výsledek `record_cost` | oprava nákladu | dřívější stav |
+ * | výsledek `record_cost` | nic | beze značky |
  * | výpis pamětí | oprava paměti (událost nové paměti se `supersedes_id`) | dřívější stav |
  * | výpis dohod, hledání dohod (řádek je verze dohody) | konec dohody (událost dohody) | dřívější stav |
  * | čtení zakázky s konceptem faktury | úprava položek, vystavení nebo smazání konceptu | dřívější stav |
@@ -223,31 +223,16 @@ it('platba na jinou fakturu: výpis s oběma fakturami zastará, čtení té prv
         ->and(ToolMemories::remembered($model->prompts()[0], GetRecordTool::NAME)['result'])->toBe($read);
 });
 
-it('výsledek record_payment se zůstatkem dokladu zastará další platbou, stornem dřívější platby i dobropisem téhož dokladu', function (string $change) {
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    $invoice = linkedInvoice($this);
-    $earlier = linkedPayment($this, $invoice, 10000);
-    $recorded = linkedRead($this, RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job]);
+it('výsledek zápisu nákladu zastará jeho opravou; bez ní zůstane beze značky', function (bool $corrected) {
+    $recorded = linkedRead($this, RecordCostTool::NAME, ['job_id' => $this->job, 'overhead' => false, 'total' => 500, 'currency' => 'CZK', 'description' => 'lepidlo', 'purchased_on' => null]);
+    if ($corrected) {
+        $cost = CompanyContext::run($this->company->id, fn () => DB::table('costs')->first(['id', 'version']));
+        expect(linkedCostAction($this, new CorrectCost($cost->id, $cost->version, 70000))->ok())->toBeTrue();
+    }
 
-    $changed = match ($change) {
-        'platba' => linkedPayment($this, $invoice, 50000) !== '',
-        'storno' => CompanyActions::run($this->company, new ReversePayment($earlier), actor: $this->scene->tradesman())->ok(),
-        'dobropis' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, CreditNoteType::NAME, $this->job, $invoice), lumpSum: 50000))->ok(),
-    };
-
-    expect($changed)->toBeTrue()
-        ->and($recorded)->toContain('Na dokladu zbývá zaplatit 1 275 Kč.')
-        ->and(linkedRemembered($this, RecordPaymentTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
-})->with(['platba', 'storno', 'dobropis']);
-
-it('výsledek record_payment bez další změny dokladu zůstane beze značky', function () {
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    linkedInvoice($this);
-    $recorded = linkedRead($this, RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job]);
-
-    expect($recorded)->toContain('Na dokladu zbývá zaplatit 1 375 Kč.')
-        ->and(linkedRemembered($this, RecordPaymentTool::NAME))->not->toStartWith(ToolMemoryBlock::STALE);
-});
+    expect($recorded)->toContain('500 Kč')
+        ->and(linkedRemembered($this, RecordCostTool::NAME))->toBe(($corrected ? ToolMemoryBlock::STALE : '').$recorded);
+})->with(['opravený' => [true], 'beze změny' => [false]]);
 
 it('výpis pamětí zastará opravou paměti: událost patří nové paměti a nese, kterou nahradila', function () {
     $memory = Memories::id(Memories::remember($this->company, 'Hodinovka je 650 Kč.'));

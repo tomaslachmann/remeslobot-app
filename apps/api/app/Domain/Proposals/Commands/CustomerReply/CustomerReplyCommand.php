@@ -305,12 +305,14 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
     }
 
     /**
-     * Ráno, na které v noci počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu,
-     * {@see MorningSend::holdsFollowUp()}); `null` = odejde hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     * Kdy odejde odpověď, kterou karta s odpovědí `$answer` pošle jako následek svého úkonu bez volby „Ráno v …“ (krok
+     * řetězu, {@see MorningSend::followUpAt()}); `null` = hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     *
+     * @param  array<string, mixed>  $answer
      */
-    public static function followUpMorning(string $companyId): ?CarbonImmutable
+    public static function followUpAt(string $companyId, array $answer): ?CarbonImmutable
     {
-        return app(MorningSend::class)->forCompany($companyId, ApprovedReply::WINDOW);
+        return app(MorningSend::class)->followUpAt($companyId, ApprovedReply::WINDOW, Answer::byAgreement($answer));
     }
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void

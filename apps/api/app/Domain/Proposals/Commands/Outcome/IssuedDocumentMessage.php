@@ -52,7 +52,7 @@ final readonly class IssuedDocumentMessage
         $id = $issued->data['document_id'] ?? null;
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         if ($document !== null) {
-            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, followUp: true, consent: SendingAgreements::heldAsAssistant($command) ? Consent::Agreement : Consent::Member);
+            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, waitsForWindow: app(MorningSend::class)->holdsFollowUp($document->company_id, $this->window($document)), consent: SendingAgreements::heldAsAssistant($command) ? Consent::Agreement : Consent::Member);
         }
 
         return $issued;
@@ -60,13 +60,13 @@ final readonly class IssuedDocumentMessage
 
     /**
      * Pošle vystavený doklad `$document` zákazníkovi znovu kanálem `$channel` pod klíčem `$messageKey` (#1512): touž
-     * šablonou a cestou jako po vystavení, na výslovný souhlas řemeslníka. Odejde hned; v noci počká na ráno, jen když
-     * řemeslník zvolil „Ráno v …“ (`$morning`, {@see MorningSend::holdsFollowUp()}). Pod klíčem, který už výsledek má,
+     * šablonou a cestou jako po vystavení, na výslovný souhlas řemeslníka. Odejde hned; na začátek doby zpráv počká,
+     * jen když řemeslník zvolil „Ráno v …“ (`$morning`). Pod klíčem, který už výsledek má,
      * vrátí ten.
      */
     public function resend(Actor $actor, Document $document, string $channel, string $messageKey, bool $morning): PortalMessageOutcome
     {
-        return $this->deliver($actor, $document, $messageKey, $channel, followUp: $morning);
+        return $this->deliver($actor, $document, $messageKey, $channel, waitsForWindow: $morning);
     }
 
     /** Znění zprávy s dokladem `$document`, jak odejde ({@see PortalMessageText}); touž šablonou a tvrzeními jako {@see self::deliver()}. Pro kartu (#2011). */
@@ -115,12 +115,12 @@ final readonly class IssuedDocumentMessage
     }
 
     /** Zpráva s dokladem šablonou jeho typu; doklad zakázky i doklad na člověka bez zakázky (#1907), odkaz podle vlastníka. */
-    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp, Consent $consent = Consent::Member): PortalMessageOutcome
+    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $waitsForWindow, Consent $consent = Consent::Member): PortalMessageOutcome
     {
         $type = $this->typeOf($document);
         $recipient = CompanyContext::run($document->company_id, fn () => PortalMessageRecipient::ofDocument($document));
 
-        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp, consent: $consent);
+        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), waitsForWindow: $waitsForWindow, consent: $consent);
     }
 
     /** Modul typu dokladu `$document`, který se zákazníkovi posílá; typ bez {@see SentToCustomer} je chyba volajícího. */

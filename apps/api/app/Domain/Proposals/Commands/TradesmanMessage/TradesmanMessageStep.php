@@ -26,8 +26,9 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * svá pole vstupu a jejich ověření a co musí platit před odesláním ({@see self::refusal()}); když to neplatí, krok vrátí
  * `claims_changed` jako odpověď, jejíž tvrzení přestala platit, a zpráva neodejde.
  *
- * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: v noci proto počká na ráno
- * ({@see MorningSend::holdsFollowUp()}), ať kartu ťukl řemeslník, nebo ji schválila dohoda; úkon karty proběhne hned.
+ * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: když kartu ťukl
+ * řemeslník, v noci počká na ráno, a když ji vyřídila dohoda, na nejbližší začátek doby zpráv ({@see MorningSend::followUpAt()});
+ * úkon karty proběhne hned.
  *
  * Zpráva je Bářina, ne řemeslníkova (zakladatel 21. 12. 2026 k #2064: „Ano, vše Bářino (Doporučeno)“): jde jako její
  * vlastní text ke schválení ({@see OwnTextReply}), takže ji převzetí začne oznámením AI (při prvním kontaktu i s firmou)
@@ -111,7 +112,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->payloadHash,
             $command->subject,
             self::reply(['text' => $this->outgoingText($command)], $this->jobId($command->input)),
-            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpMorning($command->companyId) !== null],
+            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpAt($command->companyId, $command->answer) !== null],
             $command->idempotencyKey,
             $command->signature,
         ));

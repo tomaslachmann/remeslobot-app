@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
@@ -127,7 +128,7 @@ final readonly class QuoteSentMessage
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
             $title = ApprovedJobTitle::approved($command);
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], waitsForWindow: app(MorningSend::class)->holdsFollowUp($command->companyId, app(MessageTemplates::class)->get(QuoteSentTemplate::NAME)->sendWindow()));
         }
 
         return $sent;

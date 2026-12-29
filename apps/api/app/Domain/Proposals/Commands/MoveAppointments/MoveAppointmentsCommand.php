@@ -179,7 +179,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
         return $this->actions->run(
             $actor,
-            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, self::messagesAt($command->companyId)?->getTimestamp()),
+            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, CustomerReplyCommand::followUpAt($command->companyId, $command->answer)?->getTimestamp()),
             $command->idempotencyKey,
         );
     }
@@ -222,13 +222,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return null;
     }
 
-    /** Kdy zprávy o přesunu odejdou, když by teď čekaly na ráno; `null` = hned. */
-    private static function messagesAt(string $companyId): ?CarbonImmutable
-    {
-        return CustomerReplyCommand::followUpMorning($companyId);
-    }
-
-    /** Kdo dostal nový čas, kdo ne a proč, a kdy zprávy odejdou, když v noci čekají. TODO(#746): text pro model bez evalu. */
+    /** Kdo dostal nový čas, kdo ne a proč, a kdy zprávy odejdou, když čekají. TODO(#746): text pro model bez evalu. */
     public function outcomeNote(Result $result): ?string
     {
         /** @var array{moved?: list<array{appointment_id: string, starts_at: string}>, skipped?: list<array{appointment_id: string, reason: string}>, messages_at_unix?: int|null} $data data {@see RecordAppointmentMoves} */

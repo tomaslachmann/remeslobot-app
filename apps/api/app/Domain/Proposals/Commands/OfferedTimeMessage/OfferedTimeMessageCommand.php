@@ -71,7 +71,7 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         $input = $command->input;
         $startsAt = IsoTimeRange::instant($input['starts_at']);
         $deadline = $startsAt === null ? null
-            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpMorning($command->companyId) ?? CarbonImmutable::now());
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpAt($command->companyId, $command->answer) ?? CarbonImmutable::now());
 
         return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }

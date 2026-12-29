@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Rechecks\RechecksEveryOrigin;
+use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -42,7 +43,8 @@ use LogicException;
 /**
  * Dispečer bere zralou zprávu z fronty k odeslání (`queued → dispatching`). Těsně předtím,
  * pod zámkem místnosti a zprávy, znovu zkontroluje pevné hranice:
- * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`);
+ * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`), i u zprávy,
+ *   kterou odložil řemeslník nebo ji místo něj pustila dohoda ({@see SendTime});
  * - platnost obsahu (`valid_until`): zpráva čeká nejdéle do ní a po ní se stáhne
  *   (`past_valid_until`) bez „Poslat i tak?“; připomínka nabídky po lhůtě nedává smysl
  *   (rozhodnutí manažera k review #186, kolo 3). Když ji okno, které by řemeslník mohl rozšířit
@@ -163,7 +165,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }
         $window = app(MessageWindows::class)->get((string) $message->send_window);
-        $opensAt = $origin->heldByQuietHours() ? app(QuietHours::class)->opensAt(Company::current(), $now, $window->of(Company::current())) : $now;
+        $opensAt = app(SendTime::class)->opensAt($message, $now);
 
         if ($opensAt === null) {
             return $this->withdraw($context, $message, self::INITIATION_CLOSED, null, $today);

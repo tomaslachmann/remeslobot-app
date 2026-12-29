@@ -26,8 +26,8 @@ use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\Outbound\UndoWindow;
@@ -46,8 +46,7 @@ use Carbon\CarbonImmutable;
  * Zařadí odchozí zprávu parťáka, nebo řemeslníka, který píše sám (#180), do místnosti ve stavu
  * `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení ({@see UndoWindow}: mail a SMS 1 minuta,
- * jinak hned) a u zahajované zprávy po konci tichých hodin. Stejně počká zpráva, kterou řemeslník
- * v noci poslal „Ráno v …“ (`waitsForWindow`, #465), a do té doby jde vrátit.
+ * jinak hned) a u zprávy, která čeká na dobu zpráv, na jejím začátku ({@see SendTime}); do té doby jde vrátit.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Zákazníkovi se zákazem kontaktu (#1038) neodejde zpráva s původem, který zákaz drží: odmítnutí
@@ -86,7 +85,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $approvedBy = null,
         /** Za koho zpráva mluví: parťák, nebo řemeslník, který píše sám (#180). */
         public AuthorKind $author = AuthorKind::Assistant,
-        /** Počká na okno zpráv a zeď i bez původu, který tiché hodiny drží: řemeslník zvolil „Ráno v …“ (#465). */
+        /** Řemeslník odeslání odložil („Ráno v …“, #465): zpráva počká na začátek doby zpráv ({@see SendTime}). */
         public bool $waitsForWindow = false,
         /** Člen firmy, který zprávu napsal sám; výloha ho podepíše (#1211). */
         public ?string $authorUserId = null,
@@ -164,9 +163,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $heldUntil = $this->waitsForWindow || $origin->heldByQuietHours()
-            ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $this->validUntil)
-            : null;
+        $stored = $act === null ? null : MessageActs::stored($act);
+        $heldUntil = app(SendTime::class)->heldUntil($this->initiatedBy, $stored, $this->waitsForWindow, $this->sendWindow, $now, $this->validUntil);
 
         $message = RoomMessage::query()->create([
             'room_id' => $room->id,
@@ -193,7 +191,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
             'topic' => $topic,
-            'act' => $act === null ? null : MessageActs::stored($act),
+            'act' => $stored,
             'link_kind' => $this->linkKind,
             'link_ref' => $this->linkRef,
         ]);

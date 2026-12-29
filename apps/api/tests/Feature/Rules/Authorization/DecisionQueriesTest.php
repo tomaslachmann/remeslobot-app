@@ -56,7 +56,6 @@ it('rozhodnutí o zprávě bez určené zakázky stojí stejně dotazů při jed
         // Každá z dvaceti zakázek se rozhodování účastní: zákaz i „zeptej se“ na ní jsou mezi důvody.
         ->and(count(array_filter($withTwenty->reasons, fn ($reason) => $reason->target->possible)))->toBe(39)
         ->and($twenty)->toBe($one);
-    fwrite(STDERR, "\n[dotazy jednoho rozhodnutí] 1 možná zakázka: {$one}, 20 možných zakázek: {$twenty}\n");
 });
 
 it('rozhodnutí stojí stejně dotazů na rozsahy při jedné, dvou i pěti deklarovaných zakázkách', function () {
@@ -79,5 +78,4 @@ it('rozhodnutí stojí stejně dotazů na rozsahy při jedné, dvou i pěti dekl
     [$one, $two, $five] = [$queries(1), $queries(2), $queries(5)];
 
     expect([$two, $five])->toBe([$one, $one]);
-    fwrite(STDERR, "\n[dotazy jednoho rozhodnutí] deklarované zakázky 1: {$one}, 2: {$two}, 5: {$five}\n");
 });

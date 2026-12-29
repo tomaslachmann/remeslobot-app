@@ -379,3 +379,16 @@ it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy a
 
     expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.');
 });
+
+it('zpráva puštěná dohodou čeká na ráno a řemeslník dohodu mezitím zruší: ráno neodejde', function () {
+    $defaults = agreedOwnTextDefaults($this->company);
+    Outbound::at('2026-11-09 23:00');
+    agreedOwnTextThought($this->company, $this->customer['room']);
+    [$message] = Outbound::outgoing($this->company, $this->customer['room']);
+
+    Outbound::at('2026-11-09 23:30');
+    CompanyActions::run($this->company, new EndRule($defaults['messages']), actor: Rules::tradesman($this->company));
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_asks');
+});

@@ -57,7 +57,8 @@ beforeEach(function () {
         return [$claim->data['outcome'] ?? null, $claim->data['reason'] ?? null];
     };
     $this->queued = fn (Company $company, ?string $jobId): ?CustomerStop => CompanyContext::run($company->id, fn () => CustomerStop::queued(
-        $this->customer['room'], app(MessageOrigins::class)->of(InitiatedBy::Assistant), heldAsAssistant: true, allowedWhenSilent: false, template: null, topic: null, replyToId: null, about: $jobId === null ? null : Job::ref($jobId),
+        $this->customer['room'], $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant), heldAsAssistant: true, allowedWhenSilent: false, replyToId: null,
+        act: app(MessageActs::class)->queued($this->customer['room'], $origin, true, false, null, null, null, $jobId === null ? null : Job::ref($jobId)),
     ));
 });
 
@@ -136,10 +137,10 @@ it('vlastní text bez určené zakázky zařazení nepustí, když ho drží zá
 
 it('zprávu, kterou řemeslník pustil svým „ano“, jeho zákaz nedrží; úkon nese jeho výjimku a zahájila ji dál Bára', function () {
     Rules::agree($this->company, 'never_initiate', 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
-    $stop = fn (bool $released): ?CustomerStop => CompanyContext::run($this->company->id, fn () => CustomerStop::queued(
-        $this->customer['room'], app(MessageOrigins::class)->of(InitiatedBy::Tradesman), heldAsAssistant: true, allowedWhenSilent: $released, template: null, topic: null, replyToId: null,
-    ));
-    $act = CompanyContext::run($this->company->id, fn () => app(MessageActs::class)->queued($this->customer['room'], app(MessageOrigins::class)->of(InitiatedBy::Tradesman), true, true, null, null, null, null));
+    $origin = app(MessageOrigins::class)->of(InitiatedBy::Tradesman);
+    $queued = fn (bool $released) => CompanyContext::run($this->company->id, fn () => app(MessageActs::class)->queued($this->customer['room'], $origin, true, $released, null, null, null, null));
+    $stop = fn (bool $released): ?CustomerStop => CompanyContext::run($this->company->id, fn () => CustomerStop::queued($this->customer['room'], $origin, true, $released, null, $queued($released)));
+    $act = $queued(true);
 
     expect($stop(false)?->reason)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and($stop(true))->toBeNull()
@@ -150,13 +151,8 @@ it('převzetí zprávy, jejíž příjemce se od zařazení nezměnil, rozhoduje
     $message = ($this->send)(Jobs::create($this->company, $this->novak));
     $act = CompanyContext::run($this->company->id, fn () => app(MessageActs::class)->ofMessage($message, app(MessageOrigins::class)->of(InitiatedBy::Assistant), app(StopPeople::class)->ofMessage($message)));
     expect(MessageActs::stored($act))->toEqual($message->act);
-    $count = 0;
-    DB::listen(function () use (&$count): void {
-        $count++;
-    });
 
     expect(($this->claim)($message))->toBe(['dispatching', null]);
-    fwrite(STDERR, "\n[dotazy převzetí zprávy s nezměněným příjemcem] {$count}\n");
 });
 
 /*

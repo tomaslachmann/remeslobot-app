@@ -75,20 +75,19 @@ final readonly class CustomerStop
     }
 
     /**
-     * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
+     * Pravidla pro zařazení zprávy (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). `$origin` je původ zprávy; původ pravidel
      * z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId` určuje příjemce, a tak i to, čí
-     * zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$about` je entita, o které zpráva mluví (zakázka, kterou ponese). O dohodách
+     * zákazy zprávu drží ({@see StopPeople::ofQueued()}). O dohodách
      * rozhoduje úkon zprávy `$act` ({@see MessageActs::queued()}), který zařazení se zprávou uloží, takže převzetí
      * rozhodne nad týmž ({@see self::forbidding()}).
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about = null, ?Act $act = null): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $replyToId, ?Act $act): ?self
     {
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
-        $act ??= app(MessageActs::class)->queued($roomId, $origin, $heldAsAssistant, self::released($heldAsAssistant, $allowedWhenSilent), $template, $topic, $replyToId, $about);
 
         return self::refusal($roomId, $rules, $also)
             ?? self::forbidden($act)
@@ -248,7 +247,7 @@ final readonly class CustomerStop
     private static function forbidden(?Act $act): ?self
     {
         $decision = $act?->initiatesMessage() === true ? app(Authorization::class)->decide($act) : null;
-        if ($decision === null || $decision->allowed() || $act->consent?->covers($decision->execution) === true) {
+        if ($decision === null || $decision->allowed() || $act->consent?->covers($decision) === true) {
             return null;
         }
         $holds = $decision->holding();

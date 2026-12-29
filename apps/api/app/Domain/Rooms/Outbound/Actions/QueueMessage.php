@@ -152,7 +152,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
         $about = $this->jobId === null ? null : Job::ref($this->jobId);
         $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent);
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $about, $act);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->replyToId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

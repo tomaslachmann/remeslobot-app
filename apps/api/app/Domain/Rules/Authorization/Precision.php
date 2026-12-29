@@ -31,8 +31,8 @@ final readonly class Precision
      * Je dohoda `$inner` rozsahem i oblastí uvnitř dohody `$outer`?
      *
      * - Různý rozsah: konkrétnější typ rozsahu a oblast `$outer` je bez oblasti, táž, nebo širší, do které oblast
-     *   `$inner` patří. Dohoda bez oblasti, jejíž druh mluví jen o zprávách, je uvnitř dohody o zprávách: „Novákovi
-     *   sama nepiš“ přebije firemní „zprávy piš sama“ ({@see Reason::$speaksOnlyOf}). Dva různé rozsahy téhož typu
+     *   `$inner` patří. Dohoda, jejíž druh mluví jen o zprávách, je uvnitř dohody o zprávách: „Novákovi sama nepiš“
+     *   i „o penězích nepiš“ přebije firemní „zprávy piš sama“ ({@see Reason::$speaksOnlyOf}). Dva různé rozsahy téhož typu
      *   (dvě skupiny) uvnitř sebe nejsou.
      * - Týž rozsah: platí poslední slovo řemeslníka. Novější dohoda je uvnitř starší, když mluví o téže oblasti, o
      *   užší, nebo o širší („o penězích nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky; „Nová nahradí
@@ -46,7 +46,7 @@ final readonly class Precision
         }
         $area = AreaAgreements::topicOf($inner->params);
         $wider = AreaAgreements::topicOf($outer->params);
-        $inside = $wider === null || ($area === null ? $wider === $one->speaksOnlyOf : in_array($wider, $this->areas->covering($area), true));
+        $inside = $wider === null || $wider === $one->speaksOnlyOf || ($area !== null && in_array($wider, $this->areas->covering($area), true));
         if ($inner->scopeType === $outer->scopeType) {
             return $inner->scopeId === $outer->scopeId
                 && ($inside || $area === null || in_array($area, $this->areas->covering($wider), true))
@@ -116,6 +116,10 @@ final readonly class Precision
     public function certain(Act $act, Reason $reason): bool
     {
         $topic = AreaAgreements::topicOf($reason->rule->params);
+        // Téma, které určil kód (připomínka faktury je o penězích), je stejně jisté jako oblast.
+        if ($topic !== null && array_any($act->topics, fn (Topic $spoken): bool => $spoken->trusted && in_array($topic, $this->areas->covering($spoken->name), true))) {
+            return true;
+        }
         if ($topic === null || $act->area === null) {
             return $topic === null;
         }

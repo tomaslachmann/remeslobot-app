@@ -50,7 +50,7 @@ final readonly class ConfirmationDelivery
         $template = $this->templates->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $start));
         // Zákazníkovi, který sám ještě nenapsal (psala jen kontaktní osoba), jde na zapsaný kontakt (#1921, #137).
         $via = $this->contact->firstChannel($roomId);
-        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, Consent::Member, $key, via: $via, reachableOnly: $via !== null, jobId: $appointment->job_id);
+        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, Consent::Cause, $key, via: $via, reachableOnly: $via !== null, jobId: $appointment->job_id);
 
         if ($sent->ok() && ! $this->tooLate($template->sendWindow(), $sent, $start)) {
             return true;

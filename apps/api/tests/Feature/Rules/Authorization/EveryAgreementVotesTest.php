@@ -21,6 +21,7 @@ use Tests\Support\Rules;
  * | zakázka: o penězích jednej sama; zákazníci: na připomínky se ptej / připomínky nepiš | připomenutí o zakázce | týž vztah dvou dohod, ať jsou stejného druhu, nebo různých |
  * | firma: nabídky nepřipomínej; Novák: o penězích jednej sama | připomenutí nabídky Novákovi | střet: zeptá se; s předností Novákovy dohody povoleno |
  * | firma: zprávy piš sama; Novák: sama nepiš | vlastní text Novákovi | zakázáno, žádný střet; jinému zákazníkovi povoleno |
+ * | firma: o penězích nepiš; Novák: o penězích piš | připomínka faktury Novákovi / vlastní text o penězích | povoleno (téma určil kód) / zakázáno (téma určil model) |
  * | náhodné sady dohod | zpráva Novákovi | přidaný zákaz neuvolní, přidané povolení nezpřísní, pořadí cílů nerozhoduje |
  *
  * Zakladatel 28. 12. 2026 ke střetu (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší oblastí):
@@ -148,3 +149,13 @@ it('vlastnosti skládání nad náhodnými sadami dohod: zákaz neuvolní, povol
         }
     }
 });
+
+it('téma, které určil kód, je jisté: „Novákovi o penězích piš“ přebije firemní „o penězích nepiš“; téma od modelu ne', function (bool $trusted, Execution $expected) {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'messages']);
+    Rules::written($this->company, 'never_initiate', 'company', $this->company->id, ['forbids' => true, 'topic' => 'money']);
+    Rules::written($this->company, 'never_initiate', 'person', $this->novak, ['forbids' => false, 'topic' => 'money']);
+    $decide = fn (string $person): Execution => Rules::decide($this->company, Rules::initiatedMessage('messages', 'money', $trusted, $person))->execution;
+
+    expect($decide($this->novak))->toBe($expected)
+        ->and($decide($this->dvorak))->toBe(Execution::Deny);
+})->with(['připomínka faktury' => [true, Execution::Allow], 'vlastní text' => [false, Execution::Deny]]);

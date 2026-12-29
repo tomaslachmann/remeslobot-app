@@ -128,7 +128,7 @@ function anyOriginSent(Company $company, string $room, ?string $template): array
 }
 
 it('termín z myšlení nad místností: dohoda na jeho zakázce rozhodne v pojistce, na kartě i při převzetí stejně', function (string $when, array $agreements, bool $goes) {
-    GrantedAreas::install(granted: $when !== 'mezi kartou a schválením', messages: false);
+    GrantedAreas::install(granted: $when !== 'mezi kartou a schválením');
     anyOriginQueue('2026-11-09 10:00');
     $scene = Appointments::scene();
     $other = Jobs::create($scene->company, $scene->customerId);

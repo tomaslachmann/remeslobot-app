@@ -94,7 +94,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
             // Připomínku chce řemeslník a schválí ji kartou: úkon nese jeho souhlas, takže ji tu drží zákaz, ne „zeptej se“.
             $about = $document?->job_id === null ? null : Job::ref($document->job_id);
             $act = app(MessageActs::class)->queued($focus['room_id'], $origin, false, false, $offer->name(), null, null, $about, Consent::Member);
-            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null, replyToId: null, about: $about, act: $act);
+            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, replyToId: null, act: $act);
             if ($stop !== null) {
                 throw self::refused($stop->text);
             }

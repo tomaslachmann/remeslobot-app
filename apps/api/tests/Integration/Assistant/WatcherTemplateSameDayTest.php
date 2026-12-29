@@ -26,6 +26,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Pojistka „stejná šablona témuž zákazníkovi nejvýš jednou za den“ (`TemplateGuards::SAME_TODAY`) a zprávy, které
@@ -40,6 +41,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | řemeslník mezitím změní čas nabídky | stažená (`appointment_not_awaiting`), týž den odejde připomínka nového času |
  * | zákazník mezitím napíše, nebo řemeslník zprávu vrátí | druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
+ * | řemeslník mezitím řekne „u termínů se ptej“ | stažená (`agreement_asks`), týž den se Bára zeptá kartou (#2537) |
  * | registr bez přeověření, které se neptá | `withoutStale()` nevynechá zprávu staženou přeověřením, jen tu po platnosti |
  * | připomínka zařazená večer čeká na ranní okno, další tah přijde ráno před ním | počítá se, i když nese včerejší den: druhá odmítnuta (`SAME_TODAY`), odejde jedna |
  * | stažená (neplatný obsah i konec platnosti) je až nový pokus zprávy, o které se neví, jestli došla | počítá se: druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
@@ -108,6 +110,22 @@ it('řemeslník změní čas nabídky: stažená připomínka se nepočítá a t
         ->and(Outbound::message($scene->company, $again[0]->id))
         ->status->toBe(OutboundStatus::Sent)
         ->body->toContain('čtvrtek 12. 11. ve 14:00');
+});
+
+it('řemeslník mezitím řekne „u termínů se ptej“: zpráva neodejde a týž den se ho Bára zeptá kartou', function () {
+    $scene = Appointments::scene();
+    [$id, $queued] = sameDayQueued($scene);
+    Outbound::at('2026-11-10 07:00');
+    // Užší než povolení firmy, takže platí pro tohohle zákazníka místo něj.
+    Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']));
+    Outbound::dispatch('2026-11-10 09:00');
+    GrantedAreas::install(granted: false);
+
+    sameDayReminder($scene, $id);
+
+    expect(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_asks')
+        ->and(sameDayReminders($scene))->toHaveCount(1)
+        ->and(array_map(fn ($card) => $card->type, Outbound::proposals($scene->company)))->toBe(['notice', 'approval']);
 });
 
 it('zpráva stažená jinak než pro neplatný obsah, nebo vrácená řemeslníkem, se počítá: druhá připomínka téhož dne neodejde', function (Closure $meanwhile, OutboundStatus $status, ?string $reason) {

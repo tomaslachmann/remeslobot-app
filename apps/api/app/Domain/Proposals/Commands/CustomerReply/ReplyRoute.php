@@ -9,6 +9,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -16,6 +17,7 @@ use App\Domain\Rooms\Outbound\OutboundContent;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
+use App\Domain\Rules\Authorization\Consent;
 use App\Support\Memo\ScopedMemo;
 use Carbon\CarbonImmutable;
 
@@ -78,7 +80,10 @@ final readonly class ReplyRoute
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
         $references = $content->references();
         $jobId = $this->jobId($input, $proposal->turn_id);
-        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input), $jobId === null ? null : Job::ref($jobId));
+        [$rules, $held, $silent, $replyTo] = [$this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), self::replyTo($input)];
+        // Schválí ji řemeslník: úkon nese jeho souhlas, takže ji drží zákaz, ne „zeptej se“, na které právě odpovídá.
+        $act = app(MessageActs::class)->queued($route->roomId, $rules, $held, CustomerStop::released($held, $silent), $references['template'] ?? null, $references['topic'] ?? null, $replyTo, $jobId === null ? null : Job::ref($jobId), Consent::Member);
+        $stop = CustomerStop::queued($route->roomId, $rules, $held, $silent, $replyTo, $act);
 
         return $stop === null ? $route : null;
     }

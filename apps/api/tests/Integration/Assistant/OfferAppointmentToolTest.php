@@ -58,7 +58,8 @@ afterEach(function () {
 beforeEach(function () {
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // I hodiny databáze: podle nich zpráva po souhlasu čeká na dobu zpráv a test by jinak závisel na skutečné hodině.
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     Turns::drainEvents();
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');

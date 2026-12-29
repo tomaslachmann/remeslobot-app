@@ -25,6 +25,8 @@ use LogicException;
  * | dohoda místo člena, nebo nikdo (Bára sama) | v době zpráv hned, jinak její začátek |
  *
  * Kdo zprávu pustil, nese její úkon (`room_messages.act`, {@see MessageActs}); odpověď zákazníkovi v něm souhlas nemá.
+ * Zpráva Báry samé čeká, i když ji člen pošle znovu („Poslat znovu?“, „Poslat i tak“): karta mu u ní odklad nenabízí,
+ * takže jeho „Poslat“ není výslovné „hned“. Volbu času na kartě přinese #2550.
  * Firma je z aktivního kontextu.
  *
  * @phpstan-import-type StoredAct from MessageActs

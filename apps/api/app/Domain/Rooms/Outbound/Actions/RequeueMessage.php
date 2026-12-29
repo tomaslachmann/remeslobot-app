@@ -154,23 +154,13 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         $message->act = MessageActs::releasedByMember($message->act, $saidAt);
         // Zprávu, která čeká, podrží už nový pokus stejně jako zařazení, ne až převzetí po okně na vrácení: věta
         // souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
-        $heldUntil = self::heldUntil($message, $waitsForWindow, $now);
+        $heldUntil = app(SendTime::class)->heldUntil($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."), $message->act, $waitsForWindow, (string) $message->send_window, $now, $message->valid_until);
         $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $confirmedAt);
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
         }
 
         return $queued;
-    }
-
-    /**
-     * Do kdy nový pokus zprávy počká na dobu zpráv ({@see SendTime::heldUntil()}); `null` = odejde hned.
-     *
-     * @throws Rejection `initiation_closed`, když má čekat a řemeslník zahajování vypnul
-     */
-    public static function heldUntil(RoomMessage $message, bool $deferred, CarbonImmutable $now): ?CarbonImmutable
-    {
-        return app(SendTime::class)->heldUntil($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."), $message->act, $deferred, (string) $message->send_window, $now, $message->valid_until);
     }
 
     /** Dopadl nový pokus jako „čeká na úsudek“ (#199)? */

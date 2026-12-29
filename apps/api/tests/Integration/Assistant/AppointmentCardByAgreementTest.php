@@ -68,7 +68,8 @@ use Tests\Support\Rules;
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
  * | další zpráva po kartě vyřízené dohodou | výsledek toho volání je v paměti nástrojů dřívější stav: kartu provedl vykonavatel mimo volání (#2373) |
- * | dohoda schválí kartu večer mimo dobu zpráv (úterý 20:00) | úkon hned a zpráva zákazníkovi odejde hned (DNES, změní #2549: má počkat na začátek doby zpráv) |
+ * | dohoda schválí kartu mimo dobu zpráv (úterý 20:00, 7:00) | úkon hned, zpráva zákazníkovi čeká na začátek doby zpráv a výsledek to říká (#2549) |
+ * | totéž a řemeslník zahajování zpráv vypnul | zákazníkovi nic neodejde a výsledek to neskryje (#2549) |
  * | dohoda schválí kartu v noci (úterý 23:00) | úkon hned, zpráva zákazníkovi čeká do středy 8:00 a výsledek to říká (zakladatel 9. 12. 2026) |
  *
  * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
@@ -391,22 +392,41 @@ it('dohoda schválí kartu v noci: úkon proběhne hned, zpráva zákazníkovi p
         ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved', 'answer' => ApprovalWords::BY_AGREEMENT.' Zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.']);
 })->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]]);
 
-// DNES, změní #2549 (ADR 0051, Čas odeslání; zakladatel 27. 12. 2026: „Čeká vždy“): zpráva po kartě vyřízené dohodou
-// má mimo dobu zpráv počkat na její začátek. Dnes ji drží jen noc 22–06 (test výš).
-it('dohoda schválí kartu večer mimo dobu zpráv (úterý 20:00): úkon proběhne a zpráva zákazníkovi odejde hned', function () {
+// Č10 (#2549, ADR 0051, Čas odeslání; zakladatel 27. 12. 2026: „Čeká vždy“): kartu vyřídila dohoda, takže zpráva čeká na dobu
+// zpráv jako od Báry samé, i ve dne a o víkendu; nahrazuje charakterizaci „odejde hned“ (#2536).
+it('dohoda schválí kartu mimo dobu zpráv: úkon proběhne hned, zpráva zákazníkovi počká na její začátek a výsledek řekne kdy', function (string $at, string $opens, string $spoken) {
     $scene = byAgreementScene();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
-    Outbound::at('2026-11-10 20:00');
+    Outbound::at($at);
 
-    byAgreementTurn($scene, 'offer');
-    $queued = Outbound::outgoing($scene->company, HoldTurns::room($scene));
-    Outbound::dispatch('2026-11-10 20:05');
+    $arrived = byAgreementArrived(byAgreementTurn($scene, 'offer'));
+    [$queued] = Outbound::outgoing($scene->company, HoldTurns::room($scene));
+    Outbound::dispatch(Outbound::at($at)->addMinutes(5)->format('Y-m-d H:i'));
+    $soon = Outbound::message($scene->company, $queued->id)->status;
+    Outbound::dispatch($opens);
 
     expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
-        ->and($queued)->toHaveCount(1)
-        ->and($queued[0]->held_until)->toBeNull()
-        ->and(Outbound::message($scene->company, $queued[0]->id)->status)->toBe(OutboundStatus::Sent);
-})->group('agreements-today');
+        ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($queued->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($opens)
+        ->and($soon)->toBe(OutboundStatus::Queued)
+        ->and($arrived[0]['outcome']['answer'])->toBe(ApprovalWords::BY_AGREEMENT." Zpráva zákazníkovi čeká a odejde {$spoken}.")
+        ->and(Outbound::message($scene->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
+})->with([
+    'úterý 20:00' => ['2026-11-10 20:00', '2026-11-11 08:00', 've středu 11. listopadu v 8:00'],
+    'úterý 7:00' => ['2026-11-10 07:00', '2026-11-10 08:00', 'v úterý 10. listopadu v 8:00'],
+]);
+
+it('řemeslník zahajování zpráv vypnul a kartu vyřídí dohoda: zákazníkovi nic neodejde a Bára řekne, že to nešlo', function () {
+    $scene = byAgreementScene();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    expect(Outbound::window($scene->company, [])->ok())->toBeTrue();
+    Outbound::at('2026-11-10 10:00');
+
+    $arrived = byAgreementArrived(byAgreementTurn($scene, 'offer'));
+
+    expect(Outbound::outgoing($scene->company, HoldTurns::room($scene)))->toBe([])
+        ->and($arrived[0]['outcome']['result'])->not->toBe('approved');
+});
 
 /** Kolikrát byla karta `$card` zodpovězena. */
 function byAgreementAnswers(Appointments $scene, string $card): int

@@ -16,6 +16,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
 use Tests\Support\QuoteFollowUps;
@@ -220,6 +221,31 @@ it('dohoda pustila zprávu těsně před koncem doby zpráv: převzetí po ní u
         ->and($after->status)->toBe(OutboundStatus::Queued)
         ->and(Outbound::zulu($after->held_until))->toBe('2026-12-02 07:00');
 });
+
+it('zprávu puštěnou dohodou pošle večer znovu řemeslník sám: teď ji pouští on, takže odejde hned, s odkladem ráno', function (array $answer, ?string $held) {
+    $company = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    Rules::written($company, 'autonomy', 'company', $company->id, ['level' => 'act']);
+    $message = sendTimeInstructed($company, Outbound::customer($company, 'email')['room'], Consent::Agreement);
+    TestTransport::$send = 'timeout';
+    foreach (range(1, Dispatcher::LOOKUPS + 1) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-03 10:%02d', $minute));
+    }
+    TestTransport::$send = 'sent';
+    app(EventConsumers::class)->run();
+    Outbound::at('2026-11-03 19:30');
+    expect(Proposals::answer($company, Proposals::tradesman($company), Outbound::proposals($company)[0]->id, $answer)->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    $again = Outbound::message($company, $message->id);
+    Outbound::dispatch('2026-11-03 19:32');
+
+    expect($again->attempt)->toBe(2)
+        ->and(Outbound::zulu($again->held_until))->toBe($held)
+        ->and(Outbound::message($company, $message->id)->status)->toBe($held === null ? OutboundStatus::Sent : OutboundStatus::Queued);
+})->with([
+    'hned' => [['decision' => 'approve'], null],
+    'odklad' => [['decision' => 'approve', 'morning' => true], '2026-11-04 07:00'],
+]);
 
 it('Č9: připomínka termínu v sobotu 10:00 odejde v sobotu, i když ji pustila dohoda (okno podle obsahu)', function (InitiatedBy $by, ?Consent $consent) {
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);

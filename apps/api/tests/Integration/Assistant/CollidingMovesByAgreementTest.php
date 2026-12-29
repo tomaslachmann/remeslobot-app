@@ -24,6 +24,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Actions\RecordAppointmentMoves;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
@@ -156,6 +157,17 @@ it('s dohodou „udělej a dej vědět“ jdou zprávy zákazníkům už při z�
         // O jeho slovech rozhodlo jedno volání stranou: dostalo oba termíny a zprávu, na kterou Bára reaguje.
         ->and(($this->asked)())->toHaveCount(1)
         ->and(($this->asked)()[0]->messages[0]->content[0]->text)->toContain('"n":2')->not->toContain('"n":3')->toContain('Od středy do pátku jsem pryč.')->toContain('"current":true');
+});
+
+it('dohoda rozhodne večer mimo dobu zpráv: záznam o přesunech nese čas, kdy zprávy zákazníkům odejdou (#2549)', function () {
+    ($this->defaults)();
+    ($this->both)();
+    Outbound::at('2026-11-09 20:00');
+
+    ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+    $at = CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', RecordAppointmentMoves::class)->value('result'));
+
+    expect(json_encode(json_decode((string) $at, true)))->toContain('"messages_at_unix":'.Appointments::at('2026-11-10 08:00')->getTimestamp());
 });
 
 it('bez dohody, která přesun každého z nich povolí, karta čeká na řemeslníka a zákazníkům nic neodejde', function (Closure $agreements) {

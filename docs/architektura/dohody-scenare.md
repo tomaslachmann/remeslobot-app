@@ -26,7 +26,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 18 | `notify` `log` u balíku; e-mail účetní dočasně neprošel | Bára zkouší znovu, I `log`; nikoho nebudí |
 | 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík se nepodařilo odeslat“ |
 | 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník v sobotu zvolí „Poslat hned“ | odejde hned jako zpráva z rozhovoru; vedle je volba „Poslat v pondělí v 8:00“ |
-| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, `notBefore` pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
+| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, zpráva čeká do pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
 | 22 | Souhlas s nabídkou v revizi 3, mezitím revize 4 | otisk nesedí → `require_approval` znovu |
 | 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow` |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |

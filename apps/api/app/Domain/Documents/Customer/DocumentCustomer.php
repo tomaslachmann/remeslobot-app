@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Customer;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
@@ -25,6 +26,16 @@ final class DocumentCustomer
     public static function of(Document $document): string
     {
         return self::ofMany([$document])[$document->id];
+    }
+
+    /**
+     * Čeho se doklad týká pro dohody: jeho zakázky, a doklad bez zakázky přímo jeho člověka.
+     *
+     * @throws ModelNotFoundException člověk ve firmě není
+     */
+    public static function subject(Document $document): EntityRef
+    {
+        return $document->job_id !== null ? Job::ref($document->job_id) : Person::ref(self::of($document));
     }
 
     /**

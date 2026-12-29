@@ -8,7 +8,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -58,7 +63,7 @@ final class AreaStepCards
                 $customer = $input['customer'] ?? null;
 
                 return [($input['area'] ?? null) === 'money'
-                    ? new class($customer) implements Action, ConcernsCustomer, InMoneyArea
+                    ? new class($customer) implements Action, ConcernsCustomer, HasTargets, InMoneyArea
                     {
                         public function __construct(private ?string $customer) {}
 
@@ -71,8 +76,18 @@ final class AreaStepCards
                         {
                             return $this->customer;
                         }
+
+                        public function effect(): Effect
+                        {
+                            return Effect::Internal;
+                        }
+
+                        public function targets(): array
+                        {
+                            return $this->customer === null ? [] : [new Target(Person::ref($this->customer), Relation::Subject)];
+                        }
                     }
-                : new class($customer) implements Action, ConcernsCustomer, InAppointmentsArea
+                : new class($customer) implements Action, ConcernsCustomer, HasTargets, InAppointmentsArea
                 {
                     public function __construct(private ?string $customer) {}
 
@@ -84,6 +99,16 @@ final class AreaStepCards
                     public function customerId(): ?string
                     {
                         return $this->customer;
+                    }
+
+                    public function effect(): Effect
+                    {
+                        return Effect::Internal;
+                    }
+
+                    public function targets(): array
+                    {
+                        return $this->customer === null ? [] : [new Target(Person::ref($this->customer), Relation::Subject)];
                     }
                 }];
             }

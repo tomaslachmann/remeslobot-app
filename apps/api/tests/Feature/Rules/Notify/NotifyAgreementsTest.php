@@ -5,6 +5,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\NoticeAgreement;
+use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -252,7 +253,7 @@ it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez t
     notifyAgree($this->company, ['mode' => $mode, 'about' => 'appointments']);
     $tool = app(TurnTools::class)->get(HoldAppointmentTool::NAME);
 
-    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', HoldAppointmentTool::NAME, '{}'), $this->novak))->toBe($alerts);
+    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', HoldAppointmentTool::NAME, '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
 })->with([
     'termíny „sama“, o termínech „nedávej vědět“' => [true, 'log', false],
     'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],
@@ -269,7 +270,7 @@ it('oznámení po úkonu z brány s více typy: platí hlasitější z dohod, kt
     $tool->shouldReceive('riskType')->andReturn(HoldAppointment::class);
     $tool->shouldReceive('callRiskTypes')->andReturn([ReleasePaper::class]);
 
-    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_two', 'two_types', '{}'), $this->novak))->toBe($alerts);
+    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_two', 'two_types', '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
 })->with([
     'termíny „nedávej vědět“, dokumenty „dávej vědět“' => ['log', 'alert', true],
     'termíny „dávej vědět“, dokumenty „nedávej vědět“' => ['alert', 'log', true],

@@ -10,9 +10,8 @@ use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
-use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\EventsServiceProvider;
@@ -36,7 +35,6 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Drawer\SummedRecordKind;
-use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Kolik práce stojí čerstvost výsledků nástrojů (#2373; výkonnostní rozpočet v `docs/architektura/assistant-core.md`).
@@ -46,7 +44,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | Co se měří | Strop |
  * |---|---|
  * | čtení záznamu, výpis, `get_total` | 1 (hranice čtení) |
- * | zápis akcí (`record_payment`) | hranice + agregáty zapsané akcí, nad dotazy, které si čte akce sama |
+ * | zápis akcí (`record_cost`) | hranice + agregáty zapsané akcí, nad dotazy, které si čte akce sama |
  * | totéž s přidaným typem události s vazbou | stejný počet |
  * | sestavení bloku paměti, opora částek | po 1 dotazu do logu |
  * | hranice | první dotaz volání spojením aplikace, mimo transakci, READ COMMITTED |
@@ -99,7 +97,6 @@ function queryCountScene(mixed $test): array
     BlindFake::knows($invoice, 'faktura z přípravy testu');
     SummedRecordKind::register();
     app()->forgetInstance(TurnTools::class);
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     Turns::drainEvents();
 
     return [$scene, $job, $invoice];
@@ -112,7 +109,7 @@ function queryCountCall(string $tool, string $job, string $invoice): Reply
         GetRecordTool::NAME => ['address' => InvoicesRecordKind::NAME.'/'.$invoice],
         ListRecordsTool::NAME => ['kind' => InvoicesRecordKind::NAME],
         GetTotalTool::NAME => ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED],
-        RecordPaymentTool::NAME => ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $job],
+        RecordCostTool::NAME => ['job_id' => $job, 'overhead' => false, 'total' => 500, 'currency' => 'CZK', 'description' => 'lepidlo', 'purchased_on' => null],
     ][$tool], id: 'call_measured');
 }
 
@@ -157,7 +154,7 @@ it('volání nástroje čte log nejvýš dvakrát: hranice a agregáty zapsané 
     'čtení záznamu' => [GetRecordTool::NAME, 1],
     'výpis' => [ListRecordsTool::NAME, 1],
     'součet' => [GetTotalTool::NAME, 1],
-    'zápis akcí' => [RecordPaymentTool::NAME, 2],
+    'zápis akcí' => [RecordCostTool::NAME, 2],
 ]);
 
 it('s přidaným typem události s vazbou se počet dotazů na volání nezmění', function () {

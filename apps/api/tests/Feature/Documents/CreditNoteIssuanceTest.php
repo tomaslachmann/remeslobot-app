@@ -131,9 +131,9 @@ it('dobropis je vždy na potvrzení s podpisem: parťák ho jen navrhne a povole
     $action = IssueCreditNote::direct($credit, 1, [CreditNotes::quantity(2, '1')], -65000, CreditNotes::REASON);
 
     expect($action)->toBeInstanceOf(AlwaysConfirm::class)->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
-        ->and($policy->decide(Actor::assistantFor($company->id, $owner), IssueCreditNote::class)->verdict)->toBe(Verdict::Propose)
-        ->and($policy->decide(Actor::tradesman($company->id, $owner), IssueCreditNote::class)->verdict)->toBe(Verdict::Execute)
-        ->and($policy->decide(Actor::customerLink($company->id, $owner), IssueCreditNote::class)->verdict)->toBe(Verdict::Reject)
+        ->and($policy->decideFor(Actor::assistantFor($company->id, $owner), IssueCreditNote::class, [])->verdict)->toBe(Verdict::Propose)
+        ->and($policy->decideFor(Actor::tradesman($company->id, $owner), IssueCreditNote::class, [])->verdict)->toBe(Verdict::Execute)
+        ->and($policy->decideFor(Actor::customerLink($company->id, $owner), IssueCreditNote::class, [])->verdict)->toBe(Verdict::Reject)
         ->and(app(Actions::class)->run(Actor::assistantFor($company->id, $owner), $action)->ok())->toBeFalse()
         ->and(DocumentDrafts::load($company, $credit)->state)->toBe(Document::DRAFT);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);

@@ -10,12 +10,15 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
+use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
-use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Drawer\Records\Costs\CostsRecordKind;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Support\Tenancy\CompanyContext;
@@ -33,7 +36,6 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
-use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Hranice čtení v paměti nástrojů (#2373, `docs/architektura/assistant-core.md`, „Jak se pozná změna“). Výsledek nástroje
@@ -43,9 +45,9 @@ use Tests\Support\Risk\GrantedAreas;
  * | Situace | Výsledek v paměti dalšího tahu |
  * |---|---|
  * | transakce A zapíše událost záznamu a necommitne; B commitne jinou událost téhož záznamu (vyšší `seq`); nástroj záznam přečte; A commitne (platba, dobropis, koncept u zakázky) | dřívější stav |
- * | čtení faktury a pak vlastní `record_payment` v témže tahu | čtení je dřívější stav, výsledek platby beze značky |
- * | `record_payment` zapíše platbu, tah spadne před krokem s výsledkem, jiná cesta zapíše další platbu, obnovený tah volání zopakuje | dřívější stav, není oporou částky |
- * | totéž bez cizí platby | dřívější stav (obnovené volání hranici nedostane), není oporou částky |
+ * | čtení nákladu a pak vlastní `clarify_cost` v témže tahu | čtení je dřívější stav, výsledek zápisu beze značky |
+ * | `clarify_cost` opraví náklad, tah spadne před krokem s výsledkem, jiná cesta ho opraví znovu, obnovený tah volání zopakuje | dřívější stav, není oporou částky |
+ * | totéž bez cizí opravy | dřívější stav (obnovené volání hranici nedostane), není oporou částky |
  * | druhé volání z téže zprávy dostane uložený výsledek akce (`record_cost`), mezi tím cizí oprava | dřívější stav, opora není (i bez pádu tahu) |
  * | opakované `run()` pod stejným klíčem, `completed()` | stopa příkazů je počítá jako uložený výsledek; první provedení ne |
  * | obnovené volání čtení | hranice `0`, i když čte znovu |
@@ -75,6 +77,22 @@ function boundaryPayment(mixed $test, int $amount): void
 {
     $result = CompanyActions::run($test->company, new RecordManualPayment($test->invoice, $amount), actor: $test->scene->tradesman());
     expect($result->ok())->toBeTrue((string) $result->reason);
+}
+
+/** Náklad zakázky scény na 500 Kč zapsaný řemeslníkem mimo tah; vrátí jeho ID. */
+function boundaryCost(mixed $test): string
+{
+    $recorded = CompanyActions::run($test->company, new RecordCost(CostOrigin::Spoken, null, $test->job, null, null, 50000, 'CZK', null, [], 'lepidlo'), actor: $test->scene->tradesman());
+    $cost = CompanyActions::string($recorded->data['cost_id'] ?? null, 'Náklad se nezapsal.');
+    BlindFake::knows($cost, 'náklad z přípravy testu');
+
+    return $cost;
+}
+
+/** Volání, kterým Bára opraví náklad `$cost` na 700 Kč. */
+function boundaryCorrection(string $cost): Reply
+{
+    return Reply::withToolCall(ClarifyCostTool::NAME, ['cost_id' => $cost, 'supplier' => null, 'purchased_on' => null, 'total' => 700, 'currency' => null, 'job_id' => null, 'overhead' => false], id: 'call_correct');
 }
 
 /** Výsledek volání `$tool` z paměti v systému tahu další zprávy (10:04). Konzumenti logu se nepouští. */
@@ -133,41 +151,43 @@ it('commit mimo pořadí: událost transakce, kterou čtení nevidělo, výslede
 ]);
 
 it('čtení a pak vlastní zápis v témže tahu: dřívější čtení je dřívější stav, výsledek zápisu beze značky', function () {
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    TradesmanTurns::ask($this->scene, 'Kolik zbývá? Zapiš tisícovku.', [
-        Reply::withToolCall(GetRecordTool::NAME, ['address' => InvoicesRecordKind::NAME.'/'.$this->invoice], id: 'call_read'),
-        Reply::withToolCall(RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job], id: 'call_pay'),
+    $cost = boundaryCost($this);
+    TradesmanTurns::ask($this->scene, 'Kolik stálo to lepidlo? Bylo to sedm stovek.', [
+        Reply::withToolCall(GetRecordTool::NAME, ['address' => CostsRecordKind::NAME.'/'.$cost], id: 'call_read'),
+        boundaryCorrection($cost),
         Reply::withText('Hotovo.'),
     ]);
     $support = boundarySupport($this);
     TimeTravel::to($this, '2026-11-23 10:04');
     $next = TradesmanTurns::ask($this->scene, 'A jak je to teď?', [Reply::withText('Podívám se.')]);
-    $paid = ToolMemories::remembered($next->prompts()[0], RecordPaymentTool::NAME)['result'];
+    $written = ToolMemories::remembered($next->prompts()[0], ClarifyCostTool::NAME)['result'];
 
     expect(ToolMemories::remembered($next->prompts()[0], GetRecordTool::NAME)['result'])->toStartWith(ToolMemoryBlock::STALE)
-        ->and($paid)->toContain('Na dokladu zbývá zaplatit 1 375 Kč.')->not->toStartWith(ToolMemoryBlock::STALE)
-        ->and($support)->toBe([RecordPaymentTool::NAME]);
+        ->and($written)->toContain('700 Kč')->not->toStartWith(ToolMemoryBlock::STALE)
+        ->and($support)->toBe([ClarifyCostTool::NAME]);
 });
 
 it('přehrání akce po pádu: obnovené volání dostane uložený výsledek a v dalším tahu je dřívější stav, ne opora částky', function (bool $foreign) {
-    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    // Pád po akci a před zprávou řemeslníkovi: obnovené volání pak vrátí uložený výsledek akce (se zprávou by ho nástroj odmítl jako zdvojené).
-    Turns::breakInserts('proposals');
-    $replies = [Reply::withToolCall(RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job], id: 'call_pay'), Reply::withText('Hotovo.')];
+    $cost = boundaryCost($this);
+    // Pád po akci a před krokem s výsledkem: obnovené volání pak vrátí uložený výsledek akce.
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    $replies = [boundaryCorrection($cost), Reply::withText('Hotovo.')];
 
-    expect(fn () => TradesmanTurns::ask($this->scene, 'Zapiš tisícovku.', $replies))->toThrow(TurnFailed::class);
+    expect(fn () => TradesmanTurns::ask($this->scene, 'To lepidlo bylo za sedm stovek.', $replies))->toThrow(TurnFailed::class);
     Turns::repairInserts();
     if ($foreign) {
-        boundaryPayment($this, 10000);
+        $version = (int) CompanyContext::run($this->company->id, fn () => DB::table('costs')->where('id', $cost)->value('version'));
+        expect(CompanyActions::run($this->company, new CorrectCost($cost, $version, 90000), actor: $this->scene->tradesman())->ok())->toBeTrue();
     }
     TradesmanTurns::run($this->scene);
-    $stored = collect(ToolMemories::records($this->company))->where('tool_name', RecordPaymentTool::NAME);
+    $stored = collect(ToolMemories::records($this->company))->where('tool_name', ClarifyCostTool::NAME);
 
     expect($stored)->toHaveCount(1)
-        ->and($stored->first()->result)->toContain('Na dokladu zbývá zaplatit 1 375 Kč.')
+        // Opravu nástroj po obnově nezopakuje, náklad ale do výsledku čte znovu.
+        ->and($stored->first()->result)->toContain($foreign ? '900 Kč' : '700 Kč')
         ->and(boundarySupport($this))->toBe([])
-        ->and(boundaryRemembered($this, RecordPaymentTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
-})->with(['s cizí platbou mezi pádem a obnovou' => [true], 'bez cizí platby' => [false]]);
+        ->and(boundaryRemembered($this, ClarifyCostTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
+})->with(['s cizí opravou mezi pádem a obnovou' => [true], 'bez cizí opravy' => [false]]);
 
 it('uložený výsledek akce vrácený druhému volání z téže zprávy je v dalším tahu dřívější stav, i když tah nespadl', function () {
     $cost = fn (): Reply => Reply::withToolCall(RecordCostTool::NAME, ['job_id' => $this->job, 'overhead' => false, 'total' => 500, 'currency' => 'CZK', 'description' => 'lepidlo', 'purchased_on' => null]);

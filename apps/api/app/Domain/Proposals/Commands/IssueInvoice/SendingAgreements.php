@@ -7,8 +7,6 @@ use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
@@ -35,9 +33,8 @@ final readonly class SendingAgreements
     /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
     public function forbids(Document $invoice): bool
     {
-        $about = $invoice->job_id !== null ? Job::ref($invoice->job_id) : Person::ref(DocumentCustomer::of($invoice));
         $area = MoneyArea::NAME;
-        $decision = $this->authorization->decide(new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target($about, Relation::Subject)]));
+        $decision = $this->authorization->decide(new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target(DocumentCustomer::subject($invoice), Relation::Subject)]));
 
         // Zákaz, který přebila přesnější dohoda, nedrží; zákaz ve střetu s jinou dohodou drží do slova řemeslníka.
         return $decision->reason(Execution::Deny) !== null;

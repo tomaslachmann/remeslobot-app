@@ -23,7 +23,6 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
-use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -40,7 +39,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | změna DIČ u plátce DPH (review #1496, kolo 2: DIČ v rozhodnutí není) | karta bez podpisu |
  * | karta z IČO: firma bez IČO dostane IČO (nic → IČO) | karta s podpisem, po podepsaném souhlasu má firma IČO |
  * | karta z IČO: firma IČO má a mění ho | karta s podpisem |
- * | parťák mimo kartu (i s povolenou oblastí) nebo nepodepsaný příkaz za řemeslníka mění či odebírá IČO nebo mění DPH | `signature_required`, nic se nezapíše |
+ * | parťák mimo kartu nebo nepodepsaný příkaz za řemeslníka mění či odebírá IČO nebo mění DPH | `signature_required`, nic se nezapíše |
  * | totéž volání za řemeslníka bez stropu (konzole, job), ne z trasy API | `signature_required` |
  * | karta s jiným nebo žádným IČO po údajích z registru | právní forma a činnosti z registru zmizí |
  * | trasy API (`PUT …/details`, `…/from-register`) | `signature_required`, viz `CompanyDetailsTest` |
@@ -154,18 +153,13 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     $company = ($this->company)();
     $details = CompanyDetails::told('Jan Hájek', array_key_exists('ico', $change) ? ($change['ico'] === null ? null : Ico::parse($change['ico'])) : Ico::parse('08812349'), $change['dic'] ?? null, $change['vat_payer'] ?? false, null, null);
 
-    // Aktér dřív než `Actions`: povolená oblast se musí nainstalovat, než se sestaví politika rizika.
     $acting = $actor($this->scene->company->id, $this->scene->workerId);
     $result = app(Actions::class)->run($acting, new ConfirmCompanyDetails($details, $company->version), 'outside-card');
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'signature_required'])
         ->and([($this->company)()->ico, ($this->company)()->vat_payer])->toBe(['08812349', false]);
 })->with([
-    'parťák s povolenou oblastí' => [function (string $company, string $user): Actor {
-        GrantedAreas::install(true);
-
-        return GateCeiling::under(Actor::assistantFor($company, $user), ConfirmCompanyDetails::class, null);
-    }],
+    'parťák s pokynem řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)->under(VerdictCeiling::explicit())],
     'parťák bez stropu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],
     'řemeslník bez stropu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)],

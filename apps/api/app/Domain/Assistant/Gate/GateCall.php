@@ -11,8 +11,8 @@ use LogicException;
 
 /**
  * Volání nástroje, o kterém brána rozhoduje, jak ho vidí kroky tabulky ({@see GateStep}): volání,
- * tah, modul režimu a nástroj (`null` = model volá nástroj, který katalog nemá). Rozsah režimu
- * a zákazníka, o kterém mluví nástroj, načte nejvýš jednou.
+ * tah, modul režimu a nástroj (`null` = model volá nástroj, který katalog nemá). Rozsah režimu,
+ * zákazníka, o kterém mluví nástroj, a cíle volání načte nejvýš jednou.
  */
 final class GateCall
 {
@@ -21,6 +21,8 @@ final class GateCall
     private bool $claimedRead = false;
 
     private ?string $claimed = null;
+
+    private ?CallTargets $targets = null;
 
     public function __construct(
         public readonly ToolCall $call,
@@ -60,5 +62,11 @@ final class GateCall
     public function person(): ?string
     {
         return $this->scope()->person($this->claimed());
+    }
+
+    /** Účinek a cíle volání, nad kterými o něm rozhodují dohody. */
+    public function targets(): CallTargets
+    {
+        return $this->targets ??= CallTargets::of($this->tool(), $this->call, $this->turn, $this->person());
     }
 }

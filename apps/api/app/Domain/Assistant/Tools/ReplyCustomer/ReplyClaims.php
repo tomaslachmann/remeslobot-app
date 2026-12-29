@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
@@ -222,12 +223,12 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
+     * nad cíli volání `$targets`; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
      * jen údaje, které zákazník zná ({@see KnownToCustomer}, #1990: odejde sama). Zadržené předání rozhoduje samo.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
-    public function decision(array $resolved, Actor $actor, ?string $personId): ?RiskDecision
+    public function decision(array $resolved, Actor $actor, CallTargets $targets): ?RiskDecision
     {
         $strictest = null;
 
@@ -238,7 +239,7 @@ final readonly class ReplyClaims implements ApprovedClaims
             if ($this->known($kind, $claim, $support, $actor)) {
                 continue;
             }
-            $decision = $this->risk->decide($actor, $kind->riskType(), $personId);
+            $decision = $this->risk->decideFor($actor, $kind->riskType(), $targets->targets, $targets->effect);
             $strictest = $strictest === null || $decision->stricterThan($strictest) ? $decision : $strictest;
         }
 

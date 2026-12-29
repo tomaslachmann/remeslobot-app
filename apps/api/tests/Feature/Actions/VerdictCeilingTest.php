@@ -76,7 +76,7 @@ it('povolení jen pro jednoho zákazníka nepustí pod stropem akci bez zákazn�
         ->and(RiskActions::$executed)->toBe([]);
 });
 
-it('akce, která zákazníka nedeklaruje, pod stropem brány povolení oblasti nedostane (fail-closed); s výslovným stropem projde', function () {
+it('akce, která dohodám neřekne, čeho se týká, pod stropem brány povolení oblasti nedostane (fail-closed); s výslovným stropem projde', function () {
     GrantedAreas::install(true);
     $gate = app(Actions::class)->run(ceilingAssistant(VerdictCeiling::gate(Verdict::ExecuteAndNotify, null, true)), new UndeclaredCommit);
 

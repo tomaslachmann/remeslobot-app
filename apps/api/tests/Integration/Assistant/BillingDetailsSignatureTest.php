@@ -26,8 +26,6 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Risk\GateCeiling;
-use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Podpis podle obsahu karty fakturačních údajů zákazníka (#1572), zakladatel 25. 11. 2026: „Face ID při změně IČO“.
@@ -43,7 +41,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | „jo, zapiš to“ u karty se změnou IČO | nic se nezapíše, telefon se zeptá na Face ID; po podpisu se zapíše |
  * | „jo, zapiš to“ u karty bez změny IČO | zapíše se větou |
  * | karta jen s adresou a IČO se mezitím změnilo | konflikt, novější IČO zůstane |
- * | zápis IČO mimo podepsanou kartu (parťák i s povolenou oblastí, příkaz za řemeslníka, systém firmy) | `signature_required` |
+ * | zápis IČO mimo podepsanou kartu (parťák, příkaz za řemeslníka, systém firmy) | `signature_required` |
  * | člověk jiné firmy | karta nevznikne, jeho údaje se nezmění |
  */
 
@@ -195,8 +193,7 @@ it('karta jen s adresou nevrátí IČO, které se mezitím změnilo', function (
 it('mimo podepsanou kartu IČO nezmění parťák, nepodepsaný příkaz za řemeslníka ani systém; adresu ano', function (Closure $actor) {
     ($this->stored)(SIGNED_ICO);
     $version = People::load($this->company, $this->novak)['person']->version;
-    // Aktér dřív než `Actions`: povolená oblast se musí nainstalovat, než se sestaví politika rizika.
-    $acting = $actor($this->company->id, $this->scene->workerId, $this->novak);
+    $acting = $actor($this->company->id, $this->scene->workerId);
     $write = fn (?string $ico, string $key) => app(Actions::class)->run($acting, new SetPersonBillingDetails($this->novak, 'Novák stavby', new BusinessAddress(...array_values(SIGNED_ADDRESS)), $ico, null, $version), $key);
 
     $codes = [$write(OTHER_ICO, 'other')->rejectionCode(''), $write(null, 'none')->rejectionCode('')];
@@ -207,11 +204,7 @@ it('mimo podepsanou kartu IČO nezmění parťák, nepodepsaný příkaz za řem
         ->and($untouched)->toBe(SIGNED_ICO)
         ->and($same->ok())->toBeTrue();
 })->with([
-    'parťák s povolenou oblastí' => [function (string $company, string $user, string $person): Actor {
-        GrantedAreas::install(true);
-
-        return GateCeiling::under(Actor::assistantFor($company, $user), SetPersonBillingDetails::class, $person);
-    }],
+    'parťák s pokynem řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)->under(VerdictCeiling::explicit())],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],
     'systém firmy' => [fn (string $company) => Actor::system($company)],
 ]);

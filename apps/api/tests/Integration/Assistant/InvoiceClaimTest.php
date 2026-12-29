@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -18,6 +20,7 @@ use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
@@ -280,7 +283,7 @@ it('zákazník „mluvím jen já“: i s výchozími dohodami a se známou fakt
     // Tah v režimu „mluvím jen já“ jde na kartu sám; brána tvrzení nepovolí ani sama o sobě (mutace AutonomyRules::customer()).
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify')
         ->and(implode("\n", $replies))->not->toContain(INVOICE_CLAIM_AMOUNT)
-        ->and(app(RiskPolicy::class)->decide(Actor::assistant($this->scene->company->id), InvoiceClaim::class, $this->scene->customerId)->verdict->value)->toBe('propose');
+        ->and(app(RiskPolicy::class)->decideFor(Actor::assistant($this->scene->company->id), InvoiceClaim::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)])->verdict->value)->toBe('propose');
 })->with(['faktura bez zprávy' => false, 'známá faktura' => true]);
 
 it('po úhradě nebo dobropisu fráze řekne celou částku a kolik zbývá doplatit, nebo že už nic', function (Closure $settle, string $rest) {

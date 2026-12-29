@@ -72,6 +72,7 @@ use Tests\Support\Rules;
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | po schválení zprávu odmítne hranice odchozích zpráv | nic neodejde, nezůstane ani odkaz do portálu a zákazníka zakázky jde dál změnit |
  * | „nikdy nezahajuj“ na zakázce dokumentu nebo na člověku, před kartou / po ní (#137) | karta nevznikne / po schválení nic neodejde |
+ * | totéž s dohodou o dokumentech „sama“ | nic neodejde ani podle dohody |
  * | „nikdy nezahajuj“ na člověku a povolení na zakázce dokumentu (#137) | po schválení odejde a nese zakázku |
  * | znovu poslat nedoručenou zprávu (`resend`) a k ní dokument | odmítnuto s důvodem, dokument se tiše neztratí |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
@@ -290,6 +291,19 @@ it('dohoda „nikdy nezahajuj“ na zakázce dokumentu rozhodne i na výslovný 
     'zákaz na člověku' => [['person' => true], false],
     'zákaz na člověku, povolení na zakázce' => [['person' => true, 'job' => false], true],
 ]);
+
+it('„nikdy nezahajuj“ drží dokument i s dohodou „sama“ o dokumentech, a kartu založenou před zákazem dohoda sama nepošle', function (string $scope, bool $waiting) {
+    Rules::messagesDefault($this->company);
+    $paper = ($this->paper)();
+    $waiting ? sendPaperTurn($this, $paper) : null;
+    sendPaperAgrees($this, 'papers', 'act');
+    Rules::id(Rules::agree($this->company, 'never_initiate', $scope, $scope === 'job' ? $this->job : $this->novakova['person'], Rules::COMPOSED, ['forbids' => true]));
+
+    sendPaperTurn($this, $paper);
+
+    expect(array_filter(sendPaperCards($this), fn (Proposal $card) => ($card->answer['by_agreement'] ?? false) === true && $card->outcome === SettlementOutcome::Approved))->toBe([])
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
+})->with(['zakázka dokumentu' => ['job'], 'člověk' => ['person']])->with(['bez karty' => [false], 'karta už čeká' => [true]]);
 
 it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change, string $reason) {
     Rules::messagesDefault($this->company);

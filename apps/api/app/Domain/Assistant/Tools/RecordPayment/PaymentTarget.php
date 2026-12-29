@@ -74,9 +74,8 @@ final class PaymentTarget
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string OWNER_ONLY = self::NOT_RECORDED.'platby zapisuje jen vlastník firmy. Řekni, že platbu zapíše vlastník, a nic dalšího nezkoušej.';
 
-    private const string REST = 'Na dokladu zbývá zaplatit %s.';
-
-    private const string SETTLED = 'Doklad je uhrazený.';
+    /** Provedení bez karty nenastane (akce je bez oblasti); kdyby ano, nic se nezapíše. */
+    public const string CARD_ONLY = self::NOT_RECORDED.'platba jde jen přes souhlas řemeslníka.';
 
     /** Pole schématu `amount`, které čte {@see self::said()}: částka, jak zní ({@see MoneyInput}, #2068), nebo `null`. */
     public static function amountField(): string
@@ -143,18 +142,6 @@ final class PaymentTarget
             'money_owner_only' => self::OWNER_ONLY,
             default => self::NOT_RECORDED.$rejection->getMessage(),
         };
-    }
-
-    /**
-     * Co po zápisu zbývá, z dat výsledku akce.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    public static function recorded(array $data): string
-    {
-        $outstanding = $data['outstanding'] ?? null;
-
-        return is_int($outstanding) && $outstanding > 0 ? sprintf(self::REST, SpokenAmount::of($outstanding)) : self::SETTLED;
     }
 
     /**

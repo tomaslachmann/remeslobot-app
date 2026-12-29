@@ -160,7 +160,7 @@ it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne
             return $this->granted;
         }
     };
-    $decision = app()->make(RiskPolicy::class, ['permissions' => $permissions])->decide($actor, RecordManualPayment::class);
+    $decision = app()->make(RiskPolicy::class, ['permissions' => $permissions])->decideFor($actor, RecordManualPayment::class, []);
 
     expect($decision->verdict)->toBe($verdict);
 })->with([

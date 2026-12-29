@@ -10,6 +10,10 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\Papers;
@@ -25,7 +29,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Patří do oblasti posílání dokumentů ({@see InPapersArea}): bez dohody, která ho dovolí, čeká na ano řemeslníka
  * (zakladatel 23. 12. 2026: „Napřed karta, dohodou lze povolit (Doporučeno)“).
  */
-final readonly class ReleasePaper implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, InPapersArea
+final readonly class ReleasePaper implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, HasTargets, InPapersArea
 {
     public const string CHANGED = 'paper_changed';
 
@@ -38,6 +42,18 @@ final readonly class ReleasePaper implements Action, ConcernsCustomer, ConfirmUn
         $paper = AggregateLookup::find(Paper::class, $this->paperId);
 
         return PaperOwner::customerId($paper->job_id, $paper->person_id);
+    }
+
+    /** Uvolnění samo nic neposílá: o zprávě s dokumentem rozhodují dohody zvlášť, až při jejím odeslání. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky dokumentu, bez ní jeho člověka; čte je ze záznamu dokumentu. */
+    public function targets(): array
+    {
+        return [new Target(PaperOwner::subject(AggregateLookup::find(Paper::class, $this->paperId)), Relation::Subject)];
     }
 
     /**

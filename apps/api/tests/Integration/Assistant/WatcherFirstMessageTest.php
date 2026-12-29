@@ -120,6 +120,7 @@ function watcherFirstApprove(mixed $test): Proposal
 }
 
 it('vlastní text z myšlení zákazníkovi jen se zapsaným číslem: místnost vznikne a zpráva jde SMS na číslo', function () {
+    Rules::messagesDefault($this->novak->company);
     expect(WatcherThoughts::room($this->novak))->toBe('');
 
     watcherFirstThought($this, [watcherFirstText(), ReplyTurns::checkPasses()]);
@@ -168,6 +169,7 @@ it('zákazník jen se zapsaným číslem, který řekl „nepište mi“, z myš
 });
 
 it('vlastní text z myšlení v tichých hodinách se zákazníkovi jen se zapsaným číslem podrží a ráno odejde SMS na číslo', function () {
+    Rules::messagesDefault($this->novak->company);
     Outbound::at('2026-11-09 21:30');
 
     watcherFirstThought($this, [watcherFirstText(), ReplyTurns::checkPasses()]);
@@ -182,6 +184,7 @@ it('vlastní text z myšlení v tichých hodinách se zákazníkovi jen se zapsa
 
 // Místnost vzniká až ve volání nástroje (#1936), při skládání kontextu ještě není; představení je dlužné i tak (#2033, review B1).
 it('první vlastní text člověku bez místnosti: Bára ví o představení s firmou a zákazník dostane jediný pozdrav', function () {
+    Rules::messagesDefault($this->novak->company);
     $opening = 'Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy.';
     expect(WatcherThoughts::room($this->novak))->toBe('');
 

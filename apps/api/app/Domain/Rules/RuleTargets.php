@@ -128,7 +128,7 @@ final readonly class RuleTargets
             foreach ($target->target->certainty === Certainty::Within ? $this->scopes->all() : [] as $type) {
                 $ids = array_values(array_map(fn (EntityRef $scope): string => $scope->id, array_filter($scopesWithAgreement, fn (EntityRef $scope): bool => $scope->type === $type->name())));
                 foreach ($type instanceof MayBeConcerned && $ids !== [] ? $type->concerning($ids, $target) : [] as $id) {
-                    $possible[] = $target->narrowedTo(new EntityRef($type->name(), $id), possible: true);
+                    $possible[] = $target->narrowedTo(new EntityRef($type->name(), $id));
                 }
             }
         }

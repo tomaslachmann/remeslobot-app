@@ -13,7 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Rozhodnutí dohod o úkonu, který popisuje jen typ akce: povolení oblastí pro bránu ({@see AreaPermissions}) i pro
- * nástroj, který se ptá za typ (vlastní text, šablona). Oblast typu je z registru ({@see ActionAreas}), nikdy od modelu.
+ * oznámení po úkonu, který brána pustila. Oblast typu je z registru ({@see ActionAreas}), nikdy od modelu.
  *
  * Kdykoli úkon z dohod povolení dostat nemůže, platí rozhodnutí bez dohody: typ bez oblasti (rozhodne o něm třída
  * rizika jako bez povolení; změna ceníku a mazání oblast nemají), aktér bez firmy a akce s podpisem
@@ -32,21 +32,20 @@ final readonly class TypeAuthorization implements AreaPermissions
 
     /**
      * Rozhodnutí o úkonu typu `$type`, který se týká entit `$targets` a který Bára dělá sama. Účinek `$effect` říká,
-     * jestli je to zpráva ven; `$topics` jsou témata jejího obsahu (u vlastního textu je označila ona, #2023). Zpráva
-     * typu, o které volající víc neřekne, mluví o oblasti toho typu.
+     * jestli je to zpráva ven; taková zpráva mluví o oblasti typu. Zprávu s vlastními tématy posuzuje {@see Authorization}
+     * z jejího úkonu.
      *
      * @param  class-string  $type
      * @param  list<Target>  $targets
-     * @param  list<Topic>|null  $topics
      */
-    public function decide(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal, ?array $topics = null): Decision
+    public function decide(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): Decision
     {
         $area = $this->types->of($type)?->name();
         $needsSignature = is_a($type, RequiresSignature::class, true);
         if ($area === null || $actor->companyId === null || ($needsSignature && ! is_a($type, GrantReplacesSignature::class, true))) {
             return Decision::withoutAgreement();
         }
-        $act = new Act($effect, Initiator::Assistant, $area, $topics ?? ($effect === Effect::Outward ? [new Topic($area, trusted: true)] : []), $targets, $needsSignature);
+        $act = new Act($effect, Initiator::Assistant, $area, $effect === Effect::Outward ? [new Topic($area, trusted: true)] : [], $targets, $needsSignature);
 
         return CompanyContext::run($actor->companyId, fn (): Decision => $this->authorization->decide($act));
     }

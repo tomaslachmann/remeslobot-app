@@ -7,12 +7,11 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
-use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Certainty;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
-use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -26,8 +25,6 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Authorization\Inform;
-use App\Domain\Rules\Authorization\Topic;
-use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
@@ -273,7 +270,7 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
         autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
     }
 
-    $decision = app(TypeAuthorization::class)->decide(Actor::assistant($this->scene->company->id), InitiatedText::class, RiskPolicy::concerning($this->scene->customerId), Effect::Outward, $topic === null ? [] : [new Topic($topic, trusted: false)]);
+    $decision = Rules::decide($this->scene->company, Rules::initiatedMessage('messages', $topic, false, $this->scene->customerId, certainty: Certainty::Within));
 
     expect($decision->allowed())->toBe($expected === 'act')
         // Samostatnost o informování nemluví (ADR 0051): bez dohody o komunikaci se řemeslník dozví.

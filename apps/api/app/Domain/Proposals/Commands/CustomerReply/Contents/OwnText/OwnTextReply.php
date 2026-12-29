@@ -7,6 +7,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Jobs\Job;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
@@ -69,6 +70,8 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
 
+        $jobId = app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id);
+
         return CustomerStop::of(
             $command->subject->id,
             app(MessageOrigins::class)->of(InitiatedBy::Assistant),
@@ -76,7 +79,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
             template: null,
             topic: $topic,
             also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
-            jobId: app(ReplyRoute::class)->jobId($command->input, Proposal::query()->find($command->proposalId)?->turn_id),
+            about: $jobId === null ? null : Job::ref($jobId),
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 

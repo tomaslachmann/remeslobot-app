@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
@@ -70,7 +71,7 @@ final readonly class TradesmanStops
         $assistant = $this->origins->of(InitiatedBy::Assistant);
 
         return CustomerStop::refusal($room, $assistant, $also)
-            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also);
+            ?? CustomerStop::agreement($room, $assistant, null, $jobId === null ? null : Job::ref($jobId), $also);
     }
 
     /** Tiché hodiny nebo denní strop pro zprávu z vlastní iniciativy do místnosti `$room`: kód, nebo `null`. */

@@ -23,16 +23,18 @@ final readonly class Reason
         public bool $lifts = false,
         /** Střetla se s dohodou, která říká něco jiného a není přesnější ani méně přesná: Bára se zeptá ({@see Precision}). */
         public bool $conflicts = false,
+        /** Oblast, o které mluví i dohoda bez oblasti, když její druh o ničem jiném nemluví („nikdy sama nepiš“ jsou zprávy); `null`, když bez oblasti mluví o všem. */
+        public ?string $speaksOnlyOf = null,
     ) {}
 
     public function overruled(): self
     {
-        return new self($this->says, $this->rule, $this->target, $this->inform, true, $this->lifts);
+        return new self($this->says, $this->rule, $this->target, $this->inform, true, $this->lifts, speaksOnlyOf: $this->speaksOnlyOf);
     }
 
     public function conflicting(): self
     {
-        return new self($this->says, $this->rule, $this->target, $this->inform, false, $this->lifts, true);
+        return new self($this->says, $this->rule, $this->target, $this->inform, false, $this->lifts, true, $this->speaksOnlyOf);
     }
 
     /** Co dohoda o provedení říká po složení: ve střetu se Bára zeptá; `null`, když o provedení nerozhoduje. */

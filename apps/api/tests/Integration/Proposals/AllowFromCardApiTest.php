@@ -7,6 +7,7 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -365,8 +366,8 @@ it('volbu mají jen karty termínů, vlastních zpráv a podkladů pro účetní
 
     // Vystavení faktury se k dohodě hlásí, jeho oblast jsou ale peníze a karta chce podpis.
     expect(array_values($names))->toEqualCanonicalizing(['customer_reply', 'confirm_appointment', 'propose_appointment_time', 'move_appointments', 'hold_for_customer', 'cancel_for_tradesman', 'cancel_without_message', 'chain', 'issue_invoice', 'send_accountant_pack'])
-        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('accountant_pack', $this->scene->customerId)))->toBe(['customer', 'everyone'])
-        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('money', $this->scene->customerId)))->toBe([])
+        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('accountant_pack', Person::ref($this->scene->customerId))))->toBe(['customer', 'everyone'])
+        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('money', Person::ref($this->scene->customerId))))->toBe([])
         ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('unknown', null)))->toBe([]);
 });
 

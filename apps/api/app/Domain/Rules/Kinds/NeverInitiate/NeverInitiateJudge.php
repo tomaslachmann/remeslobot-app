@@ -6,6 +6,7 @@ use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\Reason;
 use App\Domain\Rules\Authorization\Ruling;
+use App\Domain\Rules\Kinds\MessageAreas;
 
 /**
  * Co o úkonu říká dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}, #260): zprávu, kterou Bára zahajuje sama, zakáže;
@@ -19,7 +20,7 @@ use App\Domain\Rules\Authorization\Ruling;
  */
 final readonly class NeverInitiateJudge implements Judge
 {
-    public function __construct(private NeverInitiateRules $rules) {}
+    public function __construct(private NeverInitiateRules $rules, private MessageAreas $areas) {}
 
     public function judge(Ruling $ruling): array
     {
@@ -30,7 +31,7 @@ final readonly class NeverInitiateJudge implements Judge
         foreach ($ruling->targets as $target) {
             foreach ($this->rules->speaking($ruling->rules(NeverInitiateKind::NAME, $target), $ruling->act->trustedTopics()) as $rule) {
                 $forbids = $rule->params['forbids'] === true;
-                $reasons[] = new Reason($forbids ? Execution::Deny : null, $rule, $target, lifts: ! $forbids);
+                $reasons[] = new Reason($forbids ? Execution::Deny : null, $rule, $target, lifts: ! $forbids, speaksOnlyOf: $this->areas->ownTexts());
             }
         }
 

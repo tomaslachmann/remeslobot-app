@@ -31,19 +31,22 @@ final readonly class Precision
      * Je dohoda `$inner` rozsahem i oblastí uvnitř dohody `$outer`?
      *
      * - Různý rozsah: konkrétnější typ rozsahu a oblast `$outer` je bez oblasti, táž, nebo širší, do které oblast
-     *   `$inner` patří. Dva různé rozsahy téhož typu (dvě skupiny) uvnitř sebe nejsou.
+     *   `$inner` patří. Dohoda bez oblasti, jejíž druh mluví jen o zprávách, je uvnitř dohody o zprávách: „Novákovi
+     *   sama nepiš“ přebije firemní „zprávy piš sama“ ({@see Reason::$speaksOnlyOf}). Dva různé rozsahy téhož typu
+     *   (dvě skupiny) uvnitř sebe nejsou.
      * - Týž rozsah: platí poslední slovo řemeslníka. Novější dohoda je uvnitř starší, když mluví o téže oblasti, o
      *   užší, nebo o širší („o penězích nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky; „Nová nahradí
      *   starou“).
      */
-    public function within(RuleInEffect $inner, RuleInEffect $outer): bool
+    private function within(Reason $one, Reason $other): bool
     {
+        [$inner, $outer] = [$one->rule, $other->rule];
         if ($inner->scopeType === null || $outer->scopeType === null) {
             return false;
         }
         $area = AreaAgreements::topicOf($inner->params);
         $wider = AreaAgreements::topicOf($outer->params);
-        $inside = $wider === null || ($area !== null && in_array($wider, $this->areas->covering($area), true));
+        $inside = $wider === null || ($area === null ? $wider === $one->speaksOnlyOf : in_array($wider, $this->areas->covering($area), true));
         if ($inner->scopeType === $outer->scopeType) {
             return $inner->scopeId === $outer->scopeId
                 && ($inside || $area === null || in_array($area, $this->areas->covering($wider), true))
@@ -90,7 +93,7 @@ final readonly class Precision
         return array_any(
             self::rivals($reason, $among),
             fn (Reason $rival): bool => (self::opposed($rival, $reason) || self::informsElse($rival, $reason))
-                && $this->beats($rival->rule, $reason->rule)
+                && $this->beats($rival, $reason)
                 && ! in_array($rival, $chain, true)
                 && ! $this->beaten($rival, $among, [...$chain, $reason]),
         );
@@ -121,10 +124,10 @@ final readonly class Precision
             || (in_array($act->area, $this->areas->covering($topic), true) && array_any($act->topics, fn (Topic $spoken): bool => $spoken->name === $topic));
     }
 
-    /** Přebíjí dohoda `$rule` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? */
-    private function beats(RuleInEffect $rule, RuleInEffect $other): bool
+    /** Přebíjí dohoda `$one` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? */
+    private function beats(Reason $one, Reason $other): bool
     {
-        return $this->within($rule, $other) || ($rule->prevails && ! $other->prevails && ! $this->within($other, $rule));
+        return $this->within($one, $other) || ($one->rule->prevails && ! $other->rule->prevails && ! $this->within($other, $one));
     }
 
     /** Říkají dvě dohody o provedení úkonu opak? Dohoda, která jen ruší zákaz, stojí proti zákazu a proti ničemu jinému. */

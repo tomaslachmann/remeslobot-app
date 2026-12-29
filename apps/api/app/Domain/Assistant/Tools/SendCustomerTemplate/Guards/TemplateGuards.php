@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -114,7 +115,7 @@ final readonly class TemplateGuards
         if (CustomerStop::refusal($room, $origin) !== null) {
             return self::REFUSED;
         }
-        $agreement = CustomerStop::agreement($room, $origin, $template, $jobId, topic: $topic);
+        $agreement = CustomerStop::agreement($room, $origin, $template, $jobId === null ? null : Job::ref($jobId), topic: $topic);
         if ($agreement !== null) {
             return sprintf(self::AGREEMENT, $agreement->sentence);
         }

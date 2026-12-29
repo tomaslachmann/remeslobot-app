@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
@@ -302,7 +303,7 @@ it('povolení na zakázce platí pro zákazníka místnosti, ne pro kontaktní o
         Rules::agree($scene->company, 'never_initiate', 'person', $contact, Rules::COMPOSED, ['forbids' => true]);
     }
 
-    $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, app(MessageOrigins::class)->of(InitiatedBy::Assistant), true, false, null, 'appointments', $received->messageId, $scene->jobId));
+    $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, app(MessageOrigins::class)->of(InitiatedBy::Assistant), true, false, null, 'appointments', $received->messageId, Job::ref($scene->jobId)));
 
     expect($received->roomId)->toBe(WatcherThoughts::room($scene))
         ->and($stop?->personId)->toBe($contactBanned ? $contact : null);

@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
@@ -149,8 +150,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
-        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $this->jobId, $this->consent);
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId, $act);
+        $about = $this->jobId === null ? null : Job::ref($this->jobId);
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $about, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

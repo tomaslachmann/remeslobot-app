@@ -50,7 +50,7 @@ final readonly class MessageActs
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople}), příjemce první
      */
-    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?string $jobId, bool $ownText, ?Consent $consent = null): Act
+    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null): Act
     {
         $spoken = $template === null ? ($ownText ? $topic : null) : CustomerStop::topicOf($template);
         // Šablona, kterou myšlení neposílá, vlastní oblast nemá: zprávu pak pouští akce, jejíž oblast je téma šablony
@@ -62,7 +62,7 @@ final readonly class MessageActs
             Initiator::Assistant,
             $area,
             $spoken === null ? [] : [new Topic($spoken, trusted: $template !== null)],
-            $this->targets($roomId, $also, $jobId, $ownText && $jobId === null ? Certainty::Within : Certainty::Exact),
+            $this->targets($roomId, $also, $about, $ownText && $about === null ? Certainty::Within : Certainty::Exact),
             $area !== null && $this->areas->autonomySigned($area),
             $consent,
         );
@@ -84,10 +84,10 @@ final readonly class MessageActs
      * řemeslník pustil svým „ano“ k ní jedné (`$released`, {@see CustomerStop::released()}), nese jako jeho výjimku;
      * jinak nese souhlas `$consent`, který řekl odesílatel.
      */
-    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId, ?Consent $consent = null): ?Act
+    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about, ?Consent $consent = null): ?Act
     {
         if (CustomerStop::rulesOrigin($origin, $heldAsAssistant)->stoppedByAgreement()) {
-            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $jobId, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent);
+            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $about, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent);
         }
 
         return $origin->answersCustomer() ? $this->reply($roomId, $this->people->ofQueued($roomId, $replyToId, heldAsAssistant: false)) : null;
@@ -105,7 +105,7 @@ final readonly class MessageActs
     public function ofMessage(RoomMessage $message, MessageOrigin $origin, array $people): ?Act
     {
         if ($message->act === null) {
-            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id);
+            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id === null ? null : Job::ref($message->job_id));
         }
         $act = self::fromStored($message->act);
         $arrived = array_values(array_filter(array_map(Person::ref(...), $people), fn (EntityRef $person): bool => ! array_any($act->targets, fn (Target $target): bool => $target->entity->is($person))));
@@ -158,19 +158,19 @@ final readonly class MessageActs
 
     /**
      * Koho a čeho se zpráva týká: lidé z `$also` (první je příjemce, když jím není člověk místnosti), člověk místnosti
-     * a zakázka, o které zpráva mluví. Místnost bez člověka (skryté číslo) a bez zakázky se týká jen firmy.
+     * a entita `$about`, o které zpráva mluví (dnes zakázka). Místnost bez člověka (skryté číslo) a bez ní se týká jen firmy.
      *
      * @param  list<string>  $also
      * @return list<Target>
      */
-    private function targets(string $roomId, array $also, ?string $jobId, Certainty $certainty): array
+    private function targets(string $roomId, array $also, ?EntityRef $about, Certainty $certainty): array
     {
         $customer = RoomCustomer::of($roomId);
         $people = [...$also, ...($customer === null ? [] : [$customer])];
 
         return [
             ...array_map(fn (string $id, int $at): Target => new Target(Person::ref($id), $at === 0 ? Relation::Recipient : Relation::Subject, $certainty), $people, array_keys($people)),
-            ...($jobId === null ? [] : [new Target(Job::ref($jobId), Relation::Subject)]),
+            ...($about === null ? [] : [new Target($about, Relation::Subject)]),
         ];
     }
 }

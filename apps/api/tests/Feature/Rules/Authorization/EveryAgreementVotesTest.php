@@ -20,6 +20,7 @@ use Tests\Support\Rules;
  * | firma: o penězích nepiš, potom nabídky připomínej sama; k tomu Novák: ve všem jednej sama | totéž | povoleno před i potom |
  * | zakázka: o penězích jednej sama; zákazníci: na připomínky se ptej / připomínky nepiš | připomenutí o zakázce | týž vztah dvou dohod, ať jsou stejného druhu, nebo různých |
  * | firma: nabídky nepřipomínej; Novák: o penězích jednej sama | připomenutí nabídky Novákovi | střet: zeptá se; s předností Novákovy dohody povoleno |
+ * | firma: zprávy piš sama; Novák: sama nepiš | vlastní text Novákovi | zakázáno, žádný střet; jinému zákazníkovi povoleno |
  * | náhodné sady dohod | zpráva Novákovi | přidaný zákaz neuvolní, přidané povolení nezpřísní, pořadí cílů nerozhoduje |
  *
  * Zakladatel 28. 12. 2026 ke střetu (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší oblastí):
@@ -89,6 +90,16 @@ it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zept�
     expect($decision->execution)->toBe(Execution::Allow)
         ->and(array_map(fn (Reason $reason): array => [$reason->rule->scopeType, $reason->overruled, $reason->conflicts], $decision->reasons))->toEqualCanonicalizing([['person', false, false], ['company', true, false]]);
 })->with(['proti zákazu' => ['never_initiate', ['forbids' => true, 'topic' => 'quote_follow_ups']], 'proti „zeptej se“' => ['autonomy', ['level' => 'ask', 'topic' => 'quote_follow_ups']]]);
+
+it('„sama nepiš“ u člověka není širší než firemní „zprávy piš sama“: zakáže zprávu, neptá se', function () {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'messages']);
+    Rules::written($this->company, 'never_initiate', 'person', $this->novak, ['forbids' => true]);
+    $decide = fn (string $person) => Rules::decide($this->company, Rules::initiatedMessage('messages', null, false, $person));
+
+    expect($decide($this->novak)->execution)->toBe(Execution::Deny)
+        ->and($decide($this->novak)->denial())->not->toBeNull()
+        ->and($decide($this->dvorak)->execution)->toBe(Execution::Allow);
+});
 
 it('vlastnosti skládání nad náhodnými sadami dohod: zákaz neuvolní, povolení nezpřísní, pořadí cílů nerozhoduje', function () {
     $strictness = fn (Execution $execution): int => (int) array_search($execution, [Execution::Allow, Execution::RequireApproval, Execution::Deny], true);

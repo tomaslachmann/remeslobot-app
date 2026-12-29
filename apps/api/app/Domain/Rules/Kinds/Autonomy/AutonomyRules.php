@@ -5,8 +5,6 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Targets\EntityRef;
-use App\Domain\People\Merge\PersonMerge;
-use App\Domain\People\Person;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Internal\RuleLocks;
@@ -105,9 +103,9 @@ final readonly class AutonomyRules implements AreaGrants
         return $overview;
     }
 
-    public function offered(string $area, ?string $personId, ?string $topic = null): array
+    public function offered(string $area, ?EntityRef $entity, ?string $topic = null): array
     {
-        $target = $personId === null ? $this->targets->company() : $this->customer($personId);
+        $target = $this->grantable($entity);
         if ($target === null || $this->areas->autonomySigned($area) || ! in_array($area, $this->types->declared(), true)) {
             return [];
         }
@@ -123,41 +121,41 @@ final readonly class AutonomyRules implements AreaGrants
         }
 
         return [
-            ...($personId === null ? [] : [self::CUSTOMER]),
+            ...($entity === null ? [] : [self::CUSTOMER]),
             // Konkrétnější „zeptej se“ by dohodu firmy u zákazníka karty přebilo a Bára by se ptala dál.
             ...($rule === null || $rule->scopeType === CompanyScopeType::NAME ? [self::EVERYONE] : []),
         ];
     }
 
-    public function holds(string $area, string $for, ?string $personId): bool
+    public function holds(string $area, string $for, ?EntityRef $entity): bool
     {
-        $target = $for === self::CUSTOMER ? ($personId === null ? null : $this->customer($personId)) : $this->targets->company();
+        $target = $for === self::CUSTOMER && $entity === null ? null : $this->grantable($for === self::CUSTOMER ? $entity : null);
 
         return $target !== null && AutonomyKind::grants(self::levelFrom($this->deciding($this->rules->layered(AutonomyKind::NAME, $target), $area)));
     }
 
-    public function lock(ActionContext $context, string $for, ?string $personId): void
+    public function lock(ActionContext $context, string $for, ?EntityRef $entity): void
     {
-        RuleLocks::scope($context, AutonomyKind::NAME, ...self::scopeOf($for, $personId));
+        RuleLocks::scope($context, AutonomyKind::NAME, ...self::scopeOf($for, $entity));
     }
 
     /** @return array{string, string} typ rozsahu a jeho ID */
-    private static function scopeOf(string $for, ?string $personId): array
+    private static function scopeOf(string $for, ?EntityRef $entity): array
     {
-        return $for === self::CUSTOMER && $personId !== null
-            ? [Person::ENTITY, PersonMerge::currentId($personId)]
+        return $for === self::CUSTOMER && $entity !== null
+            ? [$entity->type, $entity->id]
             : [CompanyScopeType::NAME, CompanyContext::active()];
     }
 
-    public function ends(string $area, string $for, ?string $personId): array
+    public function ends(string $area, string $for, ?EntityRef $entity): array
     {
-        return array_map(fn (RuleInEffect $rule): string => $rule->sentence, $this->contradicted($area, $this->onScope($for, $personId)));
+        return array_map(fn (RuleInEffect $rule): string => $rule->sentence, $this->contradicted($area, $this->onScope($for, $entity)));
     }
 
-    public function agreement(string $area, string $for, ?string $personId, string $proposalId): AgreeRule
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId): AgreeRule
     {
-        [$scopeType, $scopeId] = self::scopeOf($for, $personId);
-        $onScope = $this->onScope($for, $personId);
+        [$scopeType, $scopeId] = self::scopeOf($for, $entity);
+        $onScope = $this->onScope($for, $entity);
         $replaced = array_find($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === $area);
 
         // Větu dohody skládá druh z parametrů sám.
@@ -166,9 +164,9 @@ final readonly class AutonomyRules implements AreaGrants
     }
 
     /** @return list<RuleInEffect> platné dohody o samostatnosti přesně na rozsahu povolení `$for` */
-    private function onScope(string $for, ?string $personId): array
+    private function onScope(string $for, ?EntityRef $entity): array
     {
-        return $this->rules->onScope(AutonomyKind::NAME, ...self::scopeOf($for, $personId));
+        return $this->rules->onScope(AutonomyKind::NAME, ...self::scopeOf($for, $entity));
     }
 
     /**
@@ -205,10 +203,10 @@ final readonly class AutonomyRules implements AreaGrants
         return $rule === null ? AutonomyKind::WITHOUT_AGREEMENT : AutonomyKind::levelOf($rule->params);
     }
 
-    /** Cíl zákazníka (i sloučeného do jiného), nebo `null`, když ve firmě není nebo je „mluvím jen já“. */
-    private function customer(string $personId): ?RuleTarget
+    /** Cíl entity (bez ní celá firma), nebo `null`, když povolení dostat nemůže: ve firmě není, nebo je „mluvím jen já“. */
+    private function grantable(?EntityRef $entity): ?RuleTarget
     {
-        $target = $this->targets->of(new EntityRef(Person::ENTITY, $personId));
+        $target = $this->targets->of($entity);
 
         return $target->grantable ? $target : null;
     }

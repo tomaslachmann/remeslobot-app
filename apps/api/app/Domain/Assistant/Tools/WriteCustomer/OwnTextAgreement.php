@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Jobs\Job;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Authorization\Authorization;
@@ -57,7 +58,7 @@ final readonly class OwnTextAgreement
             return null;
         }
         $also = $personId === null || $personId === RoomCustomer::of($room) ? [] : [$personId];
-        $decision = CompanyContext::run($run->turn->companyId, fn (): Decision => $this->authorization->decide($this->acts->initiated($room, $also, null, $topic, $jobId, ownText: true)));
+        $decision = CompanyContext::run($run->turn->companyId, fn (): Decision => $this->authorization->decide($this->acts->initiated($room, $also, null, $topic, $jobId === null ? null : Job::ref($jobId), ownText: true)));
         if ($decision->allowed()) {
             return null;
         }

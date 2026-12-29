@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
@@ -56,7 +57,7 @@ beforeEach(function () {
         return [$claim->data['outcome'] ?? null, $claim->data['reason'] ?? null];
     };
     $this->queued = fn (Company $company, ?string $jobId): ?CustomerStop => CompanyContext::run($company->id, fn () => CustomerStop::queued(
-        $this->customer['room'], app(MessageOrigins::class)->of(InitiatedBy::Assistant), heldAsAssistant: true, allowedWhenSilent: false, template: null, topic: null, replyToId: null, jobId: $jobId,
+        $this->customer['room'], app(MessageOrigins::class)->of(InitiatedBy::Assistant), heldAsAssistant: true, allowedWhenSilent: false, template: null, topic: null, replyToId: null, about: $jobId === null ? null : Job::ref($jobId),
     ));
 });
 

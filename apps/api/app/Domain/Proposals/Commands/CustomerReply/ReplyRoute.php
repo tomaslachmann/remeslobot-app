@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Proposal;
@@ -76,7 +77,8 @@ final readonly class ReplyRoute
         // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
         $references = $content->references();
-        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input), $this->jobId($input, $proposal->turn_id));
+        $jobId = $this->jobId($input, $proposal->turn_id);
+        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input), $jobId === null ? null : Job::ref($jobId));
 
         return $stop === null ? $route : null;
     }

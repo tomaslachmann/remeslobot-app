@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -61,33 +62,33 @@ final readonly class CustomerStop
     ) {}
 
     /**
-     * Všechna pravidla pro zprávu, kterou Bára zahajuje, zákaz první; zprávu popisují `$template`, `$topic` a `$jobId`
+     * Všechna pravidla pro zprávu, kterou Bára zahajuje, zákaz první; zprávu popisují `$template`, `$topic` a `$about`
      * ({@see self::agreement()}).
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
      *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template, ?string $topic, array $also = [], ?string $jobId = null): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template, ?string $topic, array $also = [], ?EntityRef $about = null): ?self
     {
-        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $template, $jobId, $also, $topic) ?? self::silent($roomId, $allowedWhenSilent, $also);
+        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $template, $about, $also, $topic) ?? self::silent($roomId, $allowedWhenSilent, $also);
     }
 
     /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). `$origin` je původ zprávy; původ pravidel
      * z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId` určuje příjemce, a tak i to, čí
-     * zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$jobId` je zakázka, kterou zpráva ponese. O dohodách
+     * zákazy zprávu drží ({@see StopPeople::ofQueued()}). `$about` je entita, o které zpráva mluví (zakázka, kterou ponese). O dohodách
      * rozhoduje úkon zprávy `$act` ({@see MessageActs::queued()}), který zařazení se zprávou uloží, takže převzetí
      * rozhodne nad týmž ({@see self::forbidding()}).
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?string $jobId = null, ?Act $act = null): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about = null, ?Act $act = null): ?self
     {
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
         $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
-        $act ??= app(MessageActs::class)->queued($roomId, $origin, $heldAsAssistant, self::released($heldAsAssistant, $allowedWhenSilent), $template, $topic, $replyToId, $jobId);
+        $act ??= app(MessageActs::class)->queued($roomId, $origin, $heldAsAssistant, self::released($heldAsAssistant, $allowedWhenSilent), $template, $topic, $replyToId, $about);
 
         return self::refusal($roomId, $rules, $also)
             ?? self::forbidden($act)
@@ -209,7 +210,7 @@ final readonly class CustomerStop
      * kartou a bez souhlasu člena je nepustí fronta ({@see self::forbidden()}). Týká se jen zprávy s původem,
      * který dohoda drží ({@see MessageOrigin::stoppedByAgreement()}); odpověď, předání a zprávu řemeslníka nedrží.
      * Zprávu popisuje šablona `$template`, bez ní je to vlastní text s tématem `$topic`, které označila Bára
-     * (zakladatel 22. 11. 2026: „Bára oblast označí“), a zakázka `$jobId`, o které mluví: dává ji záznam, o kterém
+     * (zakladatel 22. 11. 2026: „Bára oblast označí“), a entita `$about`, o které mluví (zakázka): dává ji záznam, o kterém
      * zpráva je (termín, faktura, nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Jak z toho
      * vznikne úkon, říká {@see MessageActs::initiated()}; rozhodují dohody na jednom místě ({@see Authorization})
      * a větu „proč“ dává dohoda, která zakázala.
@@ -225,9 +226,9 @@ final readonly class CustomerStop
      *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $template, ?string $jobId = null, array $also = [], ?string $topic = null): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $template, ?EntityRef $about = null, array $also = [], ?string $topic = null): ?self
     {
-        $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $jobId, ownText: $template === null)) : null;
+        $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $about, ownText: $template === null)) : null;
 
         $ban = $decision?->denial();
 

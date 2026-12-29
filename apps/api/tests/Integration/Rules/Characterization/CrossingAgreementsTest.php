@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
@@ -71,11 +72,23 @@ function crossingSent(Company $company, string $room): array
     return array_values(array_map(fn ($message) => $message->body, array_filter(Outbound::outgoing($company, $room), fn ($message) => $message->template === null)));
 }
 
-// Od #2537: zákaz na zakázce (užší rozsah, o všem) a Novákovo povolení nabídek (širší rozsah, užší oblast) se střetnou.
-// Zakladatel 28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“.
-it('scénář 12: zákaz na zakázce se střetne s povolením nabídek: Bára se zeptá a zpráva odejde, až ji řemeslník schválí', function () {
+// DRŽÍ i po etapě 2 (#2537): „sama nepiš“ mluví jen o zprávách, na zakázce je proto přesnější než firemní „zprávy piš sama“.
+it('scénář 12: zákaz na zakázce zastaví vlastní zprávu o její nabídce, i když ji ostatní dohody dovolují', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
+
+    $model = crossingOwnText($this->company, $this->job, stopped: true);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.'), true])
+        ->and(crossingSent($this->company, $this->room))->toBe([])
+        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
+})->group('agreements-kept');
+
+// Zakladatel 28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“.
+it('střet zákazu firmy na vlastní zprávy s Novákovým „ve všem jednej sama“: Bára se zeptá a zpráva odejde, až ji řemeslník schválí', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act']));
+    Outbound::at('2026-11-23 10:05');
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
 
     crossingOwnText($this->company, $this->job);
     $asked = [crossingSent($this->company, $this->room), QuoteFollowUps::cards($this->company)];
@@ -83,6 +96,18 @@ it('scénář 12: zákaz na zakázce se střetne s povolením nabídek: Bára se
 
     expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]])
         ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT]);
+})->group('agreements-kept');
+
+it('střet zákazu na zakázce s Novákovým „nabídky připomínej sama“ u šablony: Bára se zeptá a po schválení připomenutí odejde', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
+
+    QuoteFollowUps::thought($this->company, $this->job, $this->quote);
+    $asked = [QuoteFollowUps::sent($this->company, $this->room), array_column(QuoteFollowUps::cards($this->company), 0)];
+    QuoteFollowUps::approve($this->company);
+
+    expect($asked)->toBe([[], ['approval']])
+        ->and(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1);
 })->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.

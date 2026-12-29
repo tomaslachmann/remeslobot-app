@@ -339,15 +339,15 @@ it('parťák za řemeslníka nepotvrzenou položku zapíše rovnou, změnu cení
     $actor = Actor::assistantFor($company->id, PriceList::member($company));
     $policy = app(RiskPolicy::class);
 
-    expect($policy->decide($actor, AddPriceListItem::class)->verdict)->toBe(Verdict::Execute)
-        ->and($policy->decide($actor, ConfirmPriceListItem::class)->verdict)->toBe(Verdict::Propose)
-        ->and($policy->decide($actor, ChangePriceListItemPrice::class)->verdict)->toBe(Verdict::Propose);
+    expect($policy->decideFor($actor, AddPriceListItem::class, [])->verdict)->toBe(Verdict::Execute)
+        ->and($policy->decideFor($actor, ConfirmPriceListItem::class, [])->verdict)->toBe(Verdict::Propose)
+        ->and($policy->decideFor($actor, ChangePriceListItemPrice::class, [])->verdict)->toBe(Verdict::Propose);
 });
 
 it('parťák pod stropem brány nepotvrzenou položku opravdu zapíše', function () {
     $company = Companies::create('Hájek podlahy');
     $actor = Actor::assistantFor($company->id, PriceList::member($company));
-    $decision = app(RiskPolicy::class)->decide($actor, AddPriceListItem::class);
+    $decision = app(RiskPolicy::class)->decideFor($actor, AddPriceListItem::class, []);
 
     $result = PriceList::run(
         $company,

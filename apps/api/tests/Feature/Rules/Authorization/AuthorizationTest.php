@@ -3,9 +3,11 @@
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\GrantReplacesSignature;
-use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Authorization\Act;
@@ -129,12 +131,13 @@ it('brána: úkon s podpisem, který povolení smí nahradit, pustí jen podepsa
     };
     $gate = app(TypeAuthorization::class);
     $assistant = Actor::assistant($this->company->id);
+    $targets = [new Target(Person::ref($this->novak), Relation::Subject)];
 
-    expect($gate->granted($assistant, HoldAppointment::class, RiskPolicy::concerning($this->novak)))->toBeTrue()
-        ->and($gate->granted($assistant, $signed::class, RiskPolicy::concerning($this->novak)))->toBeFalse()
-        ->and($gate->decide($assistant, $signed::class, RiskPolicy::concerning($this->novak)))->toEqual(Decision::withoutAgreement())
-        ->and($gate->granted(Actor::user((string) Str::uuid7()), HoldAppointment::class, RiskPolicy::concerning($this->novak)))->toBeFalse()
-        ->and($gate->granted($assistant, ChangePriceListItemPrice::class, RiskPolicy::concerning($this->novak)))->toBeFalse();
+    expect($gate->granted($assistant, HoldAppointment::class, $targets))->toBeTrue()
+        ->and($gate->granted($assistant, $signed::class, $targets))->toBeFalse()
+        ->and($gate->decide($assistant, $signed::class, $targets))->toEqual(Decision::withoutAgreement())
+        ->and($gate->granted(Actor::user((string) Str::uuid7()), HoldAppointment::class, $targets))->toBeFalse()
+        ->and($gate->granted($assistant, ChangePriceListItemPrice::class, $targets))->toBeFalse();
 });
 
 it('zákaz „nikdy nezahajuj“ zakáže zahájenou zprávu svého tématu; téma, které označil model, drží každý zákaz', function (?string $topic, bool $trusted, bool $denied) {

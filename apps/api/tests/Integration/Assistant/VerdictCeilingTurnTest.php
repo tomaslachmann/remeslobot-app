@@ -90,7 +90,7 @@ it('nástroj, který bráně tvrdí volný typ a provede závazek: akce je pří
         ->and(CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', CommitToCustomer::class)->pluck('outcome')->all()))->toBe(['rejected']);
 });
 
-it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v jeho rozhovoru; zákazník B, který tvrdí, že jde o A, ne', function (string $speaker, string $onlyFor, bool $claims, array $step, AppointmentState $state, array $proposals) {
+it('povolení v rozsahu zákazníka: parťák navrhne zákazníkovi A jiný čas v jeho rozhovoru; zákazník B, který tvrdí, že jde o A, ne', function (string $speaker, string $onlyFor, bool $claims, array $step, AppointmentState $state, array $proposals) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
@@ -102,8 +102,8 @@ it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v j
         ? 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává'
         : 'test rozsahu: termín zákazníka A posílá v rozhovoru zákazníka B schválně, brána nebo akce ho má odmítnout');
     $room = ceilingRoom($scene->company, $customers[$speaker]);
-    Rooms::sms($scene->company, $speaker === 'A' ? '777123456' : '602111222', 'Týká se to pana Nováka, potvrďte mu ten termín.');
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    Rooms::sms($scene->company, $speaker === 'A' ? '777123456' : '602111222', 'Týká se to pana Nováka, šlo by to ve 13:00?');
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::PROPOSE, ['appointment_id' => $appointment, ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], id: 'call_propose'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, $room);
 
@@ -114,7 +114,7 @@ it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v j
         // Šablona předání jde mimo bránu s výslovným stropem.
         ->and(RecordingOutbound::$sent[array_key_last(RecordingOutbound::$sent)]['actor']->ceiling)->toEqual(VerdictCeiling::explicit());
 })->with([
-    'zákazník A, povolení pro A' => ['A', 'A', true, ['execute_and_notify', 'execute_and_notify', 'A', true], AppointmentState::Agreed, ['notice']],
+    'zákazník A, povolení pro A' => ['A', 'A', true, ['execute_and_notify', 'execute_and_notify', 'A', true], AppointmentState::AwaitingCustomer, ['notice']],
     // Nástroj načte termín podle argumentu modelu a tvrdí zákazníka A; rozsah dává režim (B): brána odmítne.
     'zákazník B, nástroj tvrdí A, povolení pro A' => ['B', 'A', true, ['reject', 'execute', null, false], AppointmentState::AwaitingTradesman, []],
     'zákazník B, nástroj tvrdí A, povolení pro všechny' => ['B', 'všichni', true, ['reject', 'execute', null, false], AppointmentState::AwaitingTradesman, []],
@@ -122,13 +122,13 @@ it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v j
     'zákazník B, nástroj netvrdí nikoho, povolení pro všechny' => ['B', 'všichni', false, ['execute_and_notify', 'execute_and_notify', 'B', true], AppointmentState::AwaitingTradesman, []],
 ]);
 
-it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí pod týmž stropem a brána znovu nerozhoduje', function () {
+it('po pádu po rozhodnutí brány se strop vezme z kroku: jiný čas se navrhne pod týmž stropem a brána znovu nerozhoduje', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::PROPOSE, ['appointment_id' => $appointment, ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], id: 'call_propose'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     $room = ceilingRoom($scene->company, $scene->customerId);
 
@@ -136,7 +136,7 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí p
     $asked = count(GrantedAreas::$asked);
     Turns::run($scene->company, $room);
 
-    expect($scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
+    expect($scene->load($appointment)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and(ceilingSteps($scene->company))->toHaveCount(1)
         // Po obnově se ptá jen `Actions::run` (strop), brána ne.
         ->and(GrantedAreas::$asked)->toHaveCount($asked + 1);

@@ -5,6 +5,8 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
@@ -12,6 +14,7 @@ use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Actions\RunAppointmentTimer;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\People\Person;
 use Carbon\CarbonImmutable;
 use Tests\Support\Appointments;
 use Tests\Support\CompanyActions;
@@ -35,7 +38,7 @@ it('podržení zaměření ve volném čase: bez povolení oblasti se provede a 
 
     // Proveď a oznam = provede se a řemeslník dostane zprávu z brány; bez povolení se provede rovnou
     // jako žádost, která čeká na řemeslníka (rozhodnutí manažera G1 k #345: žádný návrh „smím podržet?“).
-    expect(app(RiskPolicy::class)->decide($scene->assistant(), HoldAppointment::class, $scene->customerId)->verdict)->toBe($verdict)
+    expect(app(RiskPolicy::class)->decideFor($scene->assistant(), HoldAppointment::class, [new Target(Person::ref($scene->customerId), Relation::Subject)])->verdict)->toBe($verdict)
         ->and($hold->outcome)->toBe($outcome)
         ->and(array_column($scene->events(), 'type'))->toBe($events);
     if ($granted) {
@@ -54,10 +57,10 @@ it('podržení zaměření ve volném čase: bez povolení oblasti se provede a 
 
 it('pod stropem s povolením jiného typu bez vlastního povolení parťák nepodrží: nevznikne termín domluvený bez povolení', function () {
     $scene = Appointments::scene();
-    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: ConfirmAppointment::class);
+    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: ProposeAppointmentTime::class);
 
     // Review #348, kolo 2, L2: strana by z podržení pod stropem s povolením udělala domluvu.
-    $hold = $scene->hold(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), Appointments::slot('2026-11-11 09:00'));
+    $hold = $scene->hold(GateCeiling::under($scene->assistant(), ProposeAppointmentTime::class, $scene->customerId), Appointments::slot('2026-11-11 09:00'));
 
     expect([$hold->outcome, $hold->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
         ->and($scene->events('appointment.'))->toBe([]);
@@ -70,20 +73,20 @@ it('bez stropu (mimo bránu) podrží parťák zaměření jako dřív: čeká n
     expect($scene->load($scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00')))->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
-it('povolení v rozsahu zákazníka A: parťák potvrdí termín zákazníka A, u zákazníka B ne', function () {
+it('povolení v rozsahu zákazníka A: parťák navrhne jiný čas zákazníkovi A, zákazníkovi B ne', function () {
     $a = Appointments::scene();
     $b = $a->otherCustomer();
     GrantedAreas::install(true, onlyFor: $a->customerId);
     $ofA = $a->held($a->assistant(), Appointments::slot('2026-11-11 09:00'));
     $ofB = $b->held($b->assistant(), Appointments::slot('2026-11-11 13:00'));
 
-    $forB = $b->confirm(GateCeiling::under($b->assistant(), ConfirmAppointment::class, $b->customerId), $ofB);
-    $forA = $a->confirm(GateCeiling::under($a->assistant(), ConfirmAppointment::class, $a->customerId), $ofA);
+    $forB = $b->propose(GateCeiling::under($b->assistant(), ProposeAppointmentTime::class, $b->customerId), $ofB, Appointments::slot('2026-11-12 13:00'));
+    $forA = $a->propose(GateCeiling::under($a->assistant(), ProposeAppointmentTime::class, $a->customerId), $ofA, Appointments::slot('2026-11-12 09:00'));
 
     expect([$forB->outcome, $forB->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
         ->and($forA->outcome)->toBe(Outcome::Ok)
         ->and($b->load($ofB)->state)->toBe(AppointmentState::AwaitingTradesman)
-        ->and($a->load($ofA)->state)->toBe(AppointmentState::Agreed);
+        ->and($a->load($ofA)->state)->toBe(AppointmentState::AwaitingCustomer);
 });
 
 it('zákazník B, který tvrdí, že jde o zákazníka A, povolení zákazníka A nedostane: akce jiného zákazníka, než rozsahu stropu, se neprovede', function (?string $onlyFor) {
@@ -93,7 +96,7 @@ it('zákazník B, který tvrdí, že jde o zákazníka A, povolení zákazníka 
     $ofA = $a->held($a->assistant(), Appointments::slot('2026-11-11 09:00'));
 
     // Rozsah je zákazník tahu (B), termín z argumentu modelu patří zákazníkovi A.
-    $result = $b->confirm(GateCeiling::under($b->assistant(), ConfirmAppointment::class, $b->customerId), $ofA);
+    $result = $b->propose(GateCeiling::under($b->assistant(), ProposeAppointmentTime::class, $b->customerId), $ofA, Appointments::slot('2026-11-12 09:00'));
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data['code'])->toBe(VerdictCeiling::OUTSIDE_SCOPE)
@@ -148,7 +151,7 @@ it('bez povolení parťák domluvený termín nepřesune: přesun nevznikne a p�
     'mimo bránu' => [fn (Appointments $s) => $s->assistant(), 'transition_not_allowed'],
 ]);
 
-it('parťák s povolením nepotvrdí termín, který by uvolnil jiné čekající podržení: srážku rozhodne řemeslník', function (string $confirmed) {
+it('parťák ani s povolením nepotvrdí termín, který by uvolnil jiné čekající podržení: srážku rozhodne řemeslník', function (string $confirmed) {
     $a = Appointments::scene();
     $b = $a->otherCustomer();
     GrantedAreas::install(true);
@@ -160,8 +163,9 @@ it('parťák s povolením nepotvrdí termín, který by uvolnil jiné čekajíc�
 
     $result = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $ids[$confirmed]);
 
-    // Kontrola běží v transakci potvrzení pod zámkem pracovníka (review #348, kolo 3, L1).
-    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'collides_with_hold'])
+    // Potvrzení za řemeslníka je bez oblasti, takže ho strop nepustí. Srážku při potvrzení nabídky, kterou Bára potvrdit
+    // smí, drží `AcceptOfferedTimeTest`.
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
         ->and($a->load($ids['A'])->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($b->load($ids['B'])->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($a->events('appointment.agreed'))->toBe([]);
@@ -217,7 +221,7 @@ it('akce termínu spouštěné systémem deklarují zákazníka: pod stropem zá
     GrantedAreas::install(true);
     $id = $a->held($a->assistant(), Appointments::slot('2026-11-11 09:00'));
 
-    $result = app(Actions::class)->run(GateCeiling::under($b->assistant(), ConfirmAppointment::class, $b->customerId), $action($id));
+    $result = app(Actions::class)->run(GateCeiling::under($b->assistant(), ProposeAppointmentTime::class, $b->customerId), $action($id));
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::OUTSIDE_SCOPE])
         ->and($a->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
@@ -260,7 +264,7 @@ it('parťák s povolením pro zákazníka A nezabere čas, který řemeslník na
     ],
     'potvrzení' => [
         fn (Appointments $a) => $a->confirm(GateCeiling::under($a->assistant(), ConfirmAppointment::class, $a->customerId), $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'))),
-        [Outcome::Rejected, 'collides_with_hold'],
+        [Outcome::Rejected, VerdictCeiling::ABOVE_CEILING],
     ],
 ])->with('nabídka řemeslníka B');
 
@@ -274,7 +278,7 @@ it('podržení prohraje srážku s čekající nabídkou jen rozhodnutím řemes
     $byAssistant = app(Actions::class)->run(GateCeiling::under($a->assistant(), ReleaseLostHold::class, $a->customerId), new ReleaseLostHold($ofA, $offerOfB));
 
     // Review #348, kolo 4: srážku dvou zákazníků rozhoduje řemeslník (rozhodnutí manažera z „proste idealni asistent“).
-    expect([$byAssistant->outcome, $byAssistant->data['code'] ?? null])->toBe([Outcome::Rejected, 'collision_not_lost'])
+    expect([$byAssistant->outcome, $byAssistant->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
         ->and($a->load($ofA)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(Appointments::ok(CompanyActions::run($a->company, new ReleaseLostHold($ofA, $offerOfB), actor: $a->tradesman()))->data['state'])->toBe('released')
         ->and($a->load($ofA)->end_reason?->value)->toBe('lost_collision')

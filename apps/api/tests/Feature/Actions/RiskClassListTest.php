@@ -6,6 +6,7 @@ use App\Domain\Actions\HardLimit;
 use App\Domain\Actions\Risk\RiskClass;
 use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Calendar\AppointmentKind;
@@ -432,8 +433,8 @@ it('test souladu: rozhodnutí za běhu u každého typu akce odpovídá schvále
 
     foreach (approvedActionClasses() as $type => $classes) {
         foreach (ApprovedRiskTable::actors() as $label => $actor) {
-            $expected = ApprovedRiskTable::expected($classes, $label, $granted);
-            $actual = app(RiskPolicy::class)->decide($actor, $type)->verdict;
+            $expected = ApprovedRiskTable::expected($classes, $label, $granted && ! is_a($type, WithoutArea::class, true));
+            $actual = app(RiskPolicy::class)->decideFor($actor, $type, [])->verdict;
 
             if ($actual !== $expected) {
                 $mismatches[] = "{$type} / {$label}: {$actual->value} místo {$expected->value}";

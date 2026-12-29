@@ -5,9 +5,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
+use App\Domain\People\Person;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use Tests\Support\Actions\InsertRow;
@@ -66,7 +69,7 @@ it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle p
     $invoice = DocumentDrafts::create($company, job: Jobs::create($company, $novak));
     DocumentDrafts::addLine($company, $invoice);
     $assistant = Actor::assistantFor($company->id, $this->scene->workerId);
-    $gate = app(RiskPolicy::class)->decide($assistant, IssueDocument::class, $novak);
+    $gate = app(RiskPolicy::class)->decideFor($assistant, IssueDocument::class, [new Target(Person::ref($novak), Relation::Subject)]);
 
     $result = app(Actions::class)->run(GateCeiling::under($assistant, IssueDocument::class, $novak), Issuing::action($company, $invoice));
 
@@ -74,7 +77,7 @@ it('scénář 37: fakturu Bára za řemeslníka vystaví bez podpisu jen podle p
         ->and([$result->outcome, $result->data['code'] ?? null])->toBe($outcome)
         ->and(DocumentDrafts::load($company, $invoice)->state)->toBe($state)
         // Úkon bez podpisu (podržení termínu) táž dohoda povolí i nepodepsaná.
-        ->and(app(RiskPolicy::class)->decide($assistant, HoldAppointment::class, $novak)->verdict)->toBe(Verdict::ExecuteAndNotify);
+        ->and(app(RiskPolicy::class)->decideFor($assistant, HoldAppointment::class, [new Target(Person::ref($novak), Relation::Subject)])->verdict)->toBe(Verdict::ExecuteAndNotify);
 })->with([
     'povolení bez podpisu' => [false, Verdict::Propose, [Outcome::Rejected, 'above_ceiling'], Document::DRAFT],
     'podepsané povolení' => [true, Verdict::ExecuteAndNotify, [Outcome::Ok, null], Document::ISSUED],

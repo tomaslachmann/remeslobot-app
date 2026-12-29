@@ -227,10 +227,10 @@ it('povolená oblast potvrzení ani podpis nevypne a parťák sám akci jen navr
     $policy = app(RiskPolicy::class);
 
     foreach ([AddBankAccount::class, SetDefaultBankAccount::class] as $type) {
-        expect($policy->decide($assistant, $type)->verdict)->toBe(Verdict::Propose, $type)
-            ->and($policy->decide($owner, $type)->verdict)->toBe(Verdict::Execute, $type)
-            ->and($policy->decide(Actor::assistant($company->id), $type)->verdict)->toBe(Verdict::Reject, $type)
-            ->and($policy->decide(Actor::customerLink($company->id, (string) $owner->id), $type)->verdict)->toBe(Verdict::Reject, $type);
+        expect($policy->decideFor($assistant, $type, [])->verdict)->toBe(Verdict::Propose, $type)
+            ->and($policy->decideFor($owner, $type, [])->verdict)->toBe(Verdict::Execute, $type)
+            ->and($policy->decideFor(Actor::assistant($company->id), $type, [])->verdict)->toBe(Verdict::Reject, $type)
+            ->and($policy->decideFor(Actor::customerLink($company->id, (string) $owner->id), $type, [])->verdict)->toBe(Verdict::Reject, $type);
     }
     expect(AddBankAccount::direct(ACCOUNT, false, 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
         ->and(SetDefaultBankAccount::direct('x', 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)

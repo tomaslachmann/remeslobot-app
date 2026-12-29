@@ -2,13 +2,15 @@
 
 namespace App\Domain\Assistant\Gate;
 
-use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Certainty;
 use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\HasCallTargets;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\People\Person;
 
 /**
  * Účinek a cíle volání nástroje pro rozhodnutí dohod (ADR 0051). Jediné místo, kde se skládají: krok třídy rizika,
@@ -34,6 +36,6 @@ final readonly class CallTargets
      */
     public static function concerning(?string $personId): self
     {
-        return new self(RiskPolicy::concerning($personId), Effect::Internal);
+        return new self($personId === null ? [] : [new Target(Person::ref($personId), Relation::Subject, Certainty::Within)], Effect::Internal);
     }
 }

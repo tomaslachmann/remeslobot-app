@@ -5,7 +5,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\AreaPermissions;
-use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Company\Company;
 use App\Domain\Rules\Actions\AdoptRuleTemplates;
@@ -83,7 +82,7 @@ it('po ukončení výchozí dohody o samostatnosti se Bára u termínů zase pt�
     $a = Companies::create('Hájek podlahy');
     $defaults = array_map(fn ($agreement) => Rules::id(CompanyActions::run($a, $agreement, actor: Rules::tradesman($a))), app(DefaultAgreements::class)->forNewCompany());
     $autonomy = array_values(array_filter($defaults, fn (string $id) => Rules::version($a, $id)->kind === AutonomyKind::NAME))[0];
-    $granted = fn () => app(AreaPermissions::class)->granted(Actor::assistant($a->id), HoldAppointment::class, RiskPolicy::concerning(null));
+    $granted = fn () => app(AreaPermissions::class)->granted(Actor::assistant($a->id), HoldAppointment::class, []);
     $before = $granted();
 
     $result = endRuleRun($a, $autonomy);

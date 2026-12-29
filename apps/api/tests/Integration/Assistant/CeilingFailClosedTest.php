@@ -68,14 +68,14 @@ it('brána, která pustí nástroj bez stropu: nástroj jedná pod nejpřísněj
         ->toBe([['ceiling' => 'execute', 'ceiling_person_id' => null, 'ceiling_granted' => false]]);
 });
 
-it('krok tahu uložený bez stropu: obnovený tah jedná pod nejpřísnějším stropem, termín se nepotvrdí', function () {
+it('krok tahu uložený bez stropu: obnovený tah jedná pod nejpřísnějším stropem, jiný čas se nenavrhne', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::PROPOSE, ['appointment_id' => $appointment, ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], id: 'call_propose'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     expect(fn () => Turns::run($scene->company, $room))->toThrow(RuntimeException::class, 'po rozhodnutí brány');
 
@@ -85,6 +85,6 @@ it('krok tahu uložený bez stropu: obnovený tah jedná pod nejpřísnějším 
     Turns::run($scene->company, $room);
 
     expect($scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
-        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', 'like', '%ConfirmAppointment')->pluck('outcome')->all()))->toBe(['rejected'])
-        ->and($scene->events('appointment.agreed'))->toBe([]);
+        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', 'like', '%ProposeAppointmentTime')->pluck('outcome')->all()))->toBe(['rejected'])
+        ->and($scene->load($appointment)->version)->toBe(1);
 });

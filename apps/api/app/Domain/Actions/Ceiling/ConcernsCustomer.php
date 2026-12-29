@@ -2,14 +2,15 @@
 
 namespace App\Domain\Actions\Ceiling;
 
+use App\Domain\Actions\Targets\HasTargets;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Akce, která se týká zákazníka (termín jeho zakázky, zpráva jeho místnosti…): pod stropem verdiktu
- * ({@see VerdictCeiling}) `Actions::run` ověří, že je to zákazník, pro kterého brána rozhodla,
- * a rozhodne třídu rizika v jeho rozsahu. Akce bez zákazníka nese {@see ConcernsNoCustomer}.
- * Akce, která nedeklaruje ani jedno, pod stropem povolení oblasti nedostane (fail-closed);
- * architektonický test hlídá, že ho deklaruje každá akce, která se na povolení ptá.
+ * ({@see VerdictCeiling}) `Actions::run` ověří, že je to zákazník, pro kterého brána rozhodla.
+ * Akce bez zákazníka nese {@see ConcernsNoCustomer}; architektonický test hlídá, že jedno z obojího
+ * deklaruje každá akce, která se na povolení ptá. Povolení oblasti podle něj nerozhoduje: čeho se akce
+ * týká pro dohody, říká {@see HasTargets}.
  */
 interface ConcernsCustomer
 {

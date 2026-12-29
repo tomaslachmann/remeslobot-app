@@ -3,6 +3,8 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -21,6 +23,7 @@ use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\IncomingMessage;
@@ -208,7 +211,7 @@ it('odpověď s potvrzenou cenou jde dál na kartu a zákazník cenu nedostane',
 it('výchozí dohody dají povolení oblasti termínů i s jejími šablonami a tvrzení o faktuře: cena, sleva a ostatní šablony z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
     $scene = defaultAutonomyBase();
 
-    expect(app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value)->toBe($decision);
+    expect(app(RiskPolicy::class)->decideFor(Actor::assistant($scene->company->id), $type, [new Target(Person::ref($scene->customerId), Relation::Subject)])->verdict->value)->toBe($decision);
 })->with([
     'podržení termínu' => [HoldAppointment::class, 'execute_and_notify'],
     'cena' => [PriceClaim::class, 'propose'],
@@ -228,10 +231,10 @@ it('výchozí dohody dají povolení oblasti termínů i s jejími šablonami a 
 it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
     $scene = defaultAutonomyBase();
     $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);
-    $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, RiskPolicy::concerning($scene->customerId))));
+    $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, [new Target(Person::ref($scene->customerId), Relation::Subject)])));
 
     expect($granted)->toBe([AcceptOfferedTime::class, CancelForTradesman::class, HoldAppointment::class, ProposeAppointmentTime::class, ReleaseAppointment::class])
-        ->and(app(RiskPolicy::class)->decide($forUser, RecordManualPayment::class, $scene->customerId)->verdict->value)->toBe('propose');
+        ->and(app(RiskPolicy::class)->decideFor($forUser, RecordManualPayment::class, [new Target(Person::ref($scene->customerId), Relation::Subject)])->verdict->value)->toBe('propose');
 });
 
 /**
@@ -272,7 +275,7 @@ it('oblast, téma i verdikt brány s výchozími dohodami má každá šablona p
     $scene = defaultAutonomyBase();
     $module = app(MessageTemplates::class)->get($template);
     $name = fn (?string $class): ?string => $class === null ? null : app(TemplateAreas::class)->ofClass($class)?->name();
-    $decide = fn (string $type): string => app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value;
+    $decide = fn (string $type): string => app(RiskPolicy::class)->decideFor(Actor::assistant($scene->company->id), $type, [new Target(Person::ref($scene->customerId), Relation::Subject)])->verdict->value;
     $tool = app(SendCustomerTemplateTool::class);
     $call = new ToolCall('call_template_area', SendCustomerTemplateTool::NAME, (string) json_encode(['template_id' => $template, 'claims' => []]));
 

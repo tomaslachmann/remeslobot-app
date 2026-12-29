@@ -6,8 +6,6 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Result;
-use App\Domain\Actions\Risk\RiskPolicy;
-use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
@@ -24,7 +22,6 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
-use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
 /*
@@ -109,22 +106,12 @@ it('člověk mimo firmu neprojde ani s platným klíčem svého zařízení', fu
         ->and(PriceList::load($this->company, $id)->state)->toBe(PriceListItemState::Unconfirmed);
 });
 
-it('parťák s povolenou oblastí změnu ceny ani potvrzení neprovede, ani s platným podpisem', function () {
-    GrantedAreas::install(true);
+it('parťák změnu ceny ani potvrzení neprovede, ani se souhlasem a s platným podpisem', function () {
     $unconfirmed = PriceList::item($this->company, 'Lišta');
     $id = PriceList::item($this->company, 'Stěrka');
     signedConfirm($this, $id);
     $assistant = Actor::assistantFor($this->company->id, $this->user);
-    $run = function (RequiresSignature $action) use ($assistant) {
-        $decision = app(RiskPolicy::class)->decide($assistant, $action::class);
-        expect($decision->verdict)->toBe(Verdict::ExecuteAndNotify);
-
-        return app(Actions::class)->run(
-            $assistant->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted)),
-            $action,
-            signature: $this->key->sign($action->signedMessage($this->actor)),
-        );
-    };
+    $run = fn (RequiresSignature $action) => app(Actions::class)->run($assistant->under(VerdictCeiling::explicit()), $action, signature: $this->key->sign($action->signedMessage($this->actor)));
 
     expect($run(changeOf($id, 2, 38000))->outcome)->toBe(Outcome::RejectedSignature)
         ->and($run(ConfirmPriceListItem::direct($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)

@@ -4,6 +4,7 @@ use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGrantedRisk;
 use App\Domain\Actions\Risk\WithoutArea;
+use App\Domain\Actions\Targets\HasTargets;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\InvoiceLines\InvoiceLinesClaim;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
@@ -86,6 +87,15 @@ test('značku oblasti nese jen akce nad daty firmy, tvrzení o faktuře a zahajo
 
     expect($withArea)->not->toBe([])
         ->and(array_values(array_diff($withArea, ActionTypes::company())))->toEqualCanonicalizing([InvoiceClaim::class, InvoiceLinesClaim::class, InitiatedText::class]);
+});
+
+// #2537: povolení oblasti dostane jen akce, která dohodám řekne, čeho se týká (`RiskPolicy::decideAction()`); bez toho by
+// ji žádná dohoda nepustila.
+test('každá akce s oblastí říká dohodám sama, čeho se týká', function () {
+    $actions = array_values(array_intersect(typesWithActionArea(), ActionTypes::company()));
+
+    expect($actions)->not->toBe([])
+        ->and(array_values(array_filter($actions, fn (string $type) => ! is_a($type, HasTargets::class, true))))->toBe([]);
 });
 
 test('typ s oblastí se ptá na povolení: má třídu confirm_until_granted nebo request_until_granted (i přes podpis zařízení)', function () {

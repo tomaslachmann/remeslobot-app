@@ -68,8 +68,7 @@ it('odkaz na sloučeného se odmítne jako sloučený a nic nevznikne', function
     'soubor o člověku' => [fn (string $person) => new ReserveFile(str_repeat('a', 64), 'image/png', 10, 'person', $person, 'communication', Origin::System)],
 ]);
 
-it('Bára v rozsahu výsledného projde stropem i povolením oblasti se starým ID, a odmítne ji až stráž', function (Closure $action) {
-    FileFixtures::bindRetention();
+it('Bára v rozsahu výsledného projde stropem se starým ID, a odmítne ji až stráž', function (Closure $action) {
     [$company, $from, $into] = referencesMerged();
     // Povolení jen pro výsledného: zákazník akce se sloučeným vede na něj (`PersonCustomer`).
     GrantedAreas::install(true, onlyFor: $into);
@@ -85,7 +84,6 @@ it('Bára v rozsahu výsledného projde stropem i povolením oblasti se starým 
 })->with([
     'zakázka' => [fn (string $person) => new CreateJob($person, 'Koupelna')],
     'poptávka z rozhovoru' => [fn (string $person) => new OpenEnquiry($person, 'Koupelna', JobSources::MANUAL, (string) Str::uuid7(), (string) Str::uuid7())],
-    'soubor o člověku' => [fn (string $person) => new ReserveFile(str_repeat('a', 64), 'image/png', 10, 'person', $person, 'communication', Origin::System)],
 ]);
 
 it('výsledný člověk odkaz přijme a soubor sloučeného má za zákazníka výsledného', function () {

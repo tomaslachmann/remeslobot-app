@@ -59,7 +59,16 @@ dataset('akce nad záznamem', [
     'uvolnění termínu' => [ReleaseAppointment::class, 'appointments'],
     'zrušení termínu' => [CancelForTradesman::class, 'appointments'],
     'vystavení dokladu' => [IssueDocument::class, 'money'],
+    'odeslání dokumentu' => [ReleasePaper::class, 'papers'],
 ]);
+
+/** Odeslání nového dokumentu zakázky `$job`, nebo bez ní člověka `$person`. */
+function releaseOfPaper(Appointments $scene, ?string $job, ?string $person): ReleasePaper
+{
+    $paper = CompanyActions::run($scene->company, new CreatePaper($job, $person, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka je 24 měsíců.']]], ['company']), actor: $scene->tradesman());
+
+    return new ReleasePaper(CompanyActions::string($paper->data['paper_id'] ?? null, 'Dokument nevznikl.'), (string) Str::uuid7());
+}
 
 /** Akce `$type` nad novým záznamem zakázky scény. */
 function actionOnRecord(Appointments $scene, string $type): Action
@@ -68,9 +77,7 @@ function actionOnRecord(Appointments $scene, string $type): Action
         return IssueDocument::direct(DocumentDrafts::create($scene->company, job: $scene->jobId), 1, 1, 'otisk');
     }
     if ($type === ReleasePaper::class) {
-        $paper = CompanyActions::run($scene->company, new CreatePaper($scene->jobId, null, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka je 24 měsíců.']]], ['company']), actor: $scene->tradesman());
-
-        return new ReleasePaper(CompanyActions::string($paper->data['paper_id'] ?? null, 'Dokument nevznikl.'), (string) Str::uuid7());
+        return releaseOfPaper($scene, $scene->jobId, null);
     }
     $appointment = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
@@ -130,17 +137,22 @@ it('akci nad záznamem zakázky povolí nebo podrží dohoda na zakázce toho z�
     'zakázka záznamu „sama nepiš“' => [true, 'never', true, false, true],
 ])->group('agreements-kept');
 
-it('vystavení dokladu bez zakázky: rozhoduje jeho člověk, dohoda na zakázce téhož zákazníka ani na jiném člověku ne', function (string $who, string $scope, string $level, bool $granted) {
+it('záznam bez zakázky: rozhoduje jeho člověk, dohoda na zakázce téhož zákazníka ani na jiném člověku ne', function (string $type, string $area, string $who, string $scope, string $level, bool $granted) {
     $company = $this->scene->company;
-    $action = IssueDocument::direct(CompanyActions::string(CompanyActions::run($company, CreateDocumentDraft::forPerson($this->scene->customerId, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept nevznikl.'), 1, 1, 'otisk');
+    $action = $type === IssueDocument::class
+        ? IssueDocument::direct(CompanyActions::string(CompanyActions::run($company, CreateDocumentDraft::forPerson($this->scene->customerId, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept nevznikl.'), 1, 1, 'otisk')
+        : releaseOfPaper($this->scene, null, $this->scene->customerId);
     $id = $scope === 'job' ? $this->scene->jobId : ($who === 'on' ? $this->scene->customerId : $this->scene->otherCustomer()->customerId);
     if ($level === 'ask') {
-        Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money']);
+        Rules::agree($company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => $area]);
     }
-    scopeAgreement($this->scene, $scope, $id, $level, 'money');
+    scopeAgreement($this->scene, $scope, $id, $level, $area);
 
     expect(CompanyContext::run($company->id, fn (): bool => app(RiskPolicy::class)->decideAction($this->scene->assistantFor(), $action)->granted))->toBe($granted);
 })->with([
+    'vystavení dokladu' => [IssueDocument::class, 'money'],
+    'odeslání dokumentu' => [ReleasePaper::class, 'papers'],
+])->with([
     'on „sama“' => ['on', 'person', 'act', true],
     'firma „sama“, on „zeptej se“' => ['on', 'person', 'ask', false],
     'jiný člověk „sama“' => ['jiný', 'person', 'act', false],

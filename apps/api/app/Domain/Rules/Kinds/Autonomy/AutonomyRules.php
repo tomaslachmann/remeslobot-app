@@ -43,7 +43,7 @@ final readonly class AutonomyRules implements AreaGrants
      * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama (úroveň `act`); je-li z dohody,
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
      * Obojí je rozhodnutí o zprávě v té oblasti ({@see Authorization}),
-     * takže model ví přesně to, co mu pak brána dovolí. `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
+     * takže přesnější dohoda platí stejně jako v bráně. Zákaz na zakázce, o které cíl nemluví, tu není. `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
      * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
      * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
      * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.

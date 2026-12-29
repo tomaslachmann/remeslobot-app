@@ -73,10 +73,10 @@ final readonly class InitiatedDelivery
     /** Zpráva na pokyn nese souhlas člena. Šablonu bez oblasti brána neposuzuje, tu nepustil nikdo; jinak platí `$released`. */
     private function consent(InitiatedBy $origin, ?string $template, Consent $released): ?Consent
     {
-        return match (true) {
-            $origin !== InitiatedBy::Assistant => Consent::Member,
-            $template !== null && $this->templates->get($template)->area() === null => null,
-            default => $released,
-        };
+        if ($origin !== InitiatedBy::Assistant) {
+            return Consent::Member;
+        }
+
+        return $template !== null && $this->templates->get($template)->area() === null ? null : $released;
     }
 }

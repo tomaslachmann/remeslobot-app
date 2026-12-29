@@ -14,6 +14,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -151,6 +152,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         // ne až převzetí po okně na vrácení: věta souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
         $held = $waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
         $heldUntil = $held ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
+        $message->act = MessageActs::releasedByMember($message->act);
         $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $confirmedAt);
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);

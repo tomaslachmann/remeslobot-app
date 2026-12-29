@@ -21,6 +21,7 @@ use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Consent;
 
 /**
  * Řemeslník potvrdil termín, který Bára zákazníkovi podržela a slíbila, že ho ověří: zákazník se to
@@ -89,7 +90,7 @@ final readonly class CustomerConfirmations implements Consumer
             return;
         }
 
-        $this->delivery->send($event->companyId, $appointment, $roomId, ConfirmationKey::of($appointment->id));
+        $this->delivery->send($event->companyId, $appointment, $roomId, ConfirmationKey::of($appointment->id), Consent::Cause);
     }
 
     /**
@@ -105,7 +106,7 @@ final readonly class CustomerConfirmations implements Consumer
             return;
         }
         foreach ($this->unheard->appointments($message->room_id) as $appointment) {
-            $this->delivery->send($event->companyId, $appointment, $message->room_id, ConfirmationKey::after($appointment->id, $message->id));
+            $this->delivery->send($event->companyId, $appointment, $message->room_id, ConfirmationKey::after($appointment->id, $message->id), Consent::Cause);
         }
     }
 }

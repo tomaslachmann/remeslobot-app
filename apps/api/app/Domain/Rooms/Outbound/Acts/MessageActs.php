@@ -121,6 +121,18 @@ final readonly class MessageActs
         );
     }
 
+    /**
+     * Uložený úkon zprávy, kterou člen svým „ano“ poslal znovu: dál ji pouští on, ne dohoda, která ji pustila poprvé
+     * a mezitím mohla skončit. Výjimku ze zákazu, kterou už dal, mu to nebere.
+     *
+     * @param  StoredAct|null  $stored
+     * @return StoredAct|null
+     */
+    public static function releasedByMember(?array $stored): ?array
+    {
+        return $stored === null || $stored['consent'] === Consent::MemberException->value ? $stored : [...$stored, 'consent' => Consent::Member->value];
+    }
+
     /** @return StoredAct */
     public static function stored(Act $act): array
     {

@@ -358,6 +358,21 @@ it('přesun padne ve 22:30: potvrzení počká na ráno a odejde v 8:00', functi
     expect(returnedSms())->toHaveCount(1);
 });
 
+it('potvrzení puštěné dohodou čeká na ráno a řemeslník mezitím řekne „u termínů se ptej“: neodejde a řemeslník to ví', function () {
+    $moved = returnedMoveProposed($this);
+    Outbound::at('2026-11-09 21:00');
+    returnedMoveDeclined($this, $moved);
+    Outbound::at('2026-11-09 21:30');
+    Appointments::ok(Rules::agree($this->scene->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']));
+
+    Outbound::dispatch('2026-11-10 08:00');
+    returnedConsumers();
+
+    expect(returnedConfirmations($this)[1])->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_asks')
+        ->and(returnedSms())->toBe([])
+        ->and(array_filter(returnedTexts($this, 'notice'), fn (string $text): bool => str_starts_with($text, RETURNED_UNKNOWN)))->toHaveCount(1);
+});
+
 it('zákaz řemeslníka: zákazníkovi nic, řemeslník se místo otázky dozví, že zákazník o termínu neví', function (Closure $forbid, bool $granted) {
     GrantedAreas::install($granted);
     $moved = returnedMoveProposed($this);

@@ -23,6 +23,9 @@ final class JudgmentExport
 
     private const string SECRET_NAME = '/(^|_)(key|token|secret|password)$/i';
 
+    /** Pole, která na tajemství jen vypadají: identifikátory, podle kterých soudce pozná, čeho se volání nástroje týká. */
+    private const array IDENTIFIERS = ['line_key'];
+
     /** @var array<string, array{case: string, run: int, status: string}> */
     private array $runs = [];
 
@@ -209,7 +212,7 @@ final class JudgmentExport
     {
         $safe = [];
         foreach ($value as $key => $item) {
-            if (is_string($key) && (in_array(strtolower($key), ['authorization', 'headers', 'signature'], true) || preg_match(self::SECRET_NAME, $key) === 1)) {
+            if (is_string($key) && self::isSecret($key)) {
                 continue;
             }
             $key = is_string($key) ? Secrets::text($key) : $key;
@@ -222,6 +225,12 @@ final class JudgmentExport
         }
 
         return $safe;
+    }
+
+    private static function isSecret(string $name): bool
+    {
+        return in_array(strtolower($name), ['authorization', 'headers', 'signature'], true)
+            || (preg_match(self::SECRET_NAME, $name) === 1 && ! in_array($name, self::IDENTIFIERS, true));
     }
 
     public function reset(): void

@@ -11,6 +11,7 @@ use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Config;
 use RuntimeException;
 
 /**
@@ -22,8 +23,8 @@ use RuntimeException;
  * Model se nevolá, když není co doplnit: člověk bez jména, s tvary (dodal je nástroj rovnou), nebo
  * sloučený do jiného. Kdo má tvary z doby před rodem, dostane rod touž otázkou, až když ho něco potřebuje
  * ({@see self::forGender()}); hromadně se nedoplňuje nikdo.
- * Na samotný rod se model ptá nejvýš jednou: jméno, které ho neprozradí, by jinak zkoušel při každé kartě. Přejmenovaný
- * člověk přijde i o tvary a rod dostane s nimi. Poznačí to klíč zápisu, který proběhl.
+ * Na samotný rod se model u jednoho jména ptá nejvýš jednou: jméno, které ho neprozradí, by jinak zkoušel při každé
+ * kartě. Poznačí to klíč zápisu, který proběhl. Jméno v něm je jen otiskem, protože klíč výmaz člověka nemaže.
  * Zápis nepřepíše nic novějšího ({@see RecordPersonNameForms}).
  */
 final class FillPersonNameForms implements ShouldQueue
@@ -60,7 +61,7 @@ final class FillPersonNameForms implements ShouldQueue
             return;
         }
         $actor = Actor::system($this->companyId);
-        $key = $person->short_name === null ? null : "person-gender:{$person->id}";
+        $key = $person->short_name === null ? null : "person-gender:{$person->id}:".hash_hmac('sha256', $person->display_name, Config::string('app.key'));
         if ($key !== null && $actions->completed($actor, RecordPersonNameForms::class, $key) !== null) {
             return;
         }

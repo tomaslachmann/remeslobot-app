@@ -228,6 +228,22 @@ it('starší záznam s tvary bez rodu ho dostane, až když se o něj řekne, a 
         ->and([$person->short_name, $person->gender?->value])->toBe(['Janička', 'female']);
 });
 
+it('na rod se u jednoho jména ptá jednou, i když ho neprozradí; po přejmenování znovu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $id = People::create($a, 'Saša Nováková', '+420 777 123 456');
+    $forms = json_decode(janaFormsJson(), true);
+    People::run($a, new NamePerson($id, null, $forms));
+    $model = FakeModel::swap([Reply::withText(janaFormsJson(['gender' => 'unknown'])), Reply::withText(janaFormsJson(['gender' => 'female']))]);
+
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+    $asked = count($model->prompts());
+    People::run($a, new NamePerson($id, 'Jana Horáková', $forms));
+    dispatch_sync(FillPersonNameForms::forGender($a->id, $id));
+
+    expect([$asked, count($model->prompts()), People::load($a, $id)['person']->gender?->value])->toBe([1, 2, 'female']);
+});
+
 it('o rod člověka jiné firmy se model nezeptá a nic nezapíše', function () {
     $a = Companies::create('Hájek instalatérství');
     $b = Companies::create('Cizí firma');

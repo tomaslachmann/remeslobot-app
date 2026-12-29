@@ -62,7 +62,7 @@ final readonly class RecordPersonTool implements TurnTool
                 'email' => ['type' => 'string', 'maxLength' => 254, 'description' => 'E-mail, jak ho řemeslník řekl; u odebrání ten, který se odebere.'],
                 self::CHANNEL_FIELD => $this->wish->schema('Jen u přání kanálu: kanál, kterým chce člověk zprávy od firmy dostávat (SMS je sms, e-mail email).'),
                 'new_person' => ['type' => 'boolean', 'description' => 'True jen po výsledku s kandidáty, když jde podle řemeslníka jistě o jiného, nového člověka.'],
-                ...NameForms::schemaProperties(),
+                ...NameForms::personProperties(),
             ],
             'required' => ['operation'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));

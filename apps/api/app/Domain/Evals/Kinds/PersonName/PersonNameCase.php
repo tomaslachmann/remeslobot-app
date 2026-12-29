@@ -8,8 +8,10 @@ use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
+use App\Domain\People\Names\NameForms;
 use App\Domain\People\Names\PersonNameAsk;
 use App\Domain\People\PersonKind;
+use App\Domain\Users\Gender\AccountGenderAsk;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -55,6 +57,8 @@ final readonly class PersonNameCase implements EvalCase
 
         try {
             $forms = CompanyContext::actingFor($company, fn () => $this->ask->ask($this->name, $this->personKind))?->toArray();
+            // Nejistý rod tvary nenesou, případ ho čeká jménem.
+            $forms = $forms === null ? null : [...$forms, NameForms::GENDER => $forms[NameForms::GENDER] ?? AccountGenderAsk::UNKNOWN];
             $failures = $forms === null ? ['model vrátil tvary mimo tvar'] : $this->failures($forms);
         } catch (ModelFailed $failure) {
             $forms = null;

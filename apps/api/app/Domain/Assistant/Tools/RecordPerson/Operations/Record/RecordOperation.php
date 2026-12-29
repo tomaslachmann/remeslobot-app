@@ -126,7 +126,7 @@ final readonly class RecordOperation implements PersonOperation
             PersonKind::tryFrom(is_string($call->input['kind'] ?? null) ? $call->input['kind'] : '') ?? PersonKind::Individual,
             $role === null ? [] : [$role],
             array_map(fn (string $type): array => ['type' => $type, 'value' => $contacts[$type]], array_keys($contacts)),
-            $name === '' ? [] : array_intersect_key($call->input, NameForms::schemaProperties()),
+            $name === '' ? [] : array_intersect_key($call->input, NameForms::personProperties()),
         );
 
         return $this->outcome($this->actions->run($run->actor(), $action, $key), $run, null, self::TAKEN_BY_NEW);

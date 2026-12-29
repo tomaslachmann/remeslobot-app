@@ -184,7 +184,8 @@ _Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
 
 **Tvary jména**:
 Jak se o člověku mluví: krátké jméno („Horáková“, „SVJ Lipová“), iniciála a pády krátkého jména, které texty potřebují („s Horákovou“). Dodává je model jako data, když člověk dostane jméno, a řemeslník je opraví větou; aplikace ani server nic neskloňují ani neodvozují. Dokud chybí, člověk se ukazuje svým jménem.
-_Kód_: NameForms
+S tvary dodá model i rod člověka („napíšu jí“, „napíšu mu“). Neznámý rod (firma, nejasné jméno, starší záznam) se nikdy netvrdí: věta zájmeno vynechá.
+_Kód_: NameForms, persons.gender
 
 **Oslovení zákazníka**:
 Jak parťák člověka osloví v pozdravu zprávy: celé oslovení v 5. pádě („pane Nováku“, „paní Horáková“). Je to uložený údaj u člověka, který řekl nebo potvrdil řemeslník (parťák ho smí navrhnout); kód ho ze jména neskládá. Dokud ho člověk nemá, pozdrav zprávy ze šablony je jen „Dobrý den“.

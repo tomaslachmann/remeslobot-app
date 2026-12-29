@@ -20,7 +20,7 @@ use App\Domain\People\Roles\RoleAssignment;
  * - Identifikátor patří ve firmě nejvýš jednomu člověku, takže se jen přepíše jeho člověk.
  * - Role, kterou výsledný člověk už má, se nezdvojí; sloučenému nezůstane žádná.
  * - Jméno: vyhraje jméno výsledného záznamu s jeho tvary; když ho nemá, převezme se jméno
- *   sloučeného i s tvary (bez tvarů je doplní konzument {@see PersonNamed}).
+ *   sloučeného i s tvary a rodem (bez tvarů je doplní konzument {@see PersonNamed}).
  * - Neověřený kontakt: na druh vyhraje výsledný záznam; kontakt, který výsledný člověk má jako
  *   identifikátor, se zahodí (stejně jako v `RecordUnverifiedContact`).
  * - „Mluvím jen já“ a zákaz kontaktu platí, když je má aspoň jeden z nich.
@@ -66,6 +66,7 @@ final readonly class PeopleMergeStep implements MergeStep
         }
         // S jménem i potvrzené oslovení (#56); má-li výsledný člověk jméno vlastní, platí jeho a oslovení sloučeného se nepřebírá.
         $into->fill(['display_name' => $from->display_name, ...$from->nameShapes(), 'vocative' => $from->vocative]);
+        $into->knowGender($from->gender);
         $context->record(PersonNamed::class, $into->id);
     }
 

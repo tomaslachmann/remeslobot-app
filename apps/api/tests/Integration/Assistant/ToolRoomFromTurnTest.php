@@ -134,7 +134,7 @@ const TOOL_ARGUMENTS = [
     // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
     'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
-    'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
+    'name_person' => ['accusative', 'dative', 'display_name', 'gender', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     // Jen režim řemeslníka (#299): zakázku ověří kód ve firmě tahu (RLS), záznam `entry_id` čte akce ve firmě tahu; zákazníka ani místnost neurčuje.
     // Připomínka (#300) je čas a opakování záznamu, žádný člověk ani místnost.
@@ -230,7 +230,7 @@ const TOOL_ARGUMENTS = [
     'record_payment_on_answer' => ['amount', 'card_id', 'document_number', 'job_id', 'person_id'],
     // Jen režim řemeslníka (#1563, #1566): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
     // jméno, druh, role, kontakt a tvary, `operation` je zápis nebo odebrání kontaktu; místnost ani zákazníka neurčují (`person()` vrací `null`).
-    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
+    'record_person' => ['accusative', 'dative', 'email', 'gender', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     // Jen režim zákazník (#1564): člověk je zákazník místnosti tahu, argumenty jsou jen fakturační údaje.

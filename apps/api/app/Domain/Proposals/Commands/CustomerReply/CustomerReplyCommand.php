@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
@@ -9,6 +10,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
@@ -39,7 +41,9 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -85,7 +89,7 @@ use Throwable;
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -242,9 +246,44 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
+        $outgoing = $this->outgoing($input, $proposal);
+
+        return $outgoing === null ? null : $this->replyRoute->of($input, $proposal, ...$outgoing);
+    }
+
+    /**
+     * Zpráva, akce obsahu před ní (poslání dokumentu) a údaje, o kterých mluví (částka faktury): o každém rozhoduje dohoda
+     * zvlášť. `null`, když by ji schválení odmítlo už podle obsahu. Zprávu, kterou řemeslník pouští proti vlastní dohodě,
+     * by žádná dohoda sama neposlala: karta se ptá jen na ni, důvod má ve své větě a trvalé povolení nenabízí.
+     */
+    public function acts(array $input, Proposal $proposal): ?array
+    {
+        $outgoing = $this->outgoing($input, $proposal);
+        if ($outgoing === null) {
+            return null;
+        }
+        [$reply, $consent] = $outgoing;
+        if ($consent === Consent::MemberException) {
+            return [];
+        }
+        $types = app(TypeAuthorization::class);
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $claims = app(ApprovedClaims::class)->acts(JsonObjects::listed($input['reply']['claims'] ?? null), RoomCustomer::of($proposal->subject_id));
+
+        return array_values(array_filter([$this->replyRoute->act($input, $proposal, $reply, $proposal->subject_id, topic: is_string($input['reply']['topic'] ?? null) ? $input['reply']['topic'] : null), ...array_map(fn (Action $action): ?Act => $types->actOf($action), $this->grantedActions($input)), ...$claims]));
+    }
+
+    /**
+     * Zpráva a souhlas, jak by je schválení teď předalo odchozím zprávám; `null`, když by ji odmítlo podle obsahu ({@see ReplyRoute::delivery()}).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{ApprovedReply, Consent}|null
+     */
+    private function outgoing(array $input, Proposal $proposal): ?array
+    {
         $delivery = $this->replyRoute->delivery($input, $proposal);
 
-        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member);
+        return $delivery === null ? null : [new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member];
     }
 
     /**

@@ -92,6 +92,28 @@ it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zept�
         ->and(array_map(fn (Reason $reason): array => [$reason->rule->scopeType, $reason->overruled, $reason->conflicts], $decision->reasons))->toEqualCanonicalizing([['person', false, false], ['company', true, false]]);
 })->with(['proti zákazu' => ['never_initiate', ['forbids' => true, 'topic' => 'quote_follow_ups']], 'proti „zeptej se“' => ['autonomy', ['level' => 'ask', 'topic' => 'quote_follow_ups']]]);
 
+it('dohoda s předností nepřebije starší dohodu, která je uvnitř ní: o užší věci platí ta užší', function () {
+    $job = Jobs::create($this->company, $this->novak, 'Koupelna');
+    Rules::written($this->company, 'never_initiate', 'job', $job, ['forbids' => true, 'topic' => 'quote_follow_ups']);
+    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act', 'topic' => 'quote_follow_ups'], prevails: true);
+
+    expect(Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak, jobId: $job))->execution)->toBe(Execution::Deny);
+});
+
+it('o střetu dvou dohod mluví rozhodnutí, jen když se Bára ptá; zákaz odjinud ho nezakryje střetem', function () {
+    Rules::written($this->company, 'never_initiate', 'company', $this->company->id, ['forbids' => true, 'topic' => 'messages']);
+    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act']);
+    $decide = fn () => Rules::decide($this->company, Rules::initiatedMessage('messages', 'quote_follow_ups', false, $this->novak));
+    $scopes = array_map(fn (Reason $reason): ?string => $reason->rule->scopeType, $decide()->crossing() ?? []);
+
+    // Téma určil model: zákaz „o penězích“ zprávu drží, i když je nejisté.
+    Rules::written($this->company, 'never_initiate', 'company', $this->company->id, ['forbids' => true, 'topic' => 'money']);
+
+    expect($scopes)->toEqualCanonicalizing(['company', 'person'])
+        ->and($decide()->execution)->toBe(Execution::Deny)
+        ->and($decide()->crossing())->toBeNull();
+});
+
 it('„sama nepiš“ u člověka není širší než firemní „zprávy piš sama“: zakáže zprávu, neptá se', function () {
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'messages']);
     Rules::written($this->company, 'never_initiate', 'person', $this->novak, ['forbids' => true]);

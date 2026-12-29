@@ -3855,6 +3855,8 @@ export interface components {
                 requested_at: string;
                 said: string | null;
             };
+            /** @description Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`. Chybí, když se žádné nekříží. */
+            asks_because?: string;
             /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
             morning_at?: string;
             /** @description Kudy a kam odejde zpráva, o které karta rozhoduje (#788): karta stropu zpráv a karta schválení zprávy zákazníkovi. `channel` je kanál, kterým zpráva půjde, `address` číslo nebo e-mail příjemce v něm (chybí u kanálu bez adresy). Vždy podle dnešního stavu a stejnou cestou jako odeslání, takže karta nelže o tom, kam zpráva půjde; při schválení se spočítá znovu a výjimečně může být jiná. `name` je jméno příjemce, jen když je to jiný člověk než zákazník místnosti (kontaktní osoba), ať adresa nestojí pod cizím jménem. Chybí u karty bez zprávy a tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje); u karty schválení i tam, kde by schválení zprávu odmítlo (zákaz kontaktu, dohoda „nikdy nezahajuj“, režim „mluvím jen já“, obsah, o který se zpráva opírá, přestal platit). */

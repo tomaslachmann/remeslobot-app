@@ -148,6 +148,10 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 ...PayloadSchema::object(['requested_by' => PayloadSchema::ID, 'requested_at' => ['type' => 'string'], 'said' => ['type' => ['string', 'null']]]),
                 'description' => self::SIGNATURE_REQUEST,
             ],
+            'asks_because' => [
+                'type' => 'string',
+                'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`. Chybí, když se žádné nekříží.',
+            ],
             'morning_at' => [
                 'type' => 'string',
                 'description' => 'Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit.',

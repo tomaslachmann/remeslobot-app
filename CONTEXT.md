@@ -788,7 +788,7 @@ _Kód_: Script
 _Avoid_: mantinely, prompt, playbook
 
 **Rozsah**:
-Na koho dohoda nebo samostatnost platí: celá firma, role, skupina, jeden člověk, nebo jedna zakázka. Když se dvě střetnou, platí to konkrétnější.
+Na koho dohoda nebo samostatnost platí: celá firma, role, skupina, jeden člověk, nebo jedna zakázka. Když se dvě střetnou, platí to konkrétnější. Kde konkrétnější není žádná (jedna má užší rozsah, druhá užší oblast), parťák se zeptá, na kartě řekne obě dohody, a dokud řemeslník střet u toho zákazníka nevyřeší, ptá se dál (#2537).
 _Kód_: Scope
 _Avoid_: filtr, cílení
 

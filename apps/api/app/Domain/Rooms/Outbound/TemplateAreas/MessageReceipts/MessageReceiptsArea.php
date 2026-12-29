@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesBan;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
@@ -16,7 +17,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
  * Je uvnitř zpráv ({@see NarrowsArea}): co řemeslník řekne o zprávách, platí i pro potvrzení přijetí, dokud pro ně neřekne
  * něco užšího (zakladatel 25. 12. 2026: „Ano (Doporučeno)“).
  */
-final readonly class MessageReceiptsArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesTopic, NarrowsArea
+final readonly class MessageReceiptsArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesBan, DescribesTopic, NarrowsArea
 {
     public const string NAME = 'message_receipts';
 
@@ -25,10 +26,21 @@ final readonly class MessageReceiptsArea implements ConfirmUntilGranted, Describ
         return self::NAME;
     }
 
-    /** Pro větu zákazu („Sama nezahajuj zprávy o potvrzení přijetí.“). TODO(#746): text bez evalu. */
+    /** TODO(#746): text bez evalu. */
     public function about(): string
     {
         return 'o potvrzení přijetí';
+    }
+
+    /** Znění schválil zakladatel 29. 12. 2026 („Přijetí nepotvrzuj (Recommended)“). */
+    public function banSentence(): string
+    {
+        return 'Přijetí zpráv zákazníkům sama nepotvrzuj.';
+    }
+
+    public function liftedBanSentence(): string
+    {
+        return 'Přijetí zpráv zákazníkům potvrzovat můžeš.';
     }
 
     /** Znění zakladatele z 25. 12. 2026; čárka na konci zavírá vedlejší větu. TODO(#746): text bez evalu. */

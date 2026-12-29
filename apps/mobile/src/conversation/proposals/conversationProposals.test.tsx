@@ -51,6 +51,17 @@ it('otázka větou má pod sebou možnosti tak, jak je parťák napsal, a žádn
   expect(labels(face)).toEqual({ approval: undefined, replies: ['V devět.', 'Ve čtyři.'] });
 });
 
+it('proč se Bára ptá, když se kříží dvě dohody, stojí za větou karty každého druhu, i když větu skládá aplikace', () => {
+  const because = 'Ptám se, protože se tu kříží dvě naše dohody: „Zprávy zákazníkům sama nepiš.“ a „Ve všem jednej sama.“';
+  const cards = [approval({ text: 'Můžu to poslat?', command: { type: 'customer_reply', input: {} } }), question({ kind: 'appointment_unconfirmed', appointment_id: 'a', version: 1 }, ['release'])];
+
+  for (const card of cards) {
+    const plain = faceOf(card)?.sentence;
+    expect(plain).toBeTruthy();
+    expect(faceOf({ ...card, asks_because: because })?.sentence).toBe(`${plain} ${because}`);
+  }
+});
+
 /** Termín z výpisu, jak ho posílá server: čas v pásmu firmy, krátké jméno jen když ho člověk má. */
 const appointment = (appointment_id: string, customer: string | null, customer_short?: string, start = '2026-11-11T10:00:00+01:00', end = '2026-11-11T10:30:00+01:00') =>
   ({ appointment_id, start, end, kind: 'survey', state: 'awaiting_tradesman', customer, job: 'Kuchyně', ...(customer_short ? { customer_short } : {}) }) as OpenProposal['appointments'][number];

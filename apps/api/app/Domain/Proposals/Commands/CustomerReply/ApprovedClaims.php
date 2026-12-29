@@ -2,6 +2,8 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Rules\Authorization\Act;
+
 /**
  * Port: tvrzení schválené odpovědi zákazníkovi ověřená znovu při schválení (#630). Řemeslník
  * schválil text s hodnotami z tvrzení (cena z ceníku); než odejde, musí každé tvrzení mít pořád
@@ -18,4 +20,13 @@ interface ApprovedClaims
      * @param  array<string, mixed>  $reply
      */
     public function refusal(string $companyId, string $roomId, string $inputId, array $reply): ?string;
+
+    /**
+     * Úkony, podle kterých o tvrzeních `$claims` odpovědi zákazníkovi `$personId` rozhodují dohody (částka faktury má
+     * svou oblast); tvrzení bez oblasti chybí.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return list<Act>
+     */
+    public function acts(array $claims, ?string $personId): array;
 }

@@ -9,6 +9,10 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Appointments\Booking\CollisionGuard;
@@ -16,6 +20,7 @@ use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Jobs\Job;
 
 /**
  * Potvrdí termín za stranu, na kterou čeká; tím je domluvený. Potvrzený přesun nahradí původní domluvený termín. Parťák v rozhovoru se zákazníkem potvrzuje jen s povolením oblasti v rozsahu zákazníka termínu (pevná hranice `AssistantNeverConfirms`, strop brány #344).
@@ -23,7 +28,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * čekajícím termínem pracovníka, parťák nepotvrdí ani s povolením ({@see CollisionGuard}): srážku
  * rozhodne řemeslník (review #348, kolo 3, B1 a L1).
  */
-final readonly class ConfirmAppointment implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
+final readonly class ConfirmAppointment implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, HasTargets, WithoutArea
 {
     public function __construct(
         public string $appointmentId,
@@ -38,6 +43,17 @@ final readonly class ConfirmAppointment implements ConcernsCustomer, ConcernsJob
     public function jobId(): string
     {
         return AppointmentJob::ofAppointment($this->appointmentId);
+    }
+
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky, ke které termín patří; oblast nemá, ale karta podle cílů řekne, proč se Bára ptá. */
+    public function targets(): array
+    {
+        return [new Target(Job::ref($this->jobId()), Relation::Subject)];
     }
 
     /** @throws Rejection */

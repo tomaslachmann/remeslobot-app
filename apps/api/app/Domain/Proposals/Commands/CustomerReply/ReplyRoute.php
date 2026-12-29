@@ -17,6 +17,7 @@ use App\Domain\Rooms\Outbound\OutboundContent;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Consent;
 use App\Support\Memo\ScopedMemo;
 use Carbon\CarbonImmutable;
@@ -79,14 +80,29 @@ final readonly class ReplyRoute
         }
         // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
-        $references = $content->references();
-        $jobId = $this->jobId($input, $proposal->turn_id);
         [$rules, $held, $silent, $replyTo] = [$this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), self::replyTo($input)];
         // Schválí ji řemeslník: úkon nese jeho souhlas, takže ji drží zákaz, ne „zeptej se“, na které právě odpovídá.
-        $act = app(MessageActs::class)->queued($route->roomId, $rules, $held, CustomerStop::released($held, $silent), $references['template'] ?? null, $references['topic'] ?? null, $replyTo, $jobId === null ? null : Job::ref($jobId), $consent);
+        $act = $this->act($input, $proposal, $content, $route->roomId, $consent);
         $stop = CustomerStop::queued($route->roomId, $rules, $held, $silent, $replyTo, $act);
 
         return $stop === null ? $route : null;
+    }
+
+    /**
+     * Úkon zprávy z karty, jak ho zařadí fronta, se souhlasem `$consent`; `null` u zprávy, o které dohody nerozhodují, a
+     * u karty bez platného původu. `$topic` je téma, které na kartě označila Bára; schválená zpráva ho nenese, její další
+     * zpráva ano.
+     *
+     * @param  array<string, mixed>  $input  vstup uloženého návrhu
+     */
+    public function act(array $input, Proposal $proposal, OutboundContent $content, string $roomId, ?Consent $consent = null, ?string $topic = null): ?Act
+    {
+        $origin = $this->origin($input, $proposal->turn_id);
+        $references = $content->references();
+        $jobId = $this->jobId($input, $proposal->turn_id);
+        $held = $content->heldAsAssistant();
+
+        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent);
     }
 
     /**
@@ -112,7 +128,7 @@ final readonly class ReplyRoute
      * Odpověď z karty a s čím by odešla, kdyby ji řemeslník schválil teď ({@see ReplyContent::delivery()}); `null`, když by ji
      * schválení odmítlo už podle obsahu: stejná kontrola jako v {@see CustomerReplyCommand::execute()} (u vlastního textu
      * Báry zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo
-     * schválí, ještě není.
+     * schválí, ještě není. Ve výpisu se ptá trasa i dohody karty a obsah se ověří jednou ({@see ScopedMemo}).
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}|null
@@ -124,6 +140,17 @@ final readonly class ReplyRoute
         if ($reply === null) {
             return null;
         }
+
+        return ScopedMemo::remember(self::class.":delivery:{$proposal->id}:".hash('xxh128', serialize($input)), fn (): ?array => $this->delivered($input, $reply, $proposal));
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $reply
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool, consent?: Consent}|null
+     */
+    private function delivered(array $input, array $reply, Proposal $proposal): ?array
+    {
         $replyTo = self::replyTo($input);
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
         $content = CustomerReplyCommand::content($input);

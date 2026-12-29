@@ -33,11 +33,16 @@ final readonly class SendingAgreements
     /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
     public function forbids(Document $invoice): bool
     {
-        $area = MoneyArea::NAME;
-        $decision = $this->authorization->decide(new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target(DocumentCustomer::subject($invoice), Relation::Subject)]));
-
         // Zákaz, který přebila přesnější dohoda, nedrží; zákaz ve střetu s jinou dohodou drží do slova řemeslníka.
-        return $decision->reason(Execution::Deny) !== null;
+        return $this->authorization->decide(self::act($invoice))->reason(Execution::Deny) !== null;
+    }
+
+    /** Odeslání faktury `$invoice` jako zpráva o penězích, kterou Bára zahajuje sama. */
+    public static function act(Document $invoice): Act
+    {
+        $area = MoneyArea::NAME;
+
+        return new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target(DocumentCustomer::subject($invoice), Relation::Subject)]);
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

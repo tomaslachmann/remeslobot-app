@@ -44,4 +44,23 @@ final readonly class Decision
     {
         return $this->execution === Execution::Deny ? $this->reason(Execution::Deny) : null;
     }
+
+    /**
+     * Dvě dohody, kvůli jejichž střetu se Bára ptá ({@see Reason::$conflicts}): první střetlá v pořadí druhů a první, která
+     * u téhož cíle říká opak. `null`, když se nic nestřetlo, nebo rozhodl zákaz odjinud.
+     *
+     * @return array{Reason, Reason}|null
+     */
+    public function crossing(): ?array
+    {
+        $crossed = $this->execution === Execution::RequireApproval ? array_values(array_filter($this->reasons, fn (Reason $reason): bool => $reason->conflicts)) : [];
+        foreach ($crossed as $one) {
+            $other = array_find($crossed, fn (Reason $reason): bool => $reason->target === $one->target && Precision::opposed($one, $reason));
+            if ($other !== null) {
+                return [$one, $other];
+            }
+        }
+
+        return null;
+    }
 }

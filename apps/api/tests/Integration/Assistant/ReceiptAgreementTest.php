@@ -213,8 +213,8 @@ it('zákaz zahajovat zprávy: potvrzení neodejde a karta nevznikne', function (
         ->and(receiptProposals($this->company))->toBe([])
         ->and(receiptMessages($this->company, $this->customer['room']))->toBe([]);
 })->with([
-    'o potvrzení přijetí' => ['message_receipts', 'Sama nezahajuj zprávy o potvrzení přijetí.'],
-    'o ostatním' => ['messages', 'Sama nezahajuj zprávy o ostatním.'],
+    'o potvrzení přijetí' => ['message_receipts', 'Přijetí zpráv zákazníkům sama nepotvrzuj.'],
+    'o ostatním' => ['messages', 'Běžné zprávy zákazníkům sama nepiš.'],
     'všechny' => [null, 'Sama nezahajuj zprávy.'],
 ]);
 

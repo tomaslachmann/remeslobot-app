@@ -5,6 +5,7 @@ namespace App\Domain\Appointments;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Jobs\Job;
+use App\Support\Memo\ScopedMemo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -20,7 +21,27 @@ final class AppointmentJob
      */
     public static function ofAppointment(string $appointmentId): string
     {
-        return AggregateLookup::find(Appointment::class, $appointmentId)->job_id;
+        return ScopedMemo::remember(self::key($appointmentId), fn (): string => AggregateLookup::find(Appointment::class, $appointmentId)->job_id);
+    }
+
+    /**
+     * Přednačte zakázky termínů `$ids` jedním dotazem pro běh {@see ScopedMemo} (výpis karet), ať se na ně
+     * {@see self::ofAppointment()} neptá po jednom. Mimo běh nic nepamatuje.
+     *
+     * @param  list<string>  $ids  malými písmeny, jak je vrací databáze
+     */
+    public static function preload(array $ids): void
+    {
+        /** @var array<string, string> $jobs */
+        $jobs = $ids === [] ? [] : Appointment::query()->whereKey($ids)->pluck('job_id', 'id')->all();
+        foreach ($jobs as $id => $job) {
+            ScopedMemo::remember(self::key($id), fn (): string => $job);
+        }
+    }
+
+    private static function key(string $appointmentId): string
+    {
+        return self::class.':'.strtolower($appointmentId);
     }
 
     /**

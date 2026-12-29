@@ -11,6 +11,8 @@ use App\Domain\Rules\Scopes\MayBeConcerned;
 use App\Domain\Rules\Scopes\Resolved;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Support\Memo\ScopedMemo;
+use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
 /**
@@ -70,7 +72,7 @@ final readonly class RuleTargets
             }
             $pending = [];
             foreach ($asked as $type => $ids) {
-                $found = $this->scopes->find($type)?->resolve(array_map(strval(...), array_keys($ids))) ?? [];
+                $found = $this->found($type, array_map(strval(...), array_keys($ids)));
                 foreach (array_keys($ids) as $id) {
                     $known[$type][$id] = $found[$id] ?? null;
                     $pending = [...$pending, ...($found[$id]->within ?? [])];
@@ -98,6 +100,17 @@ final readonly class RuleTargets
 
             return new RuleTarget($target, array_any($scopes, $everything->is(...)) ? $scopes : [...$scopes, $everything], $grantable, false);
         }, $targets);
+    }
+
+    /**
+     * Co o entitách řekne modul jejich typu; ve výpisu karet jednou pro všechny karty téže entity ({@see ScopedMemo}).
+     *
+     * @param  non-empty-list<string>  $ids
+     * @return array<string, Resolved>
+     */
+    private function found(string $type, array $ids): array
+    {
+        return ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$type}:".implode(',', $ids), fn (): array => $this->scopes->find($type)?->resolve($ids) ?? []);
     }
 
     /**

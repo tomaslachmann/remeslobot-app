@@ -6,6 +6,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Support\Registry\NamedRegistry;
+use Illuminate\Support\Str;
 
 /**
  * Registr oblastí zpráv ({@see TemplateArea}, pod {@see RoomsServiceProvider::TEMPLATE_AREAS}). Z něj berou oblasti
@@ -20,6 +21,26 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
     public function about(string $name): ?string
     {
         return $this->find($name)?->about();
+    }
+
+    public function banSentence(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesBan) {
+            return $area->banSentence();
+        }
+
+        return $area === null ? null : "Sama nezahajuj zprávy {$area->about()}.";
+    }
+
+    public function liftedBanSentence(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesBan) {
+            return $area->liftedBanSentence();
+        }
+
+        return $area === null ? null : Str::ucfirst($area->about()).' psát můžeš.';
     }
 
     public function autonomyAbout(string $name): ?string

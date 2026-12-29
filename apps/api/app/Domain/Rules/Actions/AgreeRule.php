@@ -44,6 +44,8 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
      * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
+     * @param  bool  $prevails  přednost ve střetu s jinou dohodou (`Precision`): dává ji jen řemeslník volbou na kartě,
+     *                          která ze střetu vznikla; model ji nastavit nemůže
      */
     public function __construct(
         public string $kind,
@@ -55,6 +57,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $originRef = null,
         public ?string $supersedes = null,
         public ?array $ends = null,
+        public bool $prevails = false,
     ) {}
 
     public static function personalInput(): array

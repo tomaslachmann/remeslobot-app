@@ -5,6 +5,7 @@ namespace App\Domain\Rules;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Authorization\Act;
 
 /**
  * „Příště se neptat“ z karty návrhu (#488, story #194): pro koho jde povolit celou oblast (zakladatel 5. 11. 2026: „Celou
@@ -51,7 +52,15 @@ interface AreaGrants
 
     /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama“), s odkazem na kartu `$proposalId`; dohodu
-     * o téže oblasti na stejném rozsahu nahradí. Jen pro to, co vrátilo {@see self::offered()}.
+     * o téže oblasti na stejném rozsahu nahradí. S `$prevails` má přednost ve střetu, kvůli kterému karta vznikla.
      */
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId): AgreeRule;
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, bool $prevails = false): AgreeRule;
+
+    /**
+     * Pustily by dohody každý z úkonů `$acts` bez ptaní, kdyby platila i `$agreement`? Ne u dohody, kterou musí podepsat
+     * zařízení. Karta nabídne jen povolení, po kterém by se Bára na tentýž úkon opravdu neptala. Nic se nezapíše.
+     *
+     * @param  list<Act>  $acts
+     */
+    public function lets(AgreeRule $agreement, array $acts): bool;
 }

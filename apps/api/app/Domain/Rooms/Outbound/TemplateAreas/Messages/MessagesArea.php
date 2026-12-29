@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\Messages;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesBan;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
@@ -15,7 +16,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
  * výslovně ({@see MessageTemplate::area()}, #1613).
  */
-final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesInitiatedNotify, DescribesNotify, DescribesTopic, HoldsOwnTexts
+final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesBan, DescribesInitiatedNotify, DescribesNotify, DescribesTopic, HoldsOwnTexts
 {
     public const string NAME = 'messages';
 
@@ -27,6 +28,17 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
     public function about(): string
     {
         return 'o ostatním';
+    }
+
+    /** Znění schválil zakladatel 29. 12. 2026 („Běžné zprávy (Recommended)“). */
+    public function banSentence(): string
+    {
+        return 'Běžné zprávy zákazníkům sama nepiš.';
+    }
+
+    public function liftedBanSentence(): string
+    {
+        return 'Běžné zprávy zákazníkům psát můžeš.';
     }
 
     /**

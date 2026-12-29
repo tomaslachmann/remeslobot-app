@@ -142,9 +142,9 @@ it('kanonickou větu skládá druh z parametrů, věta volajícího se nepoužij
 })->with([
     'zákaz' => [['forbids' => true], 'Sama nezahajuj zprávy.'],
     'zákaz peněz' => [['forbids' => true, 'topic' => 'money'], 'Sama nezahajuj zprávy o penězích.'],
-    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Sama nezahajuj zprávy o ostatním.'],
-    'zrušení' => [['forbids' => false], 'Zákaz zahajovat zprávy tu neplatí.'],
-    'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'Zákaz zahajovat zprávy o termínech tu neplatí.'],
+    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Běžné zprávy zákazníkům sama nepiš.'],
+    'zrušení' => [['forbids' => false], 'Zákazníkům psát můžeš.'],
+    'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'O termínech psát můžeš.'],
 ]);
 
 it('věta se skládá jen z ověřených parametrů: oblast mimo seznam je chyba kódu, ne slovo ve větě', function () {
@@ -214,7 +214,7 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu posledn
         ->and(forbiddingSentence($a, $novak, 'money'))->toBe($money);
 })->with([
     'peníze' => [[['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
-    'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
+    'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Nabídky zákazníkům sama nepřipomínej.', null],
     'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
     'nabídky ano, peníze ne až později: platí poslední slovo' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     // Užší rozsah se širší oblastí proti širšímu rozsahu s užší oblastí: dohody se střetnou a Bára se zeptá (#2537).

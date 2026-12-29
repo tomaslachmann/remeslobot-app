@@ -4,14 +4,19 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
@@ -31,13 +36,14 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class AutonomyRules implements AreaGrants
 {
-    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans, private RuleTargets $targets) {}
+    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private RuleTargets $targets, private Authorization $authorization) {}
 
     /**
      * Co model ví o své samostatnosti pro cíl `$target`, na jednom místě pro tah řemeslníka, složku myšlení i čtení člověka
      * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama (úroveň `act`); je-li z dohody,
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
-     * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
+     * Obojí je rozhodnutí o zprávě v té oblasti ({@see Authorization}),
+     * takže model ví přesně to, co mu pak brána dovolí. `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
      * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
      * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
      * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.
@@ -46,12 +52,19 @@ final readonly class AutonomyRules implements AreaGrants
      */
     public function forModel(RuleTarget $target): array
     {
-        $forbidden = $this->bans->areas($target);
-        $allowed = [];
-        foreach ($this->overviewWithVersions($target) as $item) {
-            if ($item['allows'] && ! in_array($item['area'], $forbidden, true)) {
-                unset($item['allows'], $item['version_id']);
-                $allowed[] = $item;
+        $company = $this->targets->company();
+        $entities = $target->target->entity->is($company->target->entity) ? [] : [$target->target];
+        $areas = $this->areas->names();
+        $decisions = $areas === [] ? [] : $this->authorization->decideAll(array_map(fn (string $area): Act => new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], $entities, $this->areas->autonomySigned($area)), $areas));
+        [$allowed, $forbidden] = [[], []];
+        foreach ($areas as $at => $area) {
+            $allows = $decisions[$at]->allowed() && in_array($area, $this->types->declared(), true) ? $decisions[$at]->reason(Execution::Allow) : null;
+            if ($allows !== null) {
+                $onlyFor = $allows->rule->onlyFor($this->scopes, $company);
+                $allowed[] = ['area' => $area, 'level' => AutonomyKind::ACT, ...($onlyFor === null ? [] : ['only_for' => $onlyFor])];
+            }
+            if ($decisions[$at]->denial() !== null) {
+                $forbidden[] = $area;
             }
         }
 

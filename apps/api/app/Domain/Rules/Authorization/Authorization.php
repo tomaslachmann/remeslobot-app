@@ -38,9 +38,27 @@ final readonly class Authorization
     /** Čte ve firmě z `CompanyContext::run()` volajícího (RLS). */
     public function decide(Act $act): Decision
     {
+        return $this->decideAll([$act])[0];
+    }
+
+    /**
+     * Rozhodnutí o úkonech `$acts` s týmiž cíli (přehled oblastí pro model): dohody i rozsahy cílů se čtou jednou.
+     *
+     * @param  non-empty-list<Act>  $acts
+     * @return non-empty-list<Decision>
+     */
+    public function decideAll(array $acts): array
+    {
         $rules = $this->rules->ranked();
         $withAgreement = array_map(fn (RuleInEffect $rule): EntityRef => new EntityRef((string) $rule->scopeType, (string) $rule->scopeId), $rules);
-        $ruling = new Ruling($act, $this->targets->ofAct($act->targets, $withAgreement), $rules);
+        $targets = $this->targets->ofAct($acts[0]->targets, $withAgreement);
+
+        return array_map(fn (Act $act): Decision => $this->ruled(new Ruling($act, $targets, $rules)), $acts);
+    }
+
+    private function ruled(Ruling $ruling): Decision
+    {
+        $act = $ruling->act;
         $reasons = [];
         foreach ($this->judges as $judge) {
             $reasons = [...$reasons, ...array_filter(array_map(self::admitted(...), $judge->judge($ruling)))];

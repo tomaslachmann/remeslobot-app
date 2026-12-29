@@ -18,6 +18,7 @@ use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
@@ -340,3 +341,20 @@ it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (revie
 
     expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(app(RuleTargets::class)->of(Rules::customer($this->scene->customerId)))))->toBe([]);
 });
+
+// Přehled pro model je rozhodnutí o zprávě, ne vlastní čtení dohod: Bára jinak povolení nepoužije, nebo o zákazu neví (#2537).
+it('model o Novákovi ví totéž, co mu dovolí brána: přesnější povolení i zákaz platí místo firemního, střet není ani povolení, ani zákaz', function (array $firm, array $novak, array $autonomy, array $banned) {
+    $company = $this->scene->company;
+    foreach ([['company', $company->id, $firm], ['person', $this->scene->customerId, $novak]] as [$scope, $id, [$kind, $params]]) {
+        Rules::written($company, $kind, $scope, $id, $params);
+    }
+
+    $told = CompanyContext::run($company->id, fn () => app(AutonomyRules::class)->forModel(app(RuleTargets::class)->of(Person::ref($this->scene->customerId))));
+
+    expect(in_array('messages', array_column($told['autonomy'], 'area'), true))->toBe($autonomy !== [])
+        ->and(in_array('messages', $told['never_initiate'] ?? [], true))->toBe($banned !== []);
+})->with([
+    'firma nikdy nepiš, Novák zprávy piš sama' => [['never_initiate', ['forbids' => true]], ['autonomy', ['level' => 'act', 'topic' => 'messages']], ['messages'], []],
+    'firma zprávy piš sama, Novák sama nepiš' => [['autonomy', ['level' => 'act', 'topic' => 'messages']], ['never_initiate', ['forbids' => true]], [], ['messages']],
+    'firma o zprávách nepiš, Novák ve všem jednej sama' => [['never_initiate', ['forbids' => true, 'topic' => 'messages']], ['autonomy', ['level' => 'act']], [], []],
+]);

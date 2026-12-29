@@ -69,7 +69,7 @@ uses(CleanDatabase::class);
 
 const CROSSED_PATH = '/companies/{company}/proposals';
 
-const CROSSED_BECAUSE = 'Ptám se, protože se tu kříží dvě naše dohody: „Ostatní zprávy zákazníkům sama nepiš.“ a „Ve všem jednej sama.“';
+const CROSSED_BECAUSE = 'Ptám se, protože se tu kříží dvě naše dohody: „Běžné zprávy zákazníkům sama nepiš.“ a „Ve všem jednej sama.“';
 
 const CROSSED_CUSTOMER = ['area' => 'messages', 'for' => 'customer'];
 

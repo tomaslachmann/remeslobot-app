@@ -30,10 +30,15 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
         return 'o ostatním';
     }
 
-    /** Znění schválil zakladatel 29. 12. 2026 („Ostatní zprávy (Recommended)“). */
+    /** Znění schválil zakladatel 29. 12. 2026 („Běžné zprávy (Recommended)“). */
     public function banSentence(): string
     {
-        return 'Ostatní zprávy zákazníkům sama nepiš.';
+        return 'Běžné zprávy zákazníkům sama nepiš.';
+    }
+
+    public function liftedBanSentence(): string
+    {
+        return 'Běžné zprávy zákazníkům psát můžeš.';
     }
 
     /**

@@ -88,7 +88,7 @@ uses(CleanDatabase::class);
 /** Kanonická věta zákazu peněz, kterou skládá druh z parametrů (#260 b3); věta volajícího se nepoužije. */
 const MONEY_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const OTHER_BAN = 'Ostatní zprávy zákazníkům sama nepiš.';
+const OTHER_BAN = 'Běžné zprávy zákazníkům sama nepiš.';
 
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);

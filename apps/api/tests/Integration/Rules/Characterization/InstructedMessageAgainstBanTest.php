@@ -68,7 +68,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const INSTRUCTED_BAN = 'Ostatní zprávy zákazníkům sama nepiš.';
+const INSTRUCTED_BAN = 'Běžné zprávy zákazníkům sama nepiš.';
 
 const INSTRUCTED_LATER = 'Sama nezahajuj zprávy.';
 

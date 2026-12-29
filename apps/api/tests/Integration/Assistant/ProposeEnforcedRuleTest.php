@@ -62,7 +62,7 @@ use Tests\Support\Rules;
  * | platí zákaz peněz; „piš“ bez oblasti (i s `none`) | karta řekne „Ukončí dohodu …“, výpis ne |
  * | platí zákaz peněz; „piš“ bez oblasti, po „ano“ | zákaz peněz skončí, platí jen nová |
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
- * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
+ * | platí „o penězích psát můžeš“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
  * | platí „nabídky připomínej“; zákaz peněz, po „ano“ | karta jmenuje výjimku a ta skončí |
  * | platí zákaz peněz; „nabídky ale připomínej“, pak znovu tentýž zákaz | výjimka platí vedle zákazu, nový zákaz nahradí starý a výjimku ukončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
@@ -206,8 +206,8 @@ it('platí zákaz peněz: výpis jen u dohody, kterou nová nahradit musí; odpo
     'zrušení téže oblasti s none: nahradit musí' => [['forbids' => false, 'topic' => 'money'], ProposeRuleTool::NO_REPLACEMENT, 'list'],
     'zákaz jiné oblasti: vedle sebe' => [['forbids' => true, 'topic' => 'appointments'], '', 'Mám se tím řídit? „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
     'zákaz bez oblasti: vedle sebe' => [['forbids' => true], '', 'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.'],
-    '„piš“ bez oblasti: karta ukončí' => [['forbids' => false], '', 'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
-    '„piš“ bez oblasti s none: karta ukončí stejně' => [['forbids' => false], ProposeRuleTool::NO_REPLACEMENT, 'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+    '„piš“ bez oblasti: karta ukončí' => [['forbids' => false], '', 'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+    '„piš“ bez oblasti s none: karta ukončí stejně' => [['forbids' => false], ProposeRuleTool::NO_REPLACEMENT, 'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
 ]);
 
 it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se nic nemění a karty zůstávají', function (Closure $inEffect, array $input, string $reason) {
@@ -309,7 +309,7 @@ it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane
 
     expect(array_map(fn (array $card) => $card['payload']['text'], ($this->cards)()))->toBe([
         'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.',
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Platí pro: Jan Novák, +420 777 888 999.',
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Platí pro: Jan Novák, +420 777 888 999.',
     ]);
 });
 
@@ -327,14 +327,14 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
         ->toBe([app(NeverInitiateKind::class)->sentence($params)]);
 })->with([
     'zákaz peněz, „piš“' => [[['forbids' => true, 'topic' => 'money']], ['forbids' => false],
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
     'zákaz peněz i termínů, „piš“' => [[['forbids' => true, 'topic' => 'money'], ['forbids' => true, 'topic' => 'appointments']], ['forbids' => false],
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
     'zrušení peněz, zákaz bez oblasti' => [[['forbids' => false, 'topic' => 'money']], ['forbids' => true],
-        'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „Zákaz zahajovat zprávy o penězích tu neplatí.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „O penězích psát můžeš.“ Platí pro: celá firma.'],
     // Připomínání nabídek patří do peněz (#56): poslední slovo řemeslníka je zákaz.
     'nabídky připomínej, zákaz peněz' => [[['forbids' => false, 'topic' => 'quote_follow_ups']], ['forbids' => true, 'topic' => 'money'],
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.'],
 ]);
 
 // Nejběžnější pořadí (review #2367 kolo 2 S1 a L1): výjimku Bára navrhne, jen když nějaký zákaz platí.
@@ -351,8 +351,8 @@ it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: poka
     ($this->approve)();
 
     expect($texts)->toBe([
-        'Mám se tím řídit? „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.',
     ])->and($replaced)->toBe($ban)
         ->and($afterException)->toBeNull()
         ->and($followUps())->toBe('Sama nezahajuj zprávy o penězích.')
@@ -367,10 +367,10 @@ it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', f
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákazníkům psát můžeš.“ Nahradí dohodu „Sama nezahajuj zprávy.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($general)
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
-        ->toBe(['Zákaz zahajovat zprávy tu neplatí.']);
+        ->toBe(['Zákazníkům psát můžeš.']);
 });
 
 it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta neřekla, zápis zastaví; zaniklá nevadí', function (string $meanwhile, array $inEffect) {
@@ -392,7 +392,7 @@ it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta ne�
 })->with([
     // „Klidně piš, ale o penězích ne.“: karta „piš“ vznikla nad zákazem termínů, pak řemeslník schválil zákaz peněz.
     'přibyl zákaz peněz' => ['přibyl zákaz peněz', ['Sama nezahajuj zprávy o termínech.', 'Sama nezahajuj zprávy o penězích.']],
-    'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['Zákaz zahajovat zprávy o penězích tu neplatí.', 'Zákaz zahajovat zprávy tu neplatí.']],
+    'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['O penězích psát můžeš.', 'Zákazníkům psát můžeš.']],
 ]);
 
 it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, platí obě', function () {
@@ -402,9 +402,9 @@ it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, plat�
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy o penězích tu neplatí.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „O penězích psát můžeš.“ Platí pro: celá firma.')
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
-        ->toEqualCanonicalizing(['Sama nezahajuj zprávy.', 'Zákaz zahajovat zprávy o penězích tu neplatí.']);
+        ->toEqualCanonicalizing(['Sama nezahajuj zprávy.', 'O penězích psát můžeš.']);
 });
 
 it('nahrazení zákazu téže oblasti: karta řekne, co nahrazuje, po „ano“ platí jen nový', function () {
@@ -414,9 +414,9 @@ it('nahrazení zákazu téže oblasti: karta řekne, co nahrazuje, po „ano“ 
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy o penězích tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „O penězích psát můžeš.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
-        ->and(Rules::allInEffect($this->scene->company, 'never_initiate'))->toBe([['company', 'Zákaz zahajovat zprávy o penězích tu neplatí.', 'agreement']]);
+        ->and(Rules::allInEffect($this->scene->company, 'never_initiate'))->toBe([['company', 'O penězích psát můžeš.', 'agreement']]);
 });
 
 it('nahradit zákaz jiné oblasti ani odporující dohodu nejde kartou ani zápisem', function (array $params) {
@@ -437,8 +437,8 @@ it('kanonická věta každé kombinace zákazu a zrušení s oblastí (#1430)', 
     expect(app(NeverInitiateKind::class)->sentence($params))->toBe($sentence);
 })->with([
     'zákaz termínů' => [['forbids' => true, 'topic' => 'appointments'], 'Sama nezahajuj zprávy o termínech.'],
-    'zrušení peněz' => [['forbids' => false, 'topic' => 'money'], 'Zákaz zahajovat zprávy o penězích tu neplatí.'],
-    'zrušení ostatních' => [['forbids' => false, 'topic' => 'messages'], 'Zákaz zahajovat zprávy o ostatním tu neplatí.'],
+    'zrušení peněz' => [['forbids' => false, 'topic' => 'money'], 'O penězích psát můžeš.'],
+    'zrušení ostatních' => [['forbids' => false, 'topic' => 'messages'], 'Běžné zprávy zákazníkům psát můžeš.'],
 ]);
 
 it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevznikne', function (string $kind) {

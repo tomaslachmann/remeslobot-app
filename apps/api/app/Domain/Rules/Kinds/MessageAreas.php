@@ -22,6 +22,9 @@ interface MessageAreas
      */
     public function banSentence(string $name): ?string;
 
+    /** Věta zrušení takového zákazu („O penězích psát můžeš.“), nebo `null`, když oblast není. */
+    public function liftedBanSentence(string $name): ?string;
+
     /**
      * O čem je dohoda o samostatnosti v oblasti `$name` (věta dohody a její popis pro model), nebo `null`, když oblast
      * není. Většinou totéž co {@see about()}; oblast, jejíž samostatnost pokrývá užší okruh zpráv, ho řekne sama (#2023).

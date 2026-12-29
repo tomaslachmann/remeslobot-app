@@ -142,9 +142,9 @@ it('kanonickou větu skládá druh z parametrů, věta volajícího se nepoužij
 })->with([
     'zákaz' => [['forbids' => true], 'Sama nezahajuj zprávy.'],
     'zákaz peněz' => [['forbids' => true, 'topic' => 'money'], 'Sama nezahajuj zprávy o penězích.'],
-    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Ostatní zprávy zákazníkům sama nepiš.'],
-    'zrušení' => [['forbids' => false], 'Zákaz zahajovat zprávy tu neplatí.'],
-    'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'Zákaz zahajovat zprávy o termínech tu neplatí.'],
+    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Běžné zprávy zákazníkům sama nepiš.'],
+    'zrušení' => [['forbids' => false], 'Zákazníkům psát můžeš.'],
+    'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'O termínech psát můžeš.'],
 ]);
 
 it('věta se skládá jen z ověřených parametrů: oblast mimo seznam je chyba kódu, ne slovo ve větě', function () {

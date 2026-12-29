@@ -443,7 +443,7 @@ it('končí „nabídky připomínej“: karta řekne zákaz o penězích, kter�
 
     endCall($this->scene, [[], ['rule_version_id' => $exception]], 'Nabídky už sama nepřipomínej.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma. Pak platí: „Sama nezahajuj zprávy o penězích.“');
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma. Pak platí: „Sama nezahajuj zprávy o penězích.“');
 });
 
 it('končí „nabídky připomínej“ pro stálé a zákazníci mají zákaz o penězích: karta řekne, že u nich platí ten', function () {

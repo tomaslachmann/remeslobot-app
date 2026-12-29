@@ -58,7 +58,9 @@ final readonly class ProposalCards
      */
     private function composed(array $proposals): array
     {
-        AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+        $appointments = array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals))));
+        AppointmentCustomer::preload($appointments);
+        AppointmentJob::preload($appointments);
         $because = array_map(fn (OpenProposal $open): ?string => $this->allowances->because($open->proposal, $open->options), $proposals);
         $proposals = array_map($this->allowing(...), $proposals);
         $appointmentIds = [];

@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
@@ -29,6 +28,8 @@ use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\JsonObjects;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -144,11 +145,12 @@ final readonly class ReplyClaims implements ApprovedClaims
         });
     }
 
-    public function riskTypes(array $claims): array
+    public function acts(array $claims, ?string $personId): array
     {
-        $types = array_filter(array_map(fn (array $claim): ?string => $this->kindOf($claim)?->riskType(), $claims));
+        $types = array_unique(array_filter(array_map(fn (array $claim): ?string => $this->kindOf($claim)?->riskType(), $claims)));
+        $targets = CallTargets::concerning($personId);
 
-        return array_values(array_unique(array_filter($types, fn (string $type): bool => app(ActionAreas::class)->of($type) !== null)));
+        return array_values(array_filter(array_map(fn (string $type): ?Act => app(TypeAuthorization::class)->act($type, $targets->targets, $targets->effect), $types)));
     }
 
     /**

@@ -9,7 +9,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
@@ -268,9 +267,8 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
             return [];
         }
         $types = app(TypeAuthorization::class);
-        $customer = CallTargets::concerning(RoomCustomer::of($proposal->subject_id))->targets;
         /** @var array{reply: array<string, mixed>} $input ověřený vstup */
-        $claims = array_map(fn (string $type): ?Act => $types->act($type, $customer), app(ApprovedClaims::class)->riskTypes(JsonObjects::listed($input['reply']['claims'] ?? null)));
+        $claims = app(ApprovedClaims::class)->acts(JsonObjects::listed($input['reply']['claims'] ?? null), RoomCustomer::of($proposal->subject_id));
 
         return array_values(array_filter([$this->replyRoute->act($input, $proposal, $reply, $proposal->subject_id, topic: is_string($input['reply']['topic'] ?? null) ? $input['reply']['topic'] : null), ...array_map(fn (Action $action): ?Act => $types->actOf($action), $this->grantedActions($input)), ...$claims]));
     }

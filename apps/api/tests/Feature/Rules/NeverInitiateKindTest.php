@@ -214,7 +214,7 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu posledn
         ->and(forbiddingSentence($a, $novak, 'money'))->toBe($money);
 })->with([
     'peníze' => [[['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
-    'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
+    'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Nabídky zákazníkům sama nepřipomínej.', null],
     'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
     'nabídky ano, peníze ne až později: platí poslední slovo' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     // Užší rozsah se širší oblastí proti širšímu rozsahu s užší oblastí: dohody se střetnou a Bára se zeptá (#2537).

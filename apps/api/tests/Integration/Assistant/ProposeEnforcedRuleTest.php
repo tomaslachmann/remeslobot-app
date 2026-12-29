@@ -334,7 +334,7 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
         'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „O penězích psát můžeš.“ Platí pro: celá firma.'],
     // Připomínání nabídek patří do peněz (#56): poslední slovo řemeslníka je zákaz.
     'nabídky připomínej, zákaz peněz' => [[['forbids' => false, 'topic' => 'quote_follow_ups']], ['forbids' => true, 'topic' => 'money'],
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.'],
 ]);
 
 // Nejběžnější pořadí (review #2367 kolo 2 S1 a L1): výjimku Bára navrhne, jen když nějaký zákaz platí.
@@ -351,8 +351,8 @@ it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: poka
     ($this->approve)();
 
     expect($texts)->toBe([
-        'Mám se tím řídit? „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.',
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „O připomínání odeslaných nabídek zákazníkům psát můžeš.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.',
     ])->and($replaced)->toBe($ban)
         ->and($afterException)->toBeNull()
         ->and($followUps())->toBe('Sama nezahajuj zprávy o penězích.')

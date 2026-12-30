@@ -98,7 +98,7 @@ final readonly class ResendMessageCommand implements LabelsKind, SendsApprovedMe
         $input = $command->input;
 
         // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
-        $result = $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $command->deferred(), $command->sentNow()), $command->idempotencyKey);
+        $result = $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $command->sendWhen()), $command->idempotencyKey);
         if (RequeueMessage::needsJudgment($result)) {
             return new Result(Outcome::Rejected, $result->invocationId, ['code' => RequeueMessage::NEEDS_JUDGMENT], self::NEEDS_JUDGMENT, $result->replayed);
         }

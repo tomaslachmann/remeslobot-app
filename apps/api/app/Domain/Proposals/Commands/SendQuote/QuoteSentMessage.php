@@ -127,7 +127,7 @@ final readonly class QuoteSentMessage
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
             $title = ApprovedJobTitle::approved($command);
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], waitsForWindow: $command->deferred());
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], when: $command->sendWhen());
         }
 
         return $sent;

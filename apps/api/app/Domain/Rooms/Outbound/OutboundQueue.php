@@ -49,7 +49,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $references['proposal_id'] ?? null,
             $references['approved_by'] ?? null,
             $message->content->author(),
-            $message->waitsForWindow,
+            $message->when === SendWhen::WindowOpens,
             $references['author_user_id'] ?? null,
             isset($references['claims']) ? JsonObjects::canonicalUuids($references['claims']) : null,
             $references['topic'] ?? null,
@@ -60,7 +60,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->jobId,
             $message->jobConfirmed,
             $message->consent,
-            $message->sentNow,
+            $message->when === SendWhen::Now,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

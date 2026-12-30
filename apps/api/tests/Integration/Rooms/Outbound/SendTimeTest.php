@@ -238,7 +238,7 @@ it('„hned“ z karty platí jen od člena: Bářina zpráva s ním odejde i v 
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);
     Outbound::at('2026-12-01 23:00');
 
-    $message = Outbound::queued($this->company, CompanyContext::run($this->company->id, fn (): Result => app(CustomerOutbox::class)->send(Actor::system($this->company->id), $this->room, Outbound::rendered(ReminderTemplate::NAME)->initiated(), $by, $consent, (string) Str::uuid7(), sentNow: true)));
+    $message = Outbound::queued($this->company, CompanyContext::run($this->company->id, fn (): Result => app(CustomerOutbox::class)->send(Actor::system($this->company->id), $this->room, Outbound::rendered(ReminderTemplate::NAME)->initiated(), $by, $consent, (string) Str::uuid7(), when: SendWhen::Now)));
     Outbound::dispatch('2026-12-01 23:02');
 
     expect(Outbound::zulu($message->held_until))->toBe($held)

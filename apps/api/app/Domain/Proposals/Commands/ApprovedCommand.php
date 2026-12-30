@@ -6,6 +6,7 @@ use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\SendTimeOffer;
+use App\Domain\Rooms\Outbound\SendWhen;
 
 /**
  * Schválený odložený příkaz, jak ho exekutor předá modulu příkazu: firma návrhu, kdo souhlasil,
@@ -30,16 +31,14 @@ final readonly class ApprovedCommand
         public ?string $signature = null,
     ) {}
 
-    /** Řekl člen na kartě, že zpráva zákazníkovi má odejít hned ({@see SendTimeOffer})? Dohoda to říct nemůže. */
-    public function sentNow(): bool
+    /** Kdy má odejít zpráva zákazníkovi podle tlačítka na kartě ({@see SendTimeOffer}); dohoda „hned“ říct nemůže. */
+    public function sendWhen(): SendWhen
     {
-        return ($this->answer[SendTimeOffer::ANSWER] ?? null) === SendTimeOffer::NOW && ! Answer::byAgreement($this->answer);
-    }
-
-    /** Odložil člen zprávu zákazníkovi na začátek doby zpráv? */
-    public function deferred(): bool
-    {
-        return isset($this->answer[SendTimeOffer::ANSWER]) && $this->answer[SendTimeOffer::ANSWER] !== SendTimeOffer::NOW;
+        return match ($this->answer[SendTimeOffer::ANSWER] ?? null) {
+            null => SendWhen::ByRules,
+            SendTimeOffer::NOW => Answer::byAgreement($this->answer) ? SendWhen::ByRules : SendWhen::Now,
+            default => SendWhen::WindowOpens,
+        };
     }
 
     /**

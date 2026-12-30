@@ -157,7 +157,7 @@ final readonly class ResendDocumentCommand implements CarriesMessageText, Compos
             return Result::rejected(new Rejection(self::CODE, self::GONE));
         }
         $key = IssuedMessageKey::resend($document, $command->proposalId);
-        $outcome = $this->message->resend($actor, $document, $channel, $key, $command->deferred());
+        $outcome = $this->message->resend($actor, $document, $channel, $key, $command->sendWhen());
 
         return $outcome->code === null
             ? new Result(Outcome::Ok, null, ['document_id' => $document->id])

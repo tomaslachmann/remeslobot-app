@@ -27,13 +27,10 @@ final readonly class OutboundMessage
         /** Kdo zprávu pustil ({@see Consent}); úkon zprávy ho nese až do odeslání. `null`, když to neví nikdo. */
         public ?Consent $consent,
         public AssistantPersona $persona,
-        /** Počká na okno zpráv firmy, i když ji původ tichými hodinami nedrží (odklad, #465). */
-        public bool $waitsForWindow = false,
+        public SendWhen $when = SendWhen::ByRules,
         /** Zakázka, o které zpráva mluví (`room_messages.job_id`, #137); `null`, když ji odesílatel nezná. */
         public ?string $jobId = null,
         /** Řekl zakázku záznam nebo řemeslník, ne jen Bára? */
         public bool $jobConfirmed = false,
-        /** Řekl člen na kartě „hned“? Pak na dobu zpráv nečeká ani zpráva, kterou Bára zahájila sama (#2550). */
-        public bool $sentNow = false,
     ) {}
 }

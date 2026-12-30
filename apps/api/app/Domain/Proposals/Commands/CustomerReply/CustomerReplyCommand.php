@@ -43,6 +43,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\SendTime;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomTimeline;
 use App\Domain\Rules\Authorization\Act;
@@ -207,10 +208,9 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
             $input['reply_to_input_id'],
             $via,
             reachableOnly: $via !== null,
-            waitsForWindow: $command->deferred(),
+            when: $command->sendWhen(),
             jobId: $this->replyRoute->jobId($input, $turnId),
             jobConfirmed: ReplyRoute::jobConfirmed($input, $consent),
-            sentNow: $command->sentNow(),
         );
     }
 
@@ -311,7 +311,7 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
      */
     public static function leavesAt(ApprovedCommand $command): ?CarbonImmutable
     {
-        if (! $command->deferred() && ! Answer::byAgreement($command->answer)) {
+        if ($command->sendWhen() !== SendWhen::WindowOpens && ! Answer::byAgreement($command->answer)) {
             return null;
         }
         $now = app(RoomTimeline::class)->clock();

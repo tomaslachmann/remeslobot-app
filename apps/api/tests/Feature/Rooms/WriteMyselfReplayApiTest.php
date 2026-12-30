@@ -318,7 +318,7 @@ it('9: odmítnutí při zařazení se přehraje, zpráva se nezařazuje znovu', 
             $this->sends++;
             $forged = $this->sends === 1 ? (string) Str::uuid7() : $message->replyToId;
 
-            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->consent, $message->persona, $message->waitsForWindow), $idempotencyKey);
+            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->consent, $message->persona, $message->when), $idempotencyKey);
         }
 
         public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result

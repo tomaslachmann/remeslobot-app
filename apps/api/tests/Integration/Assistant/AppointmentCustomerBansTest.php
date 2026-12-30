@@ -169,12 +169,12 @@ function bansCards(mixed $test): array
 }
 
 /** Řemeslník řekne `$said` ke kartě `$card` a Bára to zapíše jako `$decision` přes `answer_card`; vykonavatel doběhne. */
-function bansSays(mixed $test, Proposal $card, string $said, string $decision): FakeModel
+function bansSays(mixed $test, Proposal $card, string $said, string $decision, bool $later = false): FakeModel
 {
     $test->travel(1)->minutes();
     BlindFake::knows($card->id, 'karta z open_proposals; test ji čte z databáze');
     $model = TradesmanTurns::ask($test->scene, $said, [
-        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => $said, 'answer' => SendAt::tapped($test->scene->company, $card->id, ['decision' => $decision])], id: 'call_answer_'.$decision),
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => $said, 'answer' => $later ? SendAt::later($test->scene->company, $card->id) : SendAt::tapped($test->scene->company, $card->id, ['decision' => $decision])], id: 'call_answer_'.$decision),
         Reply::withText('Dobře.'),
     ]);
     HoldTurns::consumers();
@@ -508,7 +508,7 @@ it('zrušení se zprávou schválené večer a v noci zákaz: termín je zrušen
     bansEvening();
     bansTurn($this, CancelAppointmentTool::NAME, ['appointment_id' => $this->agreedId, 'text' => BANS_CANCEL], checked: true);
     [$card] = bansCards($this);
-    bansSays($this, $card, 'Jo, zruš to.', 'approve');
+    bansSays($this, $card, 'Jo, zruš to.', 'approve', later: true);
     [$held] = Outbound::outgoing($this->scene->company, $card->subject_id);
     $ban($this);
     Outbound::dispatch('2026-11-10 08:05');

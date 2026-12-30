@@ -33,6 +33,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Signatures\DeviceKey;
 
 /*
@@ -85,8 +86,9 @@ it('dobropis k faktuře vymazaného: karta bez jména, po podpisu vystavený a n
     $withReason = fn (): int => CompanyContext::run($company->id, fn () => DB::table('action_invocations')->whereRaw('input::text like ?', ['%'.CreditNotes::REASON.'%'])->count());
     expect($withReason())->toBe(1);
 
-    $signature = DeviceKey::registeredFor($scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, ['decision' => 'approve']));
-    Proposals::answer($company, $scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, $signature));
+    $answer = SendAt::tapped($company, $card->id, ['decision' => 'approve']);
+    $signature = DeviceKey::registeredFor($scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, $answer));
+    Proposals::answer($company, $scene->workerId, $card->id, $answer, new DeviceSignature($card->payload_hash, $signature));
     Turns::drainEvents();
 
     $credit = CompanyContext::run($company->id, fn () => Document::query()->where('original_document_id', $invoice)->sole());

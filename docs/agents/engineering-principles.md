@@ -92,3 +92,47 @@ navrhl dnešní výsledné řešení znovu stejným způsobem.
 Pokud ne, přehodnoť návrh před další opravou.
 
 Neprováděj nesouvisející refaktory mimo rozsah práce.
+
+## 9. Model and backend responsibilities
+
+Model odpovídá za interpretaci přirozeného jazyka, návaznost
+konverzace, výběr relevantních informací, plánování
+a rozhodnutí, zda potřebuje upřesnění.
+
+Backend odpovídá za dostupnost dat, oprávnění, doménové
+invarianty, integritu, schválení a provedení deklarovaných
+operací.
+
+Nástroje poskytují fakta a provádějí explicitně vyjádřený
+záměr. Chybějící argument nesmí implicitně vyvolat obchodní
+rozhodnutí.
+
+Interpretace modelu sama nesmí vytvořit oprávnění
+ani obejít požadované schválení.
+
+Před přidáním programatického rozhodování ověř, zda problém
+nevzniká nedostupností dat, nevhodným kontraktem nástroje
+nebo nedostatečnou interpretací modelu.
+
+Nevytvářej programatické náhrady schopností modelu, jako jsou
+heuristiky pro interpretaci přirozeného jazyka, určování
+návaznosti konverzace nebo výběr relevantního záznamu.
+Výjimku zdůvodni konkrétní doménovou invariantou nebo
+bezpečnostní hranicí.
+
+Kvalitu interpretace ověřuj evaly. Správnost a vynucení
+systémových hranic ověřuj deterministickými testy.
+
+Když eval neprojde, nejdřív urči příčinu:
+
+| Příčina | Kde ji řešit |
+|---|---|
+| Model nepochopil návaznost | Kontext, instrukce, model |
+| Model neviděl existující záznam | Dostupnost dat a nástroje |
+| Model zbytečně položil otázku | Instrukce, model |
+| Model vybral cizí záznam | Backend musí přístup odmítnout |
+| Model opakovaně provedl stejnou operaci | Idempotence backendu |
+| Model obešel schválení | Autorizační mechanismus |
+| Model vyvolal úkon vynecháním argumentu | Kontrakt nástroje |
+
+Platí pro rozhovory, Hlídače, telefon i budoucí nástroje.

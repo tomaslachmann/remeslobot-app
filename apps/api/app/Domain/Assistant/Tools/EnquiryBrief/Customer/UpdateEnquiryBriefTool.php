@@ -39,7 +39,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
 {
     public const string NAME = 'update_enquiry_brief';
 
-    public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Zápis se neuložil; pošli job_id z open_jobs v kontextu, z list_open_jobs nebo z create_enquiry.';
+    public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Zápis se neuložil; pošli job_id z open_jobs v kontextu, z list_jobs nebo z create_enquiry.';
 
     private const string DESCRIPTION = 'Přepíše celý zápis poptávky u otevřené zakázky zákazníka: krátké poznámky, ze kterých řemeslník pozná, '
         .'o co jde, a nemusí zákazníkovi volat kvůli tomu, co jsi mohla zjistit ty. Čte ho i tvůj další tah. Volej ho až po všech '
@@ -54,7 +54,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, EnquiryBriefWrite::schema(
-            'Otevřená zakázka zákazníka (z open_jobs v kontextu, z list_open_jobs nebo z create_enquiry).',
+            'Otevřená zakázka zákazníka (z open_jobs v kontextu, z list_jobs nebo z create_enquiry).',
             'O co jde: co zákazník chce a co se o tom ví, jeho slovy a stručně.',
             'Co je otevřené: co ještě nevíš, co zákazník nechtěl nebo nevěděl říct, na co se čeká a na kom. Prázdné, když nic.',
         ));

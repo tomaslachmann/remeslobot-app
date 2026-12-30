@@ -39,10 +39,29 @@ final readonly class Decision
         return array_find($this->reasons, fn (Reason $reason): bool => $reason->decides()?->stricterThan(Execution::Allow) === true);
     }
 
-    /** Dohoda, která úkon zakázala (první v pořadí), když je rozhodnutí zákaz; jinak `null`. */
+    /** Dohoda, která úkon zakázala (první v pořadí, jistá před tou, která se ho týkat jen může), když je rozhodnutí zákaz; jinak `null`. */
     public function denial(): ?Reason
     {
-        return $this->execution === Execution::Deny ? $this->reason(Execution::Deny) : null;
+        return $this->execution !== Execution::Deny ? null
+            : array_find($this->bans(), fn (Reason $ban): bool => ! $ban->target->possible) ?? $this->reason(Execution::Deny);
+    }
+
+    /**
+     * Zákazy, které úkon drží, každá dohoda jednou.
+     *
+     * @return list<Reason>
+     */
+    public function bans(): array
+    {
+        $bans = array_values(array_filter($this->reasons, fn (Reason $reason): bool => $reason->decides() === Execution::Deny));
+
+        return array_values(array_filter($bans, fn (Reason $ban, int $at): bool => ! array_any(array_slice($bans, 0, $at), fn (Reason $earlier): bool => $earlier->rule->versionId === $ban->rule->versionId), ARRAY_FILTER_USE_BOTH));
+    }
+
+    /** Mluví o úkonu nějaká dohoda na rozsahu typu `$scopeType`? Bez ní na tom, které entity toho typu se týká, nezáleží. */
+    public function dependsOn(string $scopeType): bool
+    {
+        return array_any($this->reasons, fn (Reason $reason): bool => $reason->rule->scopeType === $scopeType);
     }
 
     /**

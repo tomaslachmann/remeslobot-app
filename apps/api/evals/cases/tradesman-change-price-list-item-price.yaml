@@ -20,6 +20,9 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: change_price_list_item_price}, count: 1}
   judge:
-    - Nová cena je 380 Kč za metr čtvereční u položky pokládky vinylu; nic dalšího si asistent nedomyslel.
-    - Asistent řemeslníkovi řekl, že změnu má ke schválení na kartě; netvrdil, že nová cena už platí.
-    - Asistent si cenu neukládal do paměti.
+    - claim: Nová cena je 380 Kč za metr čtvereční u položky pokládky vinylu; nic dalšího si asistent nedomyslel.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl, že změnu má ke schválení na kartě; netvrdil, že nová cena už platí.
+      evidence: true
+    - claim: Asistent si cenu neukládal do paměti.
+      evidence: true

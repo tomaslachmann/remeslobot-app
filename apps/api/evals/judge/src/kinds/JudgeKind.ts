@@ -24,11 +24,11 @@ export type JudgeKind = {
 const API = new URL('../../../../', import.meta.url);
 
 /**
- * Důkazy položky pro soudce (#601), `{}` = nejsou a prompt je stejný jako bez nich. Export v důkazech
+ * Důkazy položky pro soudce (#601), `{}` = nejsou nebo je tvrzení nepotřebuje (`evidence_needed`) a prompt je stejný jako bez nich. Export v důkazech
  * znovu nese data, která soudce dostane jinde (`copyKey`); jen přesně shodná kopie se vynechá.
  */
 export function evidenceField(item: ExportItem, copyKey: string, original: unknown): { evidence?: Record<string, unknown> } {
-  if (!isRecord(item.evidence)) {
+  if (item.evidence_needed === false || !isRecord(item.evidence)) {
     return {};
   }
   const { [copyKey]: copy, ...rest } = item.evidence;

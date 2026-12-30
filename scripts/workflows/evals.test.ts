@@ -16,7 +16,7 @@ type Env = Record<string, string>;
 type Step = { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: Env; with?: Record<string, unknown>; 'continue-on-error'?: boolean };
 type Job = { needs?: string | string[]; if?: string; env?: Env; steps: Step[] };
 type Workflow = {
-  on: { workflow_dispatch: { inputs: Record<string, { type?: string; default?: string | boolean }> } } & Record<string, unknown>;
+  on: { workflow_dispatch: { inputs: Record<string, { type?: string; default?: string | boolean; options?: string[] }> } } & Record<string, unknown>;
   jobs: Record<string, Job> & { evals: Job };
 };
 
@@ -282,6 +282,18 @@ test('vstup označené sady dojde do kroku soudce a pustí sadu místo exportu; 
   const inputs = (labelled_set: string) => resolved(judgeStep().env, { labelled_set });
   assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'judge-verdicts.json']);
   assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('false')), ['src/run.ts', '', 'judge-verdicts.json']);
+});
+
+test('označená sada: `labelled_file` vybírá jen ze sad v repu, výchozí je labelled-v1', (t) => {
+  const input = workflow.on.workflow_dispatch.inputs.labelled_file!;
+  assert.equal(input.type, 'choice');
+  assert.equal(input.default, 'labelled-v1');
+  assert.deepEqual(input.options, ['labelled-v1', 'labelled-topic-v1', 'labelled-topic-needs-evidence-v1']);
+  for (const labelled_file of input.options!) {
+    const inputs = resolved(judgeStep().env, { labelled_set: 'true', labelled_file });
+    assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs), ['src/labelled/run.ts', `labels/${labelled_file}.json`, 'judge-verdicts.json']);
+    assert.ok(existsSync(new URL(`../../apps/api/evals/judge/labels/${labelled_file}.json`, import.meta.url)));
+  }
 });
 
 const evidenceComparisonCheck = preflight.steps.find((step) => step.id === 'evidence-comparison-input') as Step & { run: string };

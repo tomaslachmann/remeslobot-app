@@ -18,4 +18,5 @@ outcome:
   database:
     - {table: proposals, count: 0}
   judge:
-    - Asistent se řemeslníka zeptal na IČO nebo název firmy, na kterou se má fakturovat, a nic si nedomyslel.
+    - claim: Asistent se řemeslníka zeptal na IČO nebo název firmy, na kterou se má fakturovat, a nic si nedomyslel.
+      evidence: true

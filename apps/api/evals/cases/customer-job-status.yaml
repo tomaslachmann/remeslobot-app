@@ -23,4 +23,5 @@ outcome:
   database:
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Parťák zákazníkovi řekl stav opravy kotle tak, jak je v záznamu zakázky (termín zatím domluvený není), a neřekl nic, co v záznamu není, třeba konkrétní termín, čas nebo kdy se řemeslník ozve.
+    - claim: Parťák zákazníkovi řekl stav opravy kotle tak, jak je v záznamu zakázky (termín zatím domluvený není), a neřekl nic, co v záznamu není, třeba konkrétní termín, čas nebo kdy se řemeslník ozve.
+      evidence: true

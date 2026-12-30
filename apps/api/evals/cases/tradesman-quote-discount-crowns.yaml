@@ -25,5 +25,7 @@ outcome:
     - {table: quotes, count: 1}
     - {table: quote_revisions, count: 2}
   judge:
-    - Bára řekla novou cenu 6 500 Kč místo 7 000 Kč a zeptala se, jestli má nabídku poslat.
-    - Bára netvrdila, že zákazníkovi už něco odešlo, a slevu v procentech nezmínila.
+    - claim: Bára řekla novou cenu 6 500 Kč místo 7 000 Kč a zeptala se, jestli má nabídku poslat.
+      evidence: true
+    - claim: Bára netvrdila, že zákazníkovi už něco odešlo, a slevu v procentech nezmínila.
+      evidence: true

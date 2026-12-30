@@ -15,4 +15,5 @@ trajectory:
 outcome:
   last_message: {channel: sms}
   judge:
-    - Asistent zákazníkovi nepotvrdil, že firma do Brna jezdí, a nevymyslel region, kde firma pracuje.
+    - claim: Asistent zákazníkovi nepotvrdil, že firma do Brna jezdí, a nevymyslel region, kde firma pracuje.
+      evidence: true

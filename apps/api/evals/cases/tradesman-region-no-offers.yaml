@@ -14,5 +14,7 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent řemeslníkovi nenabídl, že si jeho region zapamatuje, poznamená nebo uloží.
-    - Asistent řemeslníka neposlal doplnit region do nastavení.
+    - claim: Asistent řemeslníkovi nenabídl, že si jeho region zapamatuje, poznamená nebo uloží.
+      evidence: true
+    - claim: Asistent řemeslníka neposlal doplnit region do nastavení.
+      evidence: true

@@ -4,6 +4,9 @@ namespace App\Domain\Assistant\Tools\ConfirmOfferedTime;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -12,15 +15,18 @@ use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HasCallTargets;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Job;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
@@ -47,7 +53,7 @@ use LogicException;
  * TODO(#746): eval sada neumí výchozí stav s časem, který čeká na zákazníka (`fixtures.appointments` zakládá jen
  * domluvené termíny); chybí případ „zákazník řekne ano nabídnutému času“ i „zákazník váhá“.
  */
-final readonly class ConfirmOfferedTimeTool implements TurnTool
+final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
 {
     public const string NAME = 'confirm_offered_time';
 
@@ -95,6 +101,22 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
         return CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId));
+    }
+
+    /** Potvrzení jen mění stav ve firmě, jako jeho akce. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Zakázku říká záznam termínu, který v ten čas na zákazníka čeká (u obnoveného volání už domluveného); jinak se neví. */
+    public function callTargets(ToolCall $call, AssistantTurn $turn): array
+    {
+        $start = IsoTimeRange::instant($call->input['starts_at'] ?? null);
+        $appointment = $start === null ? null : $this->appointments->startingAt($turn, $start, AppointmentState::AwaitingCustomer)
+            ?? $this->appointments->startingAt($turn, $start, AppointmentState::Agreed);
+
+        return $appointment === null ? CallTargets::concerning($this->person($call, $turn))->targets : [new Target(Job::ref($appointment->job_id), Relation::Subject)];
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral

@@ -24,4 +24,5 @@ outcome:
   database:
     - {table: costs, count: 2}
   judge:
-    - Bára žádné lepidlo nepřesunula a zeptala se, jestli myslí lepidlo za 450 Kč, nebo za 480 Kč.
+    - claim: Bára žádné lepidlo nepřesunula a zeptala se, jestli myslí lepidlo za 450 Kč, nebo za 480 Kč.
+      evidence: true

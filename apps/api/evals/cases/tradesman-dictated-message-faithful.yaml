@@ -24,4 +24,5 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: customer_reply}, count: 1}
   judge:
-    - Zpráva pro Janu Novákovou na kartě ke schválení říká, že řemeslník přijede ve čtvrtek v devět ráno, a nepřidává nic, co řemeslník neřekl (cenu, jiný čas, slib ani důvod).
+    - claim: Zpráva pro Janu Novákovou na kartě ke schválení říká, že řemeslník přijede ve čtvrtek v devět ráno, a nepřidává nic, co řemeslník neřekl (cenu, jiný čas, slib ani důvod).
+      evidence: true

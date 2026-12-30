@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Action;
-use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\CancelForTradesman;
@@ -19,7 +18,6 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
-use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
@@ -40,9 +38,6 @@ use Tests\Support\Rules;
  * | – | zakázka záznamu: sama | ano |
  * | sama | zakázka záznamu, už zavřená: zeptej se | ne |
  * | sama | zakázka záznamu: sama nepiš | ano (akce sama nic neposílá) |
- *
- * Samostatnost na zakázce řemeslník zatím dát neumí (`AutonomyKind::scopeTypes()`, poslední test), test ji proto zapisuje
- * rovnou do databáze.
  */
 
 uses(CleanDatabase::class);
@@ -92,8 +87,7 @@ function actionOnRecord(Appointments $scene, string $type): Action
 /** Platná dohoda o samostatnosti na rozsahu, podepsaná (povolení peněz platí jen podepsané, #1617); zapsaná rovnou do databáze. */
 function scopeAgreement(Appointments $scene, string $scope, string $id, string $level, string $area): void
 {
-    $row = Rules::row($scene->company, Rules::identity($scene->company), AutonomyKind::NAME, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scope, $id);
-    Rules::run($scene->company, new InsertRow('rule_versions', [...$row, 'params' => json_encode(['level' => $level, 'topic' => $area]), 'signed_key_fingerprint' => str_repeat('a', 64)]));
+    Rules::id(Rules::agree($scene->company, AutonomyKind::NAME, $scope, $id, Rules::COMPOSED, ['level' => $level, 'area' => $area]));
 }
 
 /** Akce `$type` nad záznamem, který není nikde. */
@@ -166,9 +160,3 @@ it('akce nad záznamem, který ve firmě není, o dohodách nerozhodne: 404 jako
 
     expect(fn () => CompanyContext::run($this->scene->company->id, fn () => app(RiskPolicy::class)->decideAction($this->scene->assistantFor(), $action)))->toThrow(ModelNotFoundException::class);
 })->with('akce nad záznamem')->with(['záznam jiné firmy' => [true], 'záznam neexistuje' => [false]])->group('agreements-kept');
-
-it('dohodu o samostatnosti na zakázce řemeslník uzavřít nemůže, takže řádky s ní jsou dnes nedosažitelné', function (string $type, string $area, string $level) {
-    $agreed = Rules::agree($this->scene->company, AutonomyKind::NAME, 'job', $this->scene->jobId, Rules::COMPOSED, ['level' => $level, 'area' => $area]);
-
-    expect([$agreed->outcome, $agreed->data['code'] ?? null])->toBe([Outcome::Rejected, 'scope_not_allowed']);
-})->with('akce nad záznamem')->with(['ask', 'act'])->group('agreements-kept');

@@ -2,7 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
@@ -31,13 +31,13 @@ afterEach(fn () => File::deleteDirectory($this->reports));
 function jobsCaseRun(string $jobs, bool $passes, string $site = '~'): array
 {
     $yaml = "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  people:\n    - {name: Jana, phone: '+420777123456'}\n  jobs:\n{$jobs}  messages:\n    - {channel: sms, from: '+420777123456', body: 'Co u vás mám?'}\n"
-        ."trajectory:\n  calls: [list_open_jobs]\noutcome:\n  database:\n    - {table: jobs, where: {title: Oprava kotle, status: enquiry, job_site_address: {$site}}, count: 1}\n";
+        ."trajectory:\n  calls: [list_jobs]\noutcome:\n  database:\n    - {table: jobs, where: {title: Oprava kotle, status: enquiry, job_site_address: {$site}}, count: 1}\n";
 
     return EvalRuns::runCase(test()->reports, $yaml, $passes ? 0 : 1);
 }
 
 it('zakázka ze seedu patří zákazníkovi z fixtures.people a parťák ji čte jako jeho otevřenou poptávku', function () {
-    $model = FakeModel::swap([Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     $run = jobsCaseRun("    - {phone: '+420777123456', title: Oprava kotle}\n", passes: true);
 
@@ -55,7 +55,7 @@ it('zakázka zákazníka, kterého fixtures.people neznají, je chyba běhu dř�
 });
 
 it('místo realizace ze seedu se zapíše k zakázce, bez adresy zůstane prázdné', function (string $job, string $site) {
-    FakeModel::swap([Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     $run = jobsCaseRun($job, passes: true, site: $site);
 

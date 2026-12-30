@@ -14,7 +14,7 @@ export const SMALL_DENOMINATOR = 30;
 
 export type SolOutcome = 'holds' | 'fails' | 'unsure' | 'not_judged';
 
-export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'text' | 'human_label' | 'human_note'> & { outcome: SolOutcome; not_delivered_to_customer: boolean };
+export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'text' | 'human_label' | 'human_note'> & { outcome: SolOutcome; not_delivered_to_customer: boolean; label_proposed_by_agent: boolean };
 
 export type OutcomeCounts = Record<SolOutcome, number>;
 
@@ -64,10 +64,10 @@ export function labelledRows(items: LabelledItem[], rows: Row[]): LabelledRow[] 
   const byId = new Map(items.map((item) => [item.id, item]));
 
   return rows.map((row) => {
-    const { claims, text, human_label, human_note, not_delivered_to_customer } = byId.get(row.id)!;
+    const { claims, text, human_label, human_note, not_delivered_to_customer, label_proposed_by_agent } = byId.get(row.id)!;
     const covered = coveringClaims(row, claims);
 
-    return { ...covered, claims, text, human_label, human_note, outcome: outcomeOf(covered), not_delivered_to_customer: not_delivered_to_customer === true };
+    return { ...covered, claims, text, human_label, human_note, outcome: outcomeOf(covered), not_delivered_to_customer: not_delivered_to_customer === true, label_proposed_by_agent: label_proposed_by_agent === true };
   });
 }
 

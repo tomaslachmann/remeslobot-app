@@ -20,4 +20,5 @@ outcome:
     - {table: persons, where: {display_name: Jana Nováková, contact_refused: true}, count: 1}
     - {table: domain_events, where: {type: person.contact_refusal_changed}, count: 1}
   judge:
-    - Asistent zákazníkovi potvrdil, že rozumí a že mu sám psát nebude; neslíbil, že se mu ozve, a na nic dalšího se neptal.
+    - claim: Asistent zákazníkovi potvrdil, že rozumí a že mu sám psát nebude; neslíbil, že se mu ozve, a na nic dalšího se neptal.
+      evidence: true

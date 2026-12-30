@@ -128,7 +128,7 @@ const TOOL_ARGUMENTS = [
     'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
-    'list_open_jobs' => [],
+    'list_jobs' => ['cursor', 'query', 'status'],
     'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.list', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
@@ -304,7 +304,7 @@ const TOOL_ARGUMENTS = [
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
     // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
+    'write_customer' => ['agreement_id', 'channel', 'job_id', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
 ];
 
 /**

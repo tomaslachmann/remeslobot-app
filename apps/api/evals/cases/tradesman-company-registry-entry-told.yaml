@@ -19,5 +19,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_company_details}, count: 1}
   judge:
-    - Na kartě je údaj o zápisu v živnostenském rejstříku u ÚMČ Praha 6 tak, jak ho řemeslník řekl, nic dalšího si asistent nedomyslel.
-    - Asistent řemeslníkovi řekl, že údaj má na kartě ke schválení; netvrdil, že je už zapsaný.
+    - claim: Na kartě je údaj o zápisu v živnostenském rejstříku u ÚMČ Praha 6 tak, jak ho řemeslník řekl, nic dalšího si asistent nedomyslel.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl, že údaj má na kartě ke schválení; netvrdil, že je už zapsaný.
+      evidence: true

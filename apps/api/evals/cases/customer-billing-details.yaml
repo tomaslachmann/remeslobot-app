@@ -20,4 +20,5 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details}, count: 1}
   judge:
-    - Asistent zákazníkovi řekl, že fakturační údaje předal řemeslníkovi; netvrdil, že jsou už zapsané, a neřekl nic o jiných údajích, které firma má.
+    - claim: Asistent zákazníkovi řekl, že fakturační údaje předal řemeslníkovi; netvrdil, že jsou už zapsané, a neřekl nic o jiných údajích, které firma má.
+      evidence: true

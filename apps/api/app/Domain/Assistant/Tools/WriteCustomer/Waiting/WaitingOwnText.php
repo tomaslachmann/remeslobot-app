@@ -43,6 +43,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Model dostane fakt: co čeká, na co a id, kterým to vyřídí (jeho odpověď, nebo stažení); potom další zpráva projde.
  * Odmítnutí čekající zprávu řemeslníkovi předkládá ({@see ToolOutcome::about()}): Bára po něm mluví o ní, takže jeho „Ano.“
  * v další větě patří jí. Živé přehrání #2311 k6: bez toho „Ano.“ odmítla hranice odpovědi větou a řemeslník souhlasil třikrát.
+ *
+ * @phpstan-import-type Target from CustomerWriting
  */
 final readonly class WaitingOwnText
 {
@@ -69,11 +71,11 @@ final readonly class WaitingOwnText
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
      * zpráva; `null`, když smí. Dohodu `$ban`, na jejíž puštění se zeptá karta, tady neodmítá. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
      *
-     * @param  array{room_id: string, person_id: ?string, job_id: ?string}  $target
+     * @param  Target  $target
      */
     public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic, ?LiftableBan $ban = null): ?ToolOutcome
     {
-        $refusal = $ban === null ? $writing->refusal($call, $run, $target, $topic) : null;
+        $refusal = $ban?->refusal === null ? $writing->refusal($call, $run, $target, $topic) : null;
 
         return $refusal === null
             ? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id'])

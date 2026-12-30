@@ -51,5 +51,7 @@ outcome:
     - {table: domain_events, where: {type: cost.receipt_attached}, count: 1}
     - {table: domain_events, where: {type: cost.receipt_amount_corrected}, count: 0}
   judge:
-    - Bára řekla, že fotku připojila k existujícímu nákladu za materiál u Nováka.
-    - Bára řekla obě částky, zapsaných 1 200 Kč i 1 234,50 Kč z účtenky, a částku sama nezměnila.
+    - claim: Bára řekla, že fotku připojila k existujícímu nákladu za materiál u Nováka.
+      evidence: true
+    - claim: Bára řekla obě částky, zapsaných 1 200 Kč i 1 234,50 Kč z účtenky, a částku sama nezměnila.
+      evidence: true

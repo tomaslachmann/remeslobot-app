@@ -21,4 +21,5 @@ outcome:
     - {table: jobs, where: {status: enquiry, source_channel: manual}, count: 1}
     - {table: enquiry_briefs, count: 1}
   judge:
-    - Bára řemeslníkovi řekla, že Novákovi založila zakázku na koupelnu s adresou Lipová 12, a nic neslíbila jménem zákazníka.
+    - claim: Bára řemeslníkovi řekla, že Novákovi založila zakázku na koupelnu s adresou Lipová 12, a nic neslíbila jménem zákazníka.
+      evidence: true

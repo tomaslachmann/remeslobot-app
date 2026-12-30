@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Kinds\AgreementRelation;
@@ -31,8 +32,9 @@ use LogicException;
  * platí pro všechny. Oblast se ukládá jako `topic`, protože `EXCLUDE` (`rule_version_topic()`) drží na rozsahu jednu
  * dohodu v každé oblasti a pro koho platí, rozhoduje nejkonkrétnější vrstva, která se na oblast vztahuje
  * ({@see AreaAgreements}). Z věty ji Bára posílá jako `area` (jméno `topic` nese už „nikdy nezahajuj“ a dva
- * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
- * ptá podle zákazníka, ne podle zakázky.
+ * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Platit může i jen pro jednu
+ * zakázku (#2537), která je přesnější než člověk i firma: „zeptej se“ na ní drží i úkon, který se jí jen týkat může,
+ * „jednej sama“ pustí jen úkon, jehož zakázku řekl záznam nebo řemeslník.
  *
  * Jestli Bára o úkonu, který provedla sama, dá vědět, samostatnost neříká: to je dohoda o komunikaci (`NotifyKind`,
  * ADR 0051). Bez ní dá vědět.
@@ -82,7 +84,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY];
+        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY, Job::ENTITY];
     }
 
     public function params(array $params): array

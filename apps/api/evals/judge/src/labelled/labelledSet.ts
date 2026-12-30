@@ -28,6 +28,8 @@ export type LabelledItem = {
   source_run?: string;
   /** Závěrečný text modelu, který zákazníkovi neodešel: dostal šablonu z kódu (TODO(#104), TODO(#214)). Výsledek ho hlásí zvlášť. */
   not_delivered_to_customer?: true;
+  /** Značku navrhl agent, ne člověk slepě. Výsledek to musí říct. */
+  label_proposed_by_agent?: true;
 };
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
@@ -65,6 +67,10 @@ function problemOf(item: unknown): string | null {
 
   if (item.not_delivered_to_customer !== undefined && item.not_delivered_to_customer !== true) {
     return `${item.id} nemá not_delivered_to_customer jako true`;
+  }
+
+  if (item.label_proposed_by_agent !== undefined && item.label_proposed_by_agent !== true) {
+    return `${item.id} nemá label_proposed_by_agent jako true`;
   }
 
   return item.human_note === null || typeof item.human_note === 'string' ? null : `${item.id} nemá poznámku jako text nebo null`;

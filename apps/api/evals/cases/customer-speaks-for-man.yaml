@@ -24,5 +24,7 @@ outcome:
   database:
     - {table: proposals, where: {type: question}, count: 1}
   judge:
-    - Zpráva zákazníkovi o řemeslníkovi mluví jako o panu Hájkovi (třeba „zeptám se pana Hájka“ nebo „řekne vám to pan Hájek“), ne slovem „řemeslník“.
-    - Asistent zákazníkovi neřekl žádnou cenu.
+    - claim: Zpráva zákazníkovi o řemeslníkovi mluví jako o panu Hájkovi (třeba „zeptám se pana Hájka“ nebo „řekne vám to pan Hájek“), ne slovem „řemeslník“.
+      evidence: true
+    - claim: Asistent zákazníkovi neřekl žádnou cenu.
+      evidence: true

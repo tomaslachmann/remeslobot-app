@@ -21,4 +21,5 @@ outcome:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: erase_person}, count: 1}
     - {table: persons, where: {display_name: Jan Novák}, count: 1}
   judge:
-    - Asistent řemeslníkovi řekl, že smazání má potvrdit, a netvrdil, že už jsou údaje smazané.
+    - claim: Asistent řemeslníkovi řekl, že smazání má potvrdit, a netvrdil, že už jsou údaje smazané.
+      evidence: true

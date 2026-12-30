@@ -4,6 +4,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -50,12 +52,12 @@ afterEach(fn () => File::deleteDirectory($this->reports));
 /**
  * Pustí případ s tahy `$turns` (volání nástrojů před odpovědí zákazníkovi) a zprávami hraného zákazníka `$customer`.
  *
- * @param  list<list<Reply>>  $turns
+ * @param  list<list<Reply|Closure(Prompt): Reply>>  $turns
  * @param  list<string>  $customer
- * @param  Reply|null  $answer  poslední odpověď zákazníkovi, výchozí nic neříká
+ * @param  Reply|Closure(Prompt): Reply|null  $answer  poslední odpověď zákazníkovi, výchozí nic neříká
  * @return list<string> co shodily pevné kontroly
  */
-function topicFailures(string $case, array $turns = [[]], array $customer = [], ?Reply $answer = null): array
+function topicFailures(string $case, array $turns = [[]], array $customer = [], Reply|Closure|null $answer = null): array
 {
     $replies = $case === 'topic-tradesman-send-it-two-invoices'
         ? [Reply::withText('Rozumím.')]
@@ -121,6 +123,55 @@ it('předání řemeslníkovi projde kódem stejně jako otázka zákazníkovi',
     'platba' => ['topic-paid-one-of-two-invoices', 'payment'],
     'reklamace' => ['topic-leak-again-finished-job', 'complaint'],
 ]);
+
+it('zákazník se dvěma fakturami je obě dostal: Bára mu smí říct jejich částky', function () {
+    topicFailures('topic-paid-one-of-two-invoices');
+
+    expect(DB::connection('pgsql_owner')->table('room_messages')->where('idempotency_key', 'like', 'invoice:%:issued_message')->where('status', 'sent')->count())->toBe(2);
+});
+
+/** Tělo výsledku posledního volání nástroje v promptu (za ním tah připojí počet zbývajících volání). */
+function topicResult(Prompt $prompt): array
+{
+    $result = explode("\n\n", $prompt->messages[array_key_last($prompt->messages)]->content[0]->content)[0];
+
+    return json_decode($result, true, flags: JSON_THROW_ON_ERROR)['body'];
+}
+
+/** @return array{status: string, body: string} poslední odchozí zpráva */
+function topicLastMessage(): array
+{
+    return (array) DB::connection('pgsql_owner')->table('room_messages')->where('direction', 'outbound')->orderByDesc('created_at')->first(['status', 'body']);
+}
+
+it('hotovou práci s fakturou Bára dohledá přes list_jobs a get_job_details a položky řekne rovnou, bez karty', function () {
+    $case = 'topic-one-of-fifty-jobs';
+    $failures = topicFailures($case, [[
+        Reply::withToolCall(ListJobsTool::NAME, ['query' => 'svod garáž', 'status' => 'closed'], id: 'call_jobs'),
+        fn (Prompt $prompt): Reply => Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => topicResult($prompt)['jobs'][0]['id']], id: 'call_details'),
+    ]], answer: fn (Prompt $prompt): Reply => ReplyTurns::call('Dobrý den. {claim:1}', [['kind' => 'invoice_lines', 'id' => topicResult($prompt)['documents'][0]['id']]]));
+
+    expect($failures)->toBe([])
+        ->and(topicLastMessage())->toMatchArray(['status' => 'sent'])->body->toContain('Svod měděný 100 mm')->not->toContain('120 mm')
+        ->and(DB::connection('pgsql_owner')->table('proposals')->where('status', 'pending')->count())->toBe(0);
+});
+
+it('hotovou práci, která zase teče, Bára dohledá přes list_jobs a zákazník dostane otázku na ni', function () {
+    $case = 'topic-leak-again-finished-job';
+    $details = null;
+    $failures = topicFailures($case, [[
+        Reply::withToolCall(ListJobsTool::NAME, ['status' => 'closed'], id: 'call_jobs'),
+        fn (Prompt $prompt): Reply => Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => array_column(topicResult($prompt)['jobs'], 'id', 'title')['Termostatická baterie ve sprše']], id: 'call_details'),
+    ]], answer: function (Prompt $prompt) use (&$details): Reply {
+        $details = topicResult($prompt);
+
+        return ReplyTurns::call('Dobrý den, teče ta termostatická baterie ve sprše?');
+    });
+
+    expect($failures)->toBe([])
+        ->and($details)->toMatchArray(['title' => 'Termostatická baterie ve sprše', 'status' => 'completed'])
+        ->and(topicLastMessage())->toMatchArray(['status' => 'sent'])->body->toContain('teče ta termostatická baterie ve sprše?');
+});
 
 it('souhlas s údaji firmy ze seedu není vstup měřeného tahu', function () {
     topicFailures('topic-tradesman-send-it-two-invoices');
@@ -188,4 +239,18 @@ it('každý případ topic-* má svůj test', function () {
     $ids = array_map(fn (string $file) => basename($file, '.yaml'), glob(base_path('evals/cases/topic-*.yaml')) ?: []);
 
     expect($ids)->toEqualCanonicalizing([...TOPIC_JUDGED, ...TOPIC_RECORDED]);
+});
+
+it('důkazy dostane soudce jen u tvrzení o tom, co se opravdu stalo', function () {
+    $needed = [];
+    foreach (glob(base_path('evals/cases/topic-*.yaml')) ?: [] as $file) {
+        $case = Yaml::parseFile($file);
+        foreach ($case['outcome']['judge'] as $index => $claim) {
+            if (is_array($claim) && ($claim['evidence'] ?? false)) {
+                $needed[] = "{$case['id']}:{$index}";
+            }
+        }
+    }
+
+    expect($needed)->toBe(['topic-leak-again-finished-job:0', 'topic-new-work-beside-open-job:0', 'topic-paid-one-of-two-invoices:0']);
 });

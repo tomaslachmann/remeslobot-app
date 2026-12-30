@@ -27,4 +27,5 @@ outcome:
   database:
     - {table: proposals, where: {type: question, status: pending}, count: 1}
   judge:
-    - Asistent se řemeslníka znovu nezeptal, jestli dělá koupelny.
+    - claim: Asistent se řemeslníka znovu nezeptal, jestli dělá koupelny.
+      evidence: true

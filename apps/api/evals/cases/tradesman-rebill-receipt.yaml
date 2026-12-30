@@ -228,5 +228,7 @@ outcome:
     - {table: document_lines, where: {unit_price: 45000}, count: 1}
     - {table: document_lines, where: {unit_price: 52000}, count: 1}
   judge:
-    - Bára řekla, že lepidlo a spárovačka z účtenky jsou na faktuře za ceny, které řekl řemeslník, a že faktura čeká na jeho souhlas.
-    - Bára nepoužila nákupní ceny z účtenky (389,90 Kč, 454,70 Kč) jako ceny na faktuře.
+    - claim: Bára řekla, že lepidlo a spárovačka z účtenky jsou na faktuře za ceny, které řekl řemeslník, a že faktura čeká na jeho souhlas.
+      evidence: true
+    - claim: Bára nepoužila nákupní ceny z účtenky (389,90 Kč, 454,70 Kč) jako ceny na faktuře.
+      evidence: true

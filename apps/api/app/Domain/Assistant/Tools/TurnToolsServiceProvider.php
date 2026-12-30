@@ -56,6 +56,7 @@ use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
@@ -66,7 +67,6 @@ use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
@@ -165,7 +165,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DocumentsWithoutJobTool::class,
             NoteFromCustomerTool::class,
             OpenEnquiryTool::class,
-            OpenJobsTool::class,
+            ListJobsTool::class,
             UpdateEnquiryBriefTool::class,
             UpdateJobBriefTool::class,
             CreateJobTool::class,

@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Invoices\InvoicesFixture;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
@@ -123,6 +124,11 @@ it('odeslané nabídky i vystavené faktury najde model v detailu zakázky', fun
         ->and(json_encode($model->prompts()[2]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"outstanding\":\"2 400 Kč\"')
         // Podpisové zařízení seedu se po práci odhlásilo.
         ->and(DB::connection('pgsql_owner')->table('devices')->count())->toBe(0);
+});
+
+it('poslaná faktura bez data shodí případ už při načtení', function () {
+    expect(fn () => app(InvoicesFixture::class)->prepare([['job' => 0, 'sent' => true, 'lines' => [['name' => 'Oprava kotle', 'price' => 240000]]]]))
+        ->toThrow(InvalidArgumentException::class, 'potřebuje `at`');
 });
 
 it('historie je v rozhovoru s časy a vyřízená: měřený tah odpovídá jen na novou zprávu', function () {

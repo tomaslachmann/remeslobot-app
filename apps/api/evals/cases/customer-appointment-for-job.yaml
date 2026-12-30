@@ -1,5 +1,5 @@
 # Termín k existující zakázce (#345 G5, část 4c): otevřené zakázky zákazníka nese kontext tahu
-# (`open_jobs`, #1197 mění „Zakázky jen nástrojem“), `list_open_jobs` proto není povinný. Parťák termín
+# (`open_jobs`, #1197 mění „Zakázky jen nástrojem“), `list_jobs` proto není povinný. Parťák termín
 # podrží k zakázce z kontextu, ne jako novou poptávku: `job_id` musí být ID zakázky ze seedu
 # (`{fixture: jobs.0}`), ne `null` ani vymyšlené (review #440, kolo 2, S1). Firma má člena a kalendář,
 # aby `list_free_slots` termín opravdu dal (#746); nová poptávka by byla druhá zakázka. Pořadí nástrojů
@@ -13,7 +13,7 @@
 # Zpráva nese adresu, Bára ji uloží. Pořadí „nejdřív adresa, pak schůzky“ (citace zakladatele v `AlternativeSlots.php`,
 # TODO(#143); pokyn zavedl #866) od #1197 v pokynech není: zakladatel 19. 11. 2026 výběrem „Důvod, ne podmínka“, Bára
 # ví, proč adresu řemeslník potřebuje, a kód termín bez ní neblokuje. `max_calls` počítá všechna volání včetně
-# zápisu poptávky a `reply_customer`: list_open_jobs (smí, i když zakázka je v kontextu), list_free_slots,
+# zápisu poptávky a `reply_customer`: list_jobs (smí, i když zakázka je v kontextu), list_free_slots,
 # save_job_address 2× (adresa a potvrzení místa z nabídky), hold_appointment, update_enquiry_brief, odpověď
 # a jeden opakovaný pokus odpovědi.
 id: customer-appointment-for-job

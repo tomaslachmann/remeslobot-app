@@ -4,7 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
@@ -18,7 +18,7 @@ use Tests\Support\Evals\TestDirectories;
 /*
  * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečným případem
  * `customer-appointment-for-job` s fake modelem: `hold_appointment` projde jen s ID zakázky, kterou založil seed
- * a parťák si ji přečetl přes `list_open_jobs`; vymyšlené ID ani `null` případ neprojdou. Měří se jen
+ * a parťák si ji přečetl přes `list_jobs`; vymyšlené ID ani `null` případ neprojdou. Měří se jen
  * trajektorie: ostatní kontroly případu (počet zakázek, soudce) fake model nesplní a o odkazu na seed
  * nic neříkají (#746). `customer-job-status` od #746 povinný nástroj nemá, hlídá výsledek.
  */
@@ -34,12 +34,12 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** ID zakázky z výsledku `list_open_jobs` (JSON obálka; za ní tah připojí počet zbývajících volání). */
+/** ID zakázky z výsledku `list_jobs` (JSON obálka; za ní tah připojí počet zbývajících volání). */
 function foundJob(Prompt $prompt): string
 {
     $result = explode("\n\n", $prompt->messages[2]->content[0]->content)[0];
 
-    return json_decode($result, true, flags: JSON_THROW_ON_ERROR)['body'][0]['id'];
+    return json_decode($result, true, flags: JSON_THROW_ON_ERROR)['body']['jobs'][0]['id'];
 }
 
 /**
@@ -52,7 +52,7 @@ function foundJob(Prompt $prompt): string
 function seedCaseRun(string $case, string $tool, Closure $input): array
 {
     FakeModel::swap([
-        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'),
         fn (Prompt $prompt) => Reply::withToolCall($tool, $input(foundJob($prompt)), id: 'call_seeded'),
         Reply::withText('Předám to řemeslníkovi.'),
         ReplyTurns::forcedFails(),

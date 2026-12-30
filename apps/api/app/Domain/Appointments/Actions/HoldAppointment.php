@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Targets\Certainty;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\HasTargets;
 use App\Domain\Actions\Targets\Relation;
@@ -27,6 +28,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -62,6 +64,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         public AppointmentKind $kind,
         public array $during,
         public bool $clearOfPending = false,
+        /** Zakázku vybral model a nikdo ji nepotvrdil: dohody na ní smí podržení jen zpřísnit ({@see Certainty::Within}, #2537). */
+        public bool $jobProposed = false,
     ) {}
 
     public function customerId(): string
@@ -80,10 +84,10 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         return Effect::Internal;
     }
 
-    /** Týká se zakázky, ke které termín vzniká: dohody jejího zákazníka k ní patří přes ni. */
+    /** Týká se zakázky, ke které termín vzniká: dohody jejího zákazníka k ní patří přes ni. Navržená smí být i jiná jeho zakázka. */
     public function targets(): array
     {
-        return [new Target(Job::ref($this->jobId), Relation::Subject)];
+        return [new Target(Job::ref($this->jobId), Relation::Subject), ...($this->jobProposed ? [new Target(Person::ref($this->customerId()), Relation::Subject, Certainty::Within)] : [])];
     }
 
     /** @throws Rejection */

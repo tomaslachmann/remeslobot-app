@@ -40,9 +40,9 @@ final readonly class EnquiryOfTurn
 {
     public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, k zakázce se nic zapsat nedá. Nic se nezapsalo ani nezaložilo; věc převezme řemeslník.';
 
-    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se nezapsalo; přečti je nástrojem list_open_jobs a pošli job_id odtud.';
+    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se nezapsalo; přečti je nástrojem list_jobs se status open a pošli job_id odtud.';
 
-    public const string MANY_JOBS = 'Zákazník má víc otevřených zakázek. Nic se nezapsalo; přečti je nástrojem list_open_jobs a pošli job_id té, ke které žádost patří. '
+    public const string MANY_JOBS = 'Zákazník má víc otevřených zakázek. Nic se nezapsalo; přečti je nástrojem list_jobs se status open a pošli job_id té, ke které žádost patří. '
         .'Když je to jiná práce než všechny, založ ji nejdřív přes create_enquiry se separate_job: true.';
 
     /**

@@ -37,6 +37,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Prepared\PreparedMessage;
@@ -45,6 +46,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -52,6 +54,7 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -93,6 +96,8 @@ use App\Support\Tenancy\CompanyContext;
  * nezahajuj“ podle něj zatím nerozhoduje: vlastní text drží jakýkoli zákaz (#260, {@see CustomerStop::agreement()}).
  *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
+ *
+ * @phpstan-import-type Target from CustomerWriting
  */
 final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage, OwnWording
 {
@@ -225,15 +230,16 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $text = $verdict->draft->text ?? $verdict->fallback;
 
         return $text === null || $message === null ? $verdict->outcome()
-            : $this->handOver($call, $run, $writing, ['target' => $message->target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $message->approval || $verdict->draft === null, 'found' => $message->shown($verdict->found), 'paper' => $message->paper, 'ban' => $message->ban], $verdict->answers ?? $verdict->found->answers ?? []);
+            : $this->handOver($call, $run, $writing, ['target' => $message->target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $message->approval || $verdict->draft === null, 'found' => $message->shown($verdict->found), 'paper' => $message->paper, 'decision' => $message->decision, 'ban' => $message->ban], $verdict->answers ?? $verdict->found->answers ?? []);
     }
 
     /**
      * Zpráva k odeslání, nebo při souhlasu řemeslníka týž text na kartě, nic neodchází (#2072). Zpráva s dokumentem (#2288)
      * jde vždy kartou, kterou smí vyřídit dohoda o dokumentech, ledaže souhlas potřebuje už zpráva sama. Zprávu proti vlastní
-     * dohodě řemeslníka (`ban`) nese karta, jen když ji sám chtěl; z vlastní iniciativy Báry ji dohoda drží (scénář 24, #2537).
+     * dohodě řemeslníka (`ban`) nese karta, jen když ji sám chtěl; z vlastní iniciativy Báry ji dohoda drží (scénář 24, #2537),
+     * ledaže se neví, jestli se jí zpráva týká (scénář 14).
      *
-     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment, resend_of?: string, ban?: ?LiftableBan}  $message
+     * @param  array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment, resend_of?: string, decision: Decision, ban: ?LiftableBan}  $message
      * @param  array<string, bool>  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
      */
     private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, array $answers): ToolOutcome
@@ -243,8 +249,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         [$replyTo, $held] = CompanyContext::run($run->turn->companyId, fn (): array => [app(ContactThread::class)->inputOf($room, $person), $writing->held($call, $run, $message['target'], $answers)]);
         $paper = $message['paper'] ?? null;
         $approval = $message['approval'] || $held;
-        $ban = $message['ban'] ?? null;
-        if ($ban !== null && $writing->origin($call, $run, $answers) !== InitiatedBy::Tradesman) {
+        ['decision' => $decision, 'ban' => $ban] = $message;
+        if ($ban?->refusal !== null && $writing->origin($call, $run, $answers) !== InitiatedBy::Tradesman) {
             return ToolOutcome::error($ban->refusal)->failedAs(AttemptFailure::Refusal);
         }
         if (! $approval && $paper === null) {
@@ -256,10 +262,15 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                     reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo, resendOf: $message['resend_of'] ?? null),
                     destination: new ReplyDestination($room, $writing->origin($call, $run, $answers), $writing->notSent()),
                     jobId: $message['target']['job_id'],
+                    jobConfirmed: ! $message['target']['job_proposed'],
                 ),
             );
         }
-        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id'], $ban);
+        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id'], $ban, CompanyContext::run($run->turn->companyId, fn (): string => OwnTextCardNote::of($message['target'], $decision, $ban)), match (true) {
+            ! $message['target']['job_proposed'] => JobKnownBy::Record,
+            OwnTextCardNote::named($message['target'], $decision) !== null => JobKnownBy::Card,
+            default => null,
+        });
         // O kartě s dokumentem smí rozhodnout dohoda o dokumentech, jen když souhlas nepotřebuje už zpráva sama a PDF je hotové.
         $decided = $card->proposalId !== null && ! $approval && $paper->ready()
             ? app(CardByAgreement::class)->decided($run, $card->proposalId, $card->actionInvocationId) : null;
@@ -298,11 +309,14 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($paper instanceof ToolOutcome) {
                 return $paper->failedAs(AttemptFailure::Refusal);
             }
-            $target['job_id'] ??= $paper?->jobId();
+            // Dokument svou zakázku zná ze záznamu.
+            $target = $paper?->jobId() === null ? $target : [...$target, 'job_id' => $paper->jobId(), 'job_proposed' => false];
             $via = $paper === null ? ChannelWish::of($call) : $paper->channel;
             $channel = $via ?? $thread->channel($target['room_id'], $target['person_id']);
-            // Zpráva s dokumentem se proti dohodě nepouští: o dokumentu rozhoduje jiná dohoda.
-            $ban = $paper === null ? $writing->liftable($run, $target) : null;
+            // Zpráva s dokumentem se proti jisté dohodě nepouští: o dokumentu rozhoduje jiná dohoda.
+            $agreement = app(OwnTextAgreement::class);
+            $decision = $agreement->of($run, $target, $this->topic($call));
+            $ban = $agreement->liftable($decision, $paper === null ? $writing->liftable($run, $target) : null);
             $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $this->topic($call), $ban) ?? app(OpeningCheck::class)->of($run, $target['room_id'], $target['person_id'], $via, $writing);
 
             if ($refusal !== null) {
@@ -314,7 +328,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             }
             $scope = new CheckedTextScope($target['room_id'], true, $channel, [...$writing->facts($call, $run, $target), ...($paper?->facts() ?? [])], $thread->contact($target['room_id'], $target['person_id']));
 
-            return new PreparedMessage($target, $scope, $ban !== null || $writing->needsApproval($call, $run, $target, $this->topic($call)), $paper, $times, $ban);
+            return new PreparedMessage($target, $scope, $ban !== null || $writing->needsApproval($call, $run, $target, $decision), $paper, $times, $decision, $ban);
         });
     }
 

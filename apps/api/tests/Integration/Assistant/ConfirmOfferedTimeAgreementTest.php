@@ -22,6 +22,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Rules;
@@ -37,6 +38,7 @@ use Tests\Support\Rules;
  * |---|---|---|
  * | výchozí, platí | domluvený, proveď a oznam (#1083 beze změny) | domluvený, původ „vybrala Bára“ |
  * | ukončená, nebo změněná na „zeptej se“ | domluvený, provede se rovnou (#1083 platí dál) | nepotvrdí, `NOT_OFFERED`, bez karty |
+ * | dohoda jen na zakázce | – | rozhoduje zakázka termínu: zná ji záznam, model poslal jen čas (#2537) |
  */
 uses(CleanDatabase::class);
 
@@ -159,3 +161,25 @@ it('po odvolání dohody o termínech čas, který vybrala Bára, na „ano“ n
         ->and(agreementNotices($this))->toBe(0)
         ->and($this->scene->proposals('approval'))->toBe([]);
 })->with(['ukončená dohoda' => 'ended', 'dohoda „zeptej se“' => 'ask']);
+
+it('zakázku termínu zná záznam: rozhoduje dohoda na ní, dohoda na jiné zakázce zákazníka ne', function (?string $company, array $jobs, bool $agreed) {
+    $id = agreementAssistantTime($this->scene);
+    if ($company !== null) {
+        agreementRevoked($this, $company);
+    }
+    $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň');
+    foreach ($jobs as $which => $level) {
+        Appointments::ok(Rules::agree($this->scene->company, AutonomyKind::NAME, 'job', $which === 'recorded' ? $this->scene->jobId : $other, Rules::COMPOSED, ['level' => $level, 'area' => 'appointments']));
+    }
+
+    $result = agreementAcceptedTurn($this);
+
+    expect($result->isError)->toBe(! $agreed)
+        ->and($this->scene->load($id)->state)->toBe($agreed ? AppointmentState::Agreed : AppointmentState::AwaitingCustomer);
+})->with([
+    'firma „zeptej se“, zakázka termínu „jednej sama“' => ['ask', ['recorded' => 'act'], true],
+    'jen zakázka termínu „jednej sama“' => ['ended', ['recorded' => 'act'], true],
+    'firma „jednej sama“, jiná „zeptej se“' => [null, ['other' => 'ask'], true],
+    'firma „jednej sama“, zakázka termínu „zeptej se“' => [null, ['recorded' => 'ask'], false],
+    'jen jiná „jednej sama“' => ['ended', ['other' => 'act'], false],
+]);

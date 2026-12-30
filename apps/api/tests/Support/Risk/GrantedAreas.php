@@ -52,7 +52,7 @@ final class GrantedAreas implements AreaPermissions
     {
         // Zákazník, o kterém brána rozhoduje: člověk mezi cíli úkonu, u jiného cíle (zakázka) jeho zákazník z databáze.
         $target = $targets[0] ?? null;
-        $personId = $target === null || $target->entity->type === Person::ENTITY ? $target?->entity->id : app(ScopeCustomer::class)->of($target->entity->type, $target->entity->id);
+        $personId = $target === null || $target->entity->type === Person::ENTITY ? $target?->entity->id : CompanyContext::run((string) $actor->companyId, fn (): ?string => app(ScopeCustomer::class)->of($target->entity->type, $target->entity->id));
         self::$asked[] = $type;
         self::$scopes[] = $personId;
 

@@ -155,8 +155,8 @@ final class Rules
     }
 
     /**
-     * Platná dohoda zapsaná rovnou do databáze: na rozsahu, který druh řemeslníkovi zatím nenabízí (samostatnost na
-     * zakázce) nebo který přidal test. Rozhodování čte dohody z databáze a o nabídce druhu neví.
+     * Platná dohoda zapsaná rovnou do databáze: mimo cestu řemeslníka, třeba na rozsahu, který přidal test.
+     * Rozhodování čte dohody z databáze a o nabídce druhu neví.
      *
      * @param  array<string, mixed>  $params
      * @param  list<string>  $settles  ID verzí, u kterých řemeslník ve střetu řekl „jednej sama“

@@ -10,6 +10,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\HasCallTargets;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 
 /**
@@ -28,6 +29,12 @@ final readonly class CallTargets
     public static function of(TurnTool $tool, ToolCall $call, AssistantTurn $turn, ?string $personId): self
     {
         return $tool instanceof HasCallTargets ? new self($tool->callTargets($call, $turn), $tool->effect()) : self::concerning($personId);
+    }
+
+    /** Úkon na zakázce `$jobId`, kterou řekl záznam, ne model. */
+    public static function onJob(string $jobId): self
+    {
+        return new self([new Target(Job::ref($jobId), Relation::Subject)], Effect::Internal);
     }
 
     /**

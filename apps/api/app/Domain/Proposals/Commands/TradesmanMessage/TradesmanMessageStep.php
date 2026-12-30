@@ -17,6 +17,7 @@ use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 
 /**
@@ -126,13 +127,14 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
     }
 
     /**
-     * Vstup `customer_reply` se schváleným textem: Bářina zpráva na pokyn řemeslníka, která na nic neodpovídá.
+     * Vstup `customer_reply` se schváleným textem: Bářina zpráva na pokyn řemeslníka, která na nic neodpovídá. Její zakázku
+     * říká termín, který předchozí krok řetězu právě zapsal; o něm dohody rozhodly.
      *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     private static function reply(array $input, ?string $jobId = null): array
     {
-        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null, ...($jobId === null ? [] : ['job_id' => $jobId])], null, OwnTextReply::NAME)->input;
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null, ...($jobId === null ? [] : ['job_id' => $jobId, JobKnownBy::FIELD => JobKnownBy::Record->value])], null, OwnTextReply::NAME)->input;
     }
 }

@@ -60,7 +60,7 @@ final readonly class InitiatedDelivery
         // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
         $replyTo = $reply?->replyTo;
         $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $this->consent($origin, $template?->name, $released), $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId);
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $this->consent($origin, $template?->name, $released), $key, $replyTo, $via, reachableOnly: $via !== null, jobId: $outcome->handover->jobId, jobConfirmed: $outcome->handover->jobConfirmed);
 
         if ($result->ok()) {
             return $outcome;

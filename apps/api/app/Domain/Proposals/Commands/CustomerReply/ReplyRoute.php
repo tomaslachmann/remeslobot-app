@@ -9,6 +9,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -91,7 +92,7 @@ final readonly class ReplyRoute
     /**
      * Úkon zprávy z karty, jak ho zařadí fronta, se souhlasem `$consent`; `null` u zprávy, o které dohody nerozhodují, a
      * u karty bez platného původu. `$topic` je téma, které na kartě označila Bára; schválená zpráva ho nenese, její další
-     * zpráva ano.
+     * zpráva ano. Jestli je její zakázka jistá, říká {@see self::jobConfirmed()}.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
@@ -102,7 +103,7 @@ final readonly class ReplyRoute
         $jobId = $this->jobId($input, $proposal->turn_id);
         $held = $content->heldAsAssistant();
 
-        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent);
+        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent, self::jobConfirmed($input, $consent));
     }
 
     /**
@@ -181,6 +182,18 @@ final readonly class ReplyRoute
         $about = CustomerReplyCommand::content($input)->jobId($reply);
 
         return $about ?? ($turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":job:{$turnId}", fn (): ?string => $this->origins->jobOf($turnId)));
+    }
+
+    /**
+     * Je zakázka zprávy ({@see self::jobId()}) jistá ({@see JobKnownBy})?
+     *
+     * @param  array<string, mixed>  $input  vstup příkazu
+     */
+    public static function jobConfirmed(array $input, ?Consent $consent): bool
+    {
+        $by = is_array($input['reply'] ?? null) ? $input['reply'][JobKnownBy::FIELD] ?? null : null;
+
+        return is_string($by) && JobKnownBy::tryFrom($by)?->certain($consent) === true;
     }
 
     /** @param  array<string, mixed>  $input */

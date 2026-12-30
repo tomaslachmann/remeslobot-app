@@ -51,9 +51,12 @@ final readonly class MessageActs
      * Zpráva do místnosti `$roomId`, kterou Bára zahajuje sama. Se šablonou `$template` je složená kódem; bez ní je to
      * buď její vlastní text (`$ownText`) s tématem `$topic`, které označila, nebo zpráva složená kódem bez šablony.
      *
+     * Zakázku vlastního textu `$about` navrhuje Bára: než ji potvrdí řemeslník na kartě nebo záznam (`$confirmed`), úkon se
+     * dál může týkat kterékoli otevřené zakázky a navržená dohody jen zpřísní. Zprávu složenou kódem určuje její záznam.
+     *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople}), příjemce první
      */
-    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null): Act
+    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null, bool $confirmed = false): Act
     {
         $spoken = $template === null ? ($ownText ? $topic : null) : CustomerStop::topicOf($template);
         // Šablona, kterou myšlení neposílá, vlastní oblast nemá: zprávu pak pouští akce, jejíž oblast je téma šablony
@@ -65,7 +68,7 @@ final readonly class MessageActs
             Initiator::Assistant,
             $area,
             $spoken === null ? [] : [new Topic($spoken, trusted: $template !== null)],
-            $this->targets($roomId, $also, $about, $ownText && $about === null ? Certainty::Within : Certainty::Exact),
+            $this->targets($roomId, $also, $about, $ownText && ($about === null || ! $confirmed) ? Certainty::Within : Certainty::Exact),
             $area !== null && $this->areas->autonomySigned($area),
             $consent,
         );
@@ -85,12 +88,13 @@ final readonly class MessageActs
      * Zpráva, kterou fronta zařazuje: zahajovaná Bárou (i na pokyn řemeslníka, `$heldAsAssistant`), nebo odpověď
      * zákazníkovi; `null` u zprávy, o které dohody nerozhodují. `$topic` je téma označené Bárou. Zprávu, kterou
      * řemeslník pustil svým „ano“ k ní jedné (`$released`, {@see CustomerStop::released()}), nese jako jeho výjimku;
-     * jinak nese souhlas `$consent`, který řekl odesílatel.
+     * jinak nese souhlas `$consent`, který řekl odesílatel. Jestli je zakázka vlastního textu potvrzená, říká `$confirmed`
+     * ({@see self::initiated()}).
      */
-    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about, ?Consent $consent = null): ?Act
+    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about, ?Consent $consent = null, bool $confirmed = false): ?Act
     {
         if (CustomerStop::rulesOrigin($origin, $heldAsAssistant)->stoppedByAgreement()) {
-            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $about, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent);
+            return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $about, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent, $confirmed);
         }
 
         return $origin->answersCustomer() ? $this->reply($roomId, $this->people->ofQueued($roomId, $replyToId, heldAsAssistant: false)) : null;
@@ -108,7 +112,7 @@ final readonly class MessageActs
     public function ofMessage(RoomMessage $message, MessageOrigin $origin, array $people): ?Act
     {
         if ($message->act === null) {
-            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id === null ? null : Job::ref($message->job_id));
+            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id === null ? null : Job::ref($message->job_id), confirmed: true);
         }
         $act = self::fromStored($message->act);
         $arrived = array_values(array_filter(array_map(Person::ref(...), $people), fn (EntityRef $person): bool => ! array_any($act->targets, fn (Target $target): bool => $target->entity->is($person))));
@@ -122,6 +126,12 @@ final readonly class MessageActs
             $act->requiresSignedAgreement,
             $act->consent,
         );
+    }
+
+    /** Je zakázka uložené zprávy jistá, tedy ze záznamu nebo potvrzená řemeslníkem ({@see self::initiated()})? */
+    public static function confirmed(RoomMessage $message): bool
+    {
+        return $message->job_id !== null && ! array_any($message->act['targets'] ?? [], fn (array $target): bool => $target['certainty'] === Certainty::Within->value);
     }
 
     /**

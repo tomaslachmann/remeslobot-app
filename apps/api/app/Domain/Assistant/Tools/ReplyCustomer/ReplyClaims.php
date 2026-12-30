@@ -14,6 +14,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AboutRecordedJob;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -28,7 +29,6 @@ use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\JsonObjects;
 use App\Support\Tenancy\CompanyContext;
@@ -147,10 +147,28 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     public function acts(array $claims, ?string $personId): array
     {
-        $types = array_unique(array_filter(array_map(fn (array $claim): ?string => $this->kindOf($claim)?->riskType(), $claims)));
-        $targets = CallTargets::concerning($personId);
+        $acts = [];
+        foreach ($claims as $claim) {
+            $kind = $this->kindOf($claim);
+            if ($kind !== null) {
+                $targets = self::targets($kind, $claim, CallTargets::concerning($personId));
+                $acts[] = app(TypeAuthorization::class)->act($kind->riskType(), $targets->targets, $targets->effect);
+            }
+        }
 
-        return array_values(array_filter(array_map(fn (string $type): ?Act => app(TypeAuthorization::class)->act($type, $targets->targets, $targets->effect), $types)));
+        return array_values(array_unique(array_filter($acts), SORT_REGULAR));
+    }
+
+    /**
+     * Čeho se tvrzení týká: zakázky, kterou zná jeho záznam ({@see AboutRecordedJob}), jinak cíle volání. Čte ve firmě volajícího.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private static function targets(ClaimKind $kind, array $claim, CallTargets $targets): CallTargets
+    {
+        $jobId = $kind instanceof AboutRecordedJob ? $kind->jobId($claim) : null;
+
+        return $jobId === null ? $targets : CallTargets::onJob($jobId);
     }
 
     /**
@@ -233,7 +251,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * nad cíli volání `$targets`; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
+     * nad cíli volání `$targets`, u tvrzení o záznamu se zakázkou nad ní; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
      * jen údaje, které zákazník zná ({@see KnownToCustomer}, #1990: odejde sama). Zadržené předání rozhoduje samo.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
@@ -249,7 +267,8 @@ final readonly class ReplyClaims implements ApprovedClaims
             if ($this->known($kind, $claim, $support, $actor)) {
                 continue;
             }
-            $decision = $this->risk->decideFor($actor, $kind->riskType(), $targets->targets, $targets->effect);
+            $about = $actor->companyId === null ? $targets : CompanyContext::run($actor->companyId, fn (): CallTargets => self::targets($kind, $claim, $targets));
+            $decision = $this->risk->decideFor($actor, $kind->riskType(), $about->targets, $about->effect);
             $strictest = $strictest === null || $decision->stricterThan($strictest) ? $decision : $strictest;
         }
 

@@ -48,6 +48,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
@@ -295,6 +296,36 @@ it('dohoda „sama“ u „nikdy mu sama nepiš“: termín se zruší hned bez 
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene)))->toBe([AppointmentState::Cancelled])
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
 });
+
+// Zakázku nabídky vybral model: kartu schválí dohoda, jen když ji pouští jistý cíl (zákazník, firma) a zakázka ani jiná
+// otevřená zakázka zákazníka nic nezpřísňuje (#2537).
+it('nabídka času a dohoda na zakázce: zakázka od modelu úkon jen zpřísní, sama ho nepustí', function (string $company, array $jobs, ProposalStatus $status) {
+    $scene = byAgreementScene($company);
+    foreach ($jobs as $which => $level) {
+        $job = $which === 'offered' ? $scene->jobId : Jobs::create($scene->company, $scene->customerId, 'Kuchyň');
+        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, 'job', $job, Rules::COMPOSED, ['level' => $level, 'area' => 'appointments']));
+    }
+
+    byAgreementTurn($scene, 'offer');
+    $card = byAgreementCard($scene);
+    $sent = TradesmanTurns::outbound($scene->company);
+    if ($status === ProposalStatus::Pending) {
+        // Řemeslník kartu viděl a schválil: zakázku tím potvrdil a dohod se nikdo neptá.
+        Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+        Turns::drainEvents();
+    }
+
+    expect($card->status)->toBe($status)
+        ->and($sent)->toBe($status === ProposalStatus::Pending ? 0 : 1)
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(1);
+})->with([
+    'firma „zeptej se“, navržená „jednej sama“' => ['forbidden', ['offered' => 'act'], ProposalStatus::Pending],
+    'jen navržená „jednej sama“' => ['none', ['offered' => 'act'], ProposalStatus::Pending],
+    'firma „jednej sama“, jiná „zeptej se“' => ['defaults', ['other' => 'ask'], ProposalStatus::Pending],
+    'firma „jednej sama“, navržená „zeptej se“' => ['defaults', ['offered' => 'ask'], ProposalStatus::Pending],
+    'jen jiná „jednej sama“' => ['none', ['other' => 'act'], ProposalStatus::Pending],
+    'firma i navržená „jednej sama“' => ['defaults', ['offered' => 'act'], ProposalStatus::Answered],
+]);
 
 it('provedení po schválení dohodou selže (čas mezitím zabral jiný domluvený termín): neprovedení jako po ťuknutí a zákazníkovi nic', function () {
     $scene = byAgreementScene();

@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
-use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -81,26 +80,25 @@ final readonly class CustomerBans
 
     /**
      * Totéž pro vlastní text příjemci `$recipient` v místnosti `$room` (#137): drží ho i lidé z {@see StopPeople::ofText()},
-     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je.
+     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je. Zákaz jen na zakázce, u které se neví,
+     * jestli se jí zpráva týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::liftable()}).
      */
     public function ofText(string $room, ?string $recipient, ?string $jobId): ?string
     {
         $stop = $this->textStop($room, $recipient, $jobId);
 
-        return $stop === null ? null : self::textBan($stop, $recipient);
+        return $stop === null || $stop->possible ? null : self::textBan($stop, $recipient);
     }
 
     /**
-     * Dohoda „nikdy nezahajuj“, kterou smí řemeslník pro jednu vlastní zprávu pustit (scénář 24), nebo `null`. Zákaz kontaktu
-     * a „mluvím jen já“ mají přednost a karta je nepustí. Ani zákaz jen na zakázce, u které se neví, jestli se jí zpráva
-     * týká (scénář 14): dohoda o celém zákazníkovi nemluví.
+     * Text zákazu „nikdy nezahajuj“, který smí řemeslník pro jednu vlastní zprávu pustit (scénář 24), nebo `null`. Zákaz kontaktu
+     * a „mluvím jen já“ mají přednost a karta je nepustí.
      */
-    public function liftable(string $room, ?string $recipient, ?string $jobId): ?LiftableBan
+    public function liftable(string $room, ?string $recipient, ?string $jobId): ?string
     {
         $stop = $this->textStop($room, $recipient, $jobId);
 
-        return $stop?->reason === ClaimMessage::AGREEMENT_FORBIDS && $stop->sentence !== null && ! $stop->possible
-            ? new LiftableBan($stop->sentence, self::textBan($stop, $recipient)) : null;
+        return $stop?->reason === ClaimMessage::AGREEMENT_FORBIDS && ! $stop->possible ? self::textBan($stop, $recipient) : null;
     }
 
     private function textStop(string $room, ?string $recipient, ?string $jobId): ?CustomerStop

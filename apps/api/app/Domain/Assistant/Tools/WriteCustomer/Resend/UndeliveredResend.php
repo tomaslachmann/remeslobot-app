@@ -9,6 +9,7 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Outgoing\AsksCheck;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Tools\AttemptFailure;
@@ -16,18 +17,21 @@ use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
@@ -59,7 +63,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, answers: array<string, bool>}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, decision: Decision, ban: ?LiftableBan, resend_of: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -132,7 +136,7 @@ final readonly class UndeliveredResend
             $topic = $message->topic ?? $topic;
             $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
             // Znovu poslaná zpráva mluví o téže zakázce jako původní, i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
-            $about = [...$target, 'job_id' => $message->job_id ?? $target['job_id']];
+            $about = $message->job_id === null ? $target : [...$target, 'job_id' => $message->job_id, 'job_proposed' => ! MessageActs::confirmed($message)];
             $waiting = app(WaitingOwnText::class);
             $stop = $unreachable !== null ? $refusal($unreachable) : $waiting->refusal($writing, $call, $run, $about, $topic)
                 ?? ($target['job_id'] === null ? null : $waiting->refusal($writing, $call, $run, $target, $topic));
@@ -140,8 +144,13 @@ final readonly class UndeliveredResend
                 return $stop;
             }
 
+            $agreement = app(OwnTextAgreement::class);
+            $decision = $agreement->of($run, $about, $topic);
+            // Jistý zákaz odmítl modul psaní výš; tady zbývá jen zákaz zakázky, u které se neví, jestli se jí zpráva týká.
+            $ban = $agreement->liftable($decision, null);
+
             return [
-                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $about, $topic) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $topic)), 'resend_of' => $message->id],
+                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'decision' => $decision, 'ban' => $ban, 'approval' => $ban !== null || $writing->needsApproval($call, $run, $about, $decision) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $agreement->of($run, $target, $topic))), 'resend_of' => $message->id],
                 'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
                 'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
             ];

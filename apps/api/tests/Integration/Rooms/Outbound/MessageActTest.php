@@ -58,7 +58,7 @@ beforeEach(function () {
     };
     $this->queued = fn (Company $company, ?string $jobId): ?CustomerStop => CompanyContext::run($company->id, fn () => CustomerStop::queued(
         $this->customer['room'], $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant), heldAsAssistant: true, allowedWhenSilent: false, replyToId: null,
-        act: app(MessageActs::class)->queued($this->customer['room'], $origin, true, false, null, null, null, $jobId === null ? null : Job::ref($jobId)),
+        act: app(MessageActs::class)->queued($this->customer['room'], $origin, true, false, null, null, null, $jobId === null ? null : Job::ref($jobId), confirmed: true),
     ));
 });
 
@@ -109,14 +109,17 @@ it('o čem zpráva je, se po zařazení nemění: zakázka přepsaná v řádku 
     expect(($this->claim)($message))->toBe(['dispatching', null]);
 });
 
-it('zprávě zařazené před tím, než fronta úkon ukládala, ho převzetí složí z jejích údajů', function () {
+it('zprávě zařazené před tím, než fronta úkon ukládala, ho převzetí složí z jejích údajů', function (array $was, bool $aboutBanned, array $claimed) {
     $banned = Jobs::create($this->company, $this->novak);
-    $message = ($this->send)($banned);
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['act' => null]);
+    $message = ($this->send)($aboutBanned ? $banned : Jobs::create($this->company, $this->novak));
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['act' => null, ...$was]);
     Rules::agree($this->company, 'never_initiate', 'job', $banned, Rules::COMPOSED, ['forbids' => true]);
 
-    expect(($this->claim)($message))->toBe(['withdrawn', ClaimMessage::AGREEMENT_FORBIDS]);
-});
+    expect(($this->claim)($message))->toBe($claimed);
+})->with([
+    'šablona o zakázce se zákazem' => [[], true, ['withdrawn', ClaimMessage::AGREEMENT_FORBIDS]],
+    'vlastní text o jiné zakázce' => [['template' => null, 'held_as_assistant' => true], false, ['dispatching', null]],
+]);
 
 it('vlastní text bez určené zakázky zařazení nepustí, když ho drží zákaz na otevřené zakázce; text o jiné zakázce odejde', function () {
     $bathroom = Jobs::create($this->company, $this->novak, 'Koupelna');

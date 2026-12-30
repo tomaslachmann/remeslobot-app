@@ -187,6 +187,26 @@ it('s výchozími dohodami nové firmy odejde částka a splatnost rovnou: bez k
         ->and($steps)->toBe([$room]);
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
 
+it('zakázku faktury zná doklad: o odpovědi rozhoduje dohoda na ní, dohoda na jiné zakázce zákazníka ne (#2537)', function (?string $company, array $jobs, bool $free) {
+    $id = ($this->invoice)();
+    $facts = invoiceClaimDefaults($this->scene);
+    $this->travel(1)->minutes();
+    $company === null || invoiceClaimEnd($facts);
+    $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň');
+    foreach ($jobs as $which => $level) {
+        Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'job', $which === 'recorded' ? $this->scene->jobId : $other, Rules::COMPOSED, ['level' => $level, 'area' => InvoiceFactsArea::NAME]));
+    }
+
+    ($this->ask)($id);
+
+    expect(in_array('gate_decision:propose', Turns::steps($this->scene->company), true))->toBe(! $free);
+})->with([
+    'jen zakázka faktury „jednej sama“' => ['ended', ['recorded' => 'act'], true],
+    'firma „jednej sama“, jiná „zeptej se“' => [null, ['other' => 'ask'], true],
+    'firma „jednej sama“, zakázka faktury „zeptej se“' => [null, ['recorded' => 'ask'], false],
+    'jen jiná „jednej sama“' => ['ended', ['other' => 'act'], false],
+]);
+
 it('po zákazu dohody o faktuře i s dohodou jen o penězích jde odpověď s fakturou zase na kartu', function (Closure $forbid) {
     $id = ($this->invoice)(moved: true);
     $facts = invoiceClaimDefaults($this->scene);

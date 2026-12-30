@@ -22,6 +22,8 @@ use Closure;
  *
  * Pod stropem brány s povolením jiného typu (`Actor::actsWithGrant()`) bez vlastního povolení se
  * neprovede: modul strany by z ní jinak udělal závazek bez povolení (review #348, kolo 2, L2).
+ * Pod stropem brány bez povolení zůstává žádostí, i když ho akce sama má („jednej sama“ jen na její zakázce, #2537): brána
+ * nevěděla jistě, které zakázky se volání týká, a takové povolení nic nepustí.
  * Parťák za uživatele se ptá jako u {@see ConfirmUntilGrantedRisk} (nabídka zákazníkovi je
  * závazek); řemeslník, systém i zákazník přes odkaz ji provedou rovnou, co smí, hlídá akce.
  */
@@ -44,7 +46,7 @@ final readonly class RequestUntilGrantedRisk implements RiskClass
         if ($actor->kind !== ActorKind::Assistant || $actor->actsForUser()) {
             return $this->untilGranted->decide($actor, $granted)->as($this->name());
         }
-        if ($granted()) {
+        if (($actor->ceiling === null || $actor->actsWithGrant()) && $granted()) {
             return RiskDecision::executeAndNotify($this->name());
         }
 

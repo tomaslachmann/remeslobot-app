@@ -31,5 +31,7 @@ final readonly class OutboundMessage
         public bool $waitsForWindow = false,
         /** Zakázka, o které zpráva mluví (`room_messages.job_id`, #137); `null`, když ji odesílatel nezná. */
         public ?string $jobId = null,
+        /** Řekl zakázku záznam nebo řemeslník, ne jen Bára? */
+        public bool $jobConfirmed = false,
     ) {}
 }

@@ -173,9 +173,9 @@ function crossedPrevailing(mixed $test): array
 }
 
 /** Karta s vlastním textem, kterou nezaložilo myšlení; `$input` je zpráva, na kterou navazuje, `$released` ptá se jen na tuhle jednu proti dohodě. */
-function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages', bool $released = false): string
+function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages', ?string $released = null): string
 {
-    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic, ...($released ? ['released' => true] : [])], $input, OwnTextReply::NAME);
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic, ...($released === null ? [] : ['released' => true, 'released_rules' => [$released]])], $input, OwnTextReply::NAME);
 
     return Proposals::approval($test->company, $test->room, ['type' => $call->name, 'input' => $call->input]);
 }
@@ -423,8 +423,8 @@ it('dvě karty potvrzené zároveň s touž volbou: projdou obě a dohoda s pře
 });
 
 it('karta „jen tuhle jednu zprávu“ proti zákazu o střetu nemluví a trvalou volbu nemá, ani když se dohody mezitím zkříží', function (bool $crossed) {
-    $crossed ? crossedMessages($this) : crossedAgree($this, 'never_initiate', 'person', $this->novak, ['forbids' => true, 'topic' => 'messages']);
-    $id = crossedCard($this, released: true);
+    $ban = $crossed ? crossedMessages($this)[0] : crossedAgree($this, 'never_initiate', 'person', $this->novak, ['forbids' => true, 'topic' => 'messages']);
+    $id = crossedCard($this, released: $ban);
     $card = array_find(crossedCards($this), fn (array $card): bool => $card['id'] === $id);
 
     expect($card)->not->toHaveKey('asks_because')

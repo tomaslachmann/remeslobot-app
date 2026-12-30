@@ -114,6 +114,12 @@ Před přidáním programatického rozhodování ověř, zda problém
 nevzniká nedostupností dat, nevhodným kontraktem nástroje
 nebo nedostatečnou interpretací modelu.
 
+Nevytvářej programatické náhrady schopností modelu, jako jsou
+heuristiky pro interpretaci přirozeného jazyka, určování
+návaznosti konverzace nebo výběr relevantního záznamu.
+Výjimku zdůvodni konkrétní doménovou invariantou nebo
+bezpečnostní hranicí.
+
 Kvalitu interpretace ověřuj evaly. Správnost a vynucení
 systémových hranic ověřuj deterministickými testy.
 

@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -19,6 +20,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -123,7 +125,9 @@ it('myšlení nad jinou zakázkou zprávu samo nepošle, když na jedné z otev�
 
     expect(($this->messages)())->toBe([])
         ->and($cards)->toHaveCount(1)
-        ->and($cards[0]->payload['text'])->toEndWith(" U zakázky Koupelna jsme si řekli: „{$sentence}“ Píšu o zakázce Kuchyň.");
+        ->and($cards[0]->payload['text'])->toEndWith(" U zakázky Koupelna jsme si řekli: „{$sentence}“ Píšu o zakázce Kuchyň.")
+        // Karta ukáže i kanál a adresu: schválení zakázku potvrdí, takže zpráva má kudy odejít.
+        ->and(CompanyContext::run($this->company->id, fn () => app(CustomerReplyCommand::class)->route($cards[0]->payload['command']['input'], $cards[0])))->not->toBeNull();
 })->with([
     'zákaz' => ['never_initiate', ['forbids' => true], 'Sama nezahajuj zprávy.'],
     'zeptej se' => ['autonomy', ['level' => 'ask', 'area' => 'messages'], 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.'],

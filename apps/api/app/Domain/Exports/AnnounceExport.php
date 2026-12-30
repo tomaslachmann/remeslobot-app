@@ -4,9 +4,9 @@ namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
-use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackNotice;
-use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackOffer;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\MonthlyPack\MonthlyPackNotice;
+use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Authorization\Inform;
@@ -70,8 +70,9 @@ final readonly class AnnounceExport
         return CompanyContext::run($export->company_id, fn (): Inform => $this->monthly->inform($export->company_id));
     }
 
-    private function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert): void
+    /** Řekne řemeslníkovi `$text` o exportu; `$about` je o čem, každou věc řekne jednou. */
+    public function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert, string $about = 'notice'): void
     {
-        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, "export:{$export->id}:notice", fn () => $text, quiet: $inform !== Inform::Alert);
+        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, "export:{$export->id}:{$about}", fn () => $text, quiet: $inform !== Inform::Alert);
     }
 }

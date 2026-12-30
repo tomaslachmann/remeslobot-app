@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Exports\Kinds\AccountantPack\Monthly;
+namespace App\Domain\Exports\MonthlyPack;
 
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Rules\Authorization\Inform;

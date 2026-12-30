@@ -4,13 +4,15 @@ namespace App\Domain\Exports\Kinds\AccountantPack\Monthly;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
+use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
+use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Rules\Activities\Activities;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -36,9 +38,6 @@ final class MonthlyPackCommand extends Command
 
     /** Hodiny navíc jsou pro pozdější poradu a pro případ, že plánovač ráno neběžel. */
     private const int TO_HOUR = 20;
-
-    /** Firma, která celý první týden nepracuje, dostane balík tenhle den; dál {@see month_opening_companies()} nehledá. */
-    private const int LAST_DAY = 7;
 
     protected $signature = 'exports:monthly-pack {--limit=500 : Nejvýš tolik firem v jedné dávce}';
 
@@ -93,14 +92,11 @@ final class MonthlyPackCommand extends Command
     /** Je ve firmě z kontextu první pracovní den měsíce a už začala ranní porada? */
     private static function morning(): bool
     {
-        $briefings = app(Briefings::class);
-        $now = CarbonImmutable::now();
-        $today = Company::current()->today();
-        $first = $today->firstOfMonth();
-        $last = $first->plusDays(self::LAST_DAY - 1);
-        $workday = $briefings->workdayFrom($first);
+        $company = Company::current();
+        $today = $company->today();
+        $briefing = app(MorningBriefing::class)->firstFrom($today->firstOfMonth());
 
-        return $today->compare($workday->compare($last) > 0 ? $last : $workday) === 0 && $now >= $briefings->at($today, 'morning', $now);
+        return $company->timezone->localDate($briefing)->compare($today) === 0 && CarbonImmutable::now() >= $briefing;
     }
 
     /**

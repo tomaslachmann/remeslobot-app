@@ -7,6 +7,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\Commands\AdoptRuleTemplates\AdoptRuleTemplatesCommand;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Authorization\Authorization;
@@ -14,6 +15,7 @@ use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
+use App\Domain\Rules\Kinds\Activity\ActivityAgreements;
 use App\Domain\Rules\Kinds\Activity\ActivityKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyJudge;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -69,6 +71,7 @@ final class RulesServiceProvider extends ServiceProvider
 
         RuleKinds::bind($this->app, self::KINDS);
         OptionalActivities::bind($this->app, self::ACTIVITIES);
+        $this->app->bind(Activities::class, ActivityAgreements::class);
         // Druhy, které rozhodují o úkonech (ADR 0051): jedno místo se jich zeptá a složí, co řekly.
         $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, NotifyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
         $this->app->when(Authorization::class)->needs('$judges')->giveTagged(self::JUDGES);

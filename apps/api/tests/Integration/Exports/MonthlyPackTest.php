@@ -281,6 +281,7 @@ it('kterým dnem a kdy se balík spustí, říká pracovní doba firmy, svátky 
     'porada v 8:15' => [fn (Company $company) => Rules::id(Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '08:15', 'evening' => '18:00'])), '2026-10', '2026-11-02 07:00Z', '2026-11-02 08:00Z'],
     'porada v 5:30: v noci ne' => [fn (Company $company) => Rules::id(Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '05:30', 'evening' => '18:00'])), '2026-10', '2026-11-02 04:59Z', '2026-11-02 05:00Z'],
     'Nový rok v pátek: až pondělí 4. 1.' => [fn () => null, '2026-12', '2027-01-01 06:00Z', '2027-01-04 06:00Z'],
+    'firma jen na pátky a 1. 1. je svátek: 8. 1.' => [fn (Company $company) => monthlyPackWeek($company, [5]), '2026-12', '2027-01-01 06:00Z', '2027-01-08 06:00Z'],
     'firma pracuje i v neděli' => [fn (Company $company) => monthlyPackWeek($company, [1, 2, 3, 4, 5, 6, 7]), '2026-10', '2026-11-01 05:00Z', '2026-11-01 06:00Z'],
     'firma bez pracovního dne: prvního' => [fn (Company $company) => monthlyPackWeek($company, []), '2026-10', '2026-11-01 05:00Z', '2026-11-01 06:00Z'],
 ]);

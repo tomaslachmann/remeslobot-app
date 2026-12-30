@@ -3,7 +3,7 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
-use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackOffer;
+use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;

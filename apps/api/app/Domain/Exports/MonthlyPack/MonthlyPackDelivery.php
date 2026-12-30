@@ -1,15 +1,14 @@
 <?php
 
-namespace App\Domain\Exports\Kinds\AccountantPack\Monthly;
+namespace App\Domain\Exports\MonthlyPack;
 
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
-use App\Domain\Proposals\Subjects\Export\ExportSubject;
-use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -28,7 +27,7 @@ final readonly class MonthlyPackDelivery implements Consumer
 
     private const string UNSENT = 'Balík pro účetní za %s se nepodařilo odeslat.';
 
-    public function __construct(private TradesmanNotices $notices, private MonthlyPackOffer $offer, private MonthlyPackNotice $monthly) {}
+    public function __construct(private AnnounceExport $announce, private MonthlyPackOffer $offer, private MonthlyPackNotice $monthly) {}
 
     public function name(): string
     {
@@ -56,17 +55,17 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         if ($dropped) {
-            $this->tell($export, "export:{$export->id}:unsent:{$message->id}", self::UNSENT);
+            $this->announce->notice($export, self::text(self::UNSENT, $export), about: "unsent:{$message->id}");
         } elseif ($export->self_started && $this->offer->sentByAgreement($export, $message->idempotency_key)) {
             $inform = $this->monthly->inform($export->company_id);
             if ($inform !== Inform::Log) {
-                $this->tell($export, "export:{$export->id}:sent", self::SENT, quiet: $inform !== Inform::Alert);
+                $this->announce->notice($export, self::text(self::SENT, $export), $inform, 'sent');
             }
         }
     }
 
-    private function tell(CompanyExport $export, string $key, string $text, bool $quiet = false): void
+    private static function text(string $text, CompanyExport $export): string
     {
-        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, $key, fn (): string => sprintf($text, PackClaim::of($export)->spokenMonth()), $quiet);
+        return sprintf($text, PackClaim::of($export)->spokenMonth());
     }
 }

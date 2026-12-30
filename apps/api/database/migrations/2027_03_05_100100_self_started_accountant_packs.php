@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Balík pro účetní řízený dohodami (#2538): export ví, že ho Bára složila sama od sebe, a návrh, že o něm řemeslníkovi nemá
- * dát vědět na telefon. Balík se skládá první pracovní den, proto funkce plánovače hledá firmy celý první týden měsíce;
- * který den to je, ví příkaz z pracovní doby firmy.
+ * dát vědět na telefon. Balík se skládá první pracovní den, proto funkce plánovače hledá firmy první dva týdny měsíce
+ * (firmě s jedním pracovním dnem v týdnu může první padnout na svátek); který den to je, ví příkaz z pracovní doby firmy.
  */
 return new class extends Migration
 {
@@ -16,7 +16,7 @@ return new class extends Migration
     {
         Schema::table('company_exports', fn (Blueprint $table) => $table->boolean('self_started')->default(false));
         Schema::table('proposals', fn (Blueprint $table) => $table->boolean('quiet')->default(false));
-        $this->monthOpening('extract(day from local.moment) <= 7');
+        $this->monthOpening('extract(day from local.moment) <= 14');
     }
 
     public function down(): void

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Exports\Kinds\AccountantPack\Monthly;
+namespace App\Domain\Exports\MonthlyPack;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Targets\Effect;

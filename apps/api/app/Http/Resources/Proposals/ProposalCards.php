@@ -11,6 +11,7 @@ use App\Domain\Jobs\JobLookup;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Memo\ScopedMemo;
@@ -28,7 +29,8 @@ use App\Support\Memo\ScopedMemo;
  * podle dnešního stavu, takže se karta doplňuje na místě.
  *
  * Souhlas nabídne i s volbou „příště se neptat“ ({@see CardAllowances}, #488), jen tady: Bára ji ve své složce nemá.
- * Karta, na kterou se Bára ptá, protože se kříží dvě dohody, to řekne ({@see CardAllowances::because()}, #2537).
+ * Karta, na kterou se Bára ptá, protože se kříží dvě dohody, to řekne ({@see CardAllowances::because()}, #2537); karta dohody,
+ * která by se s jinou teprve křížila, taky ({@see AnswerOptions::$because}, #2470).
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
@@ -61,7 +63,7 @@ final readonly class ProposalCards
         $appointments = array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals))));
         AppointmentCustomer::preload($appointments);
         AppointmentJob::preload($appointments);
-        $because = array_map(fn (OpenProposal $open): ?string => $this->allowances->because($open->proposal, $open->options), $proposals);
+        $because = array_map(fn (OpenProposal $open): ?string => $open->options->because ?? $this->allowances->because($open->proposal, $open->options), $proposals);
         $proposals = array_map($this->allowing(...), $proposals);
         $appointmentIds = [];
         $customerIds = [];

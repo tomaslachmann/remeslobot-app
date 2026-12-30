@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
@@ -7,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -66,3 +68,33 @@ it('výpis karet se zprávami nestojí víc dotazů než dřív a dohody nečte 
     expect(($six - $one) / 5)->toBeLessThanOrEqual(CARD_QUERIES_BEFORE)
         ->and($rulesOfSix)->toBe($rules);
 })->with(['bez střetu' => [false], 'se střetem' => [true]]);
+
+it('výpis karet dohod nestojí víc dotazů, ať má vlastní dohodu jeden zákazník, nebo dvacet', function (int $cards) {
+    ['company' => $company, 'room' => $room] = QuoteFollowUps::scene();
+    ['token' => $token, 'user' => $user] = CompanyDetailsApi::owner($this);
+    Companies::addMember($company, $user);
+    $customer = function (int $at) use ($company): void {
+        $person = People::create($company, "Zákazník {$at}", sprintf('+420602111%03d', $at));
+        Jobs::create($company, $person, "Zakázka {$at}");
+        // S dohodou o termínech se karta nekříží, takže projde všechny lidi.
+        Rules::id(Rules::agree($company, 'autonomy', 'person', $person, Rules::COMPOSED, ['level' => 'ask', 'area' => 'papers']));
+    };
+    foreach (range(1, $cards) as $ignored) {
+        Proposals::approval($company, $room, ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'never_initiate', 'scope_type' => 'company', 'sentence' => 'Sama nezahajuj zprávy.', 'params' => ['forbids' => true, 'topic' => 'messages']]], text: null);
+    }
+    $queries = function () use ($company, $token, $cards): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $listed = $this->withToken($token)->getJson("/api/companies/{$company->id}/proposals")->assertOk()->json('proposals');
+        DB::disableQueryLog();
+        expect($listed)->toHaveCount($cards);
+
+        return count(DB::getQueryLog());
+    };
+
+    $customer(1);
+    $one = $queries();
+    array_map($customer, range(2, 20));
+
+    expect($queries())->toBe($one);
+})->with(['jedna karta' => [1], 'čtyři karty' => [4]]);

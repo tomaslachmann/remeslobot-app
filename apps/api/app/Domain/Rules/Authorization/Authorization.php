@@ -21,7 +21,8 @@ use App\Domain\Rules\RuleTargets;
  *    - možný cíl ({@see RuleTarget::$possible}) smí jen zpřísnit, a jen dohodou na sobě samém: jeho zákaz a „zeptej
  *      se“ platí, jeho povolení ani ztišení se nepoužije a povolení odjinud ho nepřebije (invariant 2);
  *    - u téhož cíle platí přesnější dohoda a kde se dvě střetnou, Bára se zeptá ({@see Precision});
- *    - dohoda, která o úkonu nemluví jistě (téma odjinud, které určil model), ho smí jen zpřísnit;
+ *    - dohoda, která o úkonu nemluví jistě (téma odjinud, které určil model), ho smí jen zpřísnit, ledaže řemeslník
+ *      ve střetu se „zeptej se“, které úkon drží, řekl „jednej sama“;
  *    - úkon, který člen pustil jako výjimku ({@see Consent::MemberException}), zákaz z dohody nedrží;
  *    - mezi cíli platí přísnější provedení ({@see Execution::stricterThan()}) a hlasitější informování
  *      ({@see Inform::louderThan()}). Cíl, o kterém žádná dohoda nemluví, se chová jako bez dohody: úkon s oblastí se
@@ -56,6 +57,17 @@ final readonly class Authorization
         return array_map(fn (Act $act): Decision => $this->ruled(new Ruling($act, $targets, $rules)), $acts);
     }
 
+    /**
+     * Rozhodnutí o úkonu `$act` pro cíl `$target` nad dohodami `$rules`, které volající už načetl a cíl vyřešil: pro toho,
+     * kdo zkouší víc úkonů nad dohodami, které teprve vznikají ({@see Crossings}).
+     *
+     * @param  list<RuleInEffect>  $rules  jako {@see RulesInEffect::ranked()}
+     */
+    public function over(Act $act, RuleTarget $target, array $rules): Decision
+    {
+        return $this->ruled(new Ruling($act, [$target], $rules));
+    }
+
     private function ruled(Ruling $ruling): Decision
     {
         $act = $ruling->act;
@@ -73,7 +85,7 @@ final readonly class Authorization
         $loudest = fn (?Inform $informs, Reason $reason): ?Inform => $reason->inform !== null && ! $reason->overruled && ($informs === null || $reason->inform->louderThan($informs)) ? $reason->inform : $informs;
         foreach ($ruling->targets as $target) {
             $own = array_filter($reasons, fn (Reason $reason): bool => $reason->target === $target);
-            [$sure, $unsure] = [array_filter($own, fn (Reason $reason): bool => $this->precision->certain($act, $reason)), array_filter($own, fn (Reason $reason): bool => ! $this->precision->certain($act, $reason))];
+            [$sure, $unsure] = [array_filter($own, fn (Reason $reason): bool => ! $reason->unsure), array_filter($own, fn (Reason $reason): bool => $reason->unsure)];
             $says = array_reduce($sure, $strictest);
             $informs = array_reduce($sure, $loudest);
             if (! $target->possible) {

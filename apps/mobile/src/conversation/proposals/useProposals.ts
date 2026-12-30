@@ -226,6 +226,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
           const verdict = verdicts.current.get(proposal.id);
           if (verdict === undefined) {
             update(proposal.id, { ...IDLE, failure: message });
+            // Server odpověď odmítl podle novějšího stavu, než jaký karta ukazuje (třeba změněných dohod, #2470).
+            if (status === 422) void client.invalidateQueries({ queryKey: key });
             // Návrh zmizel během odpovědi a nikdo se neptal proč: nahrazený by zůstal živý i po dalších obnovách
             // výpisu. „Už vyřízeno.“ se tu neříká: mohla ho vyřídit tahle odpověď a opakování se stejným klíčem to zjistí.
             if (!lastOpen.current.some(({ id }) => id === proposal.id)) explainVanished([proposal], null);

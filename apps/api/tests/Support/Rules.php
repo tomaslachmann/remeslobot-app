@@ -71,6 +71,7 @@ final class Rules
      * Dohodu, která chce podpis (povolení peněz), podepíše vlastní řemeslník s klíčem ({@see self::agreeSigned()}).
      *
      * @param  array<mixed>  $params
+     * @param  list<string>  $settles  verze, u jejichž střetu s ní řemeslník řekl „Jednej sama“
      */
     public static function agree(
         Company $company,
@@ -82,8 +83,9 @@ final class Rules
         ?string $supersedes = null,
         ?Actor $actor = null,
         string $origin = 'sentence',
+        array $settles = [],
     ): Result {
-        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes);
+        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes, settles: $settles);
 
         if (self::signs($rule)) {
             return $actor === null
@@ -157,10 +159,11 @@ final class Rules
      * zakázce) nebo který přidal test. Rozhodování čte dohody z databáze a o nabídce druhu neví.
      *
      * @param  array<string, mixed>  $params
+     * @param  list<string>  $settles  ID verzí, u kterých řemeslník ve střetu řekl „jednej sama“
      */
-    public static function written(Company $company, string $kind, string $scopeType, string $scopeId, array $params, bool $prevails = false): string
+    public static function written(Company $company, string $kind, string $scopeType, string $scopeId, array $params, array $settles = []): string
     {
-        $row = [...self::row($company, self::identity($company), $kind, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scopeType, $scopeId), 'params' => json_encode($params), 'prevails' => $prevails];
+        $row = [...self::row($company, self::identity($company), $kind, 'Dohoda z přípravy testu.', '[2026-01-01 00:00+00,)', $scopeType, $scopeId), 'params' => json_encode($params), 'settles' => json_encode($settles)];
         self::run($company, new InsertRow('rule_versions', $row));
 
         return $row['id'];

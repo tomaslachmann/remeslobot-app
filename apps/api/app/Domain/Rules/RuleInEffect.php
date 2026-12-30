@@ -18,6 +18,7 @@ final readonly class RuleInEffect
 {
     /**
      * @param  array<string, mixed>  $params
+     * @param  list<string>  $settles
      */
     private function __construct(
         public string $kind,
@@ -33,16 +34,38 @@ final readonly class RuleInEffect
         public ?string $originRef = null,
         /** Podepsalo ji zařízení řemeslníka (povolení peněz, #1617)? */
         public bool $signed = false,
-        /** Má přednost tam, kde se s jinou dohodou střetne a žádná z nich není přesnější (`Precision`)? */
-        public bool $prevails = false,
+        /** ID verzí, se kterými se tahle dohoda kříží a u kterých řemeslník řekl „jednej sama“ ({@see self::settledWith()}). */
+        public array $settles = [],
     ) {}
 
     /**
      * @param  array<string, mixed>  $params
+     * @param  list<string>  $settles
      */
-    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false, bool $prevails = false): self
+    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false, array $settles = []): self
     {
-        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed, $prevails);
+        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed, $settles);
+    }
+
+    /** Táž dohoda, jako by u střetu s `$other` řemeslník řekl „jednej sama“. */
+    public function settling(self $other): self
+    {
+        return clone ($this, ['settles' => [...$this->settles, (string) $other->versionId]]);
+    }
+
+    /**
+     * Řekl řemeslník u střetu těchhle dvou dohod „jednej sama“ (#2470)? Platí jen pro tuhle dvojici verzí: s jinou dohodou,
+     * i když se kříží stejně, ani s novou verzí kterékoli z nich nic neřekl.
+     */
+    public function settledWith(self $other): bool
+    {
+        return in_array($other->versionId, $this->settles, true) || in_array($this->versionId, $other->settles, true);
+    }
+
+    /** Řekl dohodu řemeslník? Výchozí dohody firmy a výchozí věta bez dohody ne. */
+    public function isSpoken(): bool
+    {
+        return $this->origin !== null && $this->origin !== RuleOrigin::Default;
     }
 
     /** Je to dohoda druhu `$kind` s rozsahem `$scopeType`? (Pro počty ve výčtu {@see RulesInEffect::everything()}.) */

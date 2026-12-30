@@ -24,6 +24,7 @@ final readonly class RuleDraft
 {
     /**
      * @param  array<string, mixed>  $params
+     * @param  list<string>  $settles
      */
     private function __construct(
         public RuleKind $kind,
@@ -34,7 +35,7 @@ final readonly class RuleDraft
         public RuleOrigin $origin,
         public ?string $originRef,
         public ?string $signedKeyFingerprint,
-        public bool $prevails,
+        public array $settles,
     ) {}
 
     /**
@@ -57,6 +58,9 @@ final readonly class RuleDraft
         if ($command->originRef !== null && ! Str::isUuid($command->originRef)) {
             throw new Rejection('invalid_rule_origin', 'Původ dohody musí odkazovat na záznam.');
         }
+        if (array_any($command->settles, fn (string $id): bool => ! Str::isUuid($id))) {
+            throw new Rejection('invalid_settled_rule', 'Vyřešený střet musí odkazovat na verzi dohody.');
+        }
         $params = $kind->params($command->params);
         $sentence = $kind instanceof ComposesSentence ? $kind->sentence($params) : trim($command->canonicalSentence);
         if ($sentence === '') {
@@ -72,7 +76,7 @@ final readonly class RuleDraft
             $origin,
             $command->originRef === null ? null : strtolower($command->originRef),
             $signedBy?->keyFingerprint,
-            $command->prevails,
+            array_map(strtolower(...), $command->settles),
         );
     }
 
@@ -96,8 +100,8 @@ final readonly class RuleDraft
 
     /**
      * Táž dohoda na jiném rozsahu téhož typu (sloučení lidí, #1111): druh, parametry i kanonická věta
-     * zůstanou i s podpisem, mění se jen ID rozsahu a původ. Přednost ve střetu ne: platí nad dohodami staršími než ona a
-     * nová verze by omládla i nad zákaz řečený mezitím, Bára se proto při střetu zeptá znovu.
+     * zůstanou i s podpisem, mění se jen ID rozsahu a původ. Vyřešené střety ne: řemeslník je řekl o jiné dvojici verzí,
+     * Bára se proto při střetu zeptá znovu.
      */
     public static function movedTo(RuleVersion $version, string $scopeId, RuleOrigin $origin, string $originRef): self
     {
@@ -113,7 +117,7 @@ final readonly class RuleDraft
             $origin,
             $originRef,
             $version->signed_key_fingerprint,
-            prevails: false,
+            settles: [],
         );
     }
 }

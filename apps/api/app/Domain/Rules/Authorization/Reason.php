@@ -25,16 +25,29 @@ final readonly class Reason
         public bool $conflicts = false,
         /** Oblast, o které mluví i dohoda bez oblasti, když její druh o ničem jiném nemluví („nikdy sama nepiš“ jsou zprávy); `null`, když bez oblasti mluví o všem. */
         public ?string $speaksOnlyOf = null,
+        /** O úkonu nemluví jistě (jen přes téma, které určil model), takže ho smí jen zpřísnit ({@see Precision}). */
+        public bool $unsure = false,
     ) {}
+
+    /** Pouští úkon: povoluje ho, nebo ruší zákaz. */
+    public function allows(): bool
+    {
+        return $this->says === Execution::Allow || $this->lifts;
+    }
+
+    public function unsure(): self
+    {
+        return clone ($this, ['unsure' => true]);
+    }
 
     public function overruled(): self
     {
-        return new self($this->says, $this->rule, $this->target, $this->inform, true, $this->lifts, speaksOnlyOf: $this->speaksOnlyOf);
+        return clone ($this, ['overruled' => true, 'conflicts' => false]);
     }
 
     public function conflicting(): self
     {
-        return new self($this->says, $this->rule, $this->target, $this->inform, false, $this->lifts, true, $this->speaksOnlyOf);
+        return clone ($this, ['overruled' => false, 'conflicts' => true]);
     }
 
     /** Co dohoda o provedení říká po složení: ve střetu se Bára zeptá; `null`, když o provedení nerozhoduje. */

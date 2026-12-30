@@ -96,3 +96,19 @@ it('paměť skončí i když běh spadne', function () {
 
     expect(ScopedMemo::remember('a', $count))->toBe(2);
 });
+
+it('u víc klíčů najednou se ptá jen na ty, které běh ještě nezná, i když je podruhé někdo chce v jiné sestavě', function () {
+    $asked = [];
+    $compute = function (array $ids) use (&$asked): array {
+        $asked[] = $ids;
+
+        return array_intersect_key(['a' => 1, 'b' => 2, 'c' => 3], array_flip($ids));
+    };
+
+    $values = ScopedMemo::run(fn (): array => [ScopedMemo::rememberEach('k', ['a', 'nic'], $compute), ScopedMemo::rememberEach('k', ['nic', 'b', 'a'], $compute), ScopedMemo::rememberEach('k', ['a'], $compute)]);
+
+    expect($values)->toBe([['a' => 1], ['b' => 2, 'a' => 1], ['a' => 1]])
+        ->and($asked)->toBe([['a', 'nic'], ['b']])
+        ->and(ScopedMemo::rememberEach('k', ['a'], $compute))->toBe(['a' => 1])
+        ->and($asked)->toHaveCount(3);
+});

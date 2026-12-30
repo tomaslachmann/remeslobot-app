@@ -205,7 +205,8 @@ describe('karta dohody, která se kříží s jinou (#2470)', () => {
   const crossed: OpenProposal = {
     ...approval({ text: 'Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: Jana Nováková.', command: { type: 'agree_rule', input: {} } }),
     asks_because: because,
-    answer_options: [act, ask, { decision: 'decline' }],
+    // Pořadí ze serveru: „Ptej se dál“ první, ať ho starší aplikace pošle pod svým „Schválit“. Hlavní tlačítko je i tak „Jednej sama“.
+    answer_options: [ask, act, { decision: 'decline' }],
     requires_signature: true,
   };
 
@@ -233,7 +234,7 @@ describe('karta dohody, která se kříží s jinou (#2470)', () => {
   });
 
   it('volbu, kterou aplikace nezná, neukáže', () => {
-    expect(labels(faceOf({ ...crossed, answer_options: [{ ...act, crossing: 'later' }, ask, { decision: 'decline' }] }))).toEqual({ approval: undefined, replies: ['Ptej se dál', 'Zamítnout'] });
+    expect(labels(faceOf({ ...crossed, answer_options: [ask, { ...act, crossing: 'later' }, { decision: 'decline' }] }))).toEqual({ approval: undefined, replies: ['Ptej se dál', 'Zamítnout'] });
   });
 });
 

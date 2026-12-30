@@ -1,11 +1,11 @@
 <?php
 
 use App\Domain\Ai\Reply;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;

@@ -266,7 +266,7 @@ _Avoid_: kontakt zákazníka, zástupce
 ## Zakázky
 
 **Zakázka**:
-Jedna práce pro jednoho zákazníka („podlaha Horáková 2026“). Sdružuje vše, co k ní patří: nabídky, termíny, fotky, poznámky, protokol a doklady. V místnosti zákazníka je jednou kapitolou vztahu.
+Jedna práce pro jednoho zákazníka („podlaha Horáková 2026“). Sdružuje vše, co k ní patří: nabídky, termíny, fotky, poznámky, protokol a doklady. V místnosti zákazníka je jednou kapitolou vztahu. Bára v rozhovoru se zákazníkem vidí jeho rozdělané zakázky rovnou, dokončené, ztracené a zrušené si dohledá (`list_jobs`); zapisovat smí jen k rozdělané.
 _Kód_: Job
 _Avoid_: projekt, akce, objednávka, order, práce, epizoda
 

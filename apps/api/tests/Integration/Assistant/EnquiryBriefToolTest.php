@@ -11,9 +11,9 @@ use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
@@ -140,7 +140,7 @@ it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
 
 it('zápis nebere radu: po čtyřech čteních a zápisu výsledek k odpovědi ještě netlačí', function () {
     $scene = $this->scene;
-    $reads = array_map(fn (int $i) => Reply::withToolCall(OpenJobsTool::NAME, ['n' => $i], id: "call_jobs_{$i}"), range(1, 4));
+    $reads = array_map(fn (int $i) => Reply::withToolCall(ListJobsTool::NAME, ['query' => "práce {$i}"], id: "call_jobs_{$i}"), range(1, 4));
 
     $model = briefTurn($scene, [...$reads, briefCall($scene->jobId), Reply::withText('Vyřídím.')]);
     [$text] = ReplyTurns::results($model)[4];
@@ -154,7 +154,7 @@ it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už n
     $behind = sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME);
 
     $model = briefTurn($scene, [
-        briefCall($scene->jobId, 'Vinyl.'), Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        briefCall($scene->jobId, 'Vinyl.'), Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'),
         briefCall($scene->jobId, 'Vinyl, 20 m².', 'call_brief_2'), Reply::withText('Vyřídím.'),
     ]);
     $results = array_column(ReplyTurns::results($model), 0);
@@ -170,7 +170,7 @@ it('tah bez zápisu: po uspěvším nástroji u poptávky výsledek připomene z
     $behind = sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME);
 
     $model = briefTurn($scene, [
-        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'),
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Obložení schodů', 'separate_job' => true], id: 'call_enquiry'),
         briefCall($scene->jobId, 'Vinyl, zaměření podržené.', 'call_brief'),
         Reply::withText('Vyřídím.'),
@@ -192,7 +192,7 @@ it('nástroj u poptávky, který neuspěl, zápis nepřipomene: poptávka nad de
 
     $model = briefTurn($scene, [
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Obložení schodů', 'separate_job' => true], id: 'call_enquiry'),
-        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'),
         Reply::withText('Vyřídím.'),
     ]);
     $results = ReplyTurns::results($model);
@@ -215,7 +215,7 @@ it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_
 });
 
 it('pokyny režimu zákazník vedou k zápisu poptávky a k rozdělaným zakázkám v kontextu (část 3)', function () {
-    // Klíč místnosti v backticku, jak ho pokyny píšou: holé `open_jobs` by našlo i nástroj list_open_jobs.
+    // Klíč místnosti v backticku, jak ho pokyny píšou: holé `open_jobs` by našlo i nástroj list_jobs.
     expect(app(CustomerMode::class)->instructions())
         ->toContain(UpdateEnquiryBriefTool::NAME, '`open_jobs`', '`has_address`', OpenEnquiryTool::NAME.', i když', 'separate_job', AskTradesmanTool::NAME.' a zákazníkovi řekni');
 });

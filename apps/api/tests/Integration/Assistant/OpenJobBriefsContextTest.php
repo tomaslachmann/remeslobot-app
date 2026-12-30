@@ -24,7 +24,7 @@ use Tests\Support\Rooms;
 /*
  * Rozdělané zakázky v kontextu tahu zákazníka (#1197 část 2, ADR 0041 upřesnění #1197): vrstva 5 nese
  * otevřené zakázky zákazníka místnosti (`open_jobs`) se zápisem poptávky, označeným jako podklad
- * z rozhovoru, ne pokyn. Druhý tah téhož zákazníka zná `job_id` i zápis bez `list_open_jobs`. Cizí,
+ * z rozhovoru, ne pokyn. Druhý tah téhož zákazníka zná `job_id` i zápis bez `list_jobs`. Cizí,
  * uzavřené a čekající na kontrolu zakázky v kontextu nejsou.
  */
 
@@ -59,7 +59,7 @@ function briefedTurn(Appointments $scene, string $text, array $replies): FakeMod
     return $model;
 }
 
-it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání modelu, bez list_open_jobs', function () {
+it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání modelu, bez list_jobs', function () {
     $scene = $this->scene;
     briefedTurn($scene, 'Chci vinyl do obýváku, asi 20 m².', [
         Reply::withToolCall(UpdateEnquiryBriefTool::NAME, ['job_id' => $scene->jobId, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad neznám.'], id: 'call_brief'),

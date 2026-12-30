@@ -127,11 +127,11 @@ it('nová práce a odpověď přes reply_customer: poptávka i karta poptávky v
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v list_open_jobs', function () {
+it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v list_jobs', function () {
     $a = Companies::create('Hájek instalatérství');
     [$message] = enquiryTurn($a, '+420777123456', ['title' => 'Výměna baterie v koupelně']);
 
-    FakeModel::swap([Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall('list_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Rooms::sms($a, '+420777123456', 'A k té baterii, stačí vám fotka?');
     Turns::run($a, (string) $message->roomId);
 

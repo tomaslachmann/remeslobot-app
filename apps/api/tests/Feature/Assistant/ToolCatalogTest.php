@@ -9,10 +9,10 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
@@ -67,7 +67,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
  * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `create_enquiry` (#445), poznámka od zákazníka `relay_customer_note`
- * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_details` (část 4c, zakladatel 4. 11. 2026: „Jen
+ * (G3) a čtecí nástroje subjektu `list_jobs`, `get_job_details` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261) v režimu řemeslník; s důkazem i Hlídač (#1214). Sloučení dvou záznamů téhož člověka navrhuje `propose_person_merge` (#1113) jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
@@ -249,7 +249,7 @@ const MODE_TOOLS = [
         'hold_appointment',
         'list_documents_without_job',
         'list_free_slots',
-        'list_open_jobs',
+        'list_jobs',
         'move_agreed_time',
         'propose_room_assignment',
         'refuse_contact',
@@ -271,7 +271,7 @@ const MODE_TOOLS = [
         'get_job_details',
         'hold_appointment',
         'list_free_slots',
-        'list_open_jobs',
+        'list_jobs',
         'move_agreed_time',
         'refuse_contact',
         'relay_customer_note',
@@ -380,10 +380,10 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
         ]);
 });
 
-it('čtecí nástroje subjektu list_open_jobs, get_job_details a list_free_slots mají třídu čtení (část 4c #345, #435)', function () {
+it('čtecí nástroje subjektu list_jobs, get_job_details a list_free_slots mají třídu čtení (část 4c #345, #435)', function () {
     $tools = app(TurnTools::class);
 
-    expect(ToolClasses::of($tools->get(OpenJobsTool::NAME)))->toBe('read')
+    expect(ToolClasses::of($tools->get(ListJobsTool::NAME)))->toBe('read')
         ->and(ToolClasses::of($tools->get(JobDetailsTool::NAME)))->toBe('read')
         ->and(ToolClasses::of($tools->get(FreeSlotsTool::NAME)))->toBe('read');
 });

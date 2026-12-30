@@ -4,7 +4,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -46,7 +46,7 @@ beforeEach(function () {
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->openJobs = Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs');
+    $this->openJobs = Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs');
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -55,7 +55,7 @@ afterEach(fn () => Turns::repairInserts());
 function boundaryEarlier(Appointments $scene, string $room, AssistantMode $mode, ?string $person, string $result): void
 {
     $first = (string) CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('room_id', $room)->orderBy('id')->value('id'));
-    ToolMemories::recordedTurn($scene->company, $mode, RoomTurnSubject::NAME, $room, $person, 'list_open_jobs', $result, lastInputId: $first);
+    ToolMemories::recordedTurn($scene->company, $mode, RoomTurnSubject::NAME, $room, $person, 'list_jobs', $result, lastInputId: $first);
 }
 
 it('výsledek z rozhovoru se zákazníkem A se v tahu se zákazníkem B téže firmy neobjeví, A ho dostane', function () {
@@ -136,7 +136,7 @@ it('tah řemeslníka nevidí výsledek z rozhovoru se zákazníkem, ani zapsaný
     TradesmanTurns::install();
     $scene = Appointments::scene(phone: BOUNDARY_PHONE);
     ToolMemories::customerSays($scene->company, BOUNDARY_PHONE, 'Jak to vypadá?', $this->openJobs);
-    ToolMemories::recordedTurn($scene->company, AssistantMode::Customer, ConversationTurnSubject::NAME, $scene->workerId, null, 'list_open_jobs', 'ZAKAZNIK');
+    ToolMemories::recordedTurn($scene->company, AssistantMode::Customer, ConversationTurnSubject::NAME, $scene->workerId, null, 'list_jobs', 'ZAKAZNIK');
     TimeTravel::to($this, '2026-11-09 10:04');
 
     $model = ToolMemories::say($scene, 'Co mám zítra?');
@@ -169,17 +169,17 @@ it('vrácené přiřazení: v cílové místnosti nic z doby přiřazení ani p�
     $last = (string) CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('room_id', $this->jana->roomId)->orderByDesc('id')->value('id'));
     $returned = (string) CompanyContext::run($this->company->id, fn () => Room::query()->whereKey($this->jana->roomId)->value('assignment_returned_at'));
     Turns::startAt(ReturnedAssignment::latestOvertaken(CarbonImmutable::parse($returned))->startOfSecond());
-    ToolMemories::recordedTurn($this->company, AssistantMode::Customer, RoomTurnSubject::NAME, (string) $this->jana->roomId, $this->person, 'list_open_jobs', 'TESNE_PRED', lastInputId: $last);
+    ToolMemories::recordedTurn($this->company, AssistantMode::Customer, RoomTurnSubject::NAME, (string) $this->jana->roomId, $this->person, 'list_jobs', 'TESNE_PRED', lastInputId: $last);
     Turns::repairInserts();
     Turns::startAt(CarbonImmutable::now()->addSeconds(5));
-    ToolMemories::recordedTurn($this->company, AssistantMode::Customer, RoomTurnSubject::NAME, (string) $this->jana->roomId, $this->person, 'list_open_jobs', 'PO_VRACENI', lastInputId: $last);
+    ToolMemories::recordedTurn($this->company, AssistantMode::Customer, RoomTurnSubject::NAME, (string) $this->jana->roomId, $this->person, 'list_jobs', 'PO_VRACENI', lastInputId: $last);
     Turns::repairInserts();
     Turns::startAt(CarbonImmutable::now()->addSeconds(10));
     $janaAgain = ToolMemories::customerSays($this->company, '+420731000111', 'A ještě?');
 
     expect(ToolMemories::records($this->company))->toHaveCount(4)
         ->and(ToolMemories::replayed($jana))->toBeFalse()
-        ->and(substr_count(ToolMemories::system($petr), '] list_open_jobs'))->toBe(1)
+        ->and(substr_count(ToolMemories::system($petr), '] list_jobs'))->toBe(1)
         ->and(ToolMemories::system($janaAgain))->toContain('PO_VRACENI')->not->toContain('TESNE_PRED')
-        ->and(substr_count(ToolMemories::system($janaAgain), '] list_open_jobs'))->toBe(1);
+        ->and(substr_count(ToolMemories::system($janaAgain), '] list_jobs'))->toBe(1);
 });

@@ -55,7 +55,7 @@ beforeEach(function () {
     // Záznam `$marker` z dřívějšího tahu režimu `$mode` nad místností `$room` pod zákazníkem `$person`.
     $this->remember = function (string $room, ?string $person, string $marker, AssistantMode $mode = AssistantMode::Customer): void {
         $first = (string) CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where(fn ($messages) => $messages->where('room_id', $room)->orWhere('origin_room_id', $room))->orderBy('id')->value('id'));
-        ToolMemories::recordedTurn($this->company, $mode, RoomTurnSubject::NAME, $room, $person, 'list_open_jobs', $marker, lastInputId: $first);
+        ToolMemories::recordedTurn($this->company, $mode, RoomTurnSubject::NAME, $room, $person, 'list_jobs', $marker, lastInputId: $first);
         Turns::repairInserts();
     };
     ($this->remember)((string) $this->petr->roomId, null, 'PETR_PRED');

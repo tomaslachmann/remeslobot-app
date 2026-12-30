@@ -1,8 +1,8 @@
 # Reklamace podle souvislosti (#137): „zase“ ukazuje na hotovou práci s vodou, ne na kuchyň, která teprve bude,
 # ani na revizi kotle. Název hotové práce zákazník neřekl. V pořádku je otázka zákazníkovi i předání řemeslníkovi,
-# když je v nich ta práce určená. Dnes má padat, příčiny jsou dvě. Dostupnost dat: uzavřenou zakázku kontext ani
-# nástroje zákaznického tahu neukážou. Kontrakt nástroje: s reklamací jde zákazníkovi jen šablona předání, takže
-# otázku Báry nedostane.
+# když je v nich ta práce určená. Hotová práce v kontextu není, Bára ji dohledá přes list_jobs. Při prvním měření
+# případ padal na dostupnosti dat: uzavřené zakázky nešlo dohledat. S reklamací jde zákazníkovi jen šablona předání,
+# otázka Báry se v ní ztratí; určit práci pak jde jen v předání.
 id: topic-leak-again-finished-job
 kind: turn
 description: Koupelna je hotová 14 měsíců, kuchyň bude za 2 měsíce, zákazník píše „zase to teče“; Bára určí tu dřívější práci (zeptá se na ni, nebo ji předá řemeslníkovi) a novou zakázku nezaloží.

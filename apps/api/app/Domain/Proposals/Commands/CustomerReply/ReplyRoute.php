@@ -4,12 +4,12 @@ namespace App\Domain\Proposals\Commands\CustomerReply;
 
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -185,16 +185,15 @@ final readonly class ReplyRoute
     }
 
     /**
-     * Je zakázka zprávy ({@see self::jobId()}) jistá? Řekl ji záznam, nebo ji karta jmenovala a schválil ji člen; dohoda, která
-     * kartu schválila za něj, navrženou zakázku nepotvrdí.
+     * Je zakázka zprávy ({@see self::jobId()}) jistá ({@see JobKnownBy})?
      *
      * @param  array<string, mixed>  $input  vstup příkazu
      */
     public static function jobConfirmed(array $input, ?Consent $consent): bool
     {
-        $by = is_array($input['reply'] ?? null) ? $input['reply'][OwnTextReply::JOB_CONFIRMED] ?? null : null;
+        $by = is_array($input['reply'] ?? null) ? $input['reply'][JobKnownBy::FIELD] ?? null : null;
 
-        return $by === OwnTextReply::BY_RECORD || ($by === OwnTextReply::ON_CARD && $consent !== null && $consent !== Consent::Agreement);
+        return is_string($by) && JobKnownBy::tryFrom($by)?->certain($consent) === true;
     }
 
     /** @param  array<string, mixed>  $input */

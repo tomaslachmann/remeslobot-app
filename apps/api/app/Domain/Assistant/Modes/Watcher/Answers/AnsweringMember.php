@@ -83,7 +83,7 @@ final readonly class AnsweringMember
     {
         return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): ?string {
             $jobs = array_values(array_unique(array_map(
-                fn (Proposal $card): ?string => $card->subject_type === JobSubject::NAME ? $card->subject_id : $this->origins->jobOf((string) $card->turn_id),
+                fn (Proposal $card): ?string => self::ownJob($card) ?? $this->origins->jobOf((string) $card->turn_id),
                 $this->answeredIn($turn, $roomId),
             )));
 
@@ -124,11 +124,17 @@ final readonly class AnsweringMember
         return is_string($owner) && strtolower($owner) === strtolower(PersonMerge::currentId($personId));
     }
 
+    private static function ownJob(Proposal $card): ?string
+    {
+        return $card->subject_type === JobSubject::NAME ? strtolower($card->subject_id) : null;
+    }
+
     /** Karta nad zakázkou `$jobId`, nebo nad místností jejího zákazníka (zákazník bez místnosti ji nemá). */
     private function concernsJob(Proposal $card, string $jobId): bool
     {
-        if ($card->subject_type === JobSubject::NAME) {
-            return strtolower($card->subject_id) === $jobId;
+        $own = self::ownJob($card);
+        if ($own !== null) {
+            return $own === $jobId;
         }
         $room = $this->subjects->get(JobSubject::NAME)->roomIds([$jobId])[$jobId] ?? null;
 

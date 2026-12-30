@@ -35,6 +35,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
@@ -193,8 +194,7 @@ final readonly class CustomerCard
      * S dokumentem `$paper` (#2288) karta nese i jeho verzi, pod textem místo na odkaz do portálu a kanál dokumentu ({@see PaperAttachment::$channel}); věta ho
      * slovy řekne, jen když si o něj řeklo volání, kam zpráva jde, je z adresy vidět vždy.
      *
-     * `$jobId` je zakázka, o které zpráva mluví ({@see OwnTextReply::jobId()}, #137), `$jobConfirmed` čím je jistá
-     * ({@see OwnTextReply::JOB_CONFIRMED}).
+     * `$jobId` je zakázka, o které zpráva mluví ({@see OwnTextReply::jobId()}, #137), `$knownBy` čím je jistá.
      *
      * Zprávu proti vlastní dohodě řemeslníka `$ban` ({@see LiftableBan}) jeho „ano“ pustí jen jednou
      * a jen proti dohodám, které karta řekla (`released` a `released_rules` obsahu {@see OwnTextReply}). Nezná-li aplikace rod příjemce (starší záznam), věta ho nejmenuje a rod se doplní na příště.
@@ -205,14 +205,14 @@ final readonly class CustomerCard
      *
      * @param  list<array<string, mixed>>  $claims
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, ?LiftableBan $ban = null, string $note = '', ?string $jobConfirmed = null): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, ?LiftableBan $ban = null, string $note = '', ?JobKnownBy $knownBy = null): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
         $claims = [...$claims, ...($paper?->attached()->reply()['claims'] ?? [])];
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId, ...($jobConfirmed === null ? [] : [OwnTextReply::JOB_CONFIRMED => $jobConfirmed])]), ...($ban === null ? [] : ['released' => true, OwnTextReply::RELEASED_RULES => $ban->versions()])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId, ...($knownBy === null ? [] : [JobKnownBy::FIELD => $knownBy->value])]), ...($ban === null ? [] : ['released' => true, 'released_rules' => $ban->versions()])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
         [$recipientId, $recipient, $person] = $this->addressee($run->turn, $room, $personId, $command);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),

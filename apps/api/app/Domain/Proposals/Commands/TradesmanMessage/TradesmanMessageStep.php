@@ -17,6 +17,7 @@ use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 
 /**
@@ -134,6 +135,6 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
      */
     private static function reply(array $input, ?string $jobId = null): array
     {
-        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null, ...($jobId === null ? [] : ['job_id' => $jobId, OwnTextReply::JOB_CONFIRMED => OwnTextReply::BY_RECORD])], null, OwnTextReply::NAME)->input;
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null, ...($jobId === null ? [] : ['job_id' => $jobId, JobKnownBy::FIELD => JobKnownBy::Record->value])], null, OwnTextReply::NAME)->input;
     }
 }

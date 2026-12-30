@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -62,13 +63,6 @@ final readonly class OwnTextReply implements GrantedContent, LiftsBans, OffersAu
     /** ID verzí zákazů, které karta řekla a „ano“ je pustí; s polem `released`, podle kterého aplikace popíše tlačítka. */
     public const string RELEASED_RULES = 'released_rules';
 
-    /** Čím je zakázka textu jistá ({@see ReplyRoute::jobConfirmed()}): záznamem, nebo tím, že ji karta jmenuje. Bez pole ji jen navrhla Bára. */
-    public const string JOB_CONFIRMED = 'job_confirmed';
-
-    public const string BY_RECORD = 'record';
-
-    public const string ON_CARD = 'card';
-
     public function name(): string
     {
         return self::NAME;
@@ -76,7 +70,7 @@ final readonly class OwnTextReply implements GrantedContent, LiftsBans, OffersAu
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', self::JOB_CONFIRMED, 'released', self::RELEASED_RULES], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', JobKnownBy::FIELD, 'released', self::RELEASED_RULES], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
@@ -84,8 +78,8 @@ final readonly class OwnTextReply implements GrantedContent, LiftsBans, OffersAu
         if (array_key_exists('job_id', $reply)) {
             PayloadFields::id($reply, 'job_id', 'invalid_payload');
         }
-        if (array_key_exists(self::JOB_CONFIRMED, $reply)) {
-            PayloadFields::oneOf($reply, self::JOB_CONFIRMED, [self::BY_RECORD, self::ON_CARD], 'invalid_payload');
+        if (array_key_exists(JobKnownBy::FIELD, $reply)) {
+            PayloadFields::oneOf($reply, JobKnownBy::FIELD, array_column(JobKnownBy::cases(), 'value'), 'invalid_payload');
         }
         if (array_key_exists('released', $reply) && $reply['released'] !== true) {
             throw new Rejection('invalid_payload', 'Puštění dohody je buď `true`, nebo v odpovědi není.');

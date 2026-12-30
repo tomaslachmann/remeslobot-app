@@ -8,7 +8,6 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rules\Authorization\Decision;
 use App\Support\Registry\Named;
@@ -76,7 +75,7 @@ interface CustomerWriting extends Named
     public function openingInContext(): bool;
 
     /**
-     * Potřebuje zpráva příjemci `$target`, o které dohody rozhodly `$decision` ({@see OwnTextAgreement::of()}), souhlas řemeslníka? Pak z textu, který projde kontrolou
+     * Potřebuje zpráva příjemci `$target`, o které dohody rozhodly `$decision`, souhlas řemeslníka? Pak z textu, který projde kontrolou
      * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
      * a před kontrolou: zákaz zadaný během ní zprávu zastaví v odchozích zprávách a karta z ní nevznikne.
      *

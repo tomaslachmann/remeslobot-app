@@ -45,8 +45,8 @@ use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Company\Company;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -267,8 +267,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             );
         }
         $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id'], $ban, CompanyContext::run($run->turn->companyId, fn (): string => OwnTextCardNote::of($message['target'], $decision, $ban)), match (true) {
-            ! $message['target']['job_proposed'] => OwnTextReply::BY_RECORD,
-            OwnTextCardNote::named($message['target'], $decision) !== null => OwnTextReply::ON_CARD,
+            ! $message['target']['job_proposed'] => JobKnownBy::Record,
+            OwnTextCardNote::named($message['target'], $decision) !== null => JobKnownBy::Card,
             default => null,
         });
         // O kartě s dokumentem smí rozhodnout dohoda o dokumentech, jen když souhlas nepotřebuje už zpráva sama a PDF je hotové.

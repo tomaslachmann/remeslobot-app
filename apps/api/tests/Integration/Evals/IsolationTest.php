@@ -7,6 +7,8 @@ use App\Domain\Geocoding\Drivers\GooglePlaces\GooglePlacesGeocoding;
 use App\Domain\Geocoding\Geocoding;
 use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Rooms\Channels\Transports;
+use App\Support\Time\HolidayCalendar;
+use App\Support\Time\NoHolidays;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -60,6 +62,14 @@ it('po dobu sady nejde na Google žádný požadavek, ani s ovladačem Google Pl
         ->and($during[1])->toBe(GeocodingStatus::Unavailable)
         ->and($during[2])->toBe(GeocodingStatus::Unavailable);
     Http::assertSentCount(1);
+});
+
+it('po dobu sady nejsou svátky, potom platí zase kalendář aplikace, i po pádu sady', function () {
+    $calendar = app(HolidayCalendar::class);
+
+    expect(app(Isolation::class)->during(fn () => app(HolidayCalendar::class)))->toBeInstanceOf(NoHolidays::class)
+        ->and(fn () => app(Isolation::class)->during(fn () => throw new RuntimeException('Sada spadla.')))->toThrow(RuntimeException::class)
+        ->and(app(HolidayCalendar::class))->toBe($calendar);
 });
 
 it('falešný geocoding sady nesdílí nic s fake ovladačem testů', function () {

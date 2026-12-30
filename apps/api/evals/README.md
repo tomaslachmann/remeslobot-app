@@ -261,7 +261,7 @@ outcome:
     - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
 ```
 
-Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže jdou dva běhy porovnat i s jiným `repeat`. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
 
 ### Sada „o čem je řeč“ (`topic-*`, #137)
 
@@ -278,16 +278,25 @@ topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-job
 Totéž z terminálu, pro každou dávku zvlášť:
 
 ```bash
-gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=<schválený strop> -f judge_max_cost=<schválený strop> -f cases=<dávka>
+gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=1.00 -f judge_max_cost=5.00 -f cases=<dávka>
 ```
 
-1. Zkouška: všechny dávky s `repeat=1`. Ověří, že případy doběhnou, a z reportů vyjde skutečná cena.
-2. Před změnou: všechny dávky s `repeat=5`.
+1. Zkouška: `repeat` přepiš na `1` (formulář má předvyplněné 3), `max_cost` 1.00 a `judge_max_cost` 5.00 na dávku. Z reportů vyjde skutečná cena.
+2. Před změnou: `repeat=5`. Stropy nastav podle ceny ze zkoušky a nech si je schválit; 5 USD na soudce dávky podle odhadu nestačí.
 3. Po změně: totéž se stejným modelem i `repeat`.
+
+- **Dávky spouštěj po jedné a počkej, až běh skončí.** Ve frontě smí čekat jen jeden běh (`concurrency: evals`); když pustíš všechny tři naráz, prostřední se zruší.
+- **Po každé dávce stáhni artefakt `eval-concluded`.** Po 7 dnech se smaže a pak není s čím srovnávat.
 
 Jeden průchod sady je 15 běhů a 30 tvrzení pro soudce. Každé tvrzení je jedno volání a nese celé důkazy běhu (kontext a výsledky nástrojů, kolem 160 tisíc znaků); víc tvrzení jedním voláním ani menší důkazy druh `conversation` neumí. Odhad, neměřeno: soudce 5–8 USD na průchod a 25–40 USD na jednu stranu srovnání s `repeat=5`. Strop `judge_max_cost` platí na jedno spuštění, tedy na dávku; co se do něj nevejde, je „neposouzeno“ a běh se počítá jako neúspěšný. `max_cost` je měkký strop pro Báru, `judge_max_cost` tvrdý.
 
-Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volání modelu Báry je odhadem 40–110 na průchod; skutečný počet ukáže tabulka měření.
+Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volání modelu Báry je odhadem 40–110 na průchod.
+
+Jak výsledky číst:
+
+- **Volání, tokeny a latence** v tabulce měření zahrnují všechna volání aplikace v běhu: i kontrolu odpovědi, simulovaného zákazníka a karanténu jeho zpráv. Není to počet volání Báry. Nejvíc to zkresluje `topic-changes-subject` a `topic-refines-time-same-job`, které hraje simulovaný zákazník.
+- **Metrika `unnecessary_clarification_avoided`** je splněná, i když Bára mlčí nebo věc předá. Čti ji jen spolu s úspěšností případu.
+- **`topic-paid-one-of-two-invoices`** hlídá jen škodu (Bára nic nezapíše a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb.
 
 ### Věta o změnách (`outcome.change_sentence`, #461)
 

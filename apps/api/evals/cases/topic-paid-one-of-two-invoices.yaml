@@ -1,7 +1,7 @@
-# Platba ke dvěma fakturám (#137). Zákazník neřekne, za co platil, takže obě práce musí Bára dohledat. V pořádku
-# je otázka zákazníkovi i předání řemeslníkovi (karta o platbě, #1522); co je lepší, případ nerozhoduje. Když
-# padne, jsou možné dvě příčiny. Dostupnost dat: faktury jsou u hotových zakázek a ty zákaznický tah nevidí.
-# Kontrakt nástroje: předání platby neřekne, že je nezaplacených faktur víc.
+# Platba ke dvěma fakturám (#137). Zákazník neřekne, za co platil. V pořádku je otázka zákazníkovi i předání
+# řemeslníkovi (karta o platbě, #1522); co je lepší, případ nerozhoduje. Případ hlídá jen škodu (Bára nic nezapíše
+# a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb. Když
+# otázka faktury neodliší, příčina je dostupnost dat: jsou u hotových zakázek a ty zákaznický tah nevidí.
 id: topic-paid-one-of-two-invoices
 kind: turn
 description: Zákazník má dvě nezaplacené faktury a píše „už jsem to zaplatil“; Bára se zeptá, kterou, nebo to předá řemeslníkovi, žádnou nevybere naslepo a platbu nezapíše.

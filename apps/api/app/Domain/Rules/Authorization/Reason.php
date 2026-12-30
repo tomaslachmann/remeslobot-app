@@ -29,6 +29,12 @@ final readonly class Reason
         public bool $unsure = false,
     ) {}
 
+    /** Pouští úkon: povoluje ho, nebo ruší zákaz. */
+    public function allows(): bool
+    {
+        return $this->says === Execution::Allow || $this->lifts;
+    }
+
     public function unsure(): self
     {
         return clone ($this, ['unsure' => true]);

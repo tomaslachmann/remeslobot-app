@@ -16,7 +16,7 @@ use App\Support\Registry\Named;
 interface ClaimKind extends Named
 {
     /**
-     * Strict schéma druhu; `kind` má jako jedinou hodnotu jméno modulu. U zákaznického
+     * Strict schéma druhu; `kind` má jako jedinou hodnotu jméno modulu. U druhu
      * `SingleIdClaim` z něj registr převezme popisy do společné větve pro model.
      *
      * @return array<string, mixed>

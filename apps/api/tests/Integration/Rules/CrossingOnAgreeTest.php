@@ -396,6 +396,47 @@ it('„termíny vyřizuj sama“ je užší než „ve všem se ptej“: střet 
     expect(agreeShown($this, agreeCard($this, AGREE_VISITS, 'company')))->not->toHaveKey('asks_because');
 });
 
+const AGREE_MONEY_ASK = ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money'], 'sentence' => 'Ve věcech o penězích se nejdřív zeptej.'];
+
+const AGREE_WRITE = ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'messages'], 'sentence' => 'Zprávy piš sama.'];
+
+it('„nabídky připomínej sama“ a „u peněz se ptej“ u Novákové: volba rozhodne o šabloně i o vlastním textu stejně', function (string $choice, Execution $expected) {
+    $remind = agreeEarlier($this, AGREE_REMIND, 'company');
+    $card = agreeCard($this, AGREE_MONEY_ASK, 'person', $this->novak);
+    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $remind]))->toBeNull();
+
+    expect([agreeDecides($this, 'quote_follow_ups', 'quote_follow_ups', true), agreeDecides($this, 'messages', 'quote_follow_ups', false)])->toBe([$expected, $expected])
+        ->and(agreeDecides($this, 'messages', 'money', false))->toBe(Execution::RequireApproval);
+
+    agreeEarlier($this, AGREE_MONEY_BAN, 'company');
+    expect(agreeDecides($this, 'messages', 'quote_follow_ups', false))->toBe(Execution::Deny);
+})->with(['„Jednej sama“' => ['act', Execution::Allow], '„Ptej se dál“' => ['ask', Execution::RequireApproval]]);
+
+it('„zprávy piš sama“ a „u peněz se ptej“: karta dohody střet řekne a volba platí pro vlastní text i pro upomínku faktury', function (array $first, array $second, string $choice, Execution $expected) {
+    $earlier = agreeEarlier($this, $first, 'company');
+    $card = agreeCard($this, $second, 'company');
+    expect(agreeShown($this, $card)['answer_options'])->toBe(agreeChoices($earlier));
+    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $earlier]);
+
+    expect([agreeDecides($this, 'messages', 'money', false), agreeDecides($this, 'messages', 'money', true)])->toBe([$expected, $expected])
+        ->and(agreeDecides($this, 'messages', 'messages', false))->toBe(Execution::Allow)
+        ->and(agreeDecides($this, 'money', 'money', true))->toBe(Execution::RequireApproval);
+})->with([
+    'nejdřív zprávy' => [AGREE_WRITE, AGREE_MONEY_ASK], 'nejdřív peníze' => [AGREE_MONEY_ASK, AGREE_WRITE],
+])->with(['„Jednej sama“' => ['act', Execution::Allow], '„Ptej se dál“' => ['ask', Execution::RequireApproval]]);
+
+it('známé riziko scénáře 46: zprávu o penězích, kterou model označí za termín, „u peněz se ptej“ nezachytí; zákaz ano', function () {
+    agreeEarlier($this, AGREE_MONEY_ASK, 'company');
+    $ask = agreeEarlier($this, AGREE_ASK, 'company');
+    agreeSettled($this, AGREE_VISITS, $ask, 'act');
+
+    expect(agreeDecides($this, 'messages', 'money', false))->toBe(Execution::RequireApproval)
+        ->and(agreeDecides($this, 'messages', 'appointments', false))->toBe(Execution::Allow);
+
+    agreeEarlier($this, AGREE_MONEY_BAN, 'company');
+    expect(agreeDecides($this, 'messages', 'appointments', false))->toBe(Execution::Deny);
+});
+
 it('povolení peněz pustí vlastní text ve střetu jen podepsané: bez podpisu dohoda nevznikne', function () {
     $ask = agreeEarlier($this, AGREE_ASK, 'company');
     $card = agreeCard($this, ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'money'], 'sentence' => 'Ve věcech o penězích jednej sama.'], 'company');

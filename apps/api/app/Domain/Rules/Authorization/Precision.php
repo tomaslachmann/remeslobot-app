@@ -20,8 +20,10 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  *   28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“).
  *   Řekl-li řemeslník u střetu té dvojice „jednej sama“ ({@see RuleInEffect::settledWith()}), platí ta, která povoluje.
  *   Jiné dohody, i když se kříží stejně, tím nepadají.
- * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}, {@see self::vouched()}), se s jistými neskládá a nestřetává. Mezi sebou se
- *   takové dohody přebíjejí stejně, jen jejich zákaz se nepřebije nikdy („Téma od modelu drží každý zákaz“).
+ * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}, {@see self::vouched()}), se s jistými neskládá. Mezi sebou se
+ *   takové dohody přebíjejí stejně, jen jejich zákaz se nepřebije nikdy („Téma od modelu drží každý zákaz“). Nejisté
+ *   „zeptej se“ pustí jisté povolení, u jehož střetu s ním řemeslník řekl „jednej sama“; dokud to neřekl, karta zprávy
+ *   střet jmenuje ({@see self::crossesByTopic()}, #2470).
  * - Neskládá se nic u cíle, který povolení získat nemůže nebo je jen možný (hranice zákazníka, invariant 2).
  */
 final readonly class Precision
@@ -73,13 +75,15 @@ final readonly class Precision
         $sure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && ! $reason->unsure));
         $unsure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && $reason->unsure));
         $standing = array_values(array_filter($sure, fn (Reason $reason): bool => ! $this->beaten($reason, $sure)));
+        $released = array_values(array_filter($unsure, fn (Reason $reason): bool => $reason->says !== Execution::Deny
+            && ($this->beaten($reason, $unsure) || array_any(self::rivals($reason, $standing), fn (Reason $rival): bool => $rival->rule->settledWith($reason->rule) && self::opposed($rival, $reason) && $this->beats($rival, $reason)))));
+        $live = [...$standing, ...array_filter($unsure, fn (Reason $reason): bool => ! in_array($reason, $released, true))];
         $clashing = array_values(array_filter($standing, fn (Reason $reason): bool => array_any(self::rivals($reason, $standing), fn (Reason $rival): bool => self::opposed($rival, $reason))));
 
         return array_map(fn (Reason $reason): Reason => match (true) {
             ! $settled($reason) => $reason,
-            $reason->unsure => $reason->says !== Execution::Deny && $this->beaten($reason, $unsure) ? $reason->overruled() : $reason,
-            ! in_array($reason, $standing, true) => $reason->overruled(),
-            in_array($reason, $clashing, true) => $reason->conflicting(),
+            ! in_array($reason, $live, true) => $reason->overruled(),
+            in_array($reason, $clashing, true) || array_any(self::rivals($reason, $live), fn (Reason $rival): bool => $this->crossesByTopic($reason, $rival)) => $reason->conflicting(),
             default => $reason,
         }, $reasons);
     }
@@ -134,7 +138,9 @@ final readonly class Precision
     /**
      * Smí nejisté povolení (téma určil model) úkon pustit? Jen když ho drží samá „zeptej se“ a řemeslník u každého z nich
      * ve střetu s tímhle povolením řekl „jednej sama“ (scénář 46; zakladatel 30. 12. 2026: „Ano, ať píše sama
-     * (Recommended)“). Zákaz ani „zeptej se“, o kterém takhle nerozhodl, odhad tématu neuvolní.
+     * (Recommended)“). Zákaz odhad tématu neuvolní nikdy. „Zeptej se“, o kterém
+     * takhle nerozhodl, drží, jen když o zprávě mluví: „u peněz se ptej“ nezachytí zprávu o penězích, kterou model označil
+     * za termín. To riziko rozhodnutí přijímá.
      *
      * @param  list<Reason>  $reasons
      */
@@ -150,13 +156,25 @@ final readonly class Precision
     private function beats(Reason $one, Reason $other): bool
     {
         return $this->within($one, $other)
-            || ($one->rule->settledWith($other->rule) && ($one->says === Execution::Allow || $one->lifts) && ! $this->within($other, $one));
+            || ($one->rule->settledWith($other->rule) && $one->allows() && ! $this->within($other, $one));
     }
 
     /** Říkají dohody opak a žádná není uvnitř druhé? */
     public function crosses(Reason $one, Reason $other): bool
     {
         return self::opposed($one, $other) && ! $this->within($one, $other) && ! $this->within($other, $one);
+    }
+
+    /**
+     * Kříží se povolení se „zeptej se“ tak, že aspoň o jednom z nich rozhodlo téma, které určil model? Provedení to nemění
+     * (Bára se ptá i tak), jen to karta zprávy řekne. Výchozí povolení firmy ne: řemeslník ho neřekl, takže si neodporuje.
+     */
+    private function crossesByTopic(Reason $one, Reason $other): bool
+    {
+        [$allows, $asks] = $one->allows() ? [$one, $other] : [$other, $one];
+
+        return ($one->unsure || $other->unsure) && $allows->says === Execution::Allow && $asks->says === Execution::RequireApproval
+            && $allows->rule->isSpoken() && $this->crosses($allows, $asks);
     }
 
     /** Je `$one` zákaz a `$other` povolení, které řemeslník řekl? */

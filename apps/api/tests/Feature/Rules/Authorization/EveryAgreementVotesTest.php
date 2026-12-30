@@ -114,6 +114,23 @@ it('o střetu dvou dohod mluví rozhodnutí, jen když se Bára ptá; zákaz odj
         ->and($decide()->crossing())->toBeNull();
 });
 
+it('„u peněz se ptej“ u Nováka je přesnější než firemní „ve všem jednej sama“: vlastní text o penězích drží beze střetu', function () {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);
+    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'ask', 'topic' => 'money']);
+    $decision = Rules::decide($this->company, Rules::initiatedMessage('messages', 'money', false, $this->novak));
+
+    expect($decision->execution)->toBe(Execution::RequireApproval)->and($decision->crossing())->toBeNull();
+});
+
+it('střet dvou dohod jmenuje vždycky povolení a to, co ho drží, ne zákaz a „zeptej se“', function () {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'quote_follow_ups']);
+    Rules::written($this->company, 'never_initiate', 'role', 'customer', ['forbids' => true, 'topic' => 'money']);
+    Rules::written($this->company, 'autonomy', 'group', 'new', ['level' => 'ask']);
+    $crossing = Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak))->crossing() ?? [];
+
+    expect(array_map(fn (Reason $reason): ?string => $reason->rule->scopeType, $crossing))->toBe(['role', 'company']);
+});
+
 it('„sama nepiš“ u člověka není širší než firemní „zprávy piš sama“: zakáže zprávu, neptá se', function () {
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'messages']);
     Rules::written($this->company, 'never_initiate', 'person', $this->novak, ['forbids' => true]);

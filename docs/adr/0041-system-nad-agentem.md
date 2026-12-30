@@ -183,7 +183,7 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Za koho příjemce firmě píše (kontaktní osoba zákazníka), dostane kontrola jako fakt v podkladu `recipient` (`writes_for`), ne jako pokyn „neověřuj“ (#2311). Příjemce dostane i kontrola odpovědi v rozhovoru a zprávy z myšlení, kdykoli podklady nesou slova řemeslníka z karet: jedna jeho věta může rozhodnout o víc zákaznících (#1819).
 - Jeho slova kontroluje jedna kontrola (`initiated_message_check`) pro zprávu i nástroje termínů (#2168).
 - Oporu z jeho slov dodá kontrole server z okna rozhovoru, které dostal tah, i dřívější zprávy (rozhodnutí 17. 12.); model žádná id neposílá (#2254).
-- Zatím neuděláno (#2064): čas ve `write_customer` se povede jako údaj, který vypíše kód.
+- Den a hodina ve `write_customer` jsou údaj (`times`), větu z nich vypisuje kód (#2440). Tvrzení `tradesman_said` jako druh tvrzení zaniklo: zůstal jen podklad kontroly téhož jména, který skládá server.
 
 **Dodatek (#2380, 25. 12. 2026): odpověď řemeslníka, kterou kontrola zastaví, jde k němu na kartu.** Rozhodnutí zakladatele 24. 12. 2026, doslova: „Zpráva jde ke mně na kartu (Doporučeno)“. Mění větu „odpovědí zákazníkovi platí dál“ v dodatku #2064 pro navazující tah: když v něm odpověď neprojde kontrolou ani podruhé, nevznikne nové předání „odpověz sám“ k věci, kterou už rozhodl, ale karta se zněním a s místy, kterými si kontrola není jistá, stejná jako u zprávy z rozhovoru s ním (#2311). Jeho ano pošle přesně to znění, odmítnutí ho neodešle. Další pokus po prvním nálezu zůstává. V běžném tahu zákazníka platí předání dál.
 

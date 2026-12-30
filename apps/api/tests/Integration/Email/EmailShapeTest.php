@@ -292,9 +292,9 @@ it('první zpráva řemeslníka do e-mailové místnosti: tělo nese podpis „j
     People::run($a, new AddPersonIdentifier($personId, 'email', 'jana.novakova@example.cz'));
     $room = (string) CompanyActions::run($a, new OpenPersonRoom($personId))->data['room_id'];
 
-    // Podpis vzniká při psaní textu (#1975), při odeslání se nepřidává nic.
-    $text = CompanyContext::run($a->id, fn () => app(FirstContact::class)->signed($room, $userId, 'Dobrý den, ozývám se.'));
-    CompanyContext::run($a->id, fn () => app(TradesmanMessages::class)->write(Actor::tradesman($a->id, $userId), $room, $text, 'email', 'key-'.Str::uuid7()));
+    // Podpis vloží do textu aplikace při psaní (#1975), při odeslání se nepřidává nic.
+    $signOff = CompanyContext::run($a->id, fn () => app(FirstContact::class)->signOff($room, $userId));
+    CompanyContext::run($a->id, fn () => app(TradesmanMessages::class)->write(Actor::tradesman($a->id, $userId), $room, "Dobrý den, ozývám se.\n\n{$signOff}", 'email', 'key-'.Str::uuid7()));
     Outbound::dispatch('2026-11-03 10:30');
     $sent = app(FakeEmailSender::class)->sent();
 

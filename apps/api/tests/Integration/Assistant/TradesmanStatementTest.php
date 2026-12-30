@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -13,13 +12,9 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Outgoing\OutgoingText;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
+use App\Domain\Assistant\Tools\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -30,7 +25,6 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use App\Support\Tenancy\UserContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +38,6 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Companies;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -54,7 +47,7 @@ use Tests\Support\Rooms;
 /*
  * Zpráva zákazníkovi z nástroje termínu na pokyn řemeslníka stojí na jeho zprávách a kontrolní volání ji porovná s tím,
  * co řekl (#181, návrh §2.2 V2). Slova dodá server, model žádná id neposílá (#2064 D2); jedna zpráva je opora podle
- * `TradesmanSaidClaim::support()`. Vozidlem je zrušení termínu (`cancel_appointment`); výběr zpráv hlídá
+ * `TradesmanStatement`. Vozidlem je zrušení termínu (`cancel_appointment`); výběr zpráv hlídá
  * `WriteCustomerTradesmanSaidTest`. Šev tahu řemeslníka s falešným modelem: co kontrola najde, kartu nezaloží; zákazník
  * dostane jen schválený text a jeho pokyn nikdy; opora je jen zpráva řemeslníka v jeho rozhovoru a jeho firmě. Kvalitu
  * kontroly na skutečném modelu měří eval (TODO(#746)).
@@ -99,12 +92,6 @@ function saidDrain(): void
 function saidCall(string $text = SAID_TEXT, string $id = 'call_cancel', string $said = 'zruš'): Reply
 {
     return Reply::withToolCall(CancelAppointmentTool::NAME, ['said' => $said, 'appointment_id' => test()->agreedId, 'text' => $text], id: $id);
-}
-
-/** Opora zprávy `$id` v rozhovoru řemeslníka scény. @return array<string, mixed>|null */
-function saidSupport(Appointments $scene, string $id): ?array
-{
-    return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => app(TradesmanSaidClaim::class)->support(['conversation_entry_id' => $id], new ScriptContent([], [], [], [], []))));
 }
 
 /** Zpráva `$text` s časem rušeného termínu, jak odejde zákazníkovi. */
@@ -192,34 +179,6 @@ it('co řemeslník neřekl, kontrola zastaví: karta nevznikne a model dostane n
         ->and(saidOutbound($this->scene))->toBe([]);
 });
 
-it('hranice: oporou je jen zpráva řemeslníka v jeho rozhovoru a firmě; cizí i podvržené ID dopadne stejně', function (Closure $entryOf) {
-    expect(saidSupport($this->scene, $entryOf($this->scene)))->toBeNull();
-})->with([
-    'zpráva řemeslníka jiné firmy' => [function (Appointments $scene): string {
-        $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
-        $id = (string) Str::uuid7();
-        Conversations::append($other->tradesman(), $other->workerId, 'text_user', ['text' => SAID_INSTRUCTION], entryId: $id);
-
-        return $id;
-    }],
-    'zpráva kolegy z téže firmy' => [function (Appointments $scene): string {
-        $colleague = Companies::user();
-        Companies::addMember($scene->company, $colleague);
-        $id = (string) Str::uuid7();
-        Conversations::append(Actor::tradesman($scene->company->id, $colleague->id), $colleague->id, 'text_user', ['text' => SAID_INSTRUCTION], entryId: $id);
-
-        return $id;
-    }],
-    'odpověď Báry v jeho rozhovoru' => [function (Appointments $scene): string {
-        $id = (string) Str::uuid7();
-        Conversations::append(Actor::system($scene->company->id), $scene->workerId, 'text_assistant', ['text' => 'Přijdeš v úterý v devět.'], entryId: $id);
-
-        return $id;
-    }],
-    'ID, které neexistuje' => [fn (): string => (string) Str::uuid7()],
-    'ID, které není UUID' => [fn (): string => 'entry-1'],
-]);
-
 it('co řekl v dřívějším tahu, platí: kontrola dostane obě jeho zprávy v pořadí i s Bářinou otázkou a karta vznikne', function () {
     TradesmanTurns::ask($this->scene, 'Novákovi ve středu nestihnu.', [Reply::withText('Mám mu termín zrušit?')]);
 
@@ -284,36 +243,16 @@ it('#1733 formální chyba pokus na nález neubírá: po ní dva nálezy a platn
         ->and(saidCards($this->scene))->toHaveCount(1);
 });
 
-it('strany: tvrzení nemá ve schématu nástroj termínu ani odpověď zákazníkovi a bez rozhovoru tahu oporu nemá', function () {
+it('opora z jeho slov není tvrzení modelu: nenabízí ji nástroj termínu ani odpověď zákazníkovi a poslané tvrzení druh nemá', function () {
     $tools = app(TurnTools::class);
-    $kinds = app(ClaimKinds::class);
-    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => SAID_INSTRUCTION]);
-    $claim = ['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => TradesmanTurns::lastSaid($this->scene)];
-    $support = fn () => $kinds->onSide(TradesmanSaidClaim::NAME, tradesman: true)?->support($claim, new ScriptContent([], [], [], [], []));
-
-    expect($tools->get(CancelAppointmentTool::NAME)->definition()->parametersSchema)->not->toContain(TradesmanSaidClaim::NAME)->not->toContain('claims')
-        ->and($tools->get(ReplyCustomerTool::NAME)->definition()->parametersSchema)->not->toContain(TradesmanSaidClaim::NAME)
-        ->and($kinds->onSide(TradesmanSaidClaim::NAME, tradesman: false))->toBeNull()
-        ->and(array_map(fn (ClaimKind $kind) => $kind->name(), $kinds->side(tradesman: true)))->toBe(['tradesman_said'])
-        // Každý nový druh musí mít vědomě určenou stranu. Rozhoduje jméno v kontraktu nástroje.
-        ->and(array_map(fn (ClaimKind $kind) => $kind->name(), $kinds->side(tradesman: false)))->toEqualCanonicalizing([
-            'info', 'public_profile', 'price', 'slot', 'free_window', 'appointment', 'accepted_time',
-            'quote', 'quote_acceptance_link', 'invoice', 'invoice_lines', 'dated_topic', 'handoff',
-            'relayed_terms', 'relayed_discount', 'corrects_message', 'agreement',
-        ])
-        // Tah zákazníka běží bez rozhovoru řemeslníka: opora není ani u jeho skutečné zprávy.
-        ->and(CompanyContext::run($this->scene->company->id, $support))->toBeNull()
-        ->and(array_diff_key(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, $support)) ?? [], ['at' => true]))->toBe(['said' => SAID_INSTRUCTION]);
-});
-
-it('odpověď zákazníkovi tvrzení řemeslníka nezná ani za schématem: v tahu místnosti nemá druh ani oporu', function () {
-    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => SAID_INSTRUCTION]);
     $turn = app(TurnJournal::class)->start($this->scene->company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $this->room, null, $this->roomMessage, 'test')
         ?? throw new LogicException('Tah místnosti nevznikl.');
-    $claims = TradesmanTurns::saidClaims($this->scene);
-    $call = new ToolCall('call_reply', ReplyCustomerTool::NAME, json_encode(['text' => 'Přijdeme v úterý v devět.', 'claims' => $claims], JSON_THROW_ON_ERROR));
+    $claim = ['kind' => ClaimCheck::TRADESMAN_SAID, 'id' => (string) Str::uuid7()];
+    $call = new ToolCall('call_reply', ReplyCustomerTool::NAME, json_encode(['text' => 'Přijdeme v úterý v devět.', 'claims' => [$claim]], JSON_THROW_ON_ERROR));
 
-    expect(app(ReplyClaims::class)->of($call, $turn)[1])->toBe([['claim' => $claims[0], 'kind' => null, 'support' => null]]);
+    expect($tools->get(CancelAppointmentTool::NAME)->definition()->parametersSchema)->not->toContain(ClaimCheck::TRADESMAN_SAID)->not->toContain('claims')
+        ->and($tools->get(ReplyCustomerTool::NAME)->definition()->parametersSchema)->not->toContain(ClaimCheck::TRADESMAN_SAID)
+        ->and(app(ReplyClaims::class)->of($call, $turn)[1])->toBe([['claim' => $claim, 'kind' => null, 'support' => null]]);
 });
 
 it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ něco znamená', function () {
@@ -363,7 +302,7 @@ it('výsledek karty, kterou vyřídil kolega, v rozhovoru někoho jiného není 
 
     expect($outcomes)->toHaveCount(1)
         ->and($outcomes[0])->not->toHaveKeys(['id', 'text'])
-        ->and(saidSupport($this->scene, $outcome))->toBeNull()
+        ->and(TradesmanTurns::statement($this->scene, $outcome))->toBeNull()
         ->and(saidWords($model))->toBe([['said' => SAID_INSTRUCTION]]);
 });
 

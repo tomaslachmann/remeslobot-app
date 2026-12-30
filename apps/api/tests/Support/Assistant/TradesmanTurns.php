@@ -9,11 +9,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanStatement;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CollidingMoves\SpokenAbout\SpokenAbout;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
@@ -156,20 +156,25 @@ final class TradesmanTurns
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => (string) ConversationEntry::query()->where('kind', ProposalOutcomeKind::NAME)->orderByDesc('seq')->value('id')));
     }
 
-    /** ID poslední zprávy řemeslníka scény v jeho rozhovoru: diktát, o který se opře zpráva zákazníkovi (#181). */
+    /** ID poslední zprávy řemeslníka scény v jeho rozhovoru. */
     public static function lastSaid(Appointments $scene): string
     {
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => (string) ConversationEntry::query()->where('kind', 'text_user')->orderByDesc('seq')->value('id')));
     }
 
     /**
-     * Tvrzení `tradesman_said` o poslední zprávě řemeslníka scény (#181). Volá se až v čase volání nástroje, kdy zpráva je.
+     * Výrok řemeslníka ze záznamu `$entryId` v rozhovoru scény, jak ho dostane kontrola zprávy zákazníkovi; `null`, když
+     * záznam jeho slova nenese.
      *
-     * @return list<array{kind: string, conversation_entry_id: string}>
+     * @return array{said: string, question?: string, at: array<string, mixed>}|null
      */
-    public static function saidClaims(Appointments $scene): array
+    public static function statement(Appointments $scene, string $entryId): ?array
     {
-        return [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => self::lastSaid($scene)]];
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($entryId): ?array {
+            $entry = ConversationEntry::query()->findOrFail($entryId);
+
+            return app(TradesmanStatement::class)->of($entry, app(CardAnswers::class)->answers([$entry])[$entry->id] ?? null);
+        }));
     }
 
     /**

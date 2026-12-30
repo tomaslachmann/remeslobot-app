@@ -9,41 +9,24 @@ use Illuminate\Support\Arr;
 use LogicException;
 
 /**
- * Registr druhů tvrzení (pod {@see AssistantServiceProvider::CLAIM_KINDS}). Druhy jsou na dvou stranách: zákazníka
- * (`reply_customer`) a řemeslníka ({@see ForTradesman}); nástroj bere jen druhy své strany.
+ * Registr druhů tvrzení odpovědi zákazníkovi (`reply_customer`, pod {@see AssistantServiceProvider::CLAIM_KINDS}).
  *
  * @extends NamedRegistry<ClaimKind>
  */
 final class ClaimKinds extends NamedRegistry
 {
     /**
-     * Druhy jedné strany: řemeslníka (`$tradesman`), nebo zákazníka.
-     *
-     * @return list<ClaimKind>
-     */
-    public function side(bool $tradesman): array
-    {
-        return array_values(array_filter($this->all(), fn (ClaimKind $kind): bool => $kind instanceof ForTradesman === $tradesman));
-    }
-
-    /** Druh `$name` na straně řemeslníka (`$tradesman`), nebo zákazníka; druh druhé strany tu není. */
-    public function onSide(string $name, bool $tradesman): ?ClaimKind
-    {
-        return array_find($this->side($tradesman), fn (ClaimKind $kind): bool => $kind->name() === $name);
-    }
-
-    /**
-     * Větve strict schématu pro model. Zákaznické druhy se schopností `SingleIdClaim` sdílejí
+     * Větve strict schématu pro model. Druhy se schopností `SingleIdClaim` sdílejí
      * větev `{kind, id}` a každý do popisu `id` přidá pokyny k vlastnímu identifikátoru.
      *
      * @return list<array<string, mixed>>
      */
-    public function customerSchemas(): array
+    public function schemas(): array
     {
         $schemas = [];
         $ids = [];
 
-        foreach ($this->side(tradesman: false) as $kind) {
+        foreach ($this->all() as $kind) {
             $schema = $kind->schema();
             if (! $kind instanceof SingleIdClaim) {
                 $schemas[] = $schema;
@@ -79,7 +62,7 @@ final class ClaimKinds extends NamedRegistry
     public function internalClaim(array $claim): array
     {
         $name = $claim['kind'] ?? null;
-        $kind = is_string($name) && array_key_exists('id', $claim) ? $this->onSide($name, tradesman: false) : null;
+        $kind = is_string($name) && array_key_exists('id', $claim) ? $this->find($name) : null;
         if ($kind instanceof SingleIdClaim) {
             $id = $claim['id'];
             unset($claim['id']);

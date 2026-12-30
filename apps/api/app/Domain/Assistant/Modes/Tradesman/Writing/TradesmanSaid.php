@@ -9,9 +9,8 @@ use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
+use App\Domain\Assistant\Tools\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\People\Person;
@@ -40,7 +39,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * - které záznamy: totéž okno rozhovoru, které dostal tah ({@see ConversationTurnSubject::seenUntil()}: historie před
  *   prvním vstupem a vše po poslední vstup tahu, i odpověď na kartu, která tah nespustila). Co Bára v historii vidí
  *   a smí předat, kontrola dostane; vlastní strop počtu ani stáří tu není;
- * - co z každého: {@see TradesmanSaidClaim::said()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
+ * - co z každého: {@see TradesmanStatement::of()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
  *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není.
  *   Větu, kterou Bára zapsala jako odpověď na kartu, nese se zněním té karty ({@see self::heardOn()}, #1819): bez něj kontrola
  *   dostala jeho „Ano, dej mu těch 10 %.“ jako odpověď na poslední zprávu Báry o něčem jiném (živé přehrání PR #2361);
@@ -65,7 +64,7 @@ final readonly class TradesmanSaid
 
     private const string UNNAMED = 'zákazník beze jména';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types, private MessageRecipient $recipient) {}
+    public function __construct(private HisWordsInTurn $words, private TradesmanStatement $statement, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types, private MessageRecipient $recipient) {}
 
     /**
      * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
@@ -125,7 +124,7 @@ final readonly class TradesmanSaid
     }
 
     /**
-     * Záznamy z `$entries`, které nesou jeho slova, s oporou ({@see TradesmanSaidClaim::said()}) a kartami, na které odpovídal.
+     * Záznamy z `$entries`, které nesou jeho slova, s oporou ({@see TradesmanStatement::of()}) a kartami, na které odpovídal.
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array{0: ConversationEntry, 1: array<string, mixed>, 2: list<Proposal>}>
@@ -139,7 +138,7 @@ final readonly class TradesmanSaid
         $supports = [];
         foreach ($entries as $entry) {
             // Odpověděl-li větou na kartu, odpovídal na její znění, ne na poslední zprávu Báry před svou větou.
-            $support = $this->claim->said($entry, $answers[$entry->id] ?? $this->question($heard[$entry->id] ?? []));
+            $support = $this->statement->of($entry, $answers[$entry->id] ?? $this->question($heard[$entry->id] ?? []));
             if ($support !== null) {
                 $supports[] = [$entry, $support, isset($proposals[$entry->proposal_id ?? '']) ? [$proposals[$entry->proposal_id ?? '']] : $heard[$entry->id] ?? []];
             }

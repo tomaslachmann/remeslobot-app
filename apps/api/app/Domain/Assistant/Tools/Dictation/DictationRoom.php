@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation;
+namespace App\Domain\Assistant\Tools\Dictation;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;

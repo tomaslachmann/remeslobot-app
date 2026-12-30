@@ -152,7 +152,7 @@ final readonly class CardAnswers
      * z rozhovoru a nezapsala ji dohoda, {@see Answer::byAgreement()}, #1613 část C), a jen když jeho uložená slova
      * ({@see Answer::wordsOf()}: vybraná možnost) jsou i to, co karta říká, že odpověděl ({@see SpokenAnswerType::spokenAnswer()}). Text, který zapsal kód (znění výsledku, „Schváleno…“), ani
      * kód možnosti, který karta řekne jinak (karta učení), jeho slova nejsou (#1823). Jinak `null`. Čte ji vstup tahu
-     * (text a `id` pro tvrzení, z textu pak kontrola jeho slov `HisWordsInTurn`) i opora tvrzení `tradesman_said`.
+     * (text a `id`, z textu pak kontrola jeho slov `HisWordsInTurn`) i opora zprávy zákazníkovi (`TradesmanStatement`).
      */
     private function saidOnCard(ConversationEntry $entry, Proposal $proposal, SpokenAnswerType $type): ?string
     {

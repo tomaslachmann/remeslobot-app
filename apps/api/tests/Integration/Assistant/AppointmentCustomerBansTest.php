@@ -174,7 +174,7 @@ function bansSays(mixed $test, Proposal $card, string $said, string $decision): 
     $test->travel(1)->minutes();
     BlindFake::knows($card->id, 'karta z open_proposals; test ji čte z databáze');
     $model = TradesmanTurns::ask($test->scene, $said, [
-        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => $said, 'answer' => ['decision' => $decision]], id: 'call_answer_'.$decision),
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => $said, 'answer' => SendAt::tapped($test->scene->company, $card->id, ['decision' => $decision])], id: 'call_answer_'.$decision),
         Reply::withText('Dobře.'),
     ]);
     HoldTurns::consumers();

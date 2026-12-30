@@ -206,9 +206,7 @@ it('celá cesta: karta řekne střet, „u tohoto zákazníka se příště nept
 });
 
 it('Bára psát smí, ale řemeslník vypnul dobu zpráv: karta řekne tu dohodu (#2550); jinak ne', function (bool $allowed, bool $never, ?string $expected) {
-    if ($allowed) {
-        crossedAgree($this, 'autonomy', 'person', $this->novak, ['level' => 'act']);
-    }
+    crossedAgree($this, 'autonomy', 'person', $this->novak, ['level' => $allowed ? 'act' : 'ask']);
     if ($never) {
         Outbound::window($this->company, []);
     }

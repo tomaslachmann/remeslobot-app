@@ -40,6 +40,7 @@ use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
@@ -151,10 +152,10 @@ it('kartu schválí věta řemeslníka: zákazník dostane text z karty a dohoda
     Turns::drainEvents();
     $card = shownCards($this)[0]->id;
 
-    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => ['decision' => 'approve']], id: 'call_answer'));
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => SendAt::now($this->company, $card)], id: 'call_answer'));
     Outbound::dispatch('2026-11-09 10:05');
 
-    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['decision' => 'approve']), 'customer_reply'), false]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['decision' => 'approve', 'send_at' => 'now']), 'customer_reply'), false]])
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_column(shownOutbound($this), 1))->toBe([null, null])
         ->and(shownOutbound($this)[1][0])->toEndWith(SHOWN_REPLY)

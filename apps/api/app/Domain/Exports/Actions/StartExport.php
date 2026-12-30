@@ -38,7 +38,16 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
         if ($userId === null) {
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
-        $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
+        try {
+            $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
+        } catch (Rejection $rejection) {
+            // Bára se nemá komu omluvit: měsíc, ve kterém není co balit, je pro ni vyřízený.
+            return $this->selfStarted ? ['export_id' => null, 'started' => false, 'code' => $rejection->reasonCode] : throw $rejection;
+        }
+        $valid = $this->selfStarted ? self::valid($this->kind, $month) : null;
+        if ($valid !== null) {
+            return ['export_id' => $valid->id, 'started' => false];
+        }
         foreach (CompanyExport::query()->where('state', CompanyExport::PREPARING)->orderBy('id')->get() as $export) {
             if ($export->stuck()) {
                 // Bez zámku, ať běžící export nečeká; verze hlídá, že ho úloha mezitím nezačala skládat.
@@ -77,5 +86,12 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
         }
 
         return ['export_id' => $running->id, 'started' => false];
+    }
+
+    /** Hotový export, místo kterého se nemá sestavit nový ({@see SharePack::outdated()}); Bára sama druhý neskládá. */
+    private static function valid(string $kind, ?string $month): ?CompanyExport
+    {
+        return CompanyExport::query()->where('kind', $kind)->where('month', $month)->where('state', CompanyExport::READY)->get()
+            ->first(fn (CompanyExport $export): bool => ! SharePack::outdated($export));
     }
 }

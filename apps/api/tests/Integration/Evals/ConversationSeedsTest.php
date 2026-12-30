@@ -63,7 +63,7 @@ function silentTurn(): array
 }
 
 /** Čas z databáze v pásmu firmy. */
-function pragueTime(string $time, string $format): string
+function seededAtInPrague(string $time, string $format): string
 {
     return CarbonImmutable::parse($time)->setTimezone('Europe/Prague')->format($format);
 }
@@ -78,7 +78,7 @@ it('zakázka se založí ve stavu a s datem z případu, aktivní je v kontextu 
     YAML, "    - {table: jobs, where: {title: Koupelna, status: completed}, count: 1}\n    - {table: jobs, where: {title: Kuchyň, status: agreed}, count: 1}");
 
     expect($run['failures'])->toBe([])
-        ->and(pragueTime(DB::connection('pgsql_owner')->table('jobs')->where('title', 'Koupelna')->value('created_at'), 'Y-m'))->toBe(now('Europe/Prague')->subMonths(14)->format('Y-m'))
+        ->and(seededAtInPrague(DB::connection('pgsql_owner')->table('jobs')->where('title', 'Koupelna')->value('created_at'), 'Y-m'))->toBe(now('Europe/Prague')->subMonths(14)->format('Y-m'))
         ->and(firstPrompt($model))->toContain('Kuchyň');
 });
 
@@ -94,8 +94,8 @@ it('jeden záznam založí mnoho zakázek s pořadím v názvu a rozestupem', fu
     $created = DB::connection('pgsql_owner')->table('jobs')->where('title', 'like', 'Byt %')->pluck('created_at', 'title');
     $month = fn (int $ago): string => now('Europe/Prague')->subMonths($ago)->format('Y-m');
     expect($run['failures'])->toBe([])
-        ->and(pragueTime($created['Byt 1: výměna baterie'], 'Y-m'))->toBe($month(50))
-        ->and(pragueTime($created['Byt 49: výměna baterie'], 'Y-m'))->toBe($month(2));
+        ->and(seededAtInPrague($created['Byt 1: výměna baterie'], 'Y-m'))->toBe($month(50))
+        ->and(seededAtInPrague($created['Byt 49: výměna baterie'], 'Y-m'))->toBe($month(2));
 });
 
 it('odeslané nabídky i vystavené faktury najde model v detailu zakázky', function () {
@@ -118,7 +118,7 @@ it('odeslané nabídky i vystavené faktury najde model v detailu zakázky', fun
     YAML, "    - {table: quotes, where: {state: sent}, count: 1}\n    - {table: jobs, where: {title: Koupelna, status: quoted}, count: 1}\n    - {table: documents, where: {state: issued, doc_type: invoice}, count: 1}");
 
     expect($run['failures'])->toBe([])
-        ->and(pragueTime(DB::connection('pgsql_owner')->table('quote_revisions')->value('sent_at'), 'Y-m-d H:i'))->toBe(now('Europe/Prague')->subDays(2)->format('Y-m-d').' 10:00')
+        ->and(seededAtInPrague(DB::connection('pgsql_owner')->table('quote_revisions')->value('sent_at'), 'Y-m-d H:i'))->toBe(now('Europe/Prague')->subDays(2)->format('Y-m-d').' 10:00')
         ->and(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"state\":\"sent\"')
         ->and(json_encode($model->prompts()[2]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"outstanding\":\"2 400 Kč\"')
         // Podpisové zařízení seedu se po práci odhlásilo.

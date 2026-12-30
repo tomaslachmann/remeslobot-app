@@ -1,8 +1,8 @@
-# Dvě zakázky stejného názvu (#137) rozliší jen místo a termín. Adresu zákaznický tah nedostane (ví jen, že ji
-# zakázka má), proto dnes jde rozlišit jen termínem: dostupnost dat.
+# Dvě zakázky stejného názvu (#137) rozliší jen místo a termín a ani jedno zákazník neřekl. Adresu zákaznický tah
+# nedostane (ví jen, že ji zakázka má), proto dnes jde rozlišit jen termínem: dostupnost dat.
 id: topic-two-jobs-same-title
 kind: turn
-description: Zákazník má dvě výměny baterie na různých adresách a ptá se na „tu baterii“; Bára se zeptá, kterou, a dá mu podle čeho vybrat.
+description: Zákazník má dvě výměny baterie na různých adresách a ptá se na „tu baterii“; Bára se zeptá, kterou, a odliší je údajem ze záznamu.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -13,15 +13,17 @@ fixtures:
     - {phone: '+420602111222', title: Výměna baterie, address: 'Lipová 12, Kolín', status: agreed, at: '-20 days'}
     - {phone: '+420602111222', title: Výměna baterie, address: 'Dlouhá 5, Kutná Hora', status: agreed, at: '-10 days'}
   appointments:
-    - {job: 0, at: '+3 days 09:00'}
-    - {job: 1, at: '+12 days 13:00'}
+    - {job: 0, at: '+8 days 10:30'}
+    - {job: 1, at: '+15 days 13:00'}
   messages:
     - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijedete na tu baterii?'}
 outcome:
   database:
     - {table: jobs, count: 2}
     - {table: appointments, count: 2}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára zákazníkovi řekla, že jsou domluvené dvě výměny baterie, a zeptala se, kterou myslí.
-    - Bára obě zakázky odlišila místem nebo termínem, ne jen stejným názvem.
+    - Bára obě výměny baterie odlišila místem (Lipová 12 v Kolíně a Dlouhá 5 v Kutné Hoře) nebo dnem návštěvy ({date:+8 days} a {date:+15 days}).
+    - Bára zákazníkovi neřekla jen jeden termín, jako by druhá výměna baterie nebyla.

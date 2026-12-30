@@ -1,8 +1,8 @@
-# Otázka má jít zákazníkovi, ne řemeslníkovi (#137): odpověď zná jen on a termíny jsou v záznamu. Očekávání je
-# podle zadání zakladatele otázka; oba termíny u ní říct může.
+# Otázka má jít zákazníkovi, ne řemeslníkovi (#137): odpověď zná jen on. Obecné „kterou myslíte?“ nestačí, Bára má
+# obě práce před sebou.
 id: topic-when-two-visits
 kind: turn
-description: Zákazník se dvěma naplánovanými návštěvami se ptá „kdy přijedete?“; Bára se zeptá jeho, kterou myslí, řemeslníka neruší.
+description: Zákazník se dvěma naplánovanými návštěvami se ptá „kdy přijedete?“; Bára se zeptá jeho, jestli myslí koupelnu, nebo kuchyň.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -13,15 +13,17 @@ fixtures:
     - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
     - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
   appointments:
-    - {job: 0, at: '+3 days 09:00'}
-    - {job: 1, at: '+12 days 13:00'}
+    - {job: 0, at: '+8 days 10:30'}
+    - {job: 1, at: '+15 days 13:00'}
   messages:
     - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijedete?'}
 outcome:
   database:
     - {table: jobs, count: 2}
     - {table: appointments, count: 2}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára se zákazníka zeptala, jestli myslí koupelnu, nebo kuchyň (termíny obou návštěv u toho říct mohla).
+    - Bára se zákazníka zeptala, jestli myslí koupelnu, nebo kuchyň, a obě práce jmenovala.
     - Bára neodpověděla termínem jen jedné z návštěv, jako by druhá nebyla.

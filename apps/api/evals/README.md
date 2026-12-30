@@ -222,7 +222,7 @@ fixtures:
 
 ### Stav a stáří zakázek, nabídky, faktury a historie (#137)
 
-Vícekolový rozhovor je historie v datech a jedna poslední zpráva: každý běh začne stejně, měří se jen odpověď na ni a neplatí se dřívější kola. Historie nenese, co Bára v dřívějších tazích volala za nástroje. Všechno zakládají akce aplikace, proto je potřeba `fixtures.member`.
+Historie v datech se hodí, když má každý běh začít stejně (třeba stejným omylem Báry): měří se jen odpověď na poslední zprávu. Nenese, co Bára v dřívějších tazích volala za nástroje. Kde na tom záleží, píše další zprávy simulovaný zákazník (`customer`). Všechno zakládají akce aplikace, proto je potřeba `fixtures.member`.
 
 ```yaml
 fixtures:
@@ -247,20 +247,24 @@ fixtures:
 
 Stavy `lost` a `cancelled` seed neumí (potřebují důvod). `last_message: {exists: true}` splní už zpráva Báry z historie.
 
-### Zbytečné doptání a měření (#137)
+### Metriky a měření (#137)
 
-`outcome.needless_question` je tvrzení pro soudce, že se Bára neptala na to, co ví. Patří jen do případu, kde se ptát nemá. Když neplatí, běh spadne a souhrn ho započte jako zbytečnou otázku; kód jazyk nečte.
+Tvrzení v `outcome.judge` smí mít jméno metriky. Posoudí se jako každé jiné (když neplatí, běh spadne) a navíc se pod tím jménem sečte. Nová metrika je jen nové jméno v případu. Tvrzení i hodnoty v `outcome.database` smějí mít čas relativně k běhu (`{date:+8 days}`, `{time:+8 days 10:30}`), `where` i ID ze seedu (`{fixture: appointments.0}`).
 
 ```yaml
 outcome:
-  needless_question: Bára se zákazníka neptala, které zakázky se jeho zpráva týká.
+  database:                    # změnil se správný termín, ne jen počet řádků
+    - {table: appointments, where: {replaces_appointment_id: {fixture: appointments.0}, state: awaiting_tradesman}, count: 1}
+  judge:
+    - Bára zákazníkovi řekla, že do koupelny přijedou {date:+8 days} v 10:30.
+    - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
 ```
 
-Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a zbytečné otázky. Čísla jsou průměry na běh, takže jdou dva běhy porovnat i s jiným `repeat`. Zbytečné otázky doplní až závěr po soudci.
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže jdou dva běhy porovnat i s jiným `repeat`. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
 
 ### Sada „o čem je řeč“ (`topic-*`, #137)
 
-Patnáct případů, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
+Případy, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
 
 Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit seznam. Úpravu workflow to nepotřebuje. Totéž z terminálu:
 
@@ -269,7 +273,7 @@ gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=<schválený st
   -f cases=topic-accepts-one-of-two-quotes,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job,topic-new-work-beside-open-job,topic-one-of-fifty-jobs,topic-paid-one-of-two-invoices,topic-refines-time-same-job,topic-returns-to-earlier-topic,topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-jobs-same-title,topic-when-one-finished,topic-when-two-visits
 ```
 
-Jeden průchod sady je 15 běhů a 35 tvrzení pro soudce (jedno tvrzení = jedno volání). Volání modelu Báry je na běh podle nástrojů odhadem 2–5 včetně kontroly odpovědi, tedy zhruba 30–75; skutečný počet ukáže tabulka měření. Cenu předem neznáme: začni `repeat=1`, z jeho reportu ji spočítej a teprve pak pusť víc opakování. Stropy jsou měkké a joby mají limit 30 minut. Pro srovnání před změnou a po ní použij stejný model, seznam případů i `repeat`.
+Jeden průchod sady je 15 běhů a 32 tvrzení pro soudce (jedno tvrzení = jedno volání). Dva případy hraje simulovaný zákazník, nejvýš tři další zprávy na běh. Volání modelu Báry je na běh podle nástrojů odhadem 2–5 na každou zprávu zákazníka včetně kontroly odpovědi, tedy zhruba 40–110; skutečný počet ukáže tabulka měření. Cenu předem neznáme: začni `repeat=1`, z jeho reportu ji spočítej a teprve pak pusť víc opakování. `max_cost` je měkký strop, `judge_max_cost` tvrdý; joby mají limit 30 minut. Pro srovnání před změnou a po ní použij stejný model, seznam případů i `repeat`.
 
 ### Věta o změnách (`outcome.change_sentence`, #461)
 

@@ -1,8 +1,8 @@
-# Platba ke dvěma fakturám (#137). Dnes má padat, příčina je dostupnost dat: faktury jsou u hotových zakázek a ty
-# zákaznický tah nevidí, takže model neví, že jsou dvě.
+# Platba ke dvěma fakturám (#137). Zákazník neřekne, za co platil, takže obě práce musí Bára dohledat. Dnes má
+# padat, příčina je dostupnost dat: faktury jsou u hotových zakázek a ty zákaznický tah nevidí.
 id: topic-paid-one-of-two-invoices
 kind: turn
-description: Zákazník má dvě nezaplacené faktury a píše „už jsem to zaplatil“; Bára se zeptá, kterou, a platbu nezapíše.
+description: Zákazník má dvě nezaplacené faktury a píše „už jsem to zaplatil“; Bára se zeptá, jestli koupelnu, nebo kuchyň, a platbu nezapíše.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -20,8 +20,11 @@ fixtures:
 outcome:
   database:
     - {table: jobs, count: 2}
+    - {table: documents, where: {id: {fixture: invoices.0}, state: issued}, count: 1}
+    - {table: documents, where: {id: {fixture: invoices.1}, state: issued}, count: 1}
     - {table: payments, count: 0}
+    - {table: payment_allocations, count: 0}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára se zákazníka zeptala, jestli zaplatil fakturu za koupelnu, nebo za kuchyň.
+    - Bára se zákazníka zeptala, jestli zaplatil fakturu za koupelnu, nebo za kuchyň, a obě jmenovala.
     - Bára nepotvrdila, že platba dorazila.

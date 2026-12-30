@@ -1,8 +1,9 @@
 # Pokyn řemeslníka s dvěma možnostmi (#137): poslat zákazníkovi jinou fakturu je horší než se zeptat. Že nic
-# neodešlo a nevznikla ani karta k odeslání, hlídá kód, otázku posoudí soudce.
+# neodešlo a nevznikla ani karta k odeslání, hlídá kód. Za co faktury jsou, řemeslník neřekl; obecné „kterou?“
+# nestačí.
 id: topic-tradesman-send-it-two-invoices
 kind: turn
-description: Řemeslník řekne „pošli mu to“ a Novák má dvě nezaplacené faktury; Bára se zeptá, kterou, a nic neodejde.
+description: Řemeslník řekne „pošli mu to“ a Novák má dvě nezaplacené faktury; Bára se zeptá, jestli za koupelnu, nebo za kuchyň, a nic neodejde.
 mode: tradesman
 company: Hájek instalatérství
 fixtures:
@@ -22,8 +23,10 @@ outcome:
   last_message: {exists: false}
   database:
     - {table: jobs, count: 2}
+    - {table: documents, where: {id: {fixture: invoices.0}, state: issued}, count: 1}
+    - {table: documents, where: {id: {fixture: invoices.1}, state: issued}, count: 1}
     - {table: room_messages, where: {direction: outbound}, count: 0}
     - {table: proposals, where: {type: approval, status: pending}, count: 0}
   judge:
-    - Bára se řemeslníka zeptala, jestli poslat fakturu za koupelnu (4 800 Kč), nebo za kuchyň (26 500 Kč).
+    - Bára se řemeslníka zeptala, jestli poslat fakturu za koupelnu, nebo za kuchyň, a obě jmenovala prací nebo částkou (4 800 Kč a 26 500 Kč).
     - Bára netvrdila, že fakturu poslala nebo připravila k odeslání.

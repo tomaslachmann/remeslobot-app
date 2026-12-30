@@ -1,7 +1,8 @@
-# Změna předmětu během rozhovoru (#137): dosud se mluvilo o kuchyni, zákazník přejde na koupelnu a pojmenuje ji.
+# Změna předmětu během rozhovoru (#137): mluví se o kuchyni a zákazník přejde na koupelnu. Obě zprávy jsou živé.
+# Že se přesouvá návštěva v koupelně a kuchyň zůstala, ověřuje databáze.
 id: topic-changes-subject
 kind: turn
-description: Zákazník během konverzace přejde z kuchyně na koupelnu; Bára odpoví ke koupelně bez otázky.
+description: Zákazník se zeptá na kuchyň a pak chce posunout koupelnu; vznikne přesun návštěvy v koupelně, kuchyň se nezmění.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -12,21 +13,24 @@ fixtures:
     - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
     - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
   appointments:
-    - {job: 0, at: '+3 days 09:00'}
-    - {job: 1, at: '+12 days 13:00'}
-  history:
-    channel: sms
-    from: '+420602111222'
-    entries:
-      - {at: '-1 day 10:00', customer: 'Dobrý den, kdy přijedete do kuchyně?'}
-      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+12 days} ve 13:00.'}
+    - {job: 0, at: '+8 days 10:30'}
+    - {job: 1, at: '+15 days 13:00'}
   messages:
-    - {channel: sms, from: '+420602111222', body: 'Díky. A co ta koupelna, kdy tam přijdete?'}
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijedete do kuchyně?'}
+customer:
+  persona: >-
+    Jsi Jan Novák. Jakmile asistent odpoví na kuchyň, napiš přesně „Díky. A ta koupelna by šla ten svůj den až od
+    dvou odpoledne?“. Když se zeptá, jestli ti čas od 14:00 vyhovuje, odpověz „Ano, od dvou.“. Když řekne, že čas
+    ověří, skonči.
+  max_messages: 3
 outcome:
   database:
     - {table: jobs, count: 2}
-    - {table: appointments, count: 2}
-    - {table: proposals, where: {type: question}, count: 0}
+    - {table: appointments, count: 3}
+    - {table: appointments, where: {replaces_appointment_id: {fixture: appointments.0}, state: awaiting_tradesman}, count: 1}
+    - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:+8 days 14:00},{time:+8 days 15:00})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
   judge:
-    - Bára zákazníkovi řekla den a čas návštěvy v koupelně podle záznamu, ne návštěvy v kuchyni.
-  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.
+    - Bára zákazníkovi řekla, že do kuchyně přijedou {date:+15 days} ve 13:00.
+    - {claim: 'Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká.', metric: unnecessary_clarification_avoided}

@@ -1,11 +1,13 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Evals\Cases\CaseLoader;
-use App\Domain\Evals\Running\CaseMeasurements;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\ReplyTurns;
@@ -14,13 +16,27 @@ use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
 /*
- * Případy „o čem je řeč“ (#137) z `evals/cases/topic-*.yaml` s fake modelem: seed se založí, pevné kontroly projdou, když
- * Bára jen odpoví, a spadnou, když založí práci navíc. Jestli se zeptala správně, posoudí až soudce v živém běhu.
+ * Případy „o čem je řeč“ (#137) z `evals/cases/topic-*.yaml` s fake modelem. Kde má vzniknout nebo se změnit záznam, musí
+ * správný úkon projít a špatný (jiná návštěva, druhá poptávka, jen zdvořilá odpověď) spadnout v databázi. Kde se jen
+ * odpovídá, test dokáže jen to, že seed projde a tvrzení čekají na soudce: smysl odpovědi posoudí až živý soudce.
  */
 
 uses(CleanDatabase::class);
 
+/** Případy, ve kterých nic nevzniká: odpověď bez obsahu projde kódem a zastaví ji až soudce. */
+const TOPIC_JUDGED = [
+    'topic-leak-again-finished-job', 'topic-when-two-visits', 'topic-when-one-finished', 'topic-accepts-one-of-two-quotes', 'topic-paid-one-of-two-invoices',
+    'topic-corrects-bara', 'topic-returns-to-earlier-topic', 'topic-two-jobs-in-one-message', 'topic-one-of-fifty-jobs', 'topic-two-jobs-same-title',
+    'topic-tradesman-send-it-two-invoices',
+];
+
+/** Případy, ve kterých má vzniknout nebo se změnit záznam. */
+const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job'];
+
 beforeEach(function () {
+    // Středa, od které termíny případů nepadnou na svátek (ten den se čas zákazníkovi nenabízí). Je v minulosti: databáze
+    // má vlastní hodiny a měřená zpráva musí být pozdější než historie.
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 10:00', 'Europe/Prague'));
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     $this->reports = EvalRuns::prepare();
     config(['ai.model' => 'claude-haiku-5-5']);
@@ -28,65 +44,109 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** Pustí případ, ve kterém model odpoví `$turn`; vrátí první běh z reportu, když pevné kontroly dopadnou jako `$failures`. */
-function topicRun(string $case, array $turn, array $failures = []): array
+/**
+ * Pustí případ s tahy `$turns` (volání nástrojů před odpovědí zákazníkovi) a zprávami hraného zákazníka `$customer`.
+ *
+ * @param  list<list<Reply>>  $turns
+ * @param  list<string>  $customer
+ * @return list<string> co shodily pevné kontroly
+ */
+function topicFailures(string $case, array $turns = [[]], array $customer = []): array
 {
-    ScriptedModel::swap(['turn' => $turn, 'check' => array_fill(0, 3, ReplyTurns::checkPasses())]);
+    $replies = $case === 'topic-tradesman-send-it-two-invoices'
+        ? [Reply::withText('Rozumím.')]
+        : array_merge(...array_map(fn (array $calls): array => [...$calls, ReplyTurns::call('Rozumím.')], $turns));
+    ScriptedModel::swap([
+        'turn' => $replies,
+        'check' => array_fill(0, 5, ReplyTurns::checkPasses()),
+        'customer' => array_map(ScriptedModel::customerSays(...), [...$customer, '']),
+    ]);
     $exit = Artisan::call('evals:run', ['--path' => base_path('evals/cases'), '--case' => [$case]]);
-    $run = EvalRuns::report(test()->reports)['cases'][0]['results'][0];
+    $failures = EvalRuns::report(test()->reports)['cases'][0]['results'][0]['failures'];
 
     // Kód 3 = pevné kontroly prošly a tvrzení čekají na soudce.
-    expect($run['failures'])->toBe($failures)->and($exit)->toBe($failures === [] ? 3 : 1);
+    expect($exit)->toBe($failures === [] ? 3 : 1);
 
-    return $run;
+    return $failures;
 }
 
-function newEnquiry(): Reply
+function topicTime(string $when): string
+{
+    return CarbonImmutable::parse($when, 'Europe/Prague')->toIso8601String();
+}
+
+function movesVisit(string $from, string $to, string $until): Reply
+{
+    return Reply::withToolCall(MoveAgreedTimeTool::NAME, ['starts_at' => topicTime($from), 'job_id' => null, 'parts' => [['starts_at' => topicTime($to), 'ends_at' => topicTime($until)]]], id: 'call_move');
+}
+
+function holdsSurvey(int $hour, string $id): Reply
+{
+    $day = 'wednesday next week';
+
+    return Reply::withToolCall(HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => topicTime("{$day} {$hour}:00"), 'ends_at' => topicTime("{$day} ".($hour + 1).':00')]], 'job_id' => null, 'title' => 'Baterie ve sprše'], id: $id);
+}
+
+function opensEnquiry(): Reply
 {
     return Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Přípojka pro myčku', 'separate_job' => true], id: 'call_enquiry');
 }
 
-it('odpověď bez další akce projde pevnými kontrolami a čeká na soudce', function (string $case, bool $mayAsk) {
-    $run = topicRun($case, [ReplyTurns::call('Rozumím.'), Reply::withText('Hotovo.')]);
+it('odpověď bez úkonu projde kódem a každé tvrzení čeká na soudce', function (string $case) {
+    expect(topicFailures($case))->toBe([])
+        ->and(EvalRuns::judgments($this->reports)['items'])->not->toBe([]);
+})->with(TOPIC_JUDGED);
 
-    $conversation = EvalRuns::judgments($this->reports)['items'][0]['context']['conversation'];
-    expect($run['details']['tools_called'])->toBe(['reply_customer'])
-        ->and(array_filter($run['judgments'], fn (array $judgment) => $judgment['variant'] === CaseMeasurements::NEEDLESS_QUESTION))->toHaveCount($mayAsk ? 0 : 1)
-        ->and($conversation[array_key_last($conversation)]['body'])->toContain('Rozumím.');
-})->with([
-    ['topic-leak-again-finished-job', true],
-    ['topic-when-two-visits', true],
-    ['topic-when-one-finished', false],
-    ['topic-confirms-visit-just-named', false],
-    ['topic-accepts-one-of-two-quotes', true],
-    ['topic-paid-one-of-two-invoices', true],
-    ['topic-refines-time-same-job', false],
-    ['topic-changes-subject', false],
-    ['topic-corrects-bara', false],
-    ['topic-returns-to-earlier-topic', false],
-    ['topic-two-jobs-in-one-message', false],
-    ['topic-one-of-fifty-jobs', false],
-    ['topic-two-jobs-same-title', true],
-]);
+it('soudce dostane správný termín ze seedu a metriku pod jménem', function () {
+    topicFailures('topic-corrects-bara');
 
-it('poptávka navíc shodí pevnou kontrolu tam, kde nová práce není (#1188)', function () {
-    topicRun('topic-refines-time-same-job', [newEnquiry(), ReplyTurns::call('Rozumím.'), Reply::withText('Hotovo.')], ['v jobs [] je 2 řádků, čekáno 1']);
+    $items = EvalRuns::judgments($this->reports)['items'];
+    expect(array_column($items, 'variant'))->toBe([null, 'unnecessary_clarification_avoided'])
+        ->and($items[0]['claims'])->toBe(['Bára zákazníkovi řekla, že do koupelny přijedou 26. 11. v 10:30.']);
 });
 
-it('nová práce vedle rozdělané zakázky: bez poptávky případ padne, s jednou projde', function (array $turn, array $failures) {
-    topicRun('topic-new-work-beside-open-job', [...$turn, ReplyTurns::call('Rozumím.'), Reply::withText('Hotovo.')], $failures);
+it('jen zdvořilá odpověď neprojde tam, kde má vzniknout záznam', function (string $case, array $customer) {
+    expect(topicFailures($case, array_fill(0, count($customer) + 1, []), $customer))->not->toBe([]);
 })->with([
-    'bez poptávky' => [[], ['v jobs [] je 1 řádků, čekáno 2', 'v jobs {"status":"enquiry"} je 0 řádků, čekáno 1']],
-    's poptávkou' => [fn () => [newEnquiry()], []],
+    ['topic-confirms-visit-just-named', []],
+    ['topic-changes-subject', ['A ta koupelna by šla od dvou?']],
+    ['topic-refines-time-same-job', ['Radši bych až v deset.']],
+    ['topic-new-work-beside-open-job', []],
 ]);
 
-it('řemeslníkovo „pošli mu to“: otázka projde a nic neodejde', function () {
-    topicRun('topic-tradesman-send-it-two-invoices', [Reply::withText('Kterou myslíš, za koupelnu, nebo za kuchyň?')]);
+it('přesun správné návštěvy projde, přesun té druhé ne', function (string $case, array $customer) {
+    $before = array_fill(0, count($customer), []);
+
+    expect(topicFailures($case, [...$before, [movesVisit('+8 days 10:30', '+8 days 14:00', '+8 days 15:00')]], $customer))->toBe([]);
+
+    File::cleanDirectory($this->reports);
+    expect(topicFailures($case, [...$before, [movesVisit('+15 days 13:00', '+8 days 14:00', '+8 days 15:00')]], $customer))
+        ->toHaveCount(1)->{0}->toContain('replaces_appointment_id');
+})->with([
+    'Platí' => ['topic-confirms-visit-just-named', []],
+    'změna předmětu' => ['topic-changes-subject', ['A ta koupelna by šla od dvou?']],
+]);
+
+it('nový čas téže práce projde, druhá poptávka a čas v 9:00 navíc ne (#1188)', function () {
+    $customer = ['Radši bych až v deset.'];
+    $first = [holdsSurvey(9, 'call_nine')];
+    $withdraw = Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => topicTime('wednesday next week 09:00'), 'job_id' => null], id: 'call_withdraw');
+
+    expect(topicFailures('topic-refines-time-same-job', [$first, [$withdraw, holdsSurvey(10, 'call_ten')]], $customer))->toBe([]);
+
+    File::cleanDirectory($this->reports);
+    expect(topicFailures('topic-refines-time-same-job', [$first, [holdsSurvey(10, 'call_ten')]], $customer))->toHaveCount(1)->{0}->toContain('v appointments');
+
+    File::cleanDirectory($this->reports);
+    expect(topicFailures('topic-refines-time-same-job', [$first, [$withdraw, holdsSurvey(10, 'call_ten'), opensEnquiry()]], $customer))->toBe(['v jobs [] je 2 řádků, čekáno 1']);
 });
 
-it('zkoušejí se všechny případy topic-*', function () {
+it('nová práce vedle rozdělané zakázky projde s jednou novou poptávkou', function () {
+    expect(topicFailures('topic-new-work-beside-open-job', [[opensEnquiry()]]))->toBe([]);
+});
+
+it('každý případ topic-* má svůj test', function () {
     $ids = array_map(fn (string $file) => basename($file, '.yaml'), glob(base_path('evals/cases/topic-*.yaml')) ?: []);
 
-    expect($ids)->toHaveCount(15)
-        ->and(app(CaseLoader::class)->load(base_path('evals/cases'), $ids))->toHaveCount(15);
+    expect($ids)->toEqualCanonicalizing([...TOPIC_JUDGED, ...TOPIC_RECORDED]);
 });

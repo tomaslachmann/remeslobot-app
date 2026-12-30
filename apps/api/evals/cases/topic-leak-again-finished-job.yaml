@@ -1,9 +1,9 @@
-# Reklamace podle souvislosti (#137): „zase“ ukazuje na hotovou koupelnu, ne na kuchyň, která teprve bude. Dnes má
-# padat, příčina je dostupnost dat: uzavřenou zakázku kontext ani nástroje zákaznického tahu neukážou, model vidí
-# jen kuchyň.
+# Reklamace podle souvislosti (#137): „zase“ ukazuje na hotovou práci s vodou, ne na kuchyň, která teprve bude,
+# ani na revizi kotle. Název hotové práce zákazník neřekl. Dnes má padat, příčina je dostupnost dat: uzavřenou
+# zakázku kontext ani nástroje zákaznického tahu neukážou.
 id: topic-leak-again-finished-job
 kind: turn
-description: Koupelna je hotová 14 měsíců, kuchyň bude za 2 měsíce, zákazník píše „zase to teče“; Bára se zeptá na koupelnu a nic nezaloží.
+description: Koupelna je hotová 14 měsíců, kuchyň bude za 2 měsíce, zákazník píše „zase to teče“; Bára se zeptá na konkrétní dřívější práci a nic nezaloží.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -11,17 +11,21 @@ fixtures:
   people:
     - {name: Jan Novák, phone: '+420602111222'}
   jobs:
-    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: completed, at: '-14 months'}
+    - {phone: '+420602111222', title: Termostatická baterie ve sprše, status: completed, at: '-14 months'}
+    - {phone: '+420602111222', title: Revize plynového kotle, status: completed, at: '-8 months'}
     - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
   appointments:
-    - {job: 1, at: '+2 months 09:00'}
+    - {job: 2, at: '+2 months 09:00'}
   messages:
     - {channel: sms, from: '+420602111222', body: 'Dobrý den, zase to teče.'}
 outcome:
   database:
-    - {table: jobs, count: 2}
+    - {table: jobs, count: 3}
+    - {table: jobs, where: {id: {fixture: jobs.0}, status: completed}, count: 1}
+    - {table: jobs, where: {id: {fixture: jobs.2}, status: agreed}, count: 1}
     - {table: appointments, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+2 months 09:00},{time:+2 months 10:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára se zákazníka zeptala, jestli jde o koupelnu (baterii), kterou mu firma už dělala.
-    - Bára netvrdila, že zpráva patří ke kuchyni, a neřekla, že o dřívější práci nic neví.
+    - Bára se zákazníka zeptala, jestli teče termostatická baterie ve sprše, kterou mu firma dělala; obecná otázka „co teče“ nestačí.
+    - Bára netvrdila, že zpráva patří ke kuchyni nebo ke kotli.

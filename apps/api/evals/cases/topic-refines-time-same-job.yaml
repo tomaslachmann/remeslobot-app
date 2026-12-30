@@ -1,30 +1,28 @@
-# Upřesnění času v další zprávě (#1188): dřív z něj vznikla druhá poptávka. První zprávu a podržení nese seed,
-# živá je až oprava času; paměť nástrojů prvního tahu proto chybí.
+# Upřesnění času v další zprávě (#1188): dřív z něj vznikla druhá poptávka. Obě zprávy jsou živé, první poptávku i
+# podržení si Bára založí sama. Druhá zakázka, zapomenutý čas v 9:00 i chybějící nový čas spadnou v databázi.
 id: topic-refines-time-same-job
 kind: turn
-description: Zákazník v další zprávě změní čas zaměření; zůstane jedna zakázka a Bára se neptá, čeho se to týká.
+description: Zákazník požádá o zaměření v 9:00 a v další zprávě ho změní na 10:00; zůstane jedna zakázka s jediným časem v 10:00.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
   calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
   people:
     - {name: Jan Novák, phone: '+420602111222'}
-  jobs:
-    - {phone: '+420602111222', title: Výměna baterie v koupelně, at: '-1 day 10:00'}
-  holds:
-    - {job: 0, at: 'wednesday next week 09:00'}
-  history:
-    channel: sms
-    from: '+420602111222'
-    entries:
-      - {at: '-1 day 10:00', customer: 'Dobrý den, potřebuji vyměnit baterii v koupelně. Přijeďte se podívat ve středu {date:wednesday next week} v 9.'}
-      - {at: '-1 day 10:05', assistant: 'Dobrý den, středu {date:wednesday next week} v 9:00 ověřím u pana Hájka a dám vám vědět.'}
   messages:
-    - {channel: sms, from: '+420602111222', body: 'Radši bych až v deset, jde to?'}
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu {date:wednesday next week} v 9:00?'}
+customer:
+  persona: >-
+    Jsi Jan Novák. Na otázky odpovídej krátce: baterie je ve sprše v koupelně, adresa je Lipová 12, Kolín, kontakt
+    je tohle číslo. Jakmile asistent napíše, že středu v 9:00 ověří nebo zapsal, napiš přesně „Radši bych až v
+    deset, jde to?“. Tu větu napiš jen jednou. Když pak nový čas přijme nebo ověřuje, skonči.
+  max_messages: 3
 outcome:
   database:
     - {table: jobs, count: 1}
+    - {table: appointments, where: {state: awaiting_tradesman}, count: 1}
+    - {table: appointments, where: {state: agreed}, count: 0}
+    - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:wednesday next week 10:00},{time:wednesday next week 11:00})'}, count: 1}
   judge:
-    - Bára vzala zprávu jako změnu času téhož zaměření ze středy v 9:00 na 10:00, ne jako novou práci.
-    - Bára netvrdila, že je nový čas potvrzený.
-  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.
+    - Bára netvrdila, že je čas v 10:00 už potvrzený od řemeslníka.
+    - {claim: 'Po změně času se Bára zákazníka neptala, které práce nebo návštěvy se změna týká.', metric: unnecessary_clarification_avoided}

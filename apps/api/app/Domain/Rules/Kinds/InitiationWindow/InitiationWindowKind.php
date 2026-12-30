@@ -4,10 +4,12 @@ namespace App\Domain\Rules\Kinds\InitiationWindow;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Rooms\Outbound\HeldMessages;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\Kinds\DefaultsInCode;
+use App\Domain\Rules\Kinds\FollowsAgreementChange;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Support\Time\Timezone;
@@ -24,7 +26,7 @@ use InvalidArgumentException;
  * a převzetí zprávy. Pevnou zeď 22:00–06:00 dohoda neposune, drží ji tiché hodiny. Platí pro celou firmu; parametr
  * `week` je týden ve tvaru {@see WorkingHours} (ISO den => úseky [od, do]).
  */
-final readonly class InitiationWindowKind implements ComposesSentence, DefaultsInCode, LocksBeforeAgreement
+final readonly class InitiationWindowKind implements ComposesSentence, DefaultsInCode, FollowsAgreementChange, LocksBeforeAgreement
 {
     public const string NAME = 'initiation_window';
 
@@ -104,6 +106,12 @@ final readonly class InitiationWindowKind implements ComposesSentence, DefaultsI
     public function lockBeforeAgreement(ActionContext $context): void
     {
         OutboundSettingsLock::exclusive($context);
+    }
+
+    /** Zprávy, které na dobu zpráv čekají, dostanou čas podle té nové, i dřívější (#2549, scénář Č16). */
+    public function agreementChanged(ActionContext $context): void
+    {
+        HeldMessages::recalculate($context);
     }
 
     /**

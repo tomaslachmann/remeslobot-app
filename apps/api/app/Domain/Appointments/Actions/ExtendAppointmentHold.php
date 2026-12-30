@@ -67,7 +67,7 @@ final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmU
             throw new Rejection('extension_not_allowed', $appointment->escalated_at === null ? self::NOT_ASKED : self::ALREADY_EXTENDED);
         }
         $times = AppointmentTimes::of($appointment->parts(), Company::current()->timezone);
-        $deadline = $times->expiry(app(HoldDeadline::class)->confirmBy($times, $now), $appointment->originalStartsAt());
+        $deadline = app(HoldDeadline::class)->expiresAt($times, $now, $appointment->originalStartsAt());
         if ($deadline <= $now) {
             throw new Rejection('extension_not_allowed', $appointment->startsAt() <= $now ? self::STARTED : self::ORIGINAL_STARTED);
         }

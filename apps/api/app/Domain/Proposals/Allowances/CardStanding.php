@@ -5,6 +5,8 @@ namespace App\Domain\Proposals\Allowances;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
+use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Reason;
 
 /**
  * Jak o úkonech karty rozhodují dohody teď (#2537): pustily by je bez ptaní, a když ne, ptá se Bára kvůli střetu dvou
@@ -22,6 +24,8 @@ final readonly class CardStanding
         public ?string $because = null,
         /** Oblast úkonu, u kterého se dohody střetly; `null` bez střetu a u úkonu bez oblasti. */
         public ?string $area = null,
+        /** Verze dohody, která úkon ve střetu drží; `null` bez střetu. */
+        public ?string $heldBy = null,
     ) {}
 
     /** @param  list<Act>  $acts */
@@ -32,7 +36,8 @@ final readonly class CardStanding
             $decision = app(Authorization::class)->decide($act);
             $crossing = $decision->crossing();
             if ($crossing !== null) {
-                return new self(false, sprintf(self::CROSSING, $crossing[0]->rule->sentence, $crossing[1]->rule->sentence), $act->area);
+                return new self(false, sprintf(self::CROSSING, $crossing[0]->rule->sentence, $crossing[1]->rule->sentence), $act->area,
+                    array_find($crossing, fn (Reason $reason): bool => $reason->says?->stricterThan(Execution::Allow) === true)?->rule->versionId);
             }
             $allowed = $allowed && $decision->allowed();
         }

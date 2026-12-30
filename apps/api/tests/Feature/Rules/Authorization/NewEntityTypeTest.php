@@ -5,12 +5,17 @@ use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
 use App\Domain\People\Person;
+use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Rules;
 use Tests\Support\Rules\SiteScopeType;
@@ -63,3 +68,15 @@ it('entita, pro kterou její modul povolení nedovolí nebo kterou nezná, povol
     expect(Rules::decide($this->company, ($this->about)('chata'))->allowed())->toBeTrue()
         ->and([$decision->execution, $decision->inform->value, $decision->reasons])->toBe([Execution::RequireApproval, 'alert', []]);
 })->with(['modul povolení nedovolí' => ['cizi'], 'modul entitu nezná' => ['neznama']]);
+
+it('střet s dohodou na nové entitě řekne i karta nové dohody a „jednej sama“ ho vyřeší', function () {
+    $ban = Rules::written($this->company, 'never_initiate', SiteScopeType::NAME, 'chata', ['forbids' => true]);
+    $agreement = fn (array $settles = []): AgreeRule => new AgreeRule('autonomy', 'person', $this->novak, Rules::COMPOSED, 'sentence', ['level' => 'act', 'area' => 'appointments'], settles: $settles);
+
+    expect(CompanyContext::run($this->company->id, fn () => app(Crossings::class)->of($agreement()))?->versionId)->toBe($ban);
+
+    Rules::id(CompanyActions::run($this->company, $agreement([$ban]), actor: Rules::tradesman($this->company)));
+    $message = new Act(Effect::Outward, Initiator::Assistant, 'appointments', [new Topic('appointments', trusted: true)], [new Target(SiteScopeType::ref('chata'), Relation::Subject)]);
+
+    expect(Rules::decide($this->company, $message)->execution)->toBe(Execution::Allow);
+});

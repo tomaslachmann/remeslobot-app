@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * povolí celou oblast u jejího zákazníka (`customer`), nebo u všech (`everyone`).
  *
  * Karta, na kterou se Bára ptá kvůli střetu dvou dohod ({@see CardStanding}, #2537), nabídne jen zákazníka, i u šablony,
- * která jinak volbu nemá: přijatá dohoda má ve střetu přednost. Žádná karta nenabídne povolení, po kterém by se Bára na
+ * která jinak volbu nemá: přijatá dohoda platí i v tom střetu. Žádná karta nenabídne povolení, po kterém by se Bára na
  * tentýž úkon ptala dál ({@see AreaGrants::lets()}).
  *
  * Volbu má jen odpověď, po které karta provede příkaz s oblastí. Oblast a zákazníka říká {@see CardConcern}: povolení
@@ -65,7 +65,7 @@ final readonly class CardAllowances
             }
         }
 
-        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->morningAt);
+        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->morningAt, $options->because);
     }
 
     /** Věta, proč se Bára na kartu `$proposal` ptá, když se u některé z jejích odpovědí `$options` kříží dvě dohody; jinak `null`. */
@@ -118,7 +118,7 @@ final readonly class CardAllowances
             throw self::notOffered();
         }
 
-        return ['rule' => $this->grants->agreement($area, $for, $target['entity'], $proposal->id, $standing->because !== null), 'allowed' => $allowed];
+        return ['rule' => $this->grants->agreement($area, $for, $target['entity'], $proposal->id, $standing->heldBy), 'allowed' => $allowed];
     }
 
     /**
@@ -141,7 +141,7 @@ final readonly class CardAllowances
         };
         $offered = [];
         foreach ($candidates as $for) {
-            if ($this->grants->lets($this->grants->agreement($area, $for, $entity, $proposalId, $crossed), $acts)) {
+            if ($this->grants->lets($this->grants->agreement($area, $for, $entity, $proposalId, $standing->heldBy), $acts)) {
                 $ends = $this->grants->ends($area, $for, $entity);
                 $offered[] = [self::AREA => $area, self::FOR => $for, ...($ends === [] ? [] : [self::ENDS => $ends])];
             }

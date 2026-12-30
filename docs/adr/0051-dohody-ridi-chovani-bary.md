@@ -85,21 +85,22 @@ Jedno místo (`Authorization`) dostane popis úkonu a vrátí rozhodnutí. Model
 | `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka: pro jednu zprávu, nebo pro jednu vypnutou činnost, kterou si člen výslovně objednal |
 | `executor`, `at` | kdo provádí a kdy |
 
-Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
+Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
 
 - `execution`: `allow`, `require_approval`, nebo `deny` (s příznakem, jestli zákaz řemeslník smí jednou pustit, nebo jestli se Bára má zeptat na rozsah);
-- `notBefore`: čas, před kterým úkon nesmí proběhnout. U zprávy zákazníkovi je prázdné pro odpověď a pro výslovné „hned“ člena, jinak je to nejbližší začátek doby zpráv; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
 - `inform`: `alert`, `quiet`, `log`;
 - `reasons`: dohody a výchozí stavy, které rozhodly, s větou pro řemeslníka; příznak střetu.
+
+Čas zprávy zákazníkovi rozhodnutí nenese, počítá ho odchozí fronta (oddíl „Čas odeslání zprávy zákazníkovi“). Po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem.
 
 ### Invarianty
 
 1. Oprávnění se počítá nad skutečným účinkem úkonu (komu co odejde, čeho se týká), ne nad kontextem přemýšlení.
 2. Když rozsah nejde bezpečně určit, Bára nezíská vyšší samostatnost. Může-li u některé možné zakázky platit nepřekročitelný zákaz, platí zákaz a Bára se zeptá na rozsah; karta ho nezmění v běžnou žádost o schválení. Může-li platit „zeptej se“, vznikne karta. Povolení užšího rozsahu se nepoužije.
-3. Téma vlastního textu od modelu není důvěryhodné: drží ho každý zákaz.
+3. Téma vlastního textu od modelu není důvěryhodné: drží ho každý zákaz a povolení o tom tématu samo nestačí. Text pustí, jen když ho drží samá „zeptej se“ a řemeslník u jejich střetu s tímhle povolením řekl „jednej sama“ (zakladatel 30. 12. 2026 k termínům, které Bára píše vlastními slovy, doslova: „Ano, ať píše sama (Recommended)“, #2470). Stejně platí volba „u tohoto zákazníka se příště neptat“ na kartě, která kvůli střetu vznikla. Přijaté riziko: „zeptej se“ o jiném tématu drží zprávu jen podle označení od modelu, takže zprávu o penězích označenou za termín „u peněz se ptej“ nezachytí; zákaz ano.
 4. Souhlas platí jen pro otisk, ke kterému vznikl. Jiný obsah, příjemce, částka nebo revize chce nový souhlas.
 5. Čekající rozhodnutí nikdy nezmizí.
-6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044).
+6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044), s jednou výjimkou: širší zákaz mlčky nezruší užší povolení, které řemeslník na témž rozsahu řekl dřív, a parťák se na střet zeptá (zakladatel 30. 12. 2026 doslova: „Ano, zeptat se (Recommended)“, #2548).
 7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Kód váže výjimku na činnost úkonu a na nástroj zavolaný v tahu člena; jestli si ji řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval.
 8. Nová funkce nesmí existující firmě sama rozšířit oprávnění Báry vůči vnějšímu světu: směrem ven začíná na „zeptej se“. Migrace doplní výchozí dohodu jen tam, kde žádná její verze nikdy neexistovala; co si člověk vědomě vypnul, neobnoví.
 9. Zpráva zákazníkovi má jen dva časy: hned, nebo nejbližší začátek doby, kdy firma zákazníkům píše. Bára sama (Hlídač i karta, kterou vyřídila dohoda) odesílá jen v té době. Odpověď zákazníkovi, který napsal nebo volal, odejde hned. Co řemeslník výslovně pošle „hned“, odejde hned i v noci; noc 22–06 je nepřekročitelná jen pro Báru samu, pro výslovné „hned“ jsou nepřekročitelné zákaz kontaktu, „mluvím jen já“ a ostatní zákazy. Co čeká, se před odesláním rozhodne znovu a nikdy nezmizí beze slova.
@@ -140,9 +141,9 @@ Ostatní provozní věci jsou vidět v aplikaci potichu.
 
 ### Čas odeslání zprávy zákazníkovi
 
-Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: čas nese `notBefore`, okna zůstávají moduly `MessageWindows` a výpočet v `QuietHours`.
+Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: okna zůstávají moduly `MessageWindows` a výpočet v `QuietHours`. Upřesnění (#2549): čas nenese rozhodnutí (`Decision` pole `notBefore` nemá), počítá ho jediné místo odchozích zpráv `SendTime` z toho, kdo zprávu začal a kdo ji pustil (`Consent`), a uloží ho ke zprávě (`held_until`).
 
-| Kdo souhlasil | `notBefore` |
+| Kdo souhlasil | Čekání |
 |---|---|
 | zákazník začal (odpověď) | žádné |
 | člen, výslovné „hned“ | žádné |
@@ -152,7 +153,9 @@ Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: čas nese 
 - Řemeslník vidí čas na tlačítku. Přes den je první „Poslat hned“; mimo dobu zpráv je vedle něj odklad s dnem a hodinou („Poslat zítra v 8:00“, „Poslat v pondělí v 8:00“). V noci 22–06 je první odklad („Poslat ráno v 8:00“) a „Poslat hned“ je druhá, výslovná volba, která opravdu odešle.
 - Odklad míří vždy na začátek doby zpráv a tlačítko ten den a hodinu říká; v pátek večer je to pondělí.
 - Karta s úkonem a zprávou (faktura, termín) nese stejnou volbu; úkon proběhne hned, čeká jen zpráva.
-- Po `notBefore` se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
+- Kartu, jejíž zpráva by podle doby zpráv neodešla nikdy (řemeslník ji vypnul), nebo až po čase, o kterém mluví (zrušení středečních 7:00 by přišlo v 8:00), nebo po lhůtě na potvrzení nabídnutého času (pondělí nabídnuté v pátek večer má lhůtu v neděli 18:00), dohoda nevyřídí: nic neproběhne a karta čeká na řemeslníka (#2549).
+- Doba zpráv je o psaní zákazníkům; e-mail účetní na ni nečeká.
+- Po uplynutí času se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
 - Čas je čas firmy; svátek doba zpráv vynechává.
 
 Noční zeď je produktové rozhodnutí o slušnosti vůči zákazníkovi, ne doložená zákonná povinnost.

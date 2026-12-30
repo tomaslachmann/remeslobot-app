@@ -71,6 +71,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
  * | z konceptu zmizela položka, změnila se cena, množství, jednotka nebo sazba | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
  * | podle dohody vystavená faktura s přidanou položkou | výsledek se na změny položek už neptá |
+ * | dohoda ve čtvrtek ve 20:00 | faktura vystavená hned, zpráva čeká do pátku 8:00 a výsledek to říká (#2549) |
+ * | řemeslník zahajování zpráv vypnul | karta čeká, výsledek řekne proč; po Face ID se faktura vystaví a pošle (#2549) |
  * | dvě faktury z jedněch slov | druhá čeká |
  * | tah obnovený po rozhodnutí dohodou | druhá faktura ani koncept nevznikne |
  * | zákaz psát domluvený mezi souhlasem a odesláním | faktura je vystavená, zpráva neodejde a výsledek řekne proč |
@@ -416,6 +418,46 @@ it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí
         ->and(InvoiceMessages::sent($this->company))->toBe([])
         ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu z vlastní iniciativy nepíšu');
 })->with(['na člověku' => 'person', 'na zakázce faktury (#137)' => 'job']);
+
+it('fakturu mimo dobu zpráv vystaví dohoda hned, zpráva zákazníkovi počká na její začátek a výsledek řekne kdy (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    Outbound::at('2026-11-26 20:00');
+
+    $model = invoiceByAgreementTurn($this);
+    [$message] = InvoiceMessages::sent($this->company);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(Outbound::zulu($message->held_until))->toBe('2026-11-27 07:00')
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('v pátek 27. listopadu v 8:00');
+});
+
+it('řemeslník zahajování zpráv vypnul: fakturu dohoda nevystaví, Bára ví proč a po Face ID se vystaví a pošle (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    $model = invoiceByAgreementTurn($this);
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(($this->card)()->status)->toBe(ProposalStatus::Pending)
+        ->and(($this->card)()->signatureRequest())->not->toBeNull()
+        ->and(invoiceByAgreementResult($model))->toContain(sprintf(IssueByAgreement::HELD, IssueByAgreement::WRITING_OFF))
+        ->and(InvoiceMessages::sent($this->company))->toBe([]);
+    ($this->confirm)(($this->card)());
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('řemeslník zahajování zpráv vypnul a faktura zákazníkovi nejde (nemá kontakt): dohoda ji vystaví (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->novak]));
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    invoiceByAgreementTurn($this);
+
+    expect(data_get(($this->card)()->payload, 'command.input.channel'))->toBeNull()
+        ->and(($this->invoices)())->toBe([Document::ISSUED]);
+});
 
 it('„nikdy mu sama nepiš“ a povolení na zakázce faktury: dohoda fakturu vystaví a pošle, zpráva zakázku nese (#137)', function () {
     ($this->agree)('person', $this->novak);

@@ -219,6 +219,25 @@ it('chyba serveru podrží klíč stejně jako výpadek a ukáže text serveru',
   expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
 });
 
+it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a ukáže nový střet', async () => {
+  const refused = 'Naše dohody se mezitím změnily, tak jsem tuhle neuložila. Podívej se na ni prosím znovu.';
+  let shown: unknown[] = [approval];
+  const { screen } = await conversation(
+    () => shown,
+    () => {
+      shown = [{ ...approval, asks_because: 'Tohle se kříží s naší dohodou.', answer_options: ['ask', 'act'].map((crossing) => ({ decision: 'approve', crossing, crosses: 'v1' })) }];
+
+      return { status: 422, body: { code: 'rule_crossing_changed', message: refused } };
+    },
+  );
+
+  await press(screen, 'Schválit');
+
+  expect(textsOf(screen)).toContain(refused);
+  expect(textsOf(screen).join(' ')).toContain('Tohle se kříží s naší dohodou.');
+  expect(buttonNamed(screen, 'Jednej sama')).toBeDefined();
+});
+
 it('jiná volba po neúspěchu je nová akce s novým klíčem', async () => {
   const { screen, server } = await conversation(
     () => [appointment],

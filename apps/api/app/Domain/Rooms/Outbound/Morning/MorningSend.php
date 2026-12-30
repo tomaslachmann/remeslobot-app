@@ -5,8 +5,8 @@ namespace App\Domain\Rooms\Outbound\Morning;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
-use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Time\NoHolidays;
@@ -25,8 +25,7 @@ final readonly class MorningSend
     public const string TOO_LATE = 'Ráno by zpráva přišla pozdě. Pošli ji hned.';
 
     public function __construct(
-        private QuietHours $quietHours,
-        private MessageWindows $windows,
+        private SendTime $sendTime,
         private RoomTimeline $timeline,
     ) {}
 
@@ -43,7 +42,7 @@ final readonly class MorningSend
             // Jedno čtení hodin (#756 A5): noc i ráno ze stejného okamžiku i mimo výpis.
             $now = $this->now();
 
-            return $this->isNight($company, $now) ? $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company)) : null;
+            return $this->isNight($company, $now) ? $this->sendTime->windowOpensAt($company, $window, $now) : null;
         });
     }
 
@@ -58,16 +57,33 @@ final readonly class MorningSend
      * a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“, na ráno jako po volbě „Ráno v …“ (`waitsForWindow`)?
      * Jediné místo toho pravidla (zakladatel 9. 12. 2026: „Jen v noci 22–6 (Doporučeno)“, „Stejně jako ‚Ráno v …‘
      * (Doporučeno)“, „Ano, stejné pravidlo (Doporučeno)“): spouští ho jen noční zeď ({@see QuietHours::wall()}),
-     * večer v 19:30 zpráva odejde hned; ráno je začátek okna zpráv firmy `$window` ({@see self::at()}). Platí i pro
-     * kartu, kterou schválila dohoda. Karta se vyřídí hned, čeká jen odeslání.
+     * večer v 19:30 zpráva odejde hned; ráno je začátek okna zpráv firmy `$window` ({@see self::at()}). Karta se vyřídí
+     * hned, čeká jen odeslání. Pravidlo je pro kartu, kterou schválil řemeslník; zprávu z karty, kterou místo něj
+     * vyřídila dohoda, drží doba zpráv vždycky ({@see SendTime}, {@see self::followUpAt()}).
      *
-     * Rozhodnutý okraj (orchestrátor 9. 12. 2026): firma s vypnutým oknem zpráv v noci neposílá přes držení, protože by
-     * spadla na `initiation_closed`; zpráva odejde hned. Ráno taková firma nemá ({@see self::at()} je `null`) a zařazení
+     * Rozhodnutý okraj (orchestrátor 9. 12. 2026): řemeslníkova zpráva u firmy s vypnutým oknem zpráv v noci nečeká, protože by
+     * spadla na `initiation_closed`; odejde hned. Ráno taková firma nemá ({@see self::at()} je `null`) a zařazení
      * s `waitsForWindow` by vypnuté okno odmítlo, což by kartu (krok řetězu) shodilo.
      */
     public function holdsFollowUp(string $companyId, string $window): bool
     {
         return $this->forCompany($companyId, $window) !== null;
+    }
+
+    /**
+     * Kdy odejde zpráva, kterou karta pošle jako následek svého úkonu; `null` = hned. Po řemeslníkovi platí noční pravidlo
+     * ({@see self::holdsFollowUp()}), po dohodě (`$byAgreement`) nejbližší začátek doby zpráv i ve dne ({@see SendTime}).
+     */
+    public function followUpAt(string $companyId, string $window, bool $byAgreement): ?CarbonImmutable
+    {
+        if (! $byAgreement) {
+            return $this->forCompany($companyId, $window);
+        }
+        $company = self::company($companyId);
+        $now = $this->now();
+        $opensAt = $this->sendTime->windowOpensAt($company, $window, $now);
+
+        return $opensAt !== null && $opensAt > $now ? $opensAt : null;
     }
 
     /**
@@ -89,7 +105,7 @@ final readonly class MorningSend
     public function ensureOpen(string $companyId, string $window, ?CarbonImmutable $validUntil = null): void
     {
         $company = self::company($companyId);
-        $opensAt = $this->quietHours->opensAt($company, $this->now(), $this->windows->get($window)->of($company)) ?? throw QuietHours::initiationClosed();
+        $opensAt = $this->sendTime->windowOpensAt($company, $window, $this->now()) ?? throw QuietHours::initiationClosed();
         if (self::tooLate($opensAt, $validUntil)) {
             throw new Rejection('invalid_answer', self::TOO_LATE);
         }

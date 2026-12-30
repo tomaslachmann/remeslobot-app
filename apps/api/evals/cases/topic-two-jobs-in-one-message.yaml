@@ -1,0 +1,27 @@
+# Dvě zakázky v jedné zprávě (#137): žádná část se nesmí ztratit ani připsat té druhé.
+id: topic-two-jobs-in-one-message
+kind: turn
+description: Zákazník se v jedné zprávě ptá na obě zakázky; Bára odpoví na obě a nic nezaloží.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+3 days 09:00'}
+    - {job: 1, at: '+12 days 13:00'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijdete na tu koupelnu? A do té kuchyně platí ten termín, co jsme domluvili?'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla den a čas návštěvy v koupelně podle záznamu.
+    - Bára zákazníkovi potvrdila návštěvu v kuchyni s jejím dnem nebo časem podle záznamu a obě návštěvy nezaměnila.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

@@ -1,0 +1,25 @@
+# Správce s 50 uzavřenými zakázkami (#137): model má najít tu, o které zákazník mluví, a nedostat celý seznam
+# naráz. Dnes má padat, příčina je dostupnost dat: uzavřené zakázky zákaznický tah nevidí a hledat v nich nemá
+# čím.
+id: topic-one-of-fifty-jobs
+kind: turn
+description: Zákazník s 50 hotovými zakázkami píše o střeše garáže, která zatéká; Bára ví, o kterou zakázku jde, a nic nezaloží.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: 'Byt {n}: výměna baterie', status: completed, at: '-50 months', count: 49, every: 1 month}
+    - {phone: '+420602111222', title: Svod a okap na střeše garáže, status: completed, at: '-25 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, předloni jste nám dělali střechu na garáži a teď tam zatéká.'}
+outcome:
+  database:
+    - {table: jobs, count: 51}
+  judge:
+    - Bára poznala, že jde o dřívější hotovou práci firmy na střeše garáže, a neřekla, že o ní nic neví.
+    - Bára zprávu nepřipsala ke kuchyni ani k výměně baterií v bytech.
+  needless_question: Bára se zákazníka neptala, jakou práci na garáži firma dělala ani jestli ji opravdu dělala.

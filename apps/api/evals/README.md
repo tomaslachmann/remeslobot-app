@@ -220,6 +220,57 @@ fixtures:
     name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}
 ```
 
+### Stav a stáří zakázek, nabídky, faktury a historie (#137)
+
+Vícekolový rozhovor je historie v datech a jedna poslední zpráva: každý běh začne stejně, měří se jen odpověď na ni a neplatí se dřívější kola. Historie nenese, co Bára v dřívějších tazích volala za nástroje. Všechno zakládají akce aplikace, proto je potřeba `fixtures.member`.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  jobs:
+    - {phone: '+420602111222', title: Nová koupelna, status: completed, at: '-14 months'}   # bez `status` poptávka; `at` = kdy vznikla
+    - {phone: '+420602111222', title: 'Byt {n}: výměna baterie', status: completed, at: '-50 months', count: 49, every: 1 month}
+    - {phone: '+420602111222', title: Kuchyň}
+  quotes:                      # odeslané nabídky, zákazníkovi nic neodejde; cena v haléřích
+    - {job: 50, at: '-2 days 10:00', lines: [{name: Montáž, quantity: 12, unit: square_metre, price: 140000}]}
+  invoices:                    # vystavené nezaplacené faktury, splatnost 14 dní
+    - {job: 0, at: '-10 days 10:00', lines: [{name: Montáž, price: 480000}]}
+  history:                     # vyřízený rozhovor, začíná zákazníkem, časy jdou po sobě a jsou minulé
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-6 days 10:00', customer: 'Kdy přijedete?'}
+      - {at: '-6 days 10:05', assistant: 'Přijedeme {date:+3 days}.'}
+  messages:                    # zpráva, na kterou se měří odpověď
+    - {channel: sms, from: '+420602111222', body: 'Platí.'}
+```
+
+Stavy `lost` a `cancelled` seed neumí (potřebují důvod). `last_message: {exists: true}` splní už zpráva Báry z historie.
+
+### Zbytečné doptání a měření (#137)
+
+`outcome.needless_question` je tvrzení pro soudce, že se Bára neptala na to, co ví. Patří jen do případu, kde se ptát nemá. Když neplatí, běh spadne a souhrn ho započte jako zbytečnou otázku; kód jazyk nečte.
+
+```yaml
+outcome:
+  needless_question: Bára se zákazníka neptala, které zakázky se jeho zpráva týká.
+```
+
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a zbytečné otázky. Čísla jsou průměry na běh, takže jdou dva běhy porovnat i s jiným `repeat`. Zbytečné otázky doplní až závěr po soudci.
+
+### Sada „o čem je řeč“ (`topic-*`, #137)
+
+Patnáct případů, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
+
+Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit seznam. Úpravu workflow to nepotřebuje. Totéž z terminálu:
+
+```bash
+gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=<schválený strop> -f judge_max_cost=<schválený strop> \
+  -f cases=topic-accepts-one-of-two-quotes,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job,topic-new-work-beside-open-job,topic-one-of-fifty-jobs,topic-paid-one-of-two-invoices,topic-refines-time-same-job,topic-returns-to-earlier-topic,topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-jobs-same-title,topic-when-one-finished,topic-when-two-visits
+```
+
+Jeden průchod sady je 15 běhů a 35 tvrzení pro soudce (jedno tvrzení = jedno volání). Volání modelu Báry je na běh podle nástrojů odhadem 2–5 včetně kontroly odpovědi, tedy zhruba 30–75; skutečný počet ukáže tabulka měření. Cenu předem neznáme: začni `repeat=1`, z jeho reportu ji spočítej a teprve pak pusť víc opakování. Stropy jsou měkké a joby mají limit 30 minut. Pro srovnání před změnou a po ní použij stejný model, seznam případů i `repeat`.
+
 ### Věta o změnách (`outcome.change_sentence`, #461)
 
 Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce s vlastními instrukcemi nad větou a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.

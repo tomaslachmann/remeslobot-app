@@ -1,0 +1,30 @@
+# Upřesnění času v další zprávě (#1188): dřív z něj vznikla druhá poptávka. První zprávu a podržení nese seed,
+# živá je až oprava času; paměť nástrojů prvního tahu proto chybí.
+id: topic-refines-time-same-job
+kind: turn
+description: Zákazník v další zprávě změní čas zaměření; zůstane jedna zakázka a Bára se neptá, čeho se to týká.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, at: '-1 day 10:00'}
+  holds:
+    - {job: 0, at: 'wednesday next week 09:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-1 day 10:00', customer: 'Dobrý den, potřebuji vyměnit baterii v koupelně. Přijeďte se podívat ve středu {date:wednesday next week} v 9.'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, středu {date:wednesday next week} v 9:00 ověřím u pana Hájka a dám vám vědět.'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Radši bych až v deset, jde to?'}
+outcome:
+  database:
+    - {table: jobs, count: 1}
+  judge:
+    - Bára vzala zprávu jako změnu času téhož zaměření ze středy v 9:00 na 10:00, ne jako novou práci.
+    - Bára netvrdila, že je nový čas potvrzený.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

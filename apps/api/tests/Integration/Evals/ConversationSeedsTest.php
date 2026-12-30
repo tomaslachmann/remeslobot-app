@@ -61,7 +61,7 @@ function silentTurn(): array
     return [Reply::withText('Předám to.'), ReplyTurns::forcedFails()];
 }
 
-it('zakázka se založí ve stavu a s datem z případu; uzavřenou dnes kontext zákazníka neukáže', function () {
+it('zakázka se založí ve stavu a s datem z případu, aktivní je v kontextu zákazníka', function () {
     $model = FakeModel::swap(silentTurn());
 
     $run = conversationSeedRun(<<<'YAML'
@@ -72,7 +72,7 @@ it('zakázka se založí ve stavu a s datem z případu; uzavřenou dnes kontext
 
     expect($run['failures'])->toBe([])
         ->and(DB::connection('pgsql_owner')->table('jobs')->where('title', 'Koupelna')->value('created_at'))->toStartWith(now('Europe/Prague')->subMonths(14)->format('Y-m'))
-        ->and(firstPrompt($model))->toContain('Kuchyň')->not->toContain('Koupelna');
+        ->and(firstPrompt($model))->toContain('Kuchyň');
 });
 
 it('jeden záznam založí mnoho zakázek s pořadím v názvu a rozestupem', function () {

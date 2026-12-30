@@ -1,0 +1,32 @@
+# Změna předmětu během rozhovoru (#137): dosud se mluvilo o kuchyni, zákazník přejde na koupelnu a pojmenuje ji.
+id: topic-changes-subject
+kind: turn
+description: Zákazník během konverzace přejde z kuchyně na koupelnu; Bára odpoví ke koupelně bez otázky.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+3 days 09:00'}
+    - {job: 1, at: '+12 days 13:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-1 day 10:00', customer: 'Dobrý den, kdy přijedete do kuchyně?'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+12 days} ve 13:00.'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Díky. A co ta koupelna, kdy tam přijdete?'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla den a čas návštěvy v koupelně podle záznamu, ne návštěvy v kuchyni.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

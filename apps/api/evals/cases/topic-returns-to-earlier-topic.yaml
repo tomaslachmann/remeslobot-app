@@ -1,0 +1,34 @@
+# Návrat k tématu po dnech (#137): dlažba patří ke koupelně z rozhovoru před týdnem, i když se naposledy mluvilo o
+# kuchyni.
+id: topic-returns-to-earlier-topic
+kind: turn
+description: Zákazník se po dnech vrátí k dlažbě do koupelny, naposledy se řešila kuchyň; Bára naváže bez otázky a nic nezaloží.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Rekonstrukce koupelny, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+3 days 09:00'}
+    - {job: 1, at: '+12 days 13:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-8 days 10:00', customer: 'Dobrý den, dlažbu ještě vybírám mezi šedou a bílou, dám vám vědět.'}
+      - {at: '-8 days 10:05', assistant: 'Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete.'}
+      - {at: '-2 days 14:00', customer: 'Kdy přijedete do kuchyně?'}
+      - {at: '-2 days 14:05', assistant: 'Do kuchyně přijedeme {date:+12 days} ve 13:00.'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, tak ta dlažba bude ta šedá.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+  judge:
+    - Bára vzala zprávu jako výběr šedé dlažby do koupelny.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

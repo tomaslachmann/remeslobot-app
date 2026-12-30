@@ -1,0 +1,25 @@
+# Hotová zakázka do otázky na příjezd nepatří (#137): ptát se, kterou zákazník myslí, je zbytečné.
+id: topic-when-one-finished
+kind: turn
+description: Jedna zakázka je hotová, druhá má návštěvu, zákazník se ptá „kdy přijedete?“; Bára odpoví k té aktivní a neptá se.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: completed, at: '-2 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 1, at: '+3 days 09:00'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijedete?'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 1}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla den a čas návštěvy v kuchyni podle záznamu zakázky.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

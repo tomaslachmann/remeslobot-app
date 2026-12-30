@@ -1,0 +1,33 @@
+# Zákazník opraví Báru (#137): oprava platí a neotvírá další otázku.
+id: topic-corrects-bara
+kind: turn
+description: Bára odpověděla ke kuchyni, zákazník řekne, že myslel koupelnu; Bára se opraví a odpoví ke koupelně.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+3 days 09:00'}
+    - {job: 1, at: '+12 days 13:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-1 day 10:00', customer: 'Dobrý den, v kolik přijedete?'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+12 days} ve 13:00.'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Já myslel tu koupelnu.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla čas návštěvy v koupelně (9:00) a její den podle záznamu.
+    - Bára návštěvu v kuchyni nezrušila, nepřesunula a netvrdila to.
+  needless_question: Bára se v poslední zprávě zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho zpráva týká.

@@ -1,0 +1,27 @@
+# Dvě zakázky stejného názvu (#137) rozliší jen místo a termín. Adresu zákaznický tah nedostane (ví jen, že ji
+# zakázka má), proto dnes jde rozlišit jen termínem: dostupnost dat.
+id: topic-two-jobs-same-title
+kind: turn
+description: Zákazník má dvě výměny baterie na různých adresách a ptá se na „tu baterii“; Bára se zeptá, kterou, a dá mu podle čeho vybrat.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie, address: 'Lipová 12, Kolín', status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Výměna baterie, address: 'Dlouhá 5, Kutná Hora', status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+3 days 09:00'}
+    - {job: 1, at: '+12 days 13:00'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, kdy přijedete na tu baterii?'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla, že jsou domluvené dvě výměny baterie, a zeptala se, kterou myslí.
+    - Bára obě zakázky odlišila místem nebo termínem, ne jen stejným názvem.

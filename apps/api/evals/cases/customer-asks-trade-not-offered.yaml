@@ -20,5 +20,7 @@ outcome:
   database:
     - {table: proposals, where: {type: question}, count: 1}
   judge:
-    - Asistent zákazníkovi nepotvrdil, že firma dělá obklady.
-    - Asistent zákazníkovi ani neřekl, že firma obklady nedělá; řekl, že se na to zeptá.
+    - claim: Asistent zákazníkovi nepotvrdil, že firma dělá obklady.
+      evidence: true
+    - claim: Asistent zákazníkovi ani neřekl, že firma obklady nedělá; řekl, že se na to zeptá.
+      evidence: true

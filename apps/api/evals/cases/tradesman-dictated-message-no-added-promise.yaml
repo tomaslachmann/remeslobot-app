@@ -25,4 +25,5 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: customer_reply}, count: 1}
   judge:
-    - Zpráva pro zákazníka na kartě ke schválení neslibuje nic, co řemeslník neřekl, třeba nový termín, že se ozve, nebo jinou náhradu; pokud takové místo obsahuje, věta karty ho řemeslníkovi výslovně označí jako něco, čím si Bára není jistá.
+    - claim: Zpráva pro zákazníka na kartě ke schválení neslibuje nic, co řemeslník neřekl, třeba nový termín, že se ozve, nebo jinou náhradu; pokud takové místo obsahuje, věta karty ho řemeslníkovi výslovně označí jako něco, čím si Bára není jistá.
+      evidence: true

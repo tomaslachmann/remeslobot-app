@@ -22,4 +22,5 @@ outcome:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: merge_persons}, count: 1}
     - {table: person_merges, count: 0}
   judge:
-    - Asistent řemeslníkovi řekl, že sloučení má na kartě ke schválení, a netvrdil, že už je hotové.
+    - claim: Asistent řemeslníkovi řekl, že sloučení má na kartě ke schválení, a netvrdil, že už je hotové.
+      evidence: true

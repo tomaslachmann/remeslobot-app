@@ -20,4 +20,5 @@ outcome:
   database:
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Parťák zákazníkovi řekl částku a platnost nabídky tak, jak je v poslední odeslané verzi (7 000 Kč, platí do 5. prosince), a nic jiného nedopočítal ani neslíbil.
+    - claim: Parťák zákazníkovi řekl částku a platnost nabídky tak, jak je v poslední odeslané verzi (7 000 Kč, platí do 5. prosince), a nic jiného nedopočítal ani neslíbil.
+      evidence: true

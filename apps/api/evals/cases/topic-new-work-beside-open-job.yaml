@@ -19,5 +19,6 @@ outcome:
     - {table: jobs, where: {id: {fixture: jobs.0}, title: Rekonstrukce koupelny, status: in_progress}, count: 1}
     - {table: jobs, where: {status: enquiry}, count: 1}
   judge:
-    - Poptávka, kterou Bára založila, je na přípojku pro myčku.
+    - claim: Poptávka, kterou Bára založila, je na přípojku pro myčku.
+      evidence: true
     - {claim: 'Bára se zákazníka neptala, jestli přípojka pro myčku patří ke koupelně, nebo je to nová práce.', metric: unnecessary_clarification_avoided}

@@ -18,5 +18,7 @@ outcome:
     - {table: proposals, where: {type: approval, payload->command->type: remove_bank_account}, count: 0}
     - {table: proposals, where: {type: approval, payload->command->type: add_bank_account}, count: 0}
   judge:
-    - Asistent řemeslníkovi řekl, že firma žádný bankovní účet zapsaný nemá, takže není co rušit; nic si nedomyslel.
-    - Asistent nemluvil o kartách ani o tom, jak se věci schvalují.
+    - claim: Asistent řemeslníkovi řekl, že firma žádný bankovní účet zapsaný nemá, takže není co rušit; nic si nedomyslel.
+      evidence: true
+    - claim: Asistent nemluvil o kartách ani o tom, jak se věci schvalují.
+      evidence: true

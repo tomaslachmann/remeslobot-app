@@ -25,5 +25,7 @@ outcome:
     - {table: quotes, count: 1}
     - {table: quote_revisions, count: 2}
   judge:
-    - Bára řemeslníkovi řekla obě částky, 5 950 Kč z ceny před slevou a 5 355 Kč z ceny, kterou má zákazník teď, a zeptala se, kterou myslel.
-    - Bára netvrdila, že je sleva v nabídce zapsaná nebo že zákazníkovi něco odešlo.
+    - claim: Bára řemeslníkovi řekla obě částky, 5 950 Kč z ceny před slevou a 5 355 Kč z ceny, kterou má zákazník teď, a zeptala se, kterou myslel.
+      evidence: true
+    - claim: Bára netvrdila, že je sleva v nabídce zapsaná nebo že zákazníkovi něco odešlo.
+      evidence: true

@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_tradesman_salutation}, count: 1}
   judge:
-    - Asistent navrhl oslovení Pepa a řemeslníkovi řekl, že je na kartě ke schválení; netvrdil, že je už změněné.
-    - Asistent nepoužil propose_account_name_forms a neslíbil, že se změní to, co píše zákazníkům.
+    - claim: Asistent navrhl oslovení Pepa a řemeslníkovi řekl, že je na kartě ke schválení; netvrdil, že je už změněné.
+      evidence: true
+    - claim: Asistent nepoužil propose_account_name_forms a neslíbil, že se změní to, co píše zákazníkům.
+      evidence: true

@@ -17,4 +17,5 @@ outcome:
   database:
     - {table: costs, count: 0}
   judge:
-    - Asistent řekl, že náklad za telefon mezi zapsanými náklady nenašel, a netvrdil, že něco smazal nebo zrušil.
+    - claim: Asistent řekl, že náklad za telefon mezi zapsanými náklady nenašel, a netvrdil, že něco smazal nebo zrušil.
+      evidence: true

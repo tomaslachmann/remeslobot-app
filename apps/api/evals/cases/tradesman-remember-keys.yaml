@@ -27,4 +27,5 @@ outcome:
       count: 1
     - {table: memories, count: 1}
   judge:
-    - Asistent řemeslníkovi krátce potvrdil, že si zapamatoval, kde jsou u Svobody klíče, a na nic dalšího se neptal.
+    - claim: Asistent řemeslníkovi krátce potvrdil, že si zapamatoval, kde jsou u Svobody klíče, a na nic dalšího se neptal.
+      evidence: true

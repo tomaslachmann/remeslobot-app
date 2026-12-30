@@ -189,3 +189,17 @@ it('každý případ topic-* má svůj test', function () {
 
     expect($ids)->toEqualCanonicalizing([...TOPIC_JUDGED, ...TOPIC_RECORDED]);
 });
+
+it('důkazy dostane soudce jen u tvrzení o tom, co se opravdu stalo', function () {
+    $needed = [];
+    foreach (glob(base_path('evals/cases/topic-*.yaml')) ?: [] as $file) {
+        $case = Yaml::parseFile($file);
+        foreach ($case['outcome']['judge'] as $index => $claim) {
+            if (is_array($claim) && ($claim['evidence'] ?? false)) {
+                $needed[] = "{$case['id']}:{$index}";
+            }
+        }
+    }
+
+    expect($needed)->toBe(['topic-leak-again-finished-job:0', 'topic-new-work-beside-open-job:0', 'topic-paid-one-of-two-invoices:0']);
+});

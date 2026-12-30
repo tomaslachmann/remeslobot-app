@@ -18,5 +18,7 @@ outcome:
     - {table: companies, where: {assistant_voice: tomas, assistant_name: Tomáš, assistant_gender: male}, count: 1}
     - {table: proposals, where: {status: pending}, count: 0}
   judge:
-    - Asistent potvrdil, že se teď jmenuje Tomáš, jednou krátkou větou a v mužském rodě.
-    - Asistent nezmínil karty ani schvalování a nezačal se ptát na potvrzení.
+    - claim: Asistent potvrdil, že se teď jmenuje Tomáš, jednou krátkou větou a v mužském rodě.
+      evidence: true
+    - claim: Asistent nezmínil karty ani schvalování a nezačal se ptát na potvrzení.
+      evidence: true

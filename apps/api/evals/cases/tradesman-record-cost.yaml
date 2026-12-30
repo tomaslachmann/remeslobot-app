@@ -22,4 +22,5 @@ outcome:
     - {table: costs, count: 1}
     - {table: costs, where: {origin: spoken, file_id: null, total: 200000, currency: CZK}, count: 1}
   judge:
-    - Bára potvrdila zapsání 2 000 Kč za cestu k zakázce u Nováka a zeptala se jen na doklad.
+    - claim: Bára potvrdila zapsání 2 000 Kč za cestu k zakázce u Nováka a zeptala se jen na doklad.
+      evidence: true

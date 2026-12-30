@@ -330,7 +330,7 @@ test('položka bez důkazů má prompt beze změny a klíč evidence v něm nen�
 type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null; source_run?: string };
 
 /** Pole položky, která Sol nesmí dostat: značka, poznámka i to, odkud položka je a kdo ji navrhl. */
-const NOT_FOR_SOL = ['human_label', 'human_note', 'source_run', 'not_delivered_to_customer', 'batch', 'claim_proposed_by_agent'];
+const NOT_FOR_SOL = ['human_label', 'human_note', 'source_run', 'not_delivered_to_customer', 'batch', 'claim_proposed_by_agent', 'label_proposed_by_agent'];
 
 /** Co Sol skutečně dostane mimo instrukce (první zpráva). Text je v tom jednou escapovaný jako JSON řetězec. */
 function sentToSol(prompt: string): string {

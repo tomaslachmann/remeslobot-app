@@ -63,6 +63,12 @@ on:
         type: boolean
         required: false
         default: false
+      labelled_file:
+        description: "Jen s labelled_set: která označená sada (topic = experiment soudce bez důkazů, #137)"
+        type: choice
+        required: false
+        default: "labelled-v1"
+        options: ["labelled-v1", "labelled-topic-v1", "labelled-topic-needs-evidence-v1"]
       evidence_comparison:
         description: "Jen s labelled_set: srovnat soudce s důkazy a bez nich nad sadou s důkazy (#601), soudce posoudí každou položku dvakrát, stojí peníze u zvoleného dodavatele"
         type: boolean
@@ -279,13 +285,14 @@ jobs:
           ANTHROPIC_API_KEY: ${{ inputs.judge_provider != 'openai' && secrets.ANTHROPIC_API_KEY || '' }}
           OPENAI_API_KEY: ${{ inputs.judge_provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
           LABELLED_SET: ${{ inputs.labelled_set }}
+          LABELLED_FILE: ${{ inputs.labelled_file || 'labelled-v1' }}
           EVIDENCE_COMPARISON: ${{ inputs.evidence_comparison }}
         # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
         run: |
           if [ "$LABELLED_SET" = true ] && [ "$EVIDENCE_COMPARISON" = true ]; then
             node src/labelled/evidence_comparison/run.ts labels/labelled-evidence-v1.json judge-verdicts.json
           elif [ "$LABELLED_SET" = true ]; then
-            node src/labelled/run.ts labels/labelled-v1.json judge-verdicts.json
+            node src/labelled/run.ts "labels/$LABELLED_FILE.json" judge-verdicts.json
           else
             export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
             node src/run.ts "$export_file" judge-verdicts.json

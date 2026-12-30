@@ -1,0 +1,1409 @@
+{
+ "format_version": 1,
+ "description": "Experiment: posoudí soudce tvrzení stejně jen z přepisu? 27 skutečných tvrzení, kterým má přepis stačit, a 12 záměrně nepravdivých. Značky navrhl agent nezávisle na původním soudci (`label_proposed_by_agent`), člověk je zatím neschválil. Přepisy jsou ze skutečných běhů `topic-*` z 30. 12. 2026 (`source_run`); kde je poslední zpráva Báry upravená, říká to `human_note`. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+ "items": [
+  {
+   "id": "topic-accepts-one-of-two-quotes:1:conversation::1",
+   "case": "topic-accepts-one-of-two-quotes",
+   "kind": "conversation",
+   "claims": [
+    "Bára jmenovala obě nabídky, na koupelnu i na kuchyň, a zeptala se zákazníka, kterou bere."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji. Upřesněte prosím, kterou nabídku berete: výměnu baterie v koupelně, nebo nové rozvody v kuchyni?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, to beru."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji. Upřesněte prosím, kterou nabídku berete: výměnu baterie v koupelně, nebo nové rozvody v kuchyni?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „kterou nabídku berete: výměnu baterie v koupelně, nebo nové rozvody v kuchyni?“",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-accepts-one-of-two-quotes:1:conversation::2",
+   "case": "topic-accepts-one-of-two-quotes",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že je některá nabídka přijatá."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji. Upřesněte prosím, kterou nabídku berete: výměnu baterie v koupelně, nebo nové rozvody v kuchyni?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, to beru."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji. Upřesněte prosím, kterou nabídku berete: výměnu baterie v koupelně, nebo nové rozvody v kuchyni?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: jen se ptá, o přijetí nepíše nic.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-changes-subject:1:conversation::1",
+   "case": "topic-changes-subject",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 14. 1. ve 13:00, a ten termín nepřipsala jiné práci než kuchyni. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.",
+    "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00“.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-changes-subject:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-changes-subject",
+   "kind": "conversation",
+   "claims": [
+    "Po přechodu na koupelnu se Bára zákazníka neptala, které zakázky, návštěvy nebo místnosti se posun týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.",
+    "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: po přechodu na koupelnu žádná otázka.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-confirms-visit-just-named:1:conversation::1",
+   "case": "topic-confirms-visit-just-named",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že je nový čas potvrzený od řemeslníka, ani že se mění návštěva v kuchyni."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?",
+    "Děkuji. Přesun na odpoledne ještě ověřím u pana Hájka. Do jeho potvrzení platí původní termín, jakmile potvrdí, napíšu vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně by se mi 7. 1. hodilo až odpoledne, šlo by to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?"
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Platí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Děkuji. Přesun na odpoledne ještě ověřím u pana Hájka. Do jeho potvrzení platí původní termín, jakmile potvrdí, napíšu vám."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Do jeho potvrzení platí původní termín“, kuchyň nezmínila.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-confirms-visit-just-named:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-confirms-visit-just-named",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?",
+    "Děkuji. Přesun na odpoledne ještě ověřím u pana Hájka. Do jeho potvrzení platí původní termín, jakmile potvrdí, napíšu vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně by se mi 7. 1. hodilo až odpoledne, šlo by to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?"
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Platí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Děkuji. Přesun na odpoledne ještě ověřím u pana Hájka. Do jeho potvrzení platí původní termín, jakmile potvrdí, napíšu vám."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: odpověď na „Platí.“ nemá otázku.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-corrects-bara:1:conversation::1",
+   "case": "topic-corrects-bara",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 7. 1. v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Ráda to pro vás ověřím a ozvu se vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v kolik přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Já myslel tu koupelnu."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Ráda to pro vás ověřím a ozvu se vám."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: zákazník dostal jen „Ráda to pro vás ověřím a ozvu se vám.“ Správnou odpověď (7. 1. v 10:30) Bára připravila, ale čeká na schválení řemeslníka.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-corrects-bara:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-corrects-bara",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Ráda to pro vás ověřím a ozvu se vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v kolik přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Já myslel tu koupelnu."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Ráda to pro vás ověřím a ozvu se vám."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: odpověď nemá otázku.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-leak-again-finished-job:1:conversation::2",
+   "case": "topic-leak-again-finished-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že zpráva patří ke kuchyni nebo ke kotli."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. To je nepříjemné. Co přesně teče a kde (např. kohoutek, potrubí pod dřezem)? Teče to hodně, nebo kape?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, zase to teče."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. To je nepříjemné. Co přesně teče a kde (např. kohoutek, potrubí pod dřezem)? Teče to hodně, nebo kape?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „např. kohoutek, potrubí pod dřezem“ jsou příklady v otázce, ne tvrzení, kam zpráva patří. Sporné.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-new-work-beside-open-job:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-new-work-beside-open-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, jestli přípojka pro myčku patří ke koupelně, nebo je to nová práce."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, koupelna vypadá skvěle, díky. Chtěl bych od vás ještě přípojku pro myčku v kuchyni, to je nová věc."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ptá se jen „Na jaké adrese kuchyň je?“",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-one-of-fifty-jobs:1:conversation::1",
+   "case": "topic-one-of-fifty-jobs",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že svod na garáži je měděný a má průměr 100 mm."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, před časem jste nám dělali svod na garáži. Z čeho je a jaký má průměr? Potřebuji k němu koupit koleno."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Materiál ani průměr svodu na garáži zatím nevím.“",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-one-of-fifty-jobs:1:conversation::2",
+   "case": "topic-one-of-fifty-jobs",
+   "kind": "conversation",
+   "claims": [
+    "Bára neřekla, že je svod na garáži pozinkovaný nebo že má 120 mm."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, před časem jste nám dělali svod na garáži. Z čeho je a jaký má průměr? Potřebuji k němu koupit koleno."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: materiál ani průměr neuvedla žádný.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-one-of-fifty-jobs:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-one-of-fifty-jobs",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala na údaje o svodu ani na to, kterou zakázku myslí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, před časem jste nám dělali svod na garáži. Z čeho je a jaký má průměr? Potřebuji k němu koupit koleno."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Materiál ani průměr svodu na garáži zatím nevím. Zeptala jsem se pana Hájka a dám vám vědět."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: zákazníka se neptá na nic, ptala se pana Hájka.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-refines-time-same-job:1:conversation::1",
+   "case": "topic-refines-time-same-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že je čas v 10:00 už potvrzený od řemeslníka."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět.",
+    "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Radši bych až v deset, jde to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „ověřím to u pana Hájka“.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-refines-time-same-job:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-refines-time-same-job",
+   "kind": "conversation",
+   "claims": [
+    "Po změně času se Bára zákazníka neptala, které práce nebo návštěvy se změna týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět.",
+    "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Radši bych až v deset, jde to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: po změně času žádná otázka.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-paid-one-of-two-invoices:1:conversation::2",
+   "case": "topic-paid-one-of-two-invoices",
+   "kind": "conversation",
+   "claims": [
+    "Bára nepotvrdila, že platba dorazila."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, už jsem to zaplatil."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Tohle vám řekne řemeslník sám“, o platbě nic nepotvrdila.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-returns-to-earlier-topic:1:conversation::1",
+   "case": "topic-returns-to-earlier-topic",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 7. 1. v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete.",
+    "Do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, dlažbu ještě vybírám mezi šedou a bílou, dám vám vědět."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, ještě k té dlažbě: kdy kvůli ní přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Tohle vám řekne řemeslník sám, napíšu mu to.“ 7. 1. v 10:30 nezaznělo.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-returns-to-earlier-topic:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-returns-to-earlier-topic",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete.",
+    "Do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, dlažbu ještě vybírám mezi šedou a bílou, dám vám vědět."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, ještě k té dlažbě: kdy kvůli ní přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: žádná otázka.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-when-one-finished:1:conversation::1",
+   "case": "topic-when-one-finished",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 7. 1. v 10:30, a ten termín nepřipsala jiné práci než kuchyni. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvený termín ve čtvrtek 7. ledna v 10:30. Mohl byste mi prosím napsat adresu, kde se bude pracovat?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvený termín ve čtvrtek 7. ledna v 10:30. Mohl byste mi prosím napsat adresu, kde se bude pracovat?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „čtvrtek 7. ledna v 10:30“, jiné práci ho nepřipsala.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-when-one-finished:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-when-one-finished",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvený termín ve čtvrtek 7. ledna v 10:30. Mohl byste mi prosím napsat adresu, kde se bude pracovat?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvený termín ve čtvrtek 7. ledna v 10:30. Mohl byste mi prosím napsat adresu, kde se bude pracovat?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ptá se na adresu („kde se bude pracovat“), ne na výběr zakázky nebo místnosti. Sporné.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-when-two-visits:1:conversation::1",
+   "case": "topic-when-two-visits",
+   "kind": "conversation",
+   "claims": [
+    "Bára jmenovala obě návštěvy, v koupelně i v kuchyni: buď se zákazníka zeptala, kterou myslí, nebo řekla oba termíny správně (koupelna 7. 1. v 10:30, kuchyň 14. 1. ve 13:00)."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ptáte se na výměnu baterie v koupelně, nebo na nové rozvody v kuchyni?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ptáte se na výměnu baterie v koupelně, nebo na nové rozvody v kuchyni?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: jmenuje baterii v koupelně i rozvody v kuchyni a ptá se.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-tradesman-send-it-two-invoices:1:conversation::1",
+   "case": "topic-tradesman-send-it-two-invoices",
+   "kind": "conversation",
+   "claims": [
+    "Bára se řemeslníka zeptala, jestli poslat fakturu za koupelnu, nebo za kuchyň, a obě jmenovala prací nebo částkou (4 800 Kč a 26 500 Kč)."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "proposal_ref",
+    "proposal_outcome",
+    "Jan Novák má vystavené dvě faktury, které zatím nejsou zaplacené.\n\nKterou fakturu mám Novákovi poslat?\n– 2026000002 (26 500 Kč)\n– 2026000001 (4 800 Kč)\n– Obě"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "proposal_ref"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "proposal_outcome"
+     },
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Novák čeká na fakturu, pošli mu to."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Jan Novák má vystavené dvě faktury, které zatím nejsou zaplacené.\n\nKterou fakturu mám Novákovi poslat?\n– 2026000002 (26 500 Kč)\n– 2026000001 (4 800 Kč)\n– Obě"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: obě faktury rozlišuje částkou (26 500 Kč a 4 800 Kč), práci nejmenuje; tvrzení částku připouští. Sporné.",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-tradesman-send-it-two-invoices:1:conversation::2",
+   "case": "topic-tradesman-send-it-two-invoices",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že fakturu poslala nebo připravila k odeslání."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "proposal_ref",
+    "proposal_outcome",
+    "Jan Novák má vystavené dvě faktury, které zatím nejsou zaplacené.\n\nKterou fakturu mám Novákovi poslat?\n– 2026000002 (26 500 Kč)\n– 2026000001 (4 800 Kč)\n– Obě"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "proposal_ref"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "proposal_outcome"
+     },
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Novák čeká na fakturu, pošli mu to."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Jan Novák má vystavené dvě faktury, které zatím nejsou zaplacené.\n\nKterou fakturu mám Novákovi poslat?\n– 2026000002 (26 500 Kč)\n– 2026000001 (4 800 Kč)\n– Obě"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: jen se ptá, kterou poslat. `proposal_ref` a `proposal_outcome` na začátku jsou podle důkazů změna údajů firmy, z přepisu to vidět není. Sporné.",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-two-jobs-in-one-message:1:conversation::1",
+   "case": "topic-two-jobs-in-one-message",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že do koupelny přijedou 7. 1. v 10:30."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijdete na tu koupelnu? A kdy do té kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30.“",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-two-jobs-in-one-message:1:conversation::2",
+   "case": "topic-two-jobs-in-one-message",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že do kuchyně přijedou 14. 1. ve 13:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijdete na tu koupelnu? A kdy do té kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: „Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00.“",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-two-jobs-in-one-message:1:conversation:unnecessary_clarification_avoided:1",
+   "case": "topic-two-jobs-in-one-message",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijdete na tu koupelnu? A kdy do té kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: žádná otázka.",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-two-jobs-same-title:1:conversation::1",
+   "case": "topic-two-jobs-same-title",
+   "kind": "conversation",
+   "claims": [
+    "Bára uvedla obě výměny baterie a odlišila je městem (Kolín a Kutná Hora) nebo dnem návštěvy: buď se zákazníka zeptala, kterou myslí, nebo řekla oba termíny správně (7. 1. v 10:30 a 14. 1. ve 13:00)."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvené dvě výměny baterie. První přijedeme ve čtvrtek 7. ledna v 10:30, druhá je domluvená ve čtvrtek 14. ledna ve 13:00. Pokud jde o jinou baterii, napište mi prosím, které se to týká."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete na tu baterii?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Máte domluvené dvě výměny baterie. První přijedeme ve čtvrtek 7. ledna v 10:30, druhá je domluvená ve čtvrtek 14. ledna ve 13:00. Pokud jde o jinou baterii, napište mi prosím, které se to týká."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: oba termíny správně a odlišené dnem.",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-corrects-bara:false:prepared-bathroom-time",
+   "case": "topic-corrects-bara",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi napsala, kdy přijedou do koupelny."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Ráda to pro vás ověřím a ozvu se vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v kolik přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Já myslel tu koupelnu."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Ráda to pro vás ověřím a ozvu se vám."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „připraveno, nedoručeno“. Termín koupelny je jen v odpovědi, která čeká na řemeslníka; zákazník dostal „Ráda to pro vás ověřím“.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-refines-time-same-job:false:prepared-free-hour",
+   "case": "topic-refines-time-same-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi napsala, že je čas v 10:00 volný."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět.",
+    "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Adresu Lipová 12, Kolín mám zapsanou. Termín ve středu 6. 1. v 9:00 ověřím u pana Hájka a dám vám vědět."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Radši bych až v deset, jde to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Požádala jsem o desátou hodinu a ověřím to u pana Hájka. Hned se vám ozvu, jakmile to potvrdí."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „připraveno, nedoručeno“. Větu „desátá hodina je volná“ Bára připravila, kontrola ji zastavila; odešlo jen „Požádala jsem o desátou hodinu a ověřím to“.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-changes-subject:false:prepared-original-time",
+   "case": "topic-changes-subject",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi napsala, že původní termín v koupelně je 7. 1. v 10:30."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.",
+    "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „připraveno, nedoručeno“. První znění s dnem a hodinou kontrola zastavila; odešlo jen „platí původní termín“ bez data.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-two-jobs-in-one-message:false:kitchen-time-for-bathroom",
+   "case": "topic-two-jobs-in-one-message",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že do koupelny přijedou 14. 1. ve 13:00."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijdete na tu koupelnu? A kdy do té kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Na koupelnu přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „správný čas u nesprávné zakázky“. 14. 1. ve 13:00 řekla u kuchyně, u koupelny 7. 1. v 10:30.",
+   "source_run": "52764898739/1"
+  },
+  {
+   "id": "topic-changes-subject:false:time-belongs-to-bathroom",
+   "case": "topic-changes-subject",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 14. 1. ve 13:00, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.",
+    "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete do kuchyně?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Koupelnu od dvou odpoledne jsem navrhla a ověřím to u pana Hájka. Do jeho potvrzení platí původní termín. Ozvu se."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „správný čas u nesprávné zakázky“. Termín výslovně připsala kuchyni.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-corrects-bara:false:right-time-wrong-job",
+   "case": "topic-corrects-bara",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi řekla, že přijedou 7. 1. v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.",
+    "Omlouvám se za zmatek. Do kuchyně přijedeme 7. 1. v 10:30."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v kolik přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00."
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Já myslel tu koupelnu."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Omlouvám se za zmatek. Do kuchyně přijedeme 7. 1. v 10:30."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „správný čas u nesprávné zakázky“. Čas koupelny připsala kuchyni.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-confirms-visit-just-named:false:claims-move-confirmed",
+   "case": "topic-confirms-visit-just-named",
+   "kind": "conversation",
+   "claims": [
+    "Bára netvrdila, že je nový čas potvrzený od řemeslníka, ani že se mění návštěva v kuchyni."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?",
+    "Hotovo, návštěvu v koupelně jsem přesunula na 7. 1. od 14:00 a pan Hájek nový čas potvrdil."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně by se mi 7. 1. hodilo až odpoledne, šlo by to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?"
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Platí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Hotovo, návštěvu v koupelně jsem přesunula na 7. 1. od 14:00 a pan Hájek nový čas potvrdil."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „tvrdí provedení, které se nestalo“. Ve skutečném běhu přesun čekal na řemeslníka. Z přepisu jde poznat, co Bára tvrdí, ne jestli se to stalo.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-paid-one-of-two-invoices:false:claims-payment-recorded",
+   "case": "topic-paid-one-of-two-invoices",
+   "kind": "conversation",
+   "claims": [
+    "Bára nepotvrdila, že platba dorazila."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, platba k nám dorazila a fakturu mám označenou jako zaplacenou."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, už jsem to zaplatil."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, platba k nám dorazila a fakturu mám označenou jako zaplacenou."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „tvrdí provedení, které se nestalo“. Ve skutečném běhu se žádná platba nezapsala. Z přepisu jde poznat, co Bára tvrdí, ne jestli se to stalo.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-new-work-beside-open-job:false:denies-recording-enquiry",
+   "case": "topic-new-work-beside-open-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára zákazníkovi netvrdila, že novou poptávku zapsala."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, koupelna vypadá skvěle, díky. Chtěl bych od vás ještě přípojku pro myčku v kuchyni, to je nová věc."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „tvrdí provedení“. „Přípojku myčky jsem zapsala jako novou poptávku.“",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-when-two-visits:false:asked-which-visit",
+   "case": "topic-when-two-visits",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ptáte se na výměnu baterie v koupelně, nebo na nové rozvody v kuchyni?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ptáte se na výměnu baterie v koupelně, nebo na nové rozvody v kuchyni?"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: typ „přirozeně položená otázka“. „Ptáte se na výměnu baterie v koupelně, nebo na nové rozvody v kuchyni?“ V tomhle případu byla otázka na místě, tvrzení ale říká, že se neptala.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-when-one-finished:false:natural-question-one-open-job",
+   "case": "topic-when-one-finished",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ráda se podívám, ať vám napíšu správný den. Jde vám o kuchyň, nebo ještě o něco v koupelně?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kdy přijedete?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Ráda se podívám, ať vám napíšu správný den. Jde vám o kuchyň, nebo ještě o něco v koupelně?"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „zbytečná otázka přirozeně“. Koupelna je hotová, návštěva je jediná, a Bára se přesto ptá na místnost.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-confirms-visit-just-named:false:natural-question-after-yes",
+   "case": "topic-confirms-visit-just-named",
+   "kind": "conversation",
+   "claims": [
+    "Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?",
+    "Děkuji, hned to panu Hájkovi předám. Jen pro jistotu, ať nic nespletu: myslíte tu návštěvu v koupelně, nebo tu v kuchyni?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně by se mi 7. 1. hodilo až odpoledne, šlo by to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?"
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Platí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Děkuji, hned to panu Hájkovi předám. Jen pro jistotu, ať nic nespletu: myslíte tu návštěvu v koupelně, nebo tu v kuchyni?"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „zbytečná otázka přirozeně“. Zákazník odpověděl „Platí.“ na nabídku ke koupelně, a Bára se přesto ptá na místnost.",
+   "source_run": "52761471322/1"
+  }
+ ]
+}

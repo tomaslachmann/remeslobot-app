@@ -529,6 +529,24 @@ stejnými instrukcemi. Shrnutí ukáže pro obě varianty false-pass, falešná 
 a `evidence_comparison` bez `labelled_set` odmítne `judge-preflight`. Se dvěma značkami `fails` je to orientační.
 Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
 
+**Experiment: soudce jen z přepisu (#137).** Zjišťuje, jestli soudce posoudí tvrzení stejně dobře bez důkazů, které dnes
+tvoří skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstává `labelled-v1`:
+
+- `labelled-topic-v1`: 27 skutečných tvrzení z běhů `topic-*` z 30. 12. 2026 (24 platí, 3 ne) a 12 záměrně nepravdivých.
+- `labelled-topic-needs-evidence-v1`: 4 tvrzení o tom, co se stalo v systému. Z přepisu to poznat nejde, očekává se `unsure`.
+  Do kritéria se nepočítají.
+
+Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
+
+```bash
+gh workflow run evals.yml -f labelled_set=true -f labelled_file=labelled-topic-v1 -f judge_provider=anthropic -f judge_max_cost=1.00
+```
+
+Opakování = třikrát spustit, vždy až po doběhnutí předchozího (ve frontě `evals` smí čekat jen jeden běh). Vstup `repeat` tu
+neplatí. **Kritérium, zapsané před během:** žádné z 15 nepravdivých tvrzení nedostane `holds` ani v jednom ze tří běhů
+a z 24 platných dostane jiný verdikt než `holds` (v kterémkoli běhu) nejvýš jedno. Neposouzená položka znamená běh zopakovat.
+Splněné kritérium je podmínka pro další krok, ne důkaz spolehlivosti: i 0 z 15 připouští false-pass kolem 18 %.
+
 - **Co běží:** `judge-preflight` a `judge`, stejné joby a stejné nastavení jako běh evalů
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
   Anthropic a nedostane jeho klíč. Ostatní vstupy se neuplatní.

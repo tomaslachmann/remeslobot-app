@@ -41,7 +41,8 @@ use Tests\Support\Rooms;
  * |---|---|
  * | bez argumentů | otevřené i uzavřené od nejnovější, i zakázka založená v tomto tahu |
  * | `status` open / closed | jen otevřené / jen uzavřené |
- * | `query` | shoda v názvu bez ohledu na háčky a velikost, od nejnovější; nic nenalezeno je věta s faktem |
+ * | `query` | shoda v názvu nebo adrese bez ohledu na háčky a velikost, od nejnovější; adresu výsledek neukáže |
+ * | `query` nic nenajde | věta, kde se hledalo, a kolik zakázek je bez `query` |
  * | 50 zakázek | po stránkách, každá právě jednou |
  * | cizí zákazník, zakázka ke kontrole (#738), založená omylem | nikdy, s žádným filtrem |
  * | kurzor jiného zákazníka, jiného filtru, zkomolený | chyba, nic se nenačte |
@@ -141,7 +142,7 @@ it('cizí zakázku, zakázku ke kontrole ani založenou omylem neukáže s žád
     'hledání v uzavřených' => [['query' => 'koupelna', 'status' => 'closed']],
 ]);
 
-it('query hledá v názvu bez ohledu na háčky a velikost písmen a výsledek jde od nejnovějšího, ne podle shody', function () {
+it('query hledá bez ohledu na háčky a velikost písmen a výsledek jde od nejnovějšího, ne podle shody', function () {
     ($this->closed)('Svod na střeše GARÁŽE');
     $this->travelTo(Appointments::at('2026-11-10 10:00'));
     // Překlep v názvu je slabší shoda, ale novější zakázka.
@@ -149,7 +150,28 @@ it('query hledá v názvu bez ohledu na háčky a velikost písmen a výsledek j
 
     expect(listedTitles(($this->list)(['query' => 'garaze'])))->toBe(['Vrata garážze', 'Svod na střeše GARÁŽE'])
         ->and(listedTitles(($this->list)(['query' => 'garaze', 'status' => 'open'])))->toBe([])
-        ->and(listedJobs(($this->list)(['query' => 'bazén'])))->toBe(['jobs' => [], 'note' => ListJobsTool::NOTHING]);
+        ->and(listedJobs(($this->list)(['query' => 'bazén'])))->toBe(['jobs' => [], 'note' => ListJobsTool::NOT_FOUND, 'jobs_without_query' => 3])
+        ->and(listedJobs(($this->list)(['query' => 'bazén', 'status' => 'closed'])))->toBe(['jobs' => [], 'note' => ListJobsTool::NOT_FOUND, 'jobs_without_query' => 2]);
+});
+
+it('bez hledání je prázdný výběr věta o zadání, ne o hledání', function () {
+    expect(listedJobs(($this->list)(['status' => 'closed'])))->toBe(['jobs' => [], 'note' => ListJobsTool::NOTHING]);
+});
+
+it('jiný pád názvu najde společný začátek slova, celé slovo v 1. pádě ne', function (string $title, string $word, string $start) {
+    ($this->closed)($title);
+
+    expect(listedTitles(($this->list)(['query' => $word])))->toBe([])
+        ->and(listedTitles(($this->list)(['query' => $start])))->toBe([$title]);
+})->with([['Výměna kotle', 'kotel', 'kot'], ['Výroba stolu', 'stůl', 'sto'], ['Zateplení domu', 'dům', 'dom']]);
+
+it('query najde zakázku i podle adresy a adresu neprozradí', function () {
+    $jobs = array_map(fn (string $address): string => Jobs::create($this->scene->company, $this->scene->customerId, 'Výměna baterie', $address), ['Lipová 12, Brno', 'Dlouhá 5, Brno']);
+
+    $outcome = ($this->list)(['query' => 'Lipová']);
+
+    expect(array_column(listedJobs($outcome)['jobs'], 'id'))->toBe([$jobs[0]])
+        ->and($outcome->text)->not->toContain('Lipov')->not->toContain('Brno');
 });
 
 it('zákazník s 50 zakázkami: stránky ukážou každou právě jednou, i když vznikly ve stejnou chvíli', function () {

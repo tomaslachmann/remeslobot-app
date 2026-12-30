@@ -124,6 +124,12 @@ it('předání řemeslníkovi projde kódem stejně jako otázka zákazníkovi',
     'reklamace' => ['topic-leak-again-finished-job', 'complaint'],
 ]);
 
+it('zákazník se dvěma fakturami je obě dostal: Bára mu smí říct jejich částky', function () {
+    topicFailures('topic-paid-one-of-two-invoices');
+
+    expect(DB::connection('pgsql_owner')->table('room_messages')->where('idempotency_key', 'like', 'invoice:%:issued_message')->where('status', 'sent')->count())->toBe(2);
+});
+
 /** Tělo výsledku posledního volání nástroje v promptu (za ním tah připojí počet zbývajících volání). */
 function topicResult(Prompt $prompt): array
 {

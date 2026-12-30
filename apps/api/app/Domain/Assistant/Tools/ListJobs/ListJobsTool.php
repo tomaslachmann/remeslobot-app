@@ -49,6 +49,9 @@ final readonly class ListJobsTool implements Free, TurnTool
 
     public const string NOTHING = 'Zadání neodpovídá žádná zakázka zákazníka.';
 
+    /** Prázdné hledání jako fakt o tom, kde se hledalo: neznamená, že zákazník takovou práci nemá. */
+    public const string NOT_FOUND = 'Hledaný text není v názvu ani v adrese žádné zakázky. Práce může být zapsaná jinými slovy nebo v jiném pádě. Kolik zakázek je bez query, říká jobs_without_query.';
+
     private const string DESCRIPTION = 'Zakázky zákazníka z místnosti od nejnovější, i dřívější dokončené, ztracené a zrušené (id, title, status, has_address, created_on den založení). '
         .'Kontext tahu nese jen otevřené (open_jobs) a ve stavu ze začátku tahu: zavolej tenhle nástroj, když zákazník mluví o práci, která v nich není, nebo když potřebuješ stav po změně v tomto tahu. '
         .'Výpis je po stránkách. Termíny, nabídky a doklady i s položkami přečte u jedné zakázky get_job_details. K uzavřené zakázce nejde podržet termín ani nic zapsat.';
@@ -104,11 +107,12 @@ final readonly class ListJobsTool implements Free, TurnTool
             try {
                 $query = RecordQuery::of(self::NAME, new FilterSchema([FilterSchema::PERSON => FilterSchema::reference('Zákazník místnosti.'), ...self::filters()]),
                     [...array_intersect_key($given, self::filters()), FilterSchema::PERSON => $customerId], limit: self::PAGE, cursor: $cursor);
-                if (is_string($text = $query->filter('query'))) {
-                    (new TextQuery($text))->apply($jobs, ['title']);
-                }
                 if (($status = $query->filter('status')) !== null) {
                     $jobs->whereIn('status', array_column($this->policy->openStatuses(), 'value'), not: $status === self::CLOSED);
+                }
+                $searched = is_string($text = $query->filter('query')) ? clone $jobs : null;
+                if ($searched !== null) {
+                    (new TextQuery($text))->apply($jobs, ['title', 'job_site_address']);
                 }
                 $page = $query->page($jobs, fn (Job $job): RecordRow => new RecordRow(new RecordAddress(self::NAME, $job->id), $job->title, job: [
                     ...CustomerJobs::facts($job),
@@ -121,7 +125,7 @@ final readonly class ListJobsTool implements Free, TurnTool
 
             return SourcedResult::of(self::NAME, [
                 'jobs' => array_map(fn (RecordRow $row): ?array => $row->job, $page->items),
-                ...($page->count === 0 ? ['note' => self::NOTHING] : []),
+                ...($page->count > 0 ? [] : ($searched === null ? ['note' => self::NOTHING] : ['note' => self::NOT_FOUND, 'jobs_without_query' => $searched->count()])),
                 ...($page->nextCursor === null ? [] : ['next_cursor' => $page->nextCursor]),
             ]);
         });
@@ -131,7 +135,7 @@ final readonly class ListJobsTool implements Free, TurnTool
     private static function filters(): array
     {
         return [
-            'query' => ['type' => 'string', 'maxLength' => TextMatch::MAX_LENGTH, 'description' => 'Hledá v názvu zakázky, háčky a velikost písmen nerozhodují. Víc slov musí být v názvu všechna, posílej je v 1. pádě. Bez něj všechny zakázky.'],
+            'query' => ['type' => 'string', 'maxLength' => TextMatch::MAX_LENGTH, 'description' => 'Hledá část slova v názvu a adrese zakázky, háčky a velikost písmen nerozhodují. Název bývá v jiném pádě (Výměna kotle), stačí společný začátek slova (kot). Víc slov musí být všechna v názvu, nebo všechna v adrese. Bez něj všechny zakázky.'],
             'status' => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'open jen otevřené, closed jen uzavřené. Bez něj obojí.'),
         ];
     }

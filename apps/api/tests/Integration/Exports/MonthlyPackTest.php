@@ -22,15 +22,17 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 /*
- * Měsíční balík pro účetní (#1625): první den měsíce ráno v pásmu firmy se spustí balík za uplynulý měsíc, jednou.
- * V listopadu je Praha UTC+1, sedm ráno je tedy 06:00 UTC.
+ * Měsíční balík pro účetní (#1625, #2442): první pracovní den měsíce v čase ranní porady se v pásmu firmy spustí balík za
+ * uplynulý měsíc, jednou. 1. 11. 2026 je neděle, první pracovní den pondělí 2. 11.; Praha je UTC+1, sedm ráno je 06:00 UTC.
+ * Co s hotovým balíkem udělají dohody, drží MonthlyPackAgreementsTest.
  */
 
 uses(CleanDatabase::class);
 
-const MONTH_OPENING = '2026-11-01 06:00Z';
+const MONTH_OPENING = '2026-11-02 06:00Z';
 
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/monthly-pack-'.Str::uuid7()]);
@@ -38,9 +40,18 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-20 10:00Z'));
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Proposals::tradesman($this->company);
+    Rules::activity($this->company, true);
 });
 
 afterEach(fn () => File::deleteDirectory(config('files.root')));
+
+/** Pracovní dny firmy (1 = pondělí), každý 8–16. */
+function monthlyPackWeek(Company $company, array $days): void
+{
+    DB::connection(Connections::OWNER)->table('calendar_settings')->updateOrInsert(['company_id' => $company->id], [
+        'id' => (string) Str::uuid7(), 'survey_minutes' => 60, 'working_hours' => json_encode((object) array_fill_keys($days, [['08:00', '16:00']])), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
 
 /** Plánovač v okamžiku `$instant`. */
 function monthlyPackAt(string $instant = MONTH_OPENING, int $limit = 500): void
@@ -62,7 +73,7 @@ function rewriteMonthlyPack(Company $company, array $values): void
     DB::connection(Connections::OWNER)->table('company_exports')->where('company_id', $company->id)->update($values);
 }
 
-it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastníka a řemeslník dostane stávající oznámení, vše jednou', function () {
+it('první pracovní den ráno spustí balík za uplynulý měsíc za nejstaršího vlastníka a řemeslník se to dozví, vše jednou', function () {
     $this->travel(1)->minutes();
     Proposals::tradesman($this->company);
     AccountantPacks::cost($this->company);
@@ -75,7 +86,7 @@ it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastní
     Queue::assertPushedOn('exports', BuildExport::class, fn (BuildExport $job) => $job->companyId === $this->company->id && $job->exportId === $export->id);
 
     AccountantPacks::build($this->company, $export->id);
-    monthlyPackAt('2026-11-01 07:00Z');
+    monthlyPackAt('2026-11-02 07:00Z');
 
     $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_type', 'company_export')->pluck('subject_id')->all());
     expect($notices)->toBe([$export->id])
@@ -83,39 +94,41 @@ it('prvního ráno spustí balík za uplynulý měsíc za nejstaršího vlastní
     Queue::assertPushed(BuildExport::class, 1);
 });
 
-it('mimo první ráno měsíce nic nespustí', function (string $instant) {
+it('mimo první pracovní den měsíce nic nespustí', function (string $instant) {
     AccountantPacks::cost($this->company);
 
     monthlyPackAt($instant);
 
     expect(monthlyPacks($this->company))->toBe([]);
 })->with([
-    'minuta před sedmou' => ['2026-11-01 05:59Z'],
-    'poledne' => ['2026-11-01 11:00Z'],
-    'druhý den ráno' => ['2026-11-02 06:00Z'],
+    'minuta před sedmou' => ['2026-11-02 05:59Z'],
+    'osm večer' => ['2026-11-02 19:00Z'],
+    'neděle prvního' => ['2026-11-01 06:00Z'],
+    'druhý pracovní den ráno' => ['2026-11-03 06:00Z'],
     'poslední den měsíce ráno' => ['2026-10-31 06:00Z'],
 ]);
 
-it('když plánovač v sedm neběžel, balík spustí pozdější běh téhož rána', function () {
+it('když plánovač v sedm neběžel, balík spustí pozdější běh téhož dne', function () {
     AccountantPacks::cost($this->company);
 
-    monthlyPackAt('2026-11-01 10:59Z');
+    monthlyPackAt('2026-11-02 18:59Z');
 
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'preparing']]);
 });
 
 it('ráno i měsíc jsou v pásmu firmy', function () {
-    // V Aucklandu (UTC+13) je 1. 11. sedm ráno už 31. 10. v 18:00 UTC.
+    // V Aucklandu (UTC+13) je 2. 11. sedm ráno už 1. 11. v 18:00 UTC.
     $auckland = Companies::create('Novák instalace');
     Proposals::tradesman($auckland);
+    Rules::activity($auckland, true);
     DB::connection(Connections::OWNER)->table('companies')->where('id', $auckland->id)->update(['timezone' => 'Pacific/Auckland']);
     AccountantPacks::cost($auckland);
     AccountantPacks::cost($this->company);
 
-    monthlyPackAt('2026-10-31 17:59Z');
+    monthlyPackAt('2026-11-01 17:59Z');
     expect(monthlyPacks($auckland))->toBe([]);
 
-    monthlyPackAt('2026-10-31 18:00Z');
+    monthlyPackAt('2026-11-01 18:00Z');
     expect(monthlyPacks($auckland))->toBe([['accountant_pack', '2026-10-01', 'preparing']])
         ->and(monthlyPacks($this->company))->toBe([]);
 });
@@ -141,7 +154,7 @@ it('balík, který vznikl až po konci měsíce, platí a nový nevznikne', func
 
 it('balík, který se právě skládá, podruhé nevznikne', function () {
     AccountantPacks::ready($this->company);
-    rewriteMonthlyPack($this->company, ['state' => 'preparing', 'ready_at' => null, 'expires_at' => null, 'created_at' => '2026-11-01 05:30Z', 'started_at' => '2026-11-01 05:30Z']);
+    rewriteMonthlyPack($this->company, ['state' => 'preparing', 'ready_at' => null, 'expires_at' => null, 'created_at' => '2026-11-02 05:30Z', 'started_at' => '2026-11-02 05:30Z']);
 
     monthlyPackAt();
 
@@ -160,7 +173,7 @@ it('neposlaný balík z doby před koncem měsíce nahradí balík za celý měs
     'ještě jde poslat' => ['2026-10-31 20:00Z'],
 ]);
 
-it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a oznámení řekne, že nahrazuje odeslané', function () {
+it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, jen když něco přibylo, a karta řekne, že nahrazuje odeslané', function () {
     $accountant = AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);
     AccountantPacks::send($this->company, $accountant, $export);
@@ -169,13 +182,13 @@ it('balík z doby před koncem měsíce už účetní odešel: nový vznikne, je
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready']]);
 
     AccountantPacks::cost($this->company, '2026-10-25');
-    monthlyPackAt('2026-11-01 07:00Z');
+    monthlyPackAt('2026-11-02 07:00Z');
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'ready'], ['accountant_pack', '2026-10-01', 'preparing']]);
 
     $new = CompanyContext::run($this->company->id, fn () => CompanyExport::query()->where('state', CompanyExport::PREPARING)->sole()->id);
     AccountantPacks::build($this->company, $new);
     $notice = fn (string $pack): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_id', $pack)->value('payload->text'));
-    expect($notice($new))->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.')
+    expect($notice($new))->toBe('Poslat balík pro účetní za říjen 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní. Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.')
         ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
 });
 
@@ -216,7 +229,7 @@ it('balík, který se ráno nepodařilo složit, další běh téhož dne nezkou
     monthlyPackAt();
     rewriteMonthlyPack($this->company, ['state' => 'failed']);
 
-    monthlyPackAt('2026-11-01 07:00Z');
+    monthlyPackAt('2026-11-02 07:00Z');
 
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'failed']]);
 });
@@ -232,9 +245,10 @@ it('v úsporném režimu balík vznikne taky', function () {
 });
 
 it('firma bez vlastníka se přeskočí a selhání jedné firmy ostatní nezastaví, ani v jiné dávce', function () {
-    Companies::create('Bez vlastníka');
+    Rules::activity(Companies::create('Bez vlastníka'), true);
     $other = Companies::create('Novák instalace');
     Proposals::tradesman($other);
+    Rules::activity($other, true);
     AccountantPacks::cost($this->company);
     AccountantPacks::cost($other);
     Exceptions::fake();
@@ -252,6 +266,38 @@ it('firma bez vlastníka se přeskočí a selhání jedné firmy ostatní nezast
     Exceptions::assertReportedCount(1);
     expect([...monthlyPacks($this->company), ...monthlyPacks($other)])->toBe([['accountant_pack', '2026-10-01', 'preparing']]);
 });
+
+it('kterým dnem a kdy se balík spustí, říká pracovní doba firmy, svátky a čas porady', function (Closure $prepare, string $month, string $before, string $at) {
+    $this->travelTo(CarbonImmutable::parse("{$month}-20 10:00Z"));
+    AccountantPacks::cost($this->company, "{$month}-02");
+    $prepare($this->company);
+
+    monthlyPackAt($before);
+    expect(monthlyPacks($this->company))->toBe([]);
+
+    monthlyPackAt($at);
+    expect(monthlyPacks($this->company))->toBe([['accountant_pack', "{$month}-01", 'preparing']]);
+})->with([
+    'porada v 8:15' => [fn (Company $company) => Rules::id(Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '08:15', 'evening' => '18:00'])), '2026-10', '2026-11-02 07:00Z', '2026-11-02 08:00Z'],
+    'porada v 5:30: v noci ne' => [fn (Company $company) => Rules::id(Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '05:30', 'evening' => '18:00'])), '2026-10', '2026-11-02 04:59Z', '2026-11-02 05:00Z'],
+    'Nový rok v pátek: až pondělí 4. 1.' => [fn () => null, '2026-12', '2027-01-01 06:00Z', '2027-01-04 06:00Z'],
+    'firma pracuje i v neděli' => [fn (Company $company) => monthlyPackWeek($company, [1, 2, 3, 4, 5, 6, 7]), '2026-10', '2026-11-01 05:00Z', '2026-11-01 06:00Z'],
+    'firma bez pracovního dne: prvního' => [fn (Company $company) => monthlyPackWeek($company, []), '2026-10', '2026-11-01 05:00Z', '2026-11-01 06:00Z'],
+]);
+
+it('činnost vypnutá nebo bez dohody: nic se neskládá', function (Closure $agreement) {
+    $company = Companies::create('Novák instalace');
+    Proposals::tradesman($company);
+    $agreement($company);
+    AccountantPacks::cost($company);
+
+    monthlyPackAt();
+
+    expect(monthlyPacks($company))->toBe([]);
+})->with([
+    'vypnutá' => [fn (Company $company) => Rules::activity($company, false)],
+    'bez dohody' => [fn () => null],
+]);
 
 it('plánovač příkaz pouští každou hodinu, protože ráno má každé pásmo jindy', function () {
     $events = array_values(array_filter(app(Schedule::class)->events(), fn (Event $event) => str_contains((string) $event->command, 'exports:monthly-pack')));

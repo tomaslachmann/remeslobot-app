@@ -22,16 +22,15 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\Accountants;
 use App\Domain\Exports\Messages\PackClaim;
-use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
-use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * „Pošli účetní podklady za říjen“ `send_accountant_pack(month, person_id?, rebuild?)` (#1626, UC-3 story #72): nad hotovým
@@ -196,7 +195,9 @@ final readonly class SendAccountantPackTool implements TurnTool
 
             return new ToolOutcome('');
         }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        // Nad balíkem už čeká karta (třeba měsíční nabídka, #2538): zůstane, nebo ji na jejím místě nahradí nová, druhá vedle ní nevznikne.
+        $waiting = MonthPack::waiting($run, $pack)->first();
+        $subject = $waiting === null ? app(TurnSubjects::class)->proposalSubjectOf($run->turn) : new SubjectRef($waiting->subject_type, $waiting->subject_id);
         $input = ['export_id' => $pack->id, 'person_id' => $accountant->id, 'email' => $email];
         $command->validate($input, $subject);
 
@@ -227,13 +228,12 @@ final readonly class SendAccountantPackTool implements TurnTool
             // Že má roli účetní, ověří příkaz karty.
             return PersonTargets::byId($call)?->load('roles') ?? ToolOutcome::error(self::NOT_SENT.self::NOT_FOUND);
         }
-        $people = PersonMerge::withoutMerged(Person::query()->with(['roles', 'identifiers']))
-            ->whereHas('roles', fn (Builder $roles) => $roles->where('role', PersonRole::Accountant->value))->orderBy('id')->get()->all();
+        $people = Accountants::all();
 
         return match (count($people)) {
             0 => ToolOutcome::error(self::NOT_SENT.self::NO_ACCOUNTANT),
             1 => $people[0],
-            default => PersonTargets::unresolved(self::NAME, array_values($people), self::WHICH),
+            default => PersonTargets::unresolved(self::NAME, $people, self::WHICH),
         };
     }
 

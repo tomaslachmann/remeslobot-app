@@ -126,6 +126,12 @@ final readonly class Briefings
         return self::occurrence(Company::current(), $date, $period, $this->times($now));
     }
 
+    /** První pracovní den firmy z kontextu od `$date` včetně; bez pracovního dne do roka (prázdný týden) `$date` samo, jako {@see self::isOpen()}. */
+    public function workdayFrom(LocalDate $date): LocalDate
+    {
+        return WorkingDays::shift($this->hours(Company::current()), $date, 0, $this->holidays) ?? $date;
+    }
+
     private static function occurrence(Company $company, LocalDate $date, string $period, RuleInEffect $times): CarbonImmutable
     {
         [$dueAt] = $company->timezone->day($date)->occurrences(BriefingTimeKind::time($times, $period));

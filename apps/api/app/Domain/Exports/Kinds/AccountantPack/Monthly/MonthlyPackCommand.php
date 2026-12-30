@@ -4,12 +4,14 @@ namespace App\Domain\Exports\Kinds\AccountantPack\Monthly;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Rules\Activities\Activities;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -19,23 +21,28 @@ use RuntimeException;
 use Throwable;
 
 /**
- * První den měsíce ráno v pásmu firmy spustí balík pro účetní za uplynulý měsíc (#1625), za nejstaršího vlastníka.
- * Skládá se a oznamuje jako každý jiný ({@see StartExport}), ven nic neposílá; běží i v úsporném režimu, model nevolá.
+ * První pracovní den měsíce v čase ranní porady složí balík pro účetní za uplynulý měsíc (#1625, #2442), za nejstaršího
+ * vlastníka, má-li firma činnost {@see MonthlyPackActivity} zapnutou (#2538); vypnutá nic nesloží ani neřekne. Hotový
+ * nabídne nebo pošle {@see MonthlyPackOffer}. Běží i v úsporném režimu, model nevolá.
  *
  * Měsíc, jehož balík už platí ({@see self::packed()}) nebo se právě skládá, nechá být, stejně jako měsíc, ve kterém není co balit. Klíč z měsíce
  * drží jedno spuštění na firmu a měsíc: balík, který se ráno nepodařilo složit, další běh nezkouší znovu. Běh po
- * {@see self::TO_HOUR} ani po prvním dni zmeškané balíky nedohání, řemeslník si o ně řekne.
+ * {@see self::TO_HOUR} ani po tom dni zmeškané balíky nedohání, řemeslník si o ně řekne.
  */
 final class MonthlyPackCommand extends Command
 {
-    private const int FROM_HOUR = 7;
+    /** Dřív Bára sama nic nedělá, ani když je ranní porada domluvená na noc. */
+    private const int FROM_HOUR = 6;
 
-    /** Hodiny navíc jsou pro případ, že plánovač v {@see self::FROM_HOUR} neběžel. */
-    private const int TO_HOUR = 12;
+    /** Hodiny navíc jsou pro pozdější poradu a pro případ, že plánovač ráno neběžel. */
+    private const int TO_HOUR = 20;
+
+    /** Firma, která celý první týden nepracuje, dostane balík tenhle den; dál {@see month_opening_companies()} nehledá. */
+    private const int LAST_DAY = 7;
 
     protected $signature = 'exports:monthly-pack {--limit=500 : Nejvýš tolik firem v jedné dávce}';
 
-    protected $description = 'Prvního ráno připraví firmám balík pro účetní za uplynulý měsíc';
+    protected $description = 'První pracovní den měsíce ráno připraví firmám balík pro účetní za uplynulý měsíc';
 
     public function handle(Actions $actions): int
     {
@@ -65,6 +72,9 @@ final class MonthlyPackCommand extends Command
     {
         /** @var array{string, LocalDate}|null $due */
         $due = CompanyContext::run($companyId, function () use ($companyId): ?array {
+            if (! app(Activities::class)->enabled(MonthlyPackActivity::NAME) || ! self::morning()) {
+                return null;
+            }
             $month = Company::current()->today()->firstOfMonth()->previous()->firstOfMonth();
             $owner = Membership::eldestOwner($companyId);
 
@@ -74,10 +84,23 @@ final class MonthlyPackCommand extends Command
             return;
         }
         [$owner, $month] = $due;
-        $result = $actions->run(Actor::onBehalfOfTradesman($companyId, $owner), new StartExport(AccountantPack::NAME, $month), "monthly_pack:{$month}");
+        $result = $actions->run(Actor::onBehalfOfTradesman($companyId, $owner), new StartExport(AccountantPack::NAME, $month, selfStarted: true), "monthly_pack:{$month}");
         if (! $result->ok() && $result->rejectionCode('') !== AccountantPack::EMPTY_MONTH) {
             throw new RuntimeException("Měsíční balík pro účetní se nespustil: {$result->reason}");
         }
+    }
+
+    /** Je ve firmě z kontextu první pracovní den měsíce a už začala ranní porada? */
+    private static function morning(): bool
+    {
+        $briefings = app(Briefings::class);
+        $now = CarbonImmutable::now();
+        $today = Company::current()->today();
+        $first = $today->firstOfMonth();
+        $last = $first->plusDays(self::LAST_DAY - 1);
+        $workday = $briefings->workdayFrom($first);
+
+        return $today->compare($workday->compare($last) > 0 ? $last : $workday) === 0 && $now >= $briefings->at($today, 'morning', $now);
     }
 
     /**

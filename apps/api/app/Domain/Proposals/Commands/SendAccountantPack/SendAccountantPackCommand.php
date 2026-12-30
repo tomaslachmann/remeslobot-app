@@ -125,6 +125,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
         return sprintf(self::TEXT, $pack->spokenMonth(), $address, $person->display_name ?? 'bez jména', PackLink::VALID_DAYS)
             .($pack->beforeMonthEnd ? ' '.PackClaim::BEFORE_MONTH_END : '')
+            .(SharePack::sentBefore($export) ? ' '.PackClaim::SENT_BEFORE : '')
             .($pack->incomplete ? self::INCOMPLETE : '')
             .($unsent === null ? '' : ' '.$unsent);
     }

@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackOffer;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;
@@ -54,6 +55,7 @@ use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\RestoreAccount\RestoreAccountCommand;
 use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
+use App\Domain\Proposals\Commands\SendAccountantPack\OfferMonthlyPack;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
@@ -200,6 +202,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         CardReferences::bind($this->app, CardReferences::TAG);
         WithdrawalReasons::bind($this->app, WithdrawalReasons::TAG);
         $this->app->bind(TradesmanNotices::class, NoticeOnce::class);
+        $this->app->bind(MonthlyPackOffer::class, OfferMonthlyPack::class);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 

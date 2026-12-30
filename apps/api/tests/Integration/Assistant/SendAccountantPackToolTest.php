@@ -15,6 +15,8 @@ use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Export\ExportSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
@@ -127,6 +129,20 @@ it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde 
     Turns::drainEvents();
 
     expect(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
+it('nad balíkem už čeká nabídka, kterou Bára založila sama (#2538): druhá karta vedle ní nevznikne', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    Proposals::raise($this->company, ApprovalType::NAME, [
+        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $accountant, 'email' => 'jana@ucto.cz']],
+    ], $export, subjectType: ExportSubject::NAME);
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeFalse($text)
+        ->and(array_map(fn (Proposal $card) => [$card->subject_type, $card->status], array_values(array_filter(($this->cards)(), fn (Proposal $card) => $card->status === ProposalStatus::Pending))))
+        ->toBe([['company_export', ProposalStatus::Pending]]);
 });
 
 it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu vyřídí dohoda', function () {

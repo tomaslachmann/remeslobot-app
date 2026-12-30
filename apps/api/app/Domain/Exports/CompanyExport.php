@@ -6,6 +6,7 @@ use App\Domain\Exports\Actions\BeginExport;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
+use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackCommand;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackLink;
 use App\Support\Tenancy\BelongsToCompany;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export
  * @property string|null $link_token_hash otisk tokenu odkazu bez přihlášení ({@see PackLink}); `null`, dokud ho účetní nedostala
+ * @property bool $self_started složila ho Bára sama od sebe ({@see MonthlyPackCommand}): hotový se nabídne nebo pošle místo oznámení; ne na přání
  * @property int $version zvedá ji každý zápis
  * @property CarbonImmutable $created_at
  */

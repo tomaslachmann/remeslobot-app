@@ -381,6 +381,21 @@ it('scénář 46: volba nepustí zprávu, u které se neví zakázka a na jedné
     expect(agreeDecides($this, 'messages', 'appointments', false, $quiet))->toBe(Execution::RequireApproval);
 });
 
+it('scénář 46: „Jednej sama“ proti zákazu pustí připomenutí termínu z kódu, vlastní text o termínu drží zákaz dál', function () {
+    $visits = agreeEarlier($this, AGREE_VISITS, 'person', $this->novak);
+    $card = agreeCard($this, ['kind' => 'never_initiate', 'params' => ['forbids' => true], 'sentence' => 'Sama nezahajuj zprávy.'], 'job', $this->scene->jobId);
+    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $visits]);
+    $about = fn (string $area, bool $trusted): Execution => Rules::decide($this->company, Rules::initiatedMessage($area, 'appointments', $trusted, $this->novak, jobId: $this->scene->jobId))->execution;
+
+    expect([$about('appointments', true), $about('messages', false)])->toBe([Execution::Allow, Execution::Deny]);
+});
+
+it('„termíny vyřizuj sama“ je užší než „ve všem se ptej“: střet to není a karta mlčí', function () {
+    agreeEarlier($this, ['kind' => 'autonomy', 'params' => ['level' => 'ask']], 'company');
+
+    expect(agreeShown($this, agreeCard($this, AGREE_VISITS, 'company')))->not->toHaveKey('asks_because');
+});
+
 it('povolení peněz pustí vlastní text ve střetu jen podepsané: bez podpisu dohoda nevznikne', function () {
     $ask = agreeEarlier($this, AGREE_ASK, 'company');
     $card = agreeCard($this, ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'money'], 'sentence' => 'Ve věcech o penězích jednej sama.'], 'company');

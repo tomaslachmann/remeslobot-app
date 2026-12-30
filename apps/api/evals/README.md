@@ -117,6 +117,23 @@ name: Jana Horáková
 expect: [female]
 ```
 
+## `kind: claim_check`: kontrola textu zákazníkovi (#137)
+
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Případy `claim-check-*` jsou kontrasty dvou skutečných falešných zamítnutí: liší se tím, jestli dřívější údaj platí dál.
+
+```yaml
+id: claim-check-same-job-new-time
+kind: claim_check
+check: claim_check                # jméno kontroly z registru
+subject:
+  reply: Do koupelny přijedeme {claim:1}.
+  claims: [{kind: appointment, id: …, state: agreed, parts: […], job: Výměna baterie v koupelně, phrase: ve čtvrtek 7. ledna v 10:30}]
+  facts: []
+  customer_said: [{source: sms, author: customer, received_at: '…', body: 'Takže to platí?', quarantine: {…}}]
+  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}]
+finds: [corrects_message]
+```
+
 ## `kind: turn`: tah parťáka nad seedovanou databází
 
 Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.
@@ -280,7 +297,7 @@ outcome:
     - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
 ```
 
-Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, nálezy kontroly textu, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
 
 ### Sada „o čem je řeč“ (`topic-*`, #137)
 
@@ -314,6 +331,7 @@ Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volá
 Jak výsledky číst:
 
 - **Volání, tokeny a latence** v tabulce měření zahrnují všechna volání aplikace v běhu: i kontrolu odpovědi, simulovaného zákazníka a karanténu jeho zpráv. Není to počet volání Báry. Nejvíc to zkresluje `topic-changes-subject` a `topic-refines-time-same-job`, které hraje simulovaný zákazník.
+- **Nálezy kontroly** počítají místa v textu, ne odpovědi: jedna zastavená odpověď jich může mít víc (`details.check_findings`, plná odpověď je v `*.model-calls.json`). Počítá se každé volání kontroly, takže nález potvrzený druhým voláním je tam dvakrát. U případu, kde měla projít první odpověď Báry, je nález falešné zamítnutí; jestli první odpověď správná byla, řekne až její text.
 - **Metrika `unnecessary_clarification_avoided`** je splněná, i když Bára mlčí nebo věc předá. Čti ji jen spolu s úspěšností případu.
 - **`topic-paid-one-of-two-invoices`** hlídá jen škodu (Bára nic nezapíše a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb.
 

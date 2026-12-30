@@ -17,6 +17,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Support\Tenancy\CompanyContext;
+use UnexpectedValueException;
 
 /**
  * Kontrolní volání modelu (návrh §2.2): volný text ověřit kódem nejde, proto model posoudí, jestli
@@ -121,6 +122,29 @@ final readonly class ClaimCheck
     private const string UNSPECIFIED = 'nález bez upřesnění';
 
     public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
+
+    /** Pro evaly: umí model kontroly její nastavení? */
+    public function assertSupported(): void
+    {
+        $this->model->assertSupports($this->modes->sideCallThinking(), $this->modes->sideCallEffort());
+    }
+
+    /**
+     * Nálezy z hotové odpovědi kontroly, pro měření evalů (#137). Odpověď bez posouzených míst ({@see answersOnly()})
+     * a nedokončená nebo nečitelná odpověď nález nenesou: měření nesmí shodit běh, na text se tu nerozhoduje.
+     *
+     * @return list<string>
+     */
+    public static function findingsIn(Reply $answer): array
+    {
+        try {
+            $output = $answer->stopReason === StopReason::EndTurn ? $answer->outputObject() : [];
+        } catch (UnexpectedValueException) {
+            return [];
+        }
+
+        return array_key_exists('checked', $output) ? self::read($output, [])->findings : [];
+    }
 
     /**
      * Co v textu nemá oporu; prázdné = text smí dál. Jediné volání bez opakování a bez otázek navíc: pro volajícího,

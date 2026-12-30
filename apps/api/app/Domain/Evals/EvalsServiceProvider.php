@@ -7,6 +7,7 @@ use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
 use App\Domain\Evals\Kinds\AccountGender\AccountGenderKind;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
+use App\Domain\Evals\Kinds\ClaimCheck\ClaimCheckKind;
 use App\Domain\Evals\Kinds\Dossier\DossierKind;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
@@ -68,7 +69,7 @@ final class EvalsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class], self::KINDS);
+        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class, ClaimCheckKind::class], self::KINDS);
         // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími, nabídkami, fakturami a zprávami, historie před novými zprávami,
         // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, připomínky zakázky až po termínech, Minule až po zprávách, změny po Minule,
         // podnět až nad hotovou složkou.

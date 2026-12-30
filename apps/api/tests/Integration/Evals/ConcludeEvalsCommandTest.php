@@ -389,10 +389,10 @@ it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
 
 it('pojmenovaná metrika se sečte podle verdiktu a souhrn srovná případy; nejisté a neposouzené se nepočítá', function () {
     $measured = fn (string $id): array => [...conversationJudgment($id), 'variant' => 'unnecessary_clarification_avoided'];
-    $tools = ['tools_called' => ['list_jobs', 'reply_customer']];
+    $tools = ['tools_called' => ['list_jobs', 'reply_customer'], 'check_findings' => ['„do koupelny“: oprava']];
     $report = writeConcludeReport($this->dir, [singleCase([
         awaitingRun(1, [$measured('q1'), conversationJudgment('c1')], $tools),
-        awaitingRun(2, [$measured('q2')], ['tools_called' => ['reply_customer']]),
+        awaitingRun(2, [$measured('q2')], ['tools_called' => ['reply_customer'], 'check_findings' => []]),
         awaitingRun(3, [$measured('q3')], $tools),
         awaitingRun(4, [$measured('q4')], $tools),
     ])], repeat: 4);
@@ -401,9 +401,9 @@ it('pojmenovaná metrika se sečte podle verdiktu a souhrn srovná případy; ne
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     $case = concludedReport($this->dir)['cases'][0];
-    expect($case['measurements'])->toEqual(['tools_used' => 1.8, 'model_calls' => 1, 'tokens_in' => 25, 'tokens_out' => 1, 'latency_ms' => 10, 'metrics' => ['unnecessary_clarification_avoided' => ['held' => 1, 'judged' => 2]]])
+    expect($case['measurements'])->toEqual(['tools_used' => 1.8, 'check_findings' => 0.8, 'model_calls' => 1, 'tokens_in' => 25, 'tokens_out' => 1, 'latency_ms' => 10, 'metrics' => ['unnecessary_clarification_avoided' => ['held' => 1, 'judged' => 2]]])
         ->and($case['passed_runs'])->toBe(1)
-        ->and(File::get($this->markdown))->toContain('| a | 1,8 | 1,0 | 25 | 1 | 0,0 | unnecessary_clarification_avoided 1/2 |');
+        ->and(File::get($this->markdown))->toContain('| a | 1,8 | 0,8 | 1,0 | 25 | 1 | 0,0 | unnecessary_clarification_avoided 1/2 |');
 });
 
 it('starší report bez tokenů cache jde uzavřít; vstupní tokeny neznáme, ostatní měření ano', function () {
@@ -413,6 +413,7 @@ it('starší report bez tokenů cache jde uzavřít; vstupní tokeny neznáme, o
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(0);
 
-    expect(concludedReport($this->dir)['cases'][0]['measurements'])->toMatchArray(['tokens_in' => null, 'tokens_out' => 1, 'metrics' => []])
+    expect(concludedReport($this->dir)['cases'][0]['measurements'])->toMatchArray(['tokens_out' => 1, 'metrics' => []])
+        ->and(array_intersect_key(concludedReport($this->dir)['cases'][0]['measurements'], ['check_findings' => 0, 'tokens_in' => 0]))->toBe(['check_findings' => null, 'tokens_in' => null])
         ->and(File::get($this->markdown))->toContain('| – | 1 | 0,0 | – |');
 });

@@ -54,7 +54,7 @@ final readonly class CorrectsMessageClaim implements AlwaysPropose, SingleIdClai
     public function schema(): array
     {
         return StrictSchema::object([
-            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď opravuje tvou dřívější zprávu zákazníkovi, ve které byla chyba: omluv se a řekni, co platí. Oprava počká na souhlas řemeslníka. Když kontrola najde opravu bez tohoto tvrzení, pošli ji znovu s ním: opravu nevynechávej a opravený údaj bez něj neposílej. Když id zprávy nemáš, zeptej se řemeslníka.'],
+            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď mění, popírá nebo jako chybný přiznává údaj či slib ze tvé dřívější zprávy zákazníkovi. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí. Oprava počká na souhlas řemeslníka. Když kontrola najde opravu bez tohoto tvrzení, pošli ji znovu s ním: opravu nevynechávej a opravený údaj bez něj neposílej. Když id zprávy nemáš, zeptej se řemeslníka.'],
             $this->idKey() => ['type' => 'string', 'description' => 'id tvé zprávy z historie této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}; opravený údaj (cena, termín) potřebuje vlastní tvrzení jako jinde.'],
         ]);
     }

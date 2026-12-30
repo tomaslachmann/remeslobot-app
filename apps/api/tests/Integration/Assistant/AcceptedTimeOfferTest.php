@@ -133,6 +133,7 @@ it('potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu ho
     // Původní čas se uvolnil přesunem téhož termínu: nový termín ani uvolnění nevznikly (rozhodnutí orchestrátora k #1073).
     expect(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(2)
         ->and($next->proposalId)->toBe($card->id)
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => AcceptedTimeClaim::NAME, 'job' => 'Koupelna Nováková'])
         ->and($input)->toMatchArray(['body' => 'confirm', 'from' => 'tradesman_answer'])
         ->and(Proposals::load($this->scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Answered)
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)

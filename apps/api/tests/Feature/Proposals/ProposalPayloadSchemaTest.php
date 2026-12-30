@@ -39,6 +39,7 @@ function payloadSamples(): array
         'access_offer' => ['question', ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
             'sees' => 'Uvidím jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidím.']],
         'phone_contact' => ['question', ['kind' => 'phone_contact', 'phone' => '+420777123456']],
+        'contact_job' => ['question', ['kind' => 'contact_job', 'text' => 'Jana Nováková píše: „Kdy přijedete?“ Které zakázky se to týká?', 'question' => 'Jana Nováková píše. Které zakázky se to týká?', 'message_id' => $id, 'contact_person_id' => $id, 'jobs' => [['job_id' => $id, 'customer_id' => $id, 'label' => 'Koupelna Novák']]]],
         'learning' => ['question', ['kind' => 'learning', 'change' => 'Příště řeknu, že malování neděláme.', 'rule_kind' => 'free', 'sentence' => 'Malování neděláme.', 'scopes' => [['scope_type' => 'person', 'scope_id' => $id, 'label' => 'Jan Novák']], 'evidence' => ["proposals/{$id}"], 'replaces' => ['rule_id' => $id, 'sentence' => 'Malování děláme.']]],
         'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],
         'handoff' => ['question', [

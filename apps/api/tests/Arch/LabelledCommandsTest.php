@@ -28,6 +28,7 @@ const UNLABELLED_COMMANDS = [
     'hold_for_customer' => 'jen krok řetězu karty `offer_appointment` (#1599, podržení před zprávou); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'move_appointments' => 'karta přesunů (#1611) vzniká k zápisu nepřítomnosti nebo obsazeného času z věty řemeslníka; zahozená karta je jeho rozhodnutí o těch termínech, paměť „Nenavrhovat …“ by mu brala návrhy u další nepřítomnosti',
     'offered_time_message' => 'jen krok řetězu karty `offer_appointment` (#1599, zpráva po podržení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
+    'place_contact_messages' => 'vzniká z odpovědi na otázku `ContactJobContent` (které zakázky se týká zpráva kontaktní osoby, #137), ne ze schválení',
     'propose_appointment_time' => 'vzniká z odpovědi na otázku `TimeContent` (jiný čas termínu), ne ze schválení',
     'release_appointment' => 'vzniká z odpovědi „uvolnit“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
     'settle_invoice_reminder' => 'vzniká z odpovědi na otázku na platbu (`HandoffContent` s volbami `PaymentChoices`, #1522), ne ze schválení',

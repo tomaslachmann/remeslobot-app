@@ -191,6 +191,18 @@ final class JobStatusPolicy
         return $rank === false || $rank === count(self::ORDER) - 1;
     }
 
+    /** Je zakázka hotová, tedy v posledním stavu workflow (ne ztracená ani zrušená)? */
+    public function isFinished(JobStatus $status): bool
+    {
+        return $status === self::ORDER[count(self::ORDER) - 1];
+    }
+
+    /** Pracuje se na zakázce, tedy je v posledním stavu workflow před dokončením? */
+    public function isUnderway(JobStatus $status): bool
+    {
+        return $status === self::ORDER[count(self::ORDER) - 2];
+    }
+
     /** Čím se otevřená zakázka ve stavu `$from` uzavře bez dokončení: před domluvou ztracená, po ní zrušená; uzavřená `null`. */
     public function closingStatus(JobStatus $from): ?JobStatus
     {

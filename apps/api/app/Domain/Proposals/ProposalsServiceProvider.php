@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageComma
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\Returned\ReturnedAppointment;
+use App\Domain\Proposals\Commands\ContactJob\ContactJobCommand;
 use App\Domain\Proposals\Commands\CorrectAccountNameForms\CorrectAccountNameFormsCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\EndedTimeNotice\EndedTimeNoticeReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
@@ -77,6 +78,7 @@ use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
 use App\Domain\Proposals\Commands\SignOutDevice\WithdrawSignedOutDeviceCards;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
+use App\Domain\Proposals\ContactJob\ContactJobQuestion;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
@@ -117,6 +119,8 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
+use App\Domain\Proposals\Types\Question\Contents\ContactJob\ContactJobCard;
+use App\Domain\Proposals\Types\Question\Contents\ContactJob\ContactJobContent;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteTrace;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
@@ -169,10 +173,10 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, MoveAppointmentsCommand::class, CancelForTradesmanCommand::class, CancelWithoutMessageCommand::class, EndedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, EndRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SettleInvoiceReminderCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, SetCompanyDetailsFromRegisterCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, RemoveJobContactCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class, RemoveBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class, NotebookEntrySubject::class, ExportSubject::class], self::SUBJECTS);
-        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SetTemplateWordingCommand::class, SignOutDeviceCommand::class, DeleteAccountCommand::class, ErasePersonCommand::class, RestoreAccountCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class, PhoneContactCommand::class, SetOverageCapCommand::class], self::COMMANDS);
+        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SetTemplateWordingCommand::class, SignOutDeviceCommand::class, DeleteAccountCommand::class, ErasePersonCommand::class, RestoreAccountCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class, PhoneContactCommand::class, ContactJobCommand::class, SetOverageCapCommand::class], self::COMMANDS);
         $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, DiscountQuoteCommand::class, ResendDocumentCommand::class, SendAccountantPackCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
-        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class, PhoneContactContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class, PhoneContactContent::class, ContactJobContent::class], self::QUESTION_CONTENTS);
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
@@ -186,6 +190,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
         $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class, DeviceSignedOutWithdrawal::class], WithdrawalReasons::TAG);
 
+        $this->app->bind(ContactJobQuestion::class, ContactJobCard::class);
         $this->app->bind(PhoneContactQuestion::class, PhoneContactCard::class);
         $this->app->bind(CustomerPaymentQuestions::class, PaymentQuestions::class);
         $this->app->bind(ReturnedInvoiceQuestions::class, ReturnedInvoice::class);

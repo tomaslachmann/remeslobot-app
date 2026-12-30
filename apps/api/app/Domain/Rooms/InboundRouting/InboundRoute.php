@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\InboundRouting;
 
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\JobChoice\JobChoice;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -22,6 +23,14 @@ interface InboundRoute extends Named
      * @return string|null čí je místnost; `null`, když modul odesílatele nesměruje nebo to není jednoznačné
      */
     public function roomPersonId(string $authorPersonId): ?string;
+
+    /**
+     * Zakázky víc zákazníků, mezi kterými se modul rozhodnout neumí, takže se Bára zeptá řemeslníka ({@see JobChoice}).
+     * Prázdné, když {@see self::roomPersonId()} místnost určí, nebo se není na co ptát. Volá se ve firmě jako výš.
+     *
+     * @return list<string> v pořadí, v jakém je řemeslník uvidí
+     */
+    public function jobsToAsk(string $authorPersonId): array;
 
     /**
      * Zákazníci, za které `$personId` píše, všichni, i když by směrování jednoho neurčilo; drží zprávu jemu svými zákazy

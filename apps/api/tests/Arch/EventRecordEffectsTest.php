@@ -118,6 +118,7 @@ const EVENT_REFERENCES_ONLY = [
     'quote.edited' => ['job_id', 'revision_id'],
     'room.assigned' => ['target_room_id', 'person_id'],
     'room.message_held' => ['room_id'],
+    'room.message_placed' => ['room_id'],
     'room.message_queued' => ['room_id', 'person_id'],
     'room.message_received' => ['room_id'],
     'room.message_screened' => ['room_id'],

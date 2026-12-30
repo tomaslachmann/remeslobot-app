@@ -359,12 +359,14 @@ function approvedActionClasses(): array
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
+        'App\Domain\Rooms\Actions\MoveAwaitingMessages' => ['always_confirm', 'customer_never'],
         // Místnost člověka pro první zprávu na zapsaný kontakt (#1921): sama nic neposílá, zprávu zařadí až `QueueMessage`
         // se svou třídou rizika; volná jako příjem zprávy, strana zákazníka ji nezakládá nikdy (review #1924, 11. 12. 2026).
         'App\Domain\Rooms\Actions\OpenPersonRoom' => ['customer_never', 'free'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
         'App\Domain\Rooms\Actions\RecordDemoRoom' => $settings,
+        'App\Domain\Rooms\Actions\ReleaseAwaitingMessages' => $free,
         'App\Domain\Rooms\Actions\SettleAssignmentReturn' => $free,
         // Výsledek karantény příchozí zprávy z jobu (#1758); zapisuje jen systém.
         'App\Domain\Rooms\Actions\SettleQuarantine' => $free,

@@ -26,6 +26,23 @@ final class InboundRoutes extends NamedRegistry
         return count($people) === 1 ? $people[0] : null;
     }
 
+    /**
+     * Zakázky, mezi kterými má pro zprávu odesílatele vybrat řemeslník ({@see InboundRoute::jobsToAsk()}); prázdné, když
+     * místnost určí některý modul, i když se na ní moduly neshodnou: otázka na zakázky jednoho z nich by to nerozhodla.
+     *
+     * @return list<string>
+     */
+    public function jobsToAsk(string $authorPersonId): array
+    {
+        foreach ($this->all() as $route) {
+            if ($route->roomPersonId($authorPersonId) !== null) {
+                return [];
+            }
+        }
+
+        return array_values(array_unique(array_merge(...array_map(fn (InboundRoute $route) => $route->jobsToAsk($authorPersonId), $this->all()))));
+    }
+
     /** @return list<string> zákazníci, za které `$personId` píše, ze všech modulů ({@see InboundRoute::customersOf()}) */
     public function customersOf(string $personId): array
     {

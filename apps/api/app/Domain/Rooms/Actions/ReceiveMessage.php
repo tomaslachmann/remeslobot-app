@@ -19,6 +19,7 @@ use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\JobChoice\JobChoice;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MessageRejected;
 use App\Domain\Rooms\RoomCustomer;
@@ -36,7 +37,8 @@ use Illuminate\Support\Str;
  *   autorovi. Člověk má jednu místnost; chybí-li, vznikne.
  * - `routed` (odesílatel poznaný podle čísla nebo adresy): bez `roomPersonId` se zeptá modulů {@see InboundRoute}, jestli
  *   autor nepíše za někoho jiného (#137). Čte se v transakci zápisu, autor zůstává ten, kdo psal.
- *   Výjimky pro každý modul drží {@see self::mayRoute()}.
+ *   Výjimky pro každý modul drží {@see self::mayRoute()}. Když by zpráva mohla patřit k zakázkám víc zákazníků, zůstane
+ *   u autora a čeká, až zakázku vybere řemeslník ({@see self::awaitsJobChoice()}).
  * - Bez autora i bez místnosti (skryté nebo neplatné číslo) jde zpráva do místnosti bez
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
@@ -123,6 +125,7 @@ final readonly class ReceiveMessage implements Action, Free
             'provider_message_id' => $this->providerMessageId,
             'quarantine' => $this->quarantine,
             'sender_identifier_id' => $this->senderIdentifier($author),
+            ...($this->awaitsJobChoice($writer) ? ['awaits_job_choice' => true, 'excluded_from_turn' => true] : []),
         ]);
         $context->record(MessageReceived::class, $message->id, ['room_id' => $room->id, 'channel' => $channel]);
 
@@ -135,6 +138,17 @@ final readonly class ReceiveMessage implements Action, Free
         return $this->routed && $this->authorPersonId !== null
             ? app(InboundRoutes::class)->roomPersonId(PersonMerge::currentId($this->authorPersonId))
             : null;
+    }
+
+    /**
+     * Neví se, které zakázky více zákazníků se zpráva týká ({@see InboundRoutes::jobsToAsk()})? Pak čeká v místnosti
+     * odesílatele na odpověď řemeslníka ({@see JobChoice}) a vstupem tahu do té doby není. V režimu „mluvím jen já“ se Bára
+     * neptá: zpráva patří do jeho místnosti tak jako tak.
+     */
+    private function awaitsJobChoice(?Person $author): bool
+    {
+        return $this->routed && $this->roomPersonId === null && $author !== null && ! RoomCustomer::silentPerson($author)
+            && app(InboundRoutes::class)->jobsToAsk($author->id) !== [];
     }
 
     /**

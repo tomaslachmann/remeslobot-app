@@ -219,6 +219,7 @@ const CONTENTS_SAMPLES = [
     'question:weekend_reminders' => ['kind' => 'weekend_reminders'],
     'question:access_offer' => ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
         'sees' => 'Uvidím jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidím.'],
+    'question:contact_job' => ['kind' => 'contact_job', 'text' => 'Jana Nováková píše: „Kdy přijedete?“ Které zakázky se to týká?', 'question' => 'Jana Nováková píše. Které zakázky se to týká?', 'message_id' => '00000000-0000-4000-8000-000000000001', 'contact_person_id' => '00000000-0000-4000-8000-000000000002', 'jobs' => [['job_id' => '00000000-0000-4000-8000-000000000003', 'customer_id' => '00000000-0000-4000-8000-000000000004', 'label' => 'Koupelna Novák']]],
     'question:phone_contact' => ['kind' => 'phone_contact', 'phone' => '+420777123456'],
     'approval' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
 ];

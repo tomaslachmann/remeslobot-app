@@ -4,6 +4,7 @@ namespace App\Domain\Rooms;
 
 use App\Domain\People\Person;
 use App\Domain\Quarantine\Extraction;
+use App\Domain\Rooms\JobChoice\JobChoice;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $room_id
  * @property string|null $origin_room_id
  * @property bool $excluded_from_turn přesunutá historie není vstup nového tahu
+ * @property bool $awaits_job_choice čeká, až řemeslník řekne, které zakázky se týká ({@see JobChoice}); do té doby není vstup tahu
  * @property string|null $dispatched_room_id místnost, ze které odchozí zpráva naposledy odešla (převzetí)
  * @property string|null $job_id kapitola zakázky, o které zpráva mluví (#137): odchozí ji nese z myšlení nad zakázkou, jiná zpráva zatím ne
  * @property MessageDirection $direction

@@ -27,6 +27,7 @@ use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
+use App\Domain\Rooms\Events\MessagePlaced;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Events\RoomAssigned;
@@ -36,6 +37,7 @@ use App\Domain\Rooms\InboundQuarantine\QuarantineTrigger;
 use App\Domain\Rooms\InboundQuarantine\StaleQuarantineCommand;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
 use App\Domain\Rooms\InboundRouting\InboundRoutes;
+use App\Domain\Rooms\JobChoice\JobChoice;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageHeld;
@@ -206,10 +208,10 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([AssistantAuthor::class, CustomerAuthor::class, TradesmanAuthor::class], self::STOREFRONT_AUTHORS);
         StorefrontAuthors::bind($this->app, self::STOREFRONT_AUTHORS);
 
-        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class, ReturnedChanges::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class, JobChoice::class, ReturnedChanges::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
-        $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class], EventsServiceProvider::TYPES);
+        $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, MessagePlaced::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

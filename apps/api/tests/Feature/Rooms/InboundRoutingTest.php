@@ -44,7 +44,7 @@ use Tests\Support\Sms\VonageWebhooks;
  * | Situace | Místnost |
  * |---|---|
  * | kontaktní osoba jediné zakázky, i dokončené, a víc zakázek téhož zákazníka | zákazníka, autorem je ona, roli zákazník nedostane |
- * | kontaktní osoba zakázek dvou zákazníků (i když je jedna dokončená nebo jich má jeden víc) | vlastní |
+ * | kontaktní osoba zakázek dvou zákazníků (i když je jedna právě dokončená nebo jich má jeden víc) | vlastní, Bára se zeptá (`ContactJobsAtHandTest`, `ContactJobQuestionTest`) |
  * | kontaktní osoba, která je sama zákazník (jiné zakázky, i bez zakázky) | vlastní |
  * | kontaktní osoba v režimu „mluvím jen já“ | vlastní: režim platí pro člověka místnosti |
  * | odebraná kontaktní osoba, zákazník s vymazanými údaji | vlastní |
@@ -94,6 +94,11 @@ function routingModule(string $name, ?string $personId): InboundRoute
         public function roomPersonId(string $authorPersonId): ?string
         {
             return $this->personId;
+        }
+
+        public function jobsToAsk(string $authorPersonId): array
+        {
+            return [];
         }
 
         public function customersOf(string $personId): array
@@ -170,7 +175,7 @@ it('když není jasné, za koho kontaktní osoba píše, zpráva jde do její vl
         ->and(Rooms::owners($a))->toBe([$contact]);
 })->with([
     'zakázky dvou zákazníků' => [fn (Company $a, string $contact) => routingJob($a, $contact, '+420777999888')],
-    'zakázky dvou zákazníků, jedna dokončená' => [function (Company $a, string $contact, string $customer, string $job) {
+    'zakázky dvou zákazníků, jedna právě dokončená' => [function (Company $a, string $contact, string $customer, string $job) {
         routingComplete($a, $job);
         routingJob($a, $contact, '+420777999888');
     }],

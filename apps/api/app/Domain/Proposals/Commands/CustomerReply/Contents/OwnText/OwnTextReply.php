@@ -11,16 +11,20 @@ use App\Domain\Jobs\Job;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\LiftsBans;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\Reason;
+use App\Domain\Rules\RuleInEffect;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
@@ -42,16 +46,28 @@ use App\Domain\Rules\Authorization\Consent;
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
  *
  * Zprávu, kterou řemeslník sám chtěl proti vlastní dohodě „sama nepiš“, jeho „ano“ na kartě pustí (`released`,
- * scénář 24, #2537): dohody, které v tu chvíli platí, ji nedrží při schválení ani ve frontě, pro ostatní zprávy platí dál.
+ * scénář 24, #2537), i zprávu, u které se jen neví, jestli se zakázky se zákazem týká (scénář 14): dohody, které karta řekla,
+ * ji nedrží při schválení ani ve frontě, pro ostatní zprávy platí dál. Dohodu, která přibyla po vzniku karty, karta řekne a
+ * zeptá se znovu ({@see self::unseenBans()}).
  * Zákaz, který přibude až po jeho „ano“, ji ve frontě zastaví ({@see CustomerStop::forbidding()}, scénář 44). Zákaz kontaktu od
  * zákazníka a „mluvím jen já“ ji drží pořád.
  *
  * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
  * schválení se ověří, že je to pořád poslední verze dokumentu téhož zákazníka.
  */
-final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
+final readonly class OwnTextReply implements GrantedContent, LiftsBans, OffersAutonomy
 {
     public const string NAME = 'own_text';
+
+    /** ID verzí zákazů, které karta řekla a „ano“ je pustí; s polem `released`, podle kterého aplikace popíše tlačítka. */
+    public const string RELEASED_RULES = 'released_rules';
+
+    /** Čím je zakázka textu jistá ({@see ReplyRoute::jobConfirmed()}): záznamem, nebo tím, že ji karta jmenuje. Bez pole ji jen navrhla Bára. */
+    public const string JOB_CONFIRMED = 'job_confirmed';
+
+    public const string BY_RECORD = 'record';
+
+    public const string ON_CARD = 'card';
 
     public function name(): string
     {
@@ -60,7 +76,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', 'released'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'job_id', self::JOB_CONFIRMED, 'released', self::RELEASED_RULES], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
@@ -68,8 +84,14 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         if (array_key_exists('job_id', $reply)) {
             PayloadFields::id($reply, 'job_id', 'invalid_payload');
         }
+        if (array_key_exists(self::JOB_CONFIRMED, $reply)) {
+            PayloadFields::oneOf($reply, self::JOB_CONFIRMED, [self::BY_RECORD, self::ON_CARD], 'invalid_payload');
+        }
         if (array_key_exists('released', $reply) && $reply['released'] !== true) {
             throw new Rejection('invalid_payload', 'Puštění dohody je buď `true`, nebo v odpovědi není.');
+        }
+        if (array_key_exists(self::RELEASED_RULES, $reply)) {
+            PayloadFields::texts($reply, self::RELEASED_RULES, 'invalid_payload');
         }
         AttachedPaper::validate($reply);
     }
@@ -91,12 +113,31 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         return $stop->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
-    /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */
+    /** Bez těch, které karta řekla. Zákaz, který přibude až po souhlasu, zastaví zprávu ve frontě ({@see CustomerStop::forbidding()}). */
+    public function unseenBans(array $input, string $roomId, ?string $turnId): array
+    {
+        /** @var array<string, mixed> $reply objekt hlídá validate() */
+        $reply = $input['reply'];
+        if (! self::liftsAgreement($reply)) {
+            return [];
+        }
+        $jobId = app(ReplyRoute::class)->jobId($input, $turnId);
+        $people = app(StopPeople::class)->ofText($roomId, is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null);
+        $act = app(MessageActs::class)->initiated($roomId, $people, null, is_string($reply['topic'] ?? null) ? $reply['topic'] : null, $jobId === null ? null : Job::ref($jobId), ownText: true, consent: Consent::Member, confirmed: ReplyRoute::jobConfirmed($input, Consent::Member));
+        $told = (array) ($reply[self::RELEASED_RULES] ?? []);
+
+        return array_values(array_filter(
+            array_map(fn (Reason $ban): RuleInEffect => $ban->rule, CustomerStop::bans($act)),
+            fn (RuleInEffect $rule): bool => ! in_array($rule->versionId, $told, true),
+        ));
+    }
+
+    /** Dohoda smí pustit jen text s dokumentem; samotný text a zpráva proti dohodě čekají vždy na řemeslníka. */
     public function grantedActions(array $reply): array
     {
         $paper = AttachedPaper::in($reply);
 
-        return $paper === null ? [] : [$paper->release()];
+        return $paper === null || self::liftsAgreement($reply) ? [] : [$paper->release()];
     }
 
     /** S dokumentem nese zpráva odkaz do portálu; vydá se až tady, po souhlasu, a za řemeslníka, který ho dal. */

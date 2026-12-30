@@ -126,7 +126,8 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
     }
 
     /**
-     * Podržení, které příkaz z ověřeného vstupu provede.
+     * Podržení, které příkaz z ověřeného vstupu provede. Zakázku vybral model (`offer_appointment`): potvrdí ji, až když kartu
+     * schválí řemeslník, a na jeho vlastní úkon se dohody neptáme.
      *
      * @param  array<string, mixed>  $input
      */
@@ -135,6 +136,6 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
         /** @var array{job_id: string, worker_user_id: string, kind: string, parts: list<array<string, string>>} $input ověřený vstup */
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true);
+        return new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true, jobProposed: true);
     }
 }

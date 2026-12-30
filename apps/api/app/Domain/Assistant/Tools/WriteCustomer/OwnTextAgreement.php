@@ -14,7 +14,6 @@ use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
-use App\Domain\Rules\Authorization\Reason;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -49,16 +48,25 @@ final readonly class OwnTextAgreement
     public function __construct(private AnsweringMember $members, private MessageActs $acts, private Authorization $authorization, private StopPeople $people, private ContactThread $thread) {}
 
     /**
-     * Proč vlastní text do místnosti `$room` příjemci `$personId` s tématem `$topic` o zakázce `$jobId` neodejde: kód
-     * ({@see ASKS}, {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním.
+     * Jak o vlastním textu příjemci `$target` s tématem `$topic` rozhodují dohody: jednou pro souhlas, kartu i její dovětek.
      * Rozhoduje se o témž úkonu, o jakém pojistka nástroje a fronta ({@see MessageActs::initiated()}). Zakázku, kterou Bára
-     * jen navrhla (`$proposed`), pojistka bere, jako by ji řemeslník potvrdil; tady potvrzená není, takže zpráva, kterou
-     * drží zákaz jiné otevřené zakázky nebo pouští jen povolení té navržené, jde na kartu. Zákaz drží i předání jeho slov.
+     * jen navrhla (`job_proposed`), pojistka bere, jako by byla jistá; tady není, takže zpráva, kterou drží dohoda jiné
+     * otevřené zakázky nebo pouští jen povolení té navržené, jde na kartu.
+     *
+     * @param  Target  $target
      */
-    public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic, ?string $jobId, bool $proposed): ?string
+    public function of(ToolRun $run, array $target, ?string $topic): Decision
     {
-        $decision = $this->decision($run, $room, $personId, null, $topic, $jobId, $proposed);
+        return $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, $target['job_id'], $target['job_proposed']);
+    }
 
+    /**
+     * Proč vlastní text, o kterém dohody rozhodly `$decision`, do místnosti `$room` neodejde: kód ({@see ASKS},
+     * {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním. Zákaz drží i předání
+     * slov řemeslníka.
+     */
+    public function refusal(ToolRun $run, string $room, Decision $decision): ?string
+    {
         return match (true) {
             $decision->allowed(), $decision->denial() === null && $this->relaysMember($run, $room) => null,
             $decision->holding() !== null => self::ASKS,
@@ -67,29 +75,19 @@ final readonly class OwnTextAgreement
     }
 
     /**
-     * Zákaz jen na některé z otevřených zakázek, když zpráva `$target` svou zakázku neříká (scénář 14; zakladatel 30. 12. 2026:
-     * „jednu kartu s jednorázovým souhlasem“); `null`, když takový není nebo platí i zákaz, který se zprávy týká jistě.
-     *
-     * @param  Target  $target
+     * Zákazy, na jejichž puštění se karta zeptá (ADR 0051: jednorázová výjimka), nebo `null`. Zákaz, který se zprávy týká
+     * jistě, smí karta pustit, jen když to dovolí modul psaní (`$refusal`, {@see CustomerWriting::liftable()}); jen na zakázce,
+     * u které se to neví, vždycky (scénář 14; zakladatel 30. 12. 2026: „jednu kartu s jednorázovým souhlasem“).
      */
-    public function uncertainBan(ToolRun $run, array $target, ?string $topic): ?LiftableBan
+    public function liftable(Decision $decision, ?string $refusal): ?LiftableBan
     {
-        $ban = $target['job_id'] === null ? $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, null, false)->denial() : null;
+        $bans = $decision->execution === Execution::Deny ? $decision->bans() : [];
 
-        return $ban?->target->possible === true ? new LiftableBan($ban->rule->sentence) : null;
-    }
-
-    /**
-     * Dohody, kvůli kterým se Bára na zprávu `$target` zeptá, bez těch, které se střetly ({@see Decision::crossings()}).
-     *
-     * @param  Target  $target
-     * @return list<Reason>
-     */
-    public function holding(ToolRun $run, array $target, ?string $topic): array
-    {
-        $reasons = $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, $target['job_id'], $target['job_proposed'])->reasons;
-
-        return array_values(array_filter($reasons, fn (Reason $reason): bool => ! $reason->conflicts && $reason->decides()?->stricterThan(Execution::Allow) === true));
+        return match (true) {
+            $bans === [] => null,
+            $bans[0]->target->possible => new LiftableBan($bans),
+            default => $refusal === null ? null : new LiftableBan($bans, $refusal),
+        };
     }
 
     /**

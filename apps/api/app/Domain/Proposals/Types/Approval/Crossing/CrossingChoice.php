@@ -75,15 +75,16 @@ final readonly class CrossingChoice
         }
         $crossing = $approved ? $this->of($stored) : null;
         if ($crossing !== null && ($given[SettlesCrossing::WITH] ?? null) !== $crossing->versionId) {
-            throw $this->changed();
+            throw $this->changed('neuložila', 'neuložil');
         }
 
         return $given;
     }
 
-    private function changed(): Rejection
+    /** Karta nic neprovedla, protože se dohody od jejího zobrazení změnily; tvary slovesa říkají, co neudělala. */
+    public function changed(string $feminine, string $masculine): Rejection
     {
-        return new Rejection('rule_crossing_changed', sprintf(self::CHANGED, $this->pick('neuložila', 'neuložil')));
+        return new Rejection('rule_crossing_changed', sprintf(self::CHANGED, $this->pick($feminine, $masculine)));
     }
 
     private function pick(string $feminine, string $masculine): string

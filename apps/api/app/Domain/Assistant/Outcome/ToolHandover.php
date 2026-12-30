@@ -17,6 +17,8 @@ final class ToolHandover
         public private(set) ?ReplyDestination $destination = null,
         /** Zakázka, o které zpráva zákazníkovi mluví ({@see CustomerOutbox::send()}, #137); `null` = žádná. */
         public readonly ?string $jobId = null,
+        /** Řekl ji záznam nebo řemeslník, ne jen Bára? Rozhoduje u vlastního textu. */
+        public readonly bool $jobConfirmed = false,
     ) {}
 
     /** Po rozhodnutí „proveď a oznam“ určuje místnost sám režim. */

@@ -38,6 +38,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
+use App\Domain\Rules\SaidAgreements;
 use App\Domain\Users\Gender\AccountGender;
 use App\Support\Tenancy\CompanyContext;
 
@@ -78,9 +79,9 @@ final readonly class CustomerCard
 
     /**
      * Otázka karty, která jde proti vlastní dohodě řemeslníka na jeho pokyn (scénář 24; zakladatel 27. a 29. 12. 2026): `%1$s`
-     * je věta dohody, `%2$s` zájmeno příjemce i s mezerou ({@see WHOM}). Ženský, mužský tvar.
+     * je věta dohody v uvozovkách, `%2$s` zájmeno příjemce i s mezerou ({@see WHOM}). Ženský, mužský tvar.
      */
-    private const array CARD_BAN = ['Podle naší dohody „%1$s“ %2$ssama nepíšu. Mám poslat jen tuhle jednu zprávu?', 'Podle naší dohody „%1$s“ %2$ssám nepíšu. Mám poslat jen tuhle jednu zprávu?'];
+    private const array CARD_BAN = ['Podle naší dohody %1$s %2$ssama nepíšu. Mám poslat jen tuhle jednu zprávu?', 'Podle naší dohody %1$s %2$ssám nepíšu. Mám poslat jen tuhle jednu zprávu?'];
 
     /** Otázka karty, když se neví, jestli se zpráva zakázky s dohodou týká (scénář 14); dohodu řekne dovětek ({@see OwnTextCardNote}). */
     private const string CARD_UNCERTAIN = 'Mám poslat jen tuhle jednu zprávu?';
@@ -88,11 +89,11 @@ final readonly class CustomerCard
     /** Příjemce té otázky podle jeho rodu; bez známého rodu ho věta vynechá. */
     private const array WHOM = ['jí ', 'mu '];
 
-    /** Za výsledkem pro model u karty proti dohodě; `%s` je věta dohody. TODO(#746): nový text pro model bez evalu. */
-    public const string BAN = ' Podle dohody „%s“ tomuhle zákazníkovi sama nepíšeš, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
+    /** Za výsledkem pro model u karty proti dohodě; `%s` je věta dohody v uvozovkách. TODO(#746): nový text pro model bez evalu. */
+    public const string BAN = ' Podle dohody %s tomuhle zákazníkovi sama nepíšeš, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
 
-    /** Totéž, když se neví, jestli se zpráva zakázky s dohodou týká; `%s` je věta dohody. TODO(#746): nový text pro model bez evalu. */
-    public const string BAN_UNCERTAIN = ' U jedné ze zakázek tohohle zákazníka platí dohoda „%s“ a není jisté, jestli se jí zpráva týká, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
+    /** Totéž, když se neví, jestli se zpráva zakázky s dohodou týká; `%s` je věta dohody v uvozovkách. TODO(#746): nový text pro model bez evalu. */
+    public const string BAN_UNCERTAIN = ' U jedné ze zakázek tohohle zákazníka platí dohoda %s a není jisté, jestli se jí zpráva týká, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
 
     /** Totéž u obnoveného tahu; `%s` je věta karty, která dohodu cituje. TODO(#746): nový text pro model bez evalu. */
     public const string BAN_REPLAYED = ' Zpráva jde proti vaší dohodě, že zákazníkovi sama nepíšeš, a dohoda platí dál. Řemeslník má u sebe otázku: „%s“';
@@ -148,7 +149,7 @@ final readonly class CustomerCard
         $lift = match (true) {
             $ban === null => '',
             $ban->refusal === null => self::CARD_UNCERTAIN,
-            default => sprintf($gender->pick(...self::CARD_BAN), $ban->sentence, $whose?->pick(...self::WHOM)),
+            default => sprintf($gender->pick(...self::CARD_BAN), SaidAgreements::quoted($ban->certain()), $whose?->pick(...self::WHOM)),
         };
         if ($marked === null && $ban !== null && $paper === null) {
             return "Komu: {$whom}. {$lift}";
@@ -192,10 +193,11 @@ final readonly class CustomerCard
      * S dokumentem `$paper` (#2288) karta nese i jeho verzi, pod textem místo na odkaz do portálu a kanál dokumentu ({@see PaperAttachment::$channel}); věta ho
      * slovy řekne, jen když si o něj řeklo volání, kam zpráva jde, je z adresy vidět vždy.
      *
-     * `$jobId` je zakázka, o které zpráva mluví ({@see OwnTextReply::jobId()}, #137).
+     * `$jobId` je zakázka, o které zpráva mluví ({@see OwnTextReply::jobId()}, #137), `$jobConfirmed` čím je jistá
+     * ({@see OwnTextReply::JOB_CONFIRMED}).
      *
-     * Zprávu proti vlastní dohodě řemeslníka `$ban` ({@see CustomerWriting::liftable()}) jeho „ano“ pustí jen jednou
-     * (`released` obsahu {@see OwnTextReply}). Nezná-li aplikace rod příjemce (starší záznam), věta ho nejmenuje a rod se doplní na příště.
+     * Zprávu proti vlastní dohodě řemeslníka `$ban` ({@see LiftableBan}) jeho „ano“ pustí jen jednou
+     * a jen proti dohodám, které karta řekla (`released` a `released_rules` obsahu {@see OwnTextReply}). Nezná-li aplikace rod příjemce (starší záznam), věta ho nejmenuje a rod se doplní na příště.
      *
      * `$note` je dovětek věty o zakázce zprávy a dohodách, na kterých závisí ({@see OwnTextCardNote}).
      *
@@ -203,14 +205,14 @@ final readonly class CustomerCard
      *
      * @param  list<array<string, mixed>>  $claims
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, ?LiftableBan $ban = null, string $note = ''): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, array $claims, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null, ?PaperAttachment $paper = null, ?string $jobId = null, ?LiftableBan $ban = null, string $note = '', ?string $jobConfirmed = null): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
         $claims = [...$claims, ...($paper?->attached()->reply()['claims'] ?? [])];
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId]), ...($ban === null ? [] : ['released' => true])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($claims === [] ? [] : ['claims' => $claims]), ...($jobId === null ? [] : ['job_id' => $jobId, ...($jobConfirmed === null ? [] : [OwnTextReply::JOB_CONFIRMED => $jobConfirmed])]), ...($ban === null ? [] : ['released' => true, OwnTextReply::RELEASED_RULES => $ban->versions()])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
         [$recipientId, $recipient, $person] = $this->addressee($run->turn, $room, $personId, $command);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
@@ -218,7 +220,7 @@ final readonly class CustomerCard
             $command,
         );
         $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));
-        $lift = $ban === null ? '' : sprintf($ban->refusal === null ? self::BAN_UNCERTAIN : self::BAN, $ban->sentence);
+        $lift = $ban === null ? '' : ($ban->refusal === null ? sprintf(self::BAN_UNCERTAIN, SaidAgreements::quoted($ban->possible())) : sprintf(self::BAN, SaidAgreements::quoted($ban->certain())));
         if ($ban?->refusal !== null && $person?->lacksGender() === true) {
             dispatch(FillPersonNameForms::forGender($companyId, $person->id));
         }

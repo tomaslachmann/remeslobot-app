@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\LiftsBans;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
@@ -24,6 +25,7 @@ use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Commands\RoutesMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -89,7 +91,7 @@ use Throwable;
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, ReleasesBans, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -193,18 +195,20 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $reply);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
+        $consent = Answer::byAgreement($command->answer) ? Consent::Agreement : $delivery['consent'] ?? Consent::Member;
 
         return $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
-            $origin, Answer::byAgreement($command->answer) ? Consent::Agreement : $delivery['consent'] ?? Consent::Member,
+            $origin, $consent,
             $delivery['key'],
             $input['reply_to_input_id'],
             $via,
             reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
             jobId: $this->replyRoute->jobId($input, $turnId),
+            jobConfirmed: ReplyRoute::jobConfirmed($input, $consent),
         );
     }
 
@@ -238,6 +242,13 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
 
             throw $failure;
         }
+    }
+
+    public function unseenBans(array $input, Proposal $proposal): array
+    {
+        $content = self::content($input);
+
+        return $content instanceof LiftsBans ? $content->unseenBans($input, $proposal->subject_id, $proposal->turn_id) : [];
     }
 
     /**

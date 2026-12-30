@@ -58,6 +58,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->content->heldAsAssistant(),
             $references['resend_of'] ?? null,
             $message->jobId,
+            $message->jobConfirmed,
             $message->consent,
         ), $idempotencyKey);
 

@@ -103,6 +103,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $resendOf = null,
         /** Zakázka, o které zpráva mluví (ze záznamu nebo z myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
+        /** Řekl zakázku vlastního textu záznam nebo řemeslník? Bez toho ji jen navrhla Bára ({@see MessageActs::initiated()}). */
+        public bool $jobConfirmed = false,
         /** Kdo zprávu pustil, když to odesílatel ví; úkon zprávy ho nese ({@see MessageActs::queued()}). */
         public ?Consent $consent = null,
     ) {}
@@ -151,7 +153,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
         $about = $this->jobId === null ? null : Job::ref($this->jobId);
-        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent, $this->jobConfirmed());
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent, $this->jobConfirmed);
         $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->replyToId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
@@ -209,11 +211,5 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'status' => OutboundStatus::Queued->value,
             ...DispatchMessage::times($message),
         ];
-    }
-
-    /** Zakázku vlastního textu potvrdil řemeslník na kartě, nebo ji potvrzenou nese zpráva, kterou tahle posílá znovu. */
-    private function jobConfirmed(): bool
-    {
-        return $this->approvedBy !== null || ($this->resendOf !== null && MessageActs::confirmed(AggregateLookup::find(RoomMessage::class, $this->resendOf)));
     }
 }

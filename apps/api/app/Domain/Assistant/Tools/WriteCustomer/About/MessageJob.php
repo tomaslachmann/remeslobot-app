@@ -10,8 +10,9 @@ use App\Domain\Rooms\InboundRouting\InboundRoutes;
 
 /**
  * Zakázka, o které vlastní text Báry je (ADR 0051, scénáře 14 a 15, #2537). Zpráva bez záznamu se může týkat kterékoli
- * otevřené zakázky příjemce, takže ji drží i dohoda jen na jedné z nich. `job_id` je jen návrh modelu: kód ověří, že zakázka patří někomu z lidí zprávy, a dohody se podle ní
- * uvolní, až ji řemeslník potvrdí na kartě. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * otevřené zakázky příjemce, takže ji drží i dohoda jen na jedné z nich. `job_id` je jen návrh modelu: kód ověří, že zakázka
+ * patří někomu z lidí zprávy, a dohody se podle ní uvolní, až ji řemeslník potvrdí na kartě. Čte ve firmě z
+ * `CompanyContext::run()` volajícího.
  *
  * TODO(#746): pole a texty pro model bez evalu.
  */

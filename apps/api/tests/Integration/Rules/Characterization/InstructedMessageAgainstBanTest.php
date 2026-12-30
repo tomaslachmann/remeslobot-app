@@ -22,6 +22,8 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Channels\Sms\SmsTransport;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -62,7 +64,8 @@ use Tests\Support\Rules;
  * | „Neposílat“ | nic neodejde |
  * | Bára chce napsat sama od sebe | odmítnutí jako dřív, karta nevznikne |
  * | zákaz od zákaznice („nepište mi“, scénář 25) nebo „mluvím jen já“, před kartou i kdykoli po ní | nic neodejde |
- * | další vlastní zákaz až po „Poslat tuhle“ (člověk, firma, zakázka; scénář 44) | zpráva neodejde pod tím novým zákazem a řemeslník to ví hned, jak ho zadá; „ano“ pustí jen zákazy, které v tu chvíli platily |
+ * | další vlastní zákaz mezi kartou a „Poslat tuhle“ | nic neodejde, karta ho řekne a zeptá se znovu |
+ * | další vlastní zákaz až po „Poslat tuhle“ (člověk, firma, zakázka; scénář 44) | zpráva neodejde pod tím novým zákazem a řemeslník to ví hned, jak ho zadá; „ano“ pustí jen zákazy, které karta řekla |
  * | rod zákazníka | „jí“, „mu“, neznámý se nejmenuje a doplní se na příště |
  */
 
@@ -269,17 +272,27 @@ it('scénář 44: zákaz přidaný až po schválení zprávu stáhne a řemesln
         ->and(Outbound::message($this->scene->company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::AGREEMENT_FORBIDS);
 })->with('instructed_later_bans');
 
-it('druhý zákaz, který platil už při schválení, zprávu nezastaví, ani když je novější než karta', function (Closure $ban) {
+it('druhý zákaz, který přibude před schválením, „ano“ na starou kartu nepustí: karta ho řekne a pustí ho až „ano“, které o něm ví', function (Closure $ban) {
     ($this->ban)('person', $this->novakova['person']);
     Outbound::at('2026-11-09 22:50');
     instructedAsk($this->scene);
     Outbound::at('2026-11-09 23:00');
     expect($ban($this)->ok())->toBeTrue();
-    instructedAnswer($this->scene, 'approve', morning: true);
-    $note = instructedNote($this->scene);
+    [$card] = WriteCustomerScene::cards($this->scene);
+    $answer = ['decision' => 'approve', OffersMorning::ANSWER => true];
+    $refused = Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], $answer);
+    WriteCustomerScene::drain();
+    $nothing = instructedSent($this->scene);
+    $options = CompanyContext::run($this->scene->company->id, fn (): AnswerOptions => app(ApprovalType::class)->answerOptions(Proposal::query()->findOrFail($card['id'])));
+    $informed = array_find($options->choices, fn (array $option): bool => ($option[OffersMorning::ANSWER] ?? false) === true);
+    expect(Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], $informed)->ok())->toBeTrue();
+    WriteCustomerScene::drain();
     Outbound::dispatch('2026-11-10 08:05');
 
-    expect($note)->toBeNull()
+    expect($refused->rejectionCode(''))->toBe('rule_crossing_changed')
+        ->and($refused->reason)->toBe('Naše dohody se mezitím změnily, tak jsem tuhle neposlala. Podívej se na ni prosím znovu.')
+        ->and($nothing)->toBe([])
+        ->and($options->because)->toContain('jsme si řekli: „'.INSTRUCTED_LATER.'“')
         ->and(instructedSent($this->scene))->toBe([[INSTRUCTED_TEXT, OutboundStatus::Sent]]);
 })->with('instructed_later_bans');
 
@@ -417,7 +430,7 @@ it('zákaz jen na zakázce zákaznice zprávu bez zakázky dá na tutéž kartu 
     [$told, $error] = instructedAsk($this->scene);
 
     expect($error)->toBeFalse()
-        ->and($told)->toContain(sprintf(CustomerCard::BAN_UNCERTAIN, INSTRUCTED_BAN))
+        ->and($told)->toContain(sprintf(CustomerCard::BAN_UNCERTAIN, '„'.INSTRUCTED_BAN.'“'))
         ->and(instructedCards($this->scene))->toBe(['Komu: Jana Nováková, +420 777 555 444. Mám poslat jen tuhle jednu zprávu? U zakázky Koupelna jsme si řekli: „'.INSTRUCTED_BAN.'“ Nevím jistě, jestli se zpráva týká právě jí.']);
 });
 

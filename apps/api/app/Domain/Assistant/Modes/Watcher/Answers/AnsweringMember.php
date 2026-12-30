@@ -72,16 +72,33 @@ final readonly class AnsweringMember
      */
     public function ofRoom(AssistantTurn $turn, string $roomId): ?string
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): ?string {
-            foreach ($this->answered->of($turn->id) as $card) {
-                $room = $this->subjects->find($card->subject_type)?->roomIds([$card->subject_id])[$card->subject_id] ?? null;
-                if ($this->answeredByMember($card) && $room !== null && strtolower($room) === strtolower($roomId)) {
-                    return $card->answered_by;
-                }
-            }
+        return CompanyContext::run($turn->companyId, fn (): ?string => $this->answeredIn($turn, $roomId)[0]->answered_by ?? null);
+    }
 
-            return null;
+    /**
+     * Zakázka, nad kterou Bára položila otázku, jejíž odpověď tenhle tah vzal ({@see self::ofRoom()}): říká ji záznam karty,
+     * takže slova člena jsou o ní. `null`, když otázka nad zakázkou nebyla, nebo jsou odpovědi o různých.
+     */
+    public function jobOfRoom(AssistantTurn $turn, string $roomId): ?string
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): ?string {
+            $jobs = array_values(array_unique(array_map(
+                fn (Proposal $card): ?string => $card->subject_type === JobSubject::NAME ? $card->subject_id : $this->origins->jobOf((string) $card->turn_id),
+                $this->answeredIn($turn, $roomId),
+            )));
+
+            return count($jobs) === 1 ? $jobs[0] : null;
         });
+    }
+
+    /** @return list<Proposal> karty nad místností `$roomId`, jejichž odpověď od člena tah vzal */
+    private function answeredIn(AssistantTurn $turn, string $roomId): array
+    {
+        return array_values(array_filter($this->answered->of($turn->id), function (Proposal $card) use ($roomId): bool {
+            $room = $this->subjects->find($card->subject_type)?->roomIds([$card->subject_id])[$card->subject_id] ?? null;
+
+            return $this->answeredByMember($card) && $room !== null && strtolower($room) === strtolower($roomId);
+        }));
     }
 
     private function answeredByMember(Proposal $card): bool

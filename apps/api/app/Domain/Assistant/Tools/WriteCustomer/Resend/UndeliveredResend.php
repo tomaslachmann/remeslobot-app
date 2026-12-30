@@ -31,6 +31,7 @@ use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
@@ -62,7 +63,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, ban: ?LiftableBan, resend_of: string, answers: array<string, bool>}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, decision: Decision, ban: ?LiftableBan, resend_of: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -143,10 +144,13 @@ final readonly class UndeliveredResend
                 return $stop;
             }
 
-            $ban = app(OwnTextAgreement::class)->uncertainBan($run, $about, $topic);
+            $agreement = app(OwnTextAgreement::class);
+            $decision = $agreement->of($run, $about, $topic);
+            // Jistý zákaz odmítl modul psaní výš; tady zbývá jen zákaz zakázky, u které se neví, jestli se jí zpráva týká.
+            $ban = $agreement->liftable($decision, null);
 
             return [
-                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'ban' => $ban, 'approval' => $ban !== null || $writing->needsApproval($call, $run, $about, $topic) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $topic)), 'resend_of' => $message->id],
+                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'decision' => $decision, 'ban' => $ban, 'approval' => $ban !== null || $writing->needsApproval($call, $run, $about, $decision) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $agreement->of($run, $target, $topic))), 'resend_of' => $message->id],
                 'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
                 'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
             ];

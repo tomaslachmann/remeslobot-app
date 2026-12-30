@@ -6,7 +6,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
-use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\Dictation\DictationRoom;
@@ -24,6 +23,7 @@ use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableRoom;
+use App\Domain\Rules\Authorization\Decision;
 use LogicException;
 
 /**
@@ -204,7 +204,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     /**
      * Pustit zákaz může jen on a jen když v tomhle tahu něco řekl; druhou zprávu témuž příjemci v tahu drží {@see refusal()} dál.
      */
-    public function liftable(ToolRun $run, array $target): ?LiftableBan
+    public function liftable(ToolRun $run, array $target): ?string
     {
         ['room_id' => $room, 'person_id' => $person, 'job_id' => $jobId] = $target;
 
@@ -224,13 +224,13 @@ final readonly class TradesmanWriting implements CustomerWriting
      * a každá zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, Decision $decision): bool
     {
         $room = $target['room_id'];
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || $this->stops->withdrawnUnseen($run, $room, $target['person_id'])
-            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic, $target['job_id'], $target['job_proposed']) !== null;
+            || app(OwnTextAgreement::class)->refusal($run, $room, $decision) !== null;
     }
 
     /**

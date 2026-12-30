@@ -173,9 +173,9 @@ function crossedPrevailing(mixed $test): array
 }
 
 /** Karta s vlastním textem, kterou nezaložilo myšlení; `$input` je zpráva, na kterou navazuje, `$released` ptá se jen na tuhle jednu proti dohodě. */
-function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages', bool $released = false): string
+function crossedCard(mixed $test, ?string $input = null, string $topic = 'messages', ?string $released = null): string
 {
-    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic, ...($released ? ['released' => true] : [])], $input, OwnTextReply::NAME);
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijedeme v osm.', 'topic' => $topic, ...($released === null ? [] : ['released' => true, 'released_rules' => [$released]])], $input, OwnTextReply::NAME);
 
     return Proposals::approval($test->company, $test->room, ['type' => $call->name, 'input' => $call->input]);
 }
@@ -189,7 +189,7 @@ it('celá cesta: karta řekne střet, „u tohoto zákazníka se příště nept
     crossedWrite($this, $this->job, 'Dobrý den, první zpráva.');
     $cards = crossedCards($this);
     expect($cards)->toHaveCount(1)
-        ->and($cards[0]['payload']['text'])->toBe('Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Zakázka: Podlaha v obýváku.')
+        ->and($cards[0]['payload']['text'])->toBe('Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?')
         ->and($cards[0]['asks_because'])->toBe(CROSSED_BECAUSE)
         ->and(crossedOffered($cards[0]))->toBe([CROSSED_CUSTOMER])
         ->and(crossedSent($this, $this->room))->toBe([]);
@@ -423,8 +423,8 @@ it('dvě karty potvrzené zároveň s touž volbou: projdou obě a dohoda s pře
 });
 
 it('karta „jen tuhle jednu zprávu“ proti zákazu o střetu nemluví a trvalou volbu nemá, ani když se dohody mezitím zkříží', function (bool $crossed) {
-    $crossed ? crossedMessages($this) : crossedAgree($this, 'never_initiate', 'person', $this->novak, ['forbids' => true, 'topic' => 'messages']);
-    $id = crossedCard($this, released: true);
+    $ban = $crossed ? crossedMessages($this)[0] : crossedAgree($this, 'never_initiate', 'person', $this->novak, ['forbids' => true, 'topic' => 'messages']);
+    $id = crossedCard($this, released: $ban);
     $card = array_find(crossedCards($this), fn (array $card): bool => $card['id'] === $id);
 
     expect($card)->not->toHaveKey('asks_because')

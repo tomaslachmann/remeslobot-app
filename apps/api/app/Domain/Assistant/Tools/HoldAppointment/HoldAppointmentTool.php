@@ -185,7 +185,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             }
             $jobId = self::jobOf($enquiry) ?? throw new LogicException('Poptávka nevrátila ID zakázky.');
         }
-        $hold = $actions->run($run->actor(), new HoldAppointment($jobId, $scene->workerUserId, $request->kind, $request->parts), $run->idempotencyKey);
+        $hold = $actions->run($run->actor(), new HoldAppointment($jobId, $scene->workerUserId, $request->kind, $request->parts, jobProposed: $request->jobId !== null), $run->idempotencyKey);
         $enquiryJobId = $scene->enquiry->jobId === null ? $jobId : null;
 
         return $hold->ok()

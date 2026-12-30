@@ -217,16 +217,15 @@ final readonly class CustomerStop
      * který dohoda drží ({@see MessageOrigin::stoppedByAgreement()}); odpověď, předání a zprávu řemeslníka nedrží.
      * Zprávu popisuje šablona `$template`, bez ní je to vlastní text s tématem `$topic`, které označila Bára
      * (zakladatel 22. 11. 2026: „Bára oblast označí“), a entita `$about`, o které mluví (zakázka): dává ji záznam, o kterém
-     * zpráva je (termín, faktura, nabídka, dokument), jinak zakázka, nad kterou Bára myslí; nikdy text. Jak z toho
+     * zpráva je (termín, faktura, nabídka, dokument), nebo ji u vlastního textu navrhla Bára; nikdy text. Jak z toho
      * vznikne úkon, říká {@see MessageActs::initiated()}; rozhodují dohody na jednom místě ({@see Authorization})
      * a větu „proč“ dává dohoda, která zakázala.
      *
      * Zprávu bez známého tématu (vlastní text, šablona bez tématu, šablona, kterou registr nezná, přejmenovaná oblast)
      * drží zákaz na jakékoli téma (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“). Vlastní text bez
-     * zakázky drží i zákaz na kterékoli otevřené zakázce zákazníka: neví se, které se týká.
-     *
-     * TODO(#1281): s kartou vlastního textu (A4) půjde text v jiném tématu, než je zákaz, řemeslníkovi ke schválení místo
-     * zastavení.
+     * zakázky drží i zákaz na kterékoli otevřené zakázce zákazníka, protože se jí týkat může ({@see self::$possible}): nástroj
+     * z něj neudělá odmítnutí, ale kartu výjimky. Navrženou zakázku tu bere jako danou, ať její zákaz platí; ostatní zakázky
+     * hlídá rozhodnutí o kartě a fronta ({@see MessageActs::initiated()}).
      *
      * @param  list<string>  $also
      *
@@ -277,19 +276,21 @@ final readonly class CustomerStop
         return new self(ClaimMessage::AGREEMENT_ASKS, null, $holds === null ? 'Dohoda, která zprávu pustila, už neplatí: bez řemeslníka neodejde.' : "U téhle zprávy chce být řemeslník napřed dotázán: {$holds->rule->sentence}", $holds?->rule->sentence, $holds === null ? null : self::owner($holds));
     }
 
-    /**
-     * Zákaz, který začal platit až po `$releasedAt`, kdy člen úkon `$act` pustil výjimkou: o tom nevěděl, takže úkon drží
-     * jako každý jiný schválený ({@see Consent::Member}; přebitý zákaz a „zeptej se“ ho nedrží). Dřívější zákazy pustil.
-     * Rozhodnutí o výjimce samo je všechny označí za přebité, proto se dohody ptáme na týž úkon s obyčejným souhlasem.
-     */
+    /** Zákaz, který začal platit až po `$releasedAt`, kdy člen úkon `$act` pustil výjimkou: o tom nevěděl, dřívější pustil. */
     private static function banSince(Act $act, CarbonImmutable $releasedAt): ?Reason
     {
-        $approved = new Act($act->effect, $act->initiator, $act->area, $act->topics, $act->targets, $act->requiresSignedAgreement, Consent::Member);
+        return array_find(self::bans($act), fn (Reason $ban): bool => $ban->rule->validFrom?->gt($releasedAt) === true);
+    }
 
-        return array_find(
-            app(Authorization::class)->decide($approved)->reasons,
-            fn (Reason $reason): bool => $reason->decides() === Execution::Deny && $reason->rule->validFrom?->gt($releasedAt) === true,
-        );
+    /**
+     * Zákazy, které úkon `$act` drží, i když ho člen schválil ({@see Consent::Member}; přebitý zákaz a „zeptej se“ ho nedrží).
+     * Rozhodnutí o výjimce samo je všechny označí za přebité, proto se dohody ptáme na týž úkon s obyčejným souhlasem.
+     *
+     * @return list<Reason>
+     */
+    public static function bans(Act $act): array
+    {
+        return app(Authorization::class)->decide(new Act($act->effect, $act->initiator, $act->area, $act->topics, $act->targets, $act->requiresSignedAgreement, Consent::Member))->bans();
     }
 
     private static function forbids(Reason $ban): self

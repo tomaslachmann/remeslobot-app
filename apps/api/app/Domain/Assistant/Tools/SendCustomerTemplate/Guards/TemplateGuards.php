@@ -108,7 +108,7 @@ final readonly class TemplateGuards
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      * `$jobId` je zakázka, o které zpráva mluví (ze záznamu, jinak z ohniska tahu), nebo `null`: drží ji i dohoda na
      * jejím rozsahu (#260 b2). Zpráva tu zakázku nese dál (#137), takže zařazení i převzetí rozhodnou podle téhož cíle.
-     * Zákaz jen na zakázce, u které se neví, jestli se jí text týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::uncertainBan()}).
+     * Zákaz jen na zakázce, u které se neví, jestli se jí text týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::liftable()}).
      */
     public function initiating(AssistantTurn $turn, string $room, ?string $template, ?string $jobId, ?string $topic = null): ?string
     {

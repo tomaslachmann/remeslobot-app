@@ -12,12 +12,14 @@ use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\BanRelease\BanReleaseChoice;
 use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\ClosableInConversationType;
@@ -58,7 +60,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words, private CrossingChoice $crossings) {}
+    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words, private CrossingChoice $crossings, private BanReleaseChoice $bans) {}
 
     public function name(): string
     {
@@ -156,19 +158,22 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     /** Volbu „Ráno v …“ v odpovědi posoudí {@see MorningChoice}, volbu při střetu dohod {@see CrossingChoice}. */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
         $stored = $this->stored($proposal->payload);
         $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $stored);
         $crossing = $this->crossings->answer($answer, $decision === self::APPROVE, $stored);
 
-        return new Answer(['decision' => $decision, ...$morning, ...$crossing], binding: $decision === self::APPROVE);
+        $released = $this->bans->answer($answer, $decision === self::APPROVE, $proposal, $stored);
+
+        return new Answer(['decision' => $decision, ...$morning, ...$crossing, ...$released], binding: $decision === self::APPROVE);
     }
 
     /**
      * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. V noci u příkazu se
      * zprávou zákazníkovi i souhlas s volbou „Ráno v …“ a okamžik, kdy by zpráva odešla ({@see OffersMorning::morning()}).
      * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see CrossingChoice}).
+     * Zprávu proti dohodě pustí souhlas, který jmenuje i zákazy přibylé po vzniku karty ({@see BanReleaseChoice}).
      */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
@@ -180,9 +185,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
             return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: $this->crossings->because($crossing));
         }
         $morning = MorningChoice::at($proposal, $stored);
-        $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];
+        $bans = $this->bans->of($proposal, $stored);
+        $approve = ['decision' => self::APPROVE, ...$this->bans->fields($bans)];
+        $later = $morning === null ? [] : [[...$approve, OffersMorning::ANSWER => true]];
 
-        return new AnswerOptions([['decision' => self::APPROVE], ...$later, ['decision' => self::DECLINE]], morningAt: $morning);
+        return new AnswerOptions([$approve, ...$later, ['decision' => self::DECLINE]], morningAt: $morning, because: $this->bans->because($bans));
     }
 
     public function appointmentIds(Proposal $proposal): array

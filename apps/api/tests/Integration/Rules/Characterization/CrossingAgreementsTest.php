@@ -97,7 +97,7 @@ it('střet zákazu firmy na vlastní zprávy s Novákovým „ve všem jednej sa
     $asked = [crossingSent($this->company, $this->room), QuoteFollowUps::cards($this->company)];
     QuoteFollowUps::approve($this->company);
 
-    expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Zakázka: Podlaha v obýváku.']]])
+    expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]])
         ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT]);
 })->group('agreements-kept');
 
@@ -147,7 +147,7 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
 })->with([
     'Novákovi nabídky „sama“ a „dávej vědět“' => ['alert', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
     'Novákovi nabídky „sama“ a „nedávej vědět“' => ['log', [CROSSING_TEXT], []],
-    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Zakázka: Podlaha v obýváku.']]],
+    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]],
 ])->group('agreements-kept');
 
 // Zakladatel 30. 12. 2026 (#2548): „Ano, zeptat se (Recommended)“. Dřív zákaz povolenou užší oblast mlčky přebil.

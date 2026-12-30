@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AboutRecordedJob;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
@@ -37,7 +38,7 @@ use Illuminate\Support\Arr;
  * neměnný, položky se platbami nemění. Dlouhý doklad zkrátí na {@see self::MAX_SPOKEN} položek a dovětek {@see self::MORE}.
  * Fráze je celá samostatná věta z kódu i s číslem dokladu („Na faktuře 2026000013 je: …“), stejně jako u `invoice`.
  */
-final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceLinesClaim implements AboutRecordedJob, ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'invoice_lines';
 
@@ -117,6 +118,11 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
         return $this->invoice->retryAdvice($claim, $script);
+    }
+
+    public function jobId(array $claim): ?string
+    {
+        return $this->invoice->jobId($claim);
     }
 
     public function riskType(): string

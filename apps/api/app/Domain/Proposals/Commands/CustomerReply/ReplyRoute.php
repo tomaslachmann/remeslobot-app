@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\CustomerReply;
 
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -91,7 +92,7 @@ final readonly class ReplyRoute
     /**
      * Úkon zprávy z karty, jak ho zařadí fronta, se souhlasem `$consent`; `null` u zprávy, o které dohody nerozhodují, a
      * u karty bez platného původu. `$topic` je téma, které na kartě označila Bára; schválená zpráva ho nenese, její další
-     * zpráva ano. Se souhlasem je potvrzená i zakázka, kterou karta řekla; další zprávu by Bára zas jen navrhla.
+     * zpráva ano. Jestli je její zakázka jistá, říká {@see self::jobConfirmed()}.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
@@ -102,7 +103,7 @@ final readonly class ReplyRoute
         $jobId = $this->jobId($input, $proposal->turn_id);
         $held = $content->heldAsAssistant();
 
-        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent, confirmed: $consent !== null);
+        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent, self::jobConfirmed($input, $consent));
     }
 
     /**
@@ -181,6 +182,19 @@ final readonly class ReplyRoute
         $about = CustomerReplyCommand::content($input)->jobId($reply);
 
         return $about ?? ($turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":job:{$turnId}", fn (): ?string => $this->origins->jobOf($turnId)));
+    }
+
+    /**
+     * Je zakázka zprávy ({@see self::jobId()}) jistá? Řekl ji záznam, nebo ji karta jmenovala a schválil ji člen; dohoda, která
+     * kartu schválila za něj, navrženou zakázku nepotvrdí.
+     *
+     * @param  array<string, mixed>  $input  vstup příkazu
+     */
+    public static function jobConfirmed(array $input, ?Consent $consent): bool
+    {
+        $by = is_array($input['reply'] ?? null) ? $input['reply'][OwnTextReply::JOB_CONFIRMED] ?? null : null;
+
+        return $by === OwnTextReply::BY_RECORD || ($by === OwnTextReply::ON_CARD && $consent !== null && $consent !== Consent::Agreement);
     }
 
     /** @param  array<string, mixed>  $input */

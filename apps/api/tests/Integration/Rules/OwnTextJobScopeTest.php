@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
@@ -8,10 +9,18 @@ use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\SaidAgreements;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -40,6 +49,7 @@ use Tests\Support\Rules;
  * | s `job_id` zakázky jiného zákazníka | totéž | chyba volání, nic neodejde |
  * | bez zakázky, o Koupelně i s `job_id` jiné zakázky (15) | zprávy „dej vědět“ (firma), na zakázce Koupelna „zeptej se“ | karta se zněním a důvodem; u navržené zakázky i s ní |
  * | s `job_id` zakázky, se kterou jsou dohody mírnější než bez ní | zákaz u Novákové a povolení na Kuchyni; „zeptej se“ firmy a „jednej sama“ na Kuchyni | karta se zněním, důvodem a zakázkou; po schválení odejde s potvrzenou zakázkou |
+ * | karta výjimky, potom zákaz na další zakázce, potom schválení | zákaz na Koupelně, pak na Kuchyni | nic neodejde, karta řekne i ten a zeptá se znovu |
  * | karta zprávy bez zakázky, potom zákaz na Koupelně, potom schválení | „zeptej se“ na Koupelně | nic neodejde: schválení rozhoduje nad týmž úkonem jako nástroj |
  * | s `job_id` zakázky zákazníka, za kterého příjemce píše | Nováková je kontaktní osobou jeho zakázky | odejde se zakázkou |
  * | příjemkyně je zákaznice a zároveň kontaktní osoba zákazníka s „zeptej se“ | „zeptej se“ u toho zákazníka | karta (samostatnost se ptá na všechny lidi úkonu) |
@@ -118,6 +128,64 @@ it('scénář 14: zákazy na víc zakázkách řekne jedna karta všechny a „a
         ->and(($this->bodies)())->toBe([OWN_JOB_SCOPE_TEXT]);
 });
 
+it('zákaz, který přibude po kartě výjimky, „ano“ na starou kartu nepustí: nic neodejde a karta se zeptá znovu i s ním', function () {
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky.', [($this->write)(null), Reply::withText('Připravila jsem ti ji.')]);
+    WriteCustomerScene::drain();
+    [$card] = ($this->approvals)();
+    $options = fn (): AnswerOptions => CompanyContext::run($this->scene->company->id, fn (): AnswerOptions => app(ApprovalType::class)->answerOptions(Proposal::query()->findOrFail($card->id)));
+    $answer = fn (array $answer): Result => Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, $answer);
+    $before = $options();
+    $later = Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->kitchen, Rules::COMPOSED, ['forbids' => true]));
+
+    $refused = $answer(['decision' => 'approve']);
+    WriteCustomerScene::drain();
+    $nothing = ($this->bodies)();
+    $after = $options();
+
+    expect([$before->because, $before->choices[0]])->toBe([null, ['decision' => 'approve']])
+        ->and($refused->rejectionCode(''))->toBe('rule_crossing_changed')
+        ->and($nothing)->toBe([])
+        ->and($after->because)->toBe('U zakázky Kuchyň jsme si řekli: „Sama nezahajuj zprávy.“')
+        ->and($after->choices[0])->toBe(['decision' => 'approve', 'releases' => [$later]])
+        ->and($answer(['decision' => 'decline', 'releases' => [$later]])->rejectionCode(''))->toBe('invalid_answer')
+        ->and($answer($after->choices[0])->ok())->toBeTrue();
+    WriteCustomerScene::drain();
+    expect(($this->bodies)())->toBe([OWN_JOB_SCOPE_TEXT]);
+});
+
+it('navržená zakázka a zákaz na jiné: karta výjimky řekne obě a „ano“ zprávu o té zakázce pustí', function () {
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové kvůli kuchyni.', [($this->write)($this->kitchen), Reply::withText('Připravila jsem ti ji.')]);
+    WriteCustomerScene::drain();
+    [$card] = ($this->approvals)();
+
+    expect($card->payload['text'])->toEndWith('Mám poslat jen tuhle jednu zprávu? U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“ Píšu o zakázce Kuchyň.')
+        ->and($card->payload['command']['input']['reply'])->toMatchArray(['released' => true, 'job_confirmed' => 'card'])
+        ->and(($this->approve)($card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(array_map(fn ($message) => [$message->body, $message->job_id], WriteCustomerScene::sent($this->scene)))->toBe([[OWN_JOB_SCOPE_TEXT, strtolower($this->kitchen)]]);
+});
+
+// Kartu za člena může schválit i dohoda; ta zakázku, kterou navrhla Bára, nepotvrdí.
+it('zakázku zprávy potvrdí záznam, nebo člen na kartě, která ji řekla; dohoda ne', function (?string $by, ?Consent $consent, bool $confirmed) {
+    expect(ReplyRoute::jobConfirmed(['reply' => ['kind' => 'own_text', ...($by === null ? [] : ['job_confirmed' => $by])]], $consent))->toBe($confirmed);
+})->with([
+    'záznam, bez souhlasu' => ['record', null, true],
+    'záznam, dohoda' => ['record', Consent::Agreement, true],
+    'karta, člen' => ['card', Consent::Member, true],
+    'karta, výjimka člena' => ['card', Consent::MemberException, true],
+    'karta, dohoda' => ['card', Consent::Agreement, false],
+    'karta, zatím bez souhlasu' => ['card', null, false],
+    'karta ji neřekla, člen' => [null, Consent::Member, false],
+]);
+
+// Dohoda o dokumentech pouští dokument, ne zprávu proti zákazu: kartu výjimky za řemeslníka neschválí.
+it('kartu výjimky se zprávou s dokumentem dohoda o dokumentech neschválí', function (bool $released) {
+    $reply = ['kind' => 'own_text', 'text' => OWN_JOB_SCOPE_TEXT, 'claims' => [['kind' => 'paper', 'paper_id' => (string) Str::uuid7(), 'version_id' => (string) Str::uuid7()]], ...($released ? ['released' => true, 'released_rules' => [(string) Str::uuid7()]] : [])];
+
+    expect(app(OwnTextReply::class)->grantedActions($reply))->toHaveCount($released ? 0 : 1);
+})->with(['obyčejná karta' => false, 'karta výjimky' => true]);
+
 // Souhlas se zprávou neurčí, kterého termínu se týká úkon, který konkrétní termín potřebuje.
 it('zrušení termínu výjimka u zprávy nenahradí: bez konkrétního termínu karta nevznikne a termíny zůstanou', function (Closure $input) {
     $agreed = fn (string $job, string $time): string => (new Appointments($this->scene->company, $this->scene->workerId, $this->novakova['person'], $job))->agreed(Appointments::slot($time));
@@ -179,10 +247,10 @@ it('scénář 15: „zeptej se“ na jedné z otevřených zakázek dá zprávu 
         ->and($approvals)->toHaveCount(1)
         ->and(WriteCustomerScene::cardText($approvals[0]))->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf($note, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
 })->with([
-    'bez zakázky' => [null, OwnTextCardNote::ASKED],
-    'o zakázce s „zeptej se“: Bára ji jen navrhuje' => ['bathroom', OwnTextCardNote::ASKED.sprintf(OwnTextCardNote::JOB, 'Koupelna')],
+    'bez zakázky' => [null, sprintf(SaidAgreements::OF_JOB, 'Koupelna', '%s')],
+    'o zakázce s „zeptej se“: Bára ji jen navrhuje' => ['bathroom', SaidAgreements::ASKED.sprintf(OwnTextCardNote::JOB, 'Koupelna')],
     // Dohoda patří Koupelně, zpráva je o Kuchyni; karta řekne obě zakázky.
-    'o jiné zakázce: Bára ji jen navrhuje' => ['kitchen', sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '%s').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň')],
+    'o jiné zakázce: Bára ji jen navrhuje' => ['kitchen', sprintf(SaidAgreements::OF_JOB, 'Koupelna', '%s').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň')],
 ]);
 
 // Zakladatel 27. 12. 2026: „Říct obě zakázky (Recommended)“: dohodu zakázky zprávy a dohodu jiné zakázky karta nesmíchá.
@@ -196,8 +264,7 @@ it('karta s potvrzením zakázky řekne zvlášť dohodu zakázky zprávy a doho
     WriteCustomerScene::drain();
 
     [$card] = ($this->approvals)();
-    expect($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?'
-        .' Ptám se, protože jsme si řekli: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'
+    expect($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Mám poslat jen tuhle jednu zprávu?'
         .' U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“ U zakázky Terasa jsme si řekli: „Sama nezahajuj zprávy.“ Píšu o zakázce Kuchyň.');
 });
 
@@ -228,7 +295,7 @@ it('zprávu se zakázkou, se kterou jsou dohody mírnější než bez ní, potvr
 
     expect($nothing)->toBe([])
         ->and($cards)->toHaveCount(1)
-        ->and($cards[0]->payload['text'])->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf(OwnTextCardNote::ASKED, "„{$reason}“").sprintf(OwnTextCardNote::JOB, 'Kuchyň'))
+        ->and($cards[0]->payload['text'])->toEndWith('Napsala bych takhle. Můžu to poslat?'.sprintf(SaidAgreements::ASKED, "„{$reason}“").sprintf(OwnTextCardNote::JOB, 'Kuchyň'))
         ->and($approved->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_map(fn ($message) => [$message->body, $message->job_id], WriteCustomerScene::sent($this->scene)))->toBe([[OWN_JOB_SCOPE_TEXT, strtolower($this->kitchen)]]);
 })->with([

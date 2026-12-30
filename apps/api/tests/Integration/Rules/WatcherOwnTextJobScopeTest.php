@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\SaidAgreements;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -43,6 +44,7 @@ use Tests\Support\Rules;
  * | totéž a navíc zákaz u zákazníka nebo „mluvím jen já“ | | nic neodejde ani na kartě |
  * | nad Kuchyní | na Koupelně nepiš / „zeptej se“ | karta řekne obě zakázky, po schválení odejde o Kuchyni |
  * | nad Koupelnou | na Koupelně nepiš | nic neodejde ani na kartě |
+ * | po odpovědi na otázku položenou nad Kuchyní | na Koupelně nepiš / „zeptej se“ | odejde o Kuchyni: zakázku řekl záznam karty |
  * | nad místností (15) | na Koupelně „zeptej se“ | karta se zněním a důvodem |
  * | nad Kuchyní, zpráva už čeká ve frontě | mezitím na Koupelně nepiš | převzetí ji stáhne: zakázku nikdo nepotvrdil |
  * | nad Kuchyní, karta schválená, zpráva čeká ve frontě | mezitím na Koupelně nepiš | odejde: zakázku potvrdil řemeslník |
@@ -106,7 +108,7 @@ it('scénář 14: zprávu z myšlení nad místností dá zákaz na jedné z ote
     expect($sent)->toBe([])
         ->and($cards)->toHaveCount(1)
         ->and(($this->cards)('question'))->toBe([])
-        ->and($cards[0]->payload['text'])->toEndWith('Mám poslat jen tuhle jednu zprávu?'.sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '„Sama nezahajuj zprávy.“').OwnTextCardNote::UNCERTAIN[0]);
+        ->and($cards[0]->payload['text'])->toEndWith('Mám poslat jen tuhle jednu zprávu?'.sprintf(SaidAgreements::OF_JOB, 'Koupelna', '„Sama nezahajuj zprávy.“').OwnTextCardNote::UNCERTAIN[0]);
 
     expect(($this->answer)($cards[0], ['decision' => 'approve'])->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, null]]);
@@ -137,10 +139,24 @@ it('po odpovědi řemeslníka na otázku Báry předá jeho slova o jiné zakáz
     [$card] = ($this->cards)('approval');
 
     expect($sent)->toBe([])
-        ->and($card->payload['text'])->toEndWith(sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '„Sama nezahajuj zprávy.“').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň'))
+        ->and($card->payload['text'])->toEndWith(sprintf(SaidAgreements::OF_JOB, 'Koupelna', '„Sama nezahajuj zprávy.“').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň'))
         ->and(($this->answer)($card, ['decision' => 'approve'])->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, $this->kitchen]]);
 });
+
+it('odpověď na otázku, kterou Bára položila nad zakázkou: zakázku řekl záznam karty, slova odejdou bez druhého potvrzení', function (Closure $rule) {
+    $rule($this);
+    ($this->think)($this->kitchen, Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám si říct o fotky kuchyně?', 'options' => ['Ano', 'Ne']], id: 'call_ask'));
+    Turns::drainEvents();
+    ($this->answer)(($this->cards)('question')[0], ['option' => 'Ano']);
+    ($this->think)($this->kitchen, ($this->write)());
+
+    expect(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, $this->kitchen]])
+        ->and(($this->cards)('approval'))->toBe([]);
+})->with([
+    'zákaz na jiné zakázce' => [fn (object $test) => ($test->forbid)()],
+    '„zeptej se“ na jiné zakázce' => [fn (object $test) => ($test->agree)('autonomy', ['level' => 'ask', 'area' => 'messages'])],
+]);
 
 it('myšlení nad jinou zakázkou zprávu samo nepošle, když na jedné z otevřených zakázek platí zákaz nebo „zeptej se“', function (string $kind, array $params, string $sentence) {
     ($this->agree)($kind, $params);
@@ -176,7 +192,7 @@ it('scénář 15: „zeptej se“ na jedné z otevřených zakázek dá zprávu 
 
     expect(($this->messages)())->toBe([])
         ->and($cards)->toHaveCount(1)
-        ->and($cards[0]->payload['text'])->toEndWith(sprintf(OwnTextCardNote::ASKED, '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
+        ->and($cards[0]->payload['text'])->toEndWith(sprintf(SaidAgreements::OF_JOB, 'Koupelna', '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.“'));
 });
 
 it('převzetí z fronty: zprávu s nepotvrzenou zakázkou zastaví i pozdější zákaz na jiné zakázce, s potvrzenou odejde', function (bool $confirmed) {

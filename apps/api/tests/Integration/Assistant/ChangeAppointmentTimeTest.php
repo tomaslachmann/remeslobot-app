@@ -113,8 +113,11 @@ it('čekající návštěva dostane nový čas na místě, i přes vlastní dosa
 
     $notices = array_slice(HoldTurns::otherProposals($this->scene), count($others));
     expect($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'replaces_appointment_id' => null, 'state' => 'awaiting_tradesman'])
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED.ChangeAppointmentTimeTool::PREVIOUS)
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $id, 'state' => 'awaiting_tradesman',
+            'previous_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
+        ])
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(changeStart($this, $id))->toBe($to)
@@ -159,8 +162,12 @@ it('domluvená návštěva s čekajícím přesunem: změní se čas přesunu a 
     $result = changeTurn($this, changeInput('2026-11-13 09:00', $from));
 
     expect($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED)
-        ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $move, 'replaces_appointment_id' => $original, 'state' => 'awaiting_tradesman'])
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED.ChangeAppointmentTimeTool::PREVIOUS)
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $move, 'state' => 'awaiting_tradesman',
+            'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
+            'previous_parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']],
+        ])
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(2)
         ->and([changeStart($this, $original), $this->scene->load($original)->state])->toBe(['2026-11-11 09:00', AppointmentState::Agreed])
         ->and([changeStart($this, $move), $this->scene->load($move)->replaces_appointment_id])->toBe(['2026-11-13 09:00', $original])
@@ -260,5 +267,6 @@ it('v hovoru (režim phone) jde změna čekajícího času stejnou cestou', func
 
     expect($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED)
         ->and(HoldTurns::facts($result)['parts'][0]['spoken'])->toBe('ve středu jedenáctého listopadu v deset hodin')
+        ->and(HoldTurns::facts($result)['previous_parts'][0]['spoken'])->toBe('ve středu jedenáctého listopadu v devět hodin')
         ->and(changeStart($this, $id))->toBe('2026-11-11 10:00');
 });

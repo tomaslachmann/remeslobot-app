@@ -209,3 +209,4 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Čas, který nabídl řemeslník a čeká na zákazníka, nástroj nemění.
 - Karta řemeslníka nese verzi termínu (ADR 0006): souhlas na kartě k dřívějšímu času nový čas nepotvrdí.
 - Dva volné časy Bára nabídne, jen když zákazník čas neřekl nebo volný není.
+- Výsledek nástroje sám říká, co se stalo, protože je přímým podkladem kontroly odpovědí (rozhodnutí zakladatele: „Nevytvářel bych další paralelní reprezentaci pro kontrolu.“). `original_appointment` je původní termín přesunu se stavem a časem, `previous_parts` dřívější čas čekajícího termínu, který už podržený není, a `parts` u zrušeného a uvolněného termínu čas, který skončil. Druh operace nese jméno nástroje; rada pro Báru je ve větách, ne v údajích.

@@ -16,6 +16,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
 use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -72,6 +73,7 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         private CustomerAppointments $appointments,
         private CustomerJobs $jobs,
         private WithdrawnInTurn $withdrawnInTurn,
+        private AppointmentFacts $facts,
     ) {}
 
     public function name(): string
@@ -208,8 +210,13 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         $text = (new AppointmentReleased)->noticeText(['reason' => EndReason::Withdrawn->value], null) ?? throw new LogicException('Stažená žádost nemá větu pro řemeslníka.');
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o stažené žádosti', new SubjectRef(AppointmentSubject::NAME, $id));
         $original = CompanyContext::run($run->turn->companyId, fn (): ?string => Appointment::query()->find($id)?->replaces_appointment_id);
-        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original);
+        $facts = json_encode([
+            'appointment_id' => $id,
+            'state' => $result->data['state'] ?? null,
+            'parts' => $this->facts->of($run->turn, $id)['parts'],
+            ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS;
 
         return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }

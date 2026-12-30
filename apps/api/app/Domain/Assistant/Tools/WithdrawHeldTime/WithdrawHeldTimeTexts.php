@@ -23,7 +23,7 @@ final class WithdrawHeldTimeTexts
     public const string WITHDRAWN = 'Termín je uvolněný, karta termínu se řemeslníkovi stáhne a řemeslník dostal zprávu, že zákazník žádost stáhl. '
         .'Napiš zákazníkovi svými slovy, že mu termín už nedržíš. Řemeslníka se na to neptej a neslibuj, že se ozve.';
 
-    public const string ORIGINAL_STAYS = 'Byl to přesun: původní domluvený termín (appointment_id %s) platí dál, tímhle se nezrušil.';
+    public const string ORIGINAL_STAYS = 'Byl to přesun: původní domluvený termín (original_appointment) platí dál, tímhle se nezrušil.';
 
     public const string WITHDRAWN_IN_TURN = 'Tenhle termín jsi v tomto tahu už uvolnila (appointment_id %s) a řemeslník o tom ví. Nic dalšího neuvolňuj. '
         .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že mu termín už nedržíš.';

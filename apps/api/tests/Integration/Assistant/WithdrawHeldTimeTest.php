@@ -115,7 +115,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released'])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and($result->reachedTradesman)->toBe(WithdrawHeldTimeTool::REACHED)
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Released, EndReason::Withdrawn])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->find($card->id)->status))->toBe(ProposalStatus::Withdrawn)
@@ -246,7 +246,11 @@ it('stažený přesun: uvolní se jen přesun a Bára se dozví, že původní d
 
     $result = heldTimeWithdrawnInTurn($this, '2026-11-12T09:00:00+01:00');
 
-    expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original))
+    expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS)
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $moved, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']],
+            'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
+        ])
         ->and($this->scene->load($moved)->end_reason)->toBe(EndReason::Withdrawn)
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed);
 });

@@ -14,6 +14,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
+use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
 use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -57,7 +58,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
     public const string CANCELLED = 'Domluvený termín je zrušený a řemeslník dostal zprávu, že ho zákazník zrušil. '
         .'Napiš zákazníkovi svými slovy, že je termín zrušený. Řemeslníka se na to neptej a neslibuj, že se ozve.';
 
-    public function __construct(private Actions $actions, private TurnNotice $notice, private AgreedTimeOfTurn $agreed) {}
+    public function __construct(private Actions $actions, private TurnNotice $notice, private AgreedTimeOfTurn $agreed, private AppointmentFacts $facts) {}
 
     public function name(): string
     {
@@ -124,7 +125,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         }
         $text = (new AppointmentCancelled)->noticeText(['reason' => EndReason::Cancelled->value], null) ?? throw new LogicException('Zrušený termín nemá větu pro řemeslníka.');
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', new SubjectRef(AppointmentSubject::NAME, $id));
-        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }

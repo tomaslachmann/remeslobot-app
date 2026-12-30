@@ -22,6 +22,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
+use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\CreateAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
@@ -40,6 +41,7 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\TimeRange;
 use Closure;
 use LogicException;
 
@@ -79,11 +81,14 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
     public const string PARTS = 'Části nového času po sobě; zaměření má jednu.';
 
     public const string MOVED = 'Přesun čeká na potvrzení řemeslníka: nový čas je zákazníkovi podržený a řemeslník dostal kartu. '
-        .'Původní termín (replaces_appointment_id) platí, dokud řemeslník přesun nepotvrdí; když ho potvrdí, dostane zákazník zprávu. '
+        .'Původní termín (original_appointment) platí, dokud řemeslník přesun nepotvrdí; když ho potvrdí, dostane zákazník zprávu. '
         .'Napiš zákazníkovi svými slovy, že nový čas ověříš a původní termín zatím platí. Nový čas mu jako domluvený neříkej.';
 
-    public const string CHANGED = 'Návštěva má nový čas a čeká na potvrzení řemeslníka, který dostal novou kartu. Dřívější čas už podržený není. '
+    public const string CHANGED = 'Návštěva má nový čas a čeká na potvrzení řemeslníka, který dostal novou kartu. '
         .'Když řemeslník nový čas potvrdí, dostane zákazník zprávu. Napiš zákazníkovi svými slovy, že nový čas ověříš. Jako domluvený mu ho neříkej.';
+
+    /** Za {@see self::CHANGED} i {@see self::MOVED}, když se změnil čas, který už čekal na řemeslníka. */
+    public const string PREVIOUS = ' Dřívější čas (previous_parts) už podržený není.';
 
     public const string PENDING = 'Přesun tohoto termínu už čeká na potvrzení (appointment_id %s) a nic se nezměnilo, původní termín platí. '
         .'Když je to čas od řemeslníka, který čeká na zákazníka, přijme ho confirm_offered_time; když zákazník chce jiný, předej to řemeslníkovi přes ask_tradesman. '
@@ -104,6 +109,7 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
         private TurnNotice $notice,
         private NoticedAppointments $noticed,
         private TurnModes $modes,
+        private AppointmentFacts $facts,
     ) {}
 
     public function name(): string
@@ -197,13 +203,16 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
             throw new LogicException('Změna času nevrátila termín.');
         }
         [$timezone, $original] = CompanyContext::run($run->turn->companyId, fn (): array => [Company::current()->timezone, Appointment::query()->findOrFail($id)->replaces_appointment_id]);
+        $times = $this->modes->toolTimesOf($run->turn->mode);
+        $previous = IsoTimeRange::listFromFields($result->data['previous_parts'] ?? null);
         $facts = json_encode([
             'appointment_id' => $id,
-            'replaces_appointment_id' => $original,
             'state' => $result->data['state'] ?? null,
-            ...$this->modes->toolTimesOf($run->turn->mode)->sentParts(IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? [], $timezone),
+            ...$times->sentParts(IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? [], $timezone),
+            ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
+            ...($previous === null ? [] : ['previous_parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), $previous)]),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $text = ($original === null ? self::CHANGED : self::MOVED)."\n".$facts;
+        $text = ($original === null ? self::CHANGED : self::MOVED).($previous === null ? '' : self::PREVIOUS)."\n".$facts;
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $id, 'version' => $result->data['version'] ?? null];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
         if (! $asked->isError) {

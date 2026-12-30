@@ -172,7 +172,7 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled'])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->end_reason])->toBe([AppointmentState::Released, EndReason::OriginalCancelled])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['notice', 'appointment', 'Zákazník zrušil domluvený termín.']])
@@ -275,7 +275,10 @@ it('„ve středu nemůžu“: Bára najde volné časy, vybraný čeká na řem
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $moved, 'replaces_appointment_id' => $original, 'state' => 'awaiting_tradesman'])
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $moved, 'state' => 'awaiting_tradesman',
+            'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
+        ])
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->replaces_appointment_id])->toBe([AppointmentState::AwaitingTradesman, $original])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['question', 'room', 'appointment_request'], ['notice', 'appointment', AGREED_NOTICE]])

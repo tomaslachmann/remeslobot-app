@@ -158,9 +158,9 @@ final readonly class CheckFacts
             $turn,
             $roomId,
             fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft(),
-            function (array $messages, Timezone $timezone) use ($contactPersonId): array {
+            function (array $messages, Timezone $timezone) use ($contactPersonId, $roomId): array {
                 $sent = self::sentTo($messages, $contactPersonId);
-                $records = $this->records->of($sent);
+                $records = $this->records->of($sent, $roomId);
 
                 return array_map(fn (RoomMessage $message): array => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone), ...$records[$message->id] ?? []], $sent);
             },

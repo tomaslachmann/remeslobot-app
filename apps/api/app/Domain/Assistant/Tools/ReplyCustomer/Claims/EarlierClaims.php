@@ -19,7 +19,7 @@ final readonly class EarlierClaims implements MessageRecords
 {
     public function __construct(private ClaimKinds $kinds) {}
 
-    public function of(array $messages): array
+    public function of(array $messages, string $roomId): array
     {
         $records = [];
         foreach ($messages as $message) {
@@ -31,7 +31,7 @@ final readonly class EarlierClaims implements MessageRecords
                 }
             }
         }
-        $jobs = $this->jobs(array_merge(...array_values($records)), array_values(array_unique(array_map(fn (RoomMessage $message): string => $message->room_id, $messages))));
+        $jobs = $this->jobs(array_merge(...array_values($records)), $roomId);
 
         return array_map(fn (array $claims): array => ['claims' => array_map(fn (array $claim): array => [...$claim, ...$jobs[$claim['kind']][$claim['id']] ?? []], $claims)], $records);
     }
@@ -41,10 +41,9 @@ final readonly class EarlierClaims implements MessageRecords
      * rozhovoru. Zakázku, která mezitím přešla na jiného zákazníka, už nejmenuje.
      *
      * @param  list<array{kind: string, id: string}>  $records
-     * @param  list<string>  $roomIds
      * @return array<string, array<string, array{job: string}>> podle druhu a id záznamu
      */
-    private function jobs(array $records, array $roomIds): array
+    private function jobs(array $records, string $roomId): array
     {
         $jobIds = [];
         foreach (array_unique(array_column($records, 'kind')) as $name) {
@@ -53,7 +52,7 @@ final readonly class EarlierClaims implements MessageRecords
             $jobIds[$name] = $kind instanceof RecordOnJob ? $kind->jobIds(array_values(array_unique($ids))) : [];
         }
         $all = array_unique(array_merge(...array_map(array_values(...), array_values($jobIds))));
-        $titles = $all === [] ? [] : Job::query()->whereKey($all)->whereIn('customer_person_id', Room::query()->select('person_id')->whereIn('id', $roomIds))->get(['id', 'title'])->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
+        $titles = $all === [] ? [] : Job::query()->whereKey($all)->whereIn('customer_person_id', Room::query()->select('person_id')->whereKey($roomId))->get(['id', 'title'])->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
 
         return array_map(fn (array $ofKind): array => array_map(fn (string $title): array => ['job' => $title], array_filter(array_map(fn (string $jobId): ?string => $titles[$jobId] ?? null, $ofKind), is_string(...))), $jobIds);
     }

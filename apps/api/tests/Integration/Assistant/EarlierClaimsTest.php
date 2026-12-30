@@ -73,9 +73,9 @@ it('zpráva o nabídce a faktuře nese jejich zakázku', function (string $kind,
 
     expect(earlierSaid([['kind' => $kind, $key => $id]])['claims'])->toBe([['kind' => $kind, 'id' => $id, 'job' => $job]]);
 })->with([
-    'nabídka' => ['quote', 'quote_id', fn () => fn (Appointments $scene): array => [Quotes::run($scene->company, new CreateQuote(Jobs::create($scene->company, $scene->customerId, 'Podlaha'), Quotes::content()))->data['quote_id'], 'Podlaha']],
-    'faktura' => ['invoice', 'invoice_id', fn () => fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
-    'položky faktury' => ['invoice_lines', 'invoice_id', fn () => fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
+    'nabídka' => ['quote', 'quote_id', fn (Appointments $scene): array => [Quotes::run($scene->company, new CreateQuote(Jobs::create($scene->company, $scene->customerId, 'Podlaha'), Quotes::content()))->data['quote_id'], 'Podlaha']],
+    'faktura' => ['invoice', 'invoice_id', fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
+    'položky faktury' => ['invoice_lines', 'invoice_id', fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
 ]);
 
 it('zakázku, která přešla na jiného zákazníka, zpráva v místnosti původního nejmenuje', function () {
@@ -83,6 +83,8 @@ it('zakázku, která přešla na jiného zákazníka, zpráva v místnosti půvo
     $claims = [['kind' => 'appointment', 'appointment_id' => $id]];
     expect(earlierSaid($claims)['claims'][0])->toHaveKey('job');
 
+    // Zákazníka zakázky s termínem, který drží čas, změnit nejde.
+    Appointments::ok($this->scene->cancel($this->scene->tradesman(), $id));
     $job = Jobs::load($this->scene->company, $this->scene->jobId);
     Appointments::ok(Jobs::asTradesman($this->scene->company, new ChangeJobCustomer($job->id, People::create($this->scene->company, 'Eva Malá', '602333444'), $job->version)));
 

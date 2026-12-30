@@ -54,12 +54,12 @@ final class MarkdownSummary
             );
         }
 
-        array_push($lines, '', '### Měření (průměr na běh)', '', '| Případ | Volání nástrojů | Volání modelu | Tokeny vstup | Tokeny výstup | Latence modelu s | Metriky (splněno/posouzeno) |', '|---|---|---|---|---|---|---|');
+        array_push($lines, '', '### Měření (průměr na běh)', '', '| Případ | Volání nástrojů | Nálezy kontroly | Volání modelu | Tokeny vstup | Tokeny výstup | Latence modelu s | Metriky (splněno/posouzeno) |', '|---|---|---|---|---|---|---|---|');
         foreach ($report->cases() as $case) {
             $measured = $case['measurements'];
             $metrics = array_map(fn (string $name, array $metric): string => "{$name} {$metric['held']}/{$metric['judged']}", array_keys($measured['metrics']), $measured['metrics']);
             $lines[] = '| '.implode(' | ', [
-                $case['id'], self::number($measured['tools_used']), self::number($measured['model_calls']), self::number($measured['tokens_in'], 0), self::number($measured['tokens_out'], 0),
+                $case['id'], self::number($measured['tools_used']), self::number($measured['check_findings']), self::number($measured['model_calls']), self::number($measured['tokens_in'], 0), self::number($measured['tokens_out'], 0),
                 self::number($measured['latency_ms'] === null ? null : $measured['latency_ms'] / 1000), $metrics === [] ? '–' : implode(', ', $metrics),
             ]).' |';
         }

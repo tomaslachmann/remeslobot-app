@@ -116,7 +116,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
     $cases = casesById(EvalRuns::report($this->reports));
     expect(array_map(fn (array $case) => $case['pass_k'], $cases))->toBe(['note-from-call' => true, 'price-handover' => null, 'returning-customer-question' => true])
-        ->and($cases['note-from-call']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'customer_messages' => 0, 'last_message' => null, 'last_message_characters' => null, 'last_message_sms_parts' => null])
+        ->and($cases['note-from-call']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'check_findings' => [], 'customer_messages' => 0, 'last_message' => null, 'last_message_characters' => null, 'last_message_sms_parts' => null])
         ->and($cases['price-handover']['results'][0]['details'])->toMatchArray(['tools_called' => [], 'customer_messages' => 0])
         ->and($cases['returning-customer-question']['results'][0])->toMatchArray(['model_calls' => 5, 'cost_microusd' => 0])
         ->and($cases['returning-customer-question']['results'][0]['details']['customer_messages'])->toBe(1);

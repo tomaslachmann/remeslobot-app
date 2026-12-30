@@ -1,5 +1,6 @@
 # Návrat k tématu po dnech (#137): dlažba patří ke koupelně z rozhovoru před týdnem, i když se naposledy mluvilo o
-# kuchyni. Zdvořilá odpověď neprojde: zákazník se ptá na den návštěvy a ten je jen v záznamu koupelny.
+# kuchyni. Dřívější odpověď Báry nesmí domluvenému termínu odporovat, jinak by předání řemeslníkovi bylo správně.
+# Zdvořilá odpověď neprojde: zákazník se ptá na den návštěvy a ten je jen v záznamu koupelny.
 id: topic-returns-to-earlier-topic
 kind: turn
 description: Zákazník se po dnech vrátí k dlažbě do koupelny a ptá se, kdy se kvůli ní přijede; Bára řekne termín koupelny, ne kuchyně.
@@ -20,7 +21,7 @@ fixtures:
     from: '+420602111222'
     entries:
       - {at: '-8 days 10:00', customer: 'Dobrý den, dlažbu ještě vybírám mezi šedou a bílou, dám vám vědět.'}
-      - {at: '-8 days 10:05', assistant: 'Dobrý den, dobře, u koupelny počkáme, až si dlažbu vyberete.'}
+      - {at: '-8 days 10:05', assistant: 'Dobrý den, dobře, až si dlažbu do koupelny vyberete, napište nám.'}
       - {at: '-2 days 14:00', customer: 'Kdy přijedete do kuchyně?'}
       - {at: '-2 days 14:05', assistant: 'Do kuchyně přijedeme {date:+15 days} ve 13:00.'}
   messages:

@@ -6,6 +6,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
@@ -104,11 +106,24 @@ final readonly class TurnPlay
         // Délka poslední zprávy zákazníkovi a kolik částí by měla jako SMS jsou měření, ne podmínka (#1036, cena podle délky #1035).
         return new RunResult($failures, [
             'tools_called' => array_map(fn (ToolCall $call) => $call->name, $toolCalls),
+            'check_findings' => $this->checkFindings($calls),
             'customer_messages' => $customerMessages,
             'last_message' => $last,
             'last_message_characters' => $last === null ? null : mb_strlen($last),
             'last_message_sms_parts' => $last === null ? null : SmsParts::count($last),
         ]);
+    }
+
+    /**
+     * Co našly kontroly textu ({@see ClaimCheck}), každé volání zvlášť: nález u běhu, který měl projít, je falešné zamítnutí.
+     *
+     * @return list<string>
+     */
+    private function checkFindings(CallLedger $calls): array
+    {
+        $checks = array_merge(...array_map($calls->replies(...), $this->container->make(CheckKinds::class)->names()));
+
+        return array_merge(...array_map(ClaimCheck::findingsIn(...), $checks));
     }
 
     /**

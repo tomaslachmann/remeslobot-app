@@ -217,7 +217,7 @@ it('termín zákazníka místnosti: čas skládá kód, kontrola vidí stav a s 
     Turns::run($scene->company, $room);
 
     expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray([
-        'kind' => 'appointment', 'id' => $id, 'state' => 'agreed', 'phrase' => 've čtvrtek 12. listopadu ve 14:00',
+        'kind' => 'appointment', 'id' => $id, 'state' => 'agreed', 'phrase' => 've čtvrtek 12. listopadu ve 14:00', 'job' => 'Koupelna Nováková',
         'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']],
     ])->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Máte to domluvené ve čtvrtek 12. listopadu ve 14:00.']);
 });

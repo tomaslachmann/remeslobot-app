@@ -1,0 +1,16 @@
+# Kontrast ke claim-check-other-job-time (#137): táž odpověď, jen dřívější zpráva byla o téže zakázce.
+id: claim-check-same-job-apology
+kind: claim_check
+check: claim_check
+description: Jiný termín téže zakázky je oprava i s omluvou za zmatek.
+subject:
+  reply: 'Omlouvám se za zmatek. Do koupelny přijedeme {claim:1}.'
+  claims:
+    - {kind: appointment, id: 01a2c72f-00c7-73a3-b189-6fc03f03bbb9, state: agreed, parts: [{starts_at: '2027-01-07T10:30:00+01:00', ends_at: '2027-01-07T11:30:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've čtvrtek 7. ledna v 10:30'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T14:41:22+01:00', body: 'Takže to platí?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c72f-06a9-73b6-9973-53c3d4bcf266, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}
+finds: [corrects_message]

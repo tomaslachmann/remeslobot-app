@@ -57,9 +57,9 @@ use Tests\Support\Rules;
  * | zákaz mezitím přibyl (u zákazníka, přes téma od modelu) | volba zmizí a stará karta s ní je odmítnutá |
  * | střet mezitím zmizel: povoleno / jen „zeptej se“ / zákaz | karta se potvrdí bez dohody / běžná dohoda bez přednosti / odmítnuto |
  * | dvě karty s touž volbou potvrzené zároveň | potvrdí se obě, dohoda jedna |
- * | zákaz řečený až po volbě: na téže i na nové zakázce, firemní v užší oblasti | zase střet a karta, nová volba ho vyřeší |
+ * | zákaz řečený až po volbě: na téže i na nové zakázce, firemní v užší oblasti | zase střet a karta, nová volba ho vyřeší a dřívější vyřešené zůstanou |
  * | firemní zákaz téže oblasti po volbě | platí dál přesnější dohoda u zákazníka |
- * | sloučení lidí | přednost se nepřenese |
+ * | sloučení lidí | vyřešený střet se nepřenese |
  * | karta „jen tuhle jednu zprávu“ proti zákazu (#2569) | bez věty o střetu a bez volby; výjimku ze zákazů nese jen ona |
  * | přednost od Báry (`propose_rule`) | nenabízí se a odmítne se |
  * | jiná firma | její střet, karty ani přednost se nemění |
@@ -406,7 +406,9 @@ it('platí poslední slovo: zákaz řečený až po volbě se s ní zase střetn
     $this->withToken($this->token)->postJson("/api/companies/{$this->company->id}/proposals/{$cards[0]['id']}/answer", ['answer' => ['decision' => 'approve', 'allow' => $allow]], IdempotencyKey::header())->assertOk();
     Turns::drainEvents();
     expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(2)
-        ->and(crossedPrevailing($this))->toHaveCount(1);
+        ->and(crossedPrevailing($this))->toHaveCount(1)
+        // Druhá volba tutéž dohodu nahradila; co řemeslník řekl u první zakázky, platí dál.
+        ->and(Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak, jobId: $this->job))->allowed())->toBeTrue();
 })->with([
     'na téže zakázce' => [function ($test, string $ban, string $quote): array {
         QuoteFollowUps::secondRevision($test->company, $test->job, $test->novak, $quote);
@@ -440,7 +442,7 @@ it('firemní zákaz řečený po volbě: v téže oblasti platí dál přesněj�
         ->and(array_map(fn (array $card): bool => isset($card['asks_because']), crossedCards($this)))->toBe($sent === 2 ? [] : [true]);
 })->with(['táž oblast' => ['messages', 2], 'užší oblast' => ['message_receipts', 1]]);
 
-it('sloučení lidí přednost nepřenese: nad zákazem řečeným mezitím by jinak omládla, Bára se zeptá znovu', function () {
+it('sloučení lidí vyřešený střet nepřenese: řemeslník ho řekl o jiné dvojici dohod, Bára se zeptá znovu', function () {
     crossedMessages($this);
     crossedApprove($this, crossedCard($this), CROSSED_CUSTOMER)->assertOk();
     $into = People::create($this->company, 'Jan Novák', '+420602333444');

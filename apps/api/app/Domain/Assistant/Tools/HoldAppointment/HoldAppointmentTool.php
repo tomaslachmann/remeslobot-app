@@ -260,7 +260,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     {
         $times = $this->modes->toolTimesOf($run->turn->mode);
         $agreed = Appointment::ofJob($held->job_id)->whereKeyNot($held->id)->where('state', AppointmentState::Agreed->value)->get()
-            ->filter(fn (Appointment $appointment): bool => array_any($appointment->parts(), fn (TimeRange $part): bool => $part->end->isFuture()));
+            ->filter(fn (Appointment $appointment): bool => $appointment->endsAt()?->isFuture() ?? false);
 
         return array_values($agreed->map(fn (Appointment $appointment): array => $appointment->factsWith(fn (TimeRange $part): array => $times->slot($part, $timezone)))->all());
     }

@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -101,6 +102,36 @@ it('zakázka s domluveným termínem: další návštěva se podrží a výslede
         ->and([$second->state, $second->replaces_appointment_id])->toBe([$granted ? AppointmentState::Agreed : AppointmentState::AwaitingTradesman, null])
         ->and($scene->load($agreed)->state)->toBe(AppointmentState::Agreed);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('vícedenní práce, která už začala, ale neskončila, platí dál; hovor dostane její časy i slovy (#137)', function () {
+    $scene = Appointments::scene();
+    $work = Appointments::id(Appointments::ok($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-11 09:00', 120), Appointments::slot('2026-11-12 09:00', 120)], AppointmentKind::Work)));
+    Appointments::ok($scene->confirm($scene->customer(), $work));
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
+    GrantedAreas::install(false);
+    PhoneTestMode::register();
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-13 14:00'), $scene->jobId)), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
+
+    expect(HoldTurns::facts(RecordingDecision::output('call_hold'))['agreed_appointments'])->toBe([['id' => $work, 'state' => 'agreed', 'parts' => [
+        ['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T11:00:00+01:00', 'spoken' => 've středu jedenáctého listopadu v devět hodin'],
+        ['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T11:00:00+01:00', 'spoken' => 've čtvrtek dvanáctého listopadu v devět hodin'],
+    ]]]);
+});
+
+it('další návštěva, která se kryje s čekajícím termínem: výsledek řekne srážku i to, že domluvený platí (#137)', function () {
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $other = $scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-11 14:00'));
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId));
+
+    expect($result->text)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník. Je to další návštěva:')
+        ->and(HoldTurns::facts($result))->toHaveKeys(['agreed_appointments', 'free_slots']);
+});
 
 it('proběhlou, jen čekající ani cizí návštěvu výsledek podržení jako platnou neuvádí (#137)', function () {
     $scene = Appointments::scene();
@@ -532,7 +563,8 @@ it('pokyny režimu zákazník jmenují nástroje a tvrzení, kterými se termín
 });
 
 it('novou návštěvu od změny domluvené rozlišují pokyny i popisy obou nástrojů stejně (#137)', function () {
-    expect(app(CustomerMode::class)->instructions())->toContain('podrž ho přes hold_appointment; když tím mění domluvený termín, přesuň ho přes move_agreed_time.')
+    expect(app(CustomerMode::class)->instructions())->toContain('podrž ho: novou návštěvu přes hold_appointment, změnu domluveného termínu přes move_agreed_time.')
+        ->and(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('novou návštěvu nástrojem hold_appointment, změnu domluveného termínu nástrojem move_agreed_time.')
         ->and(app(HoldAppointmentTool::class)->definition()->description)->toContain('novou návštěvu', 'Změna domluveného termínu je move_agreed_time.')
         ->and(MoveAgreedTimeTool::DESCRIPTION)->toContain('který si sám vybral nebo přesně řekl. Když čas neřekl nebo jeho čas volný není, nabídni mu nejdřív dva volné časy.');
 });

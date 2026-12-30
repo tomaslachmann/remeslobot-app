@@ -18,6 +18,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Support\Database\TransactionLock;
@@ -53,6 +54,9 @@ use Tests\Support\Rules;
  * | … volba přijatá | zpráva odejde a další taky, bez karty; Dvořákovi platí zákaz dál |
  * | … jen „Schválit“ | odejde jedna zpráva, příště se zeptá znovu |
  * | zákaz na zakázce × Novák „nabídky připomínej sama“, šablona | totéž v oblasti připomínek |
+ * | „zprávy piš sama“ × „u peněz se ptej“, vlastní text o penězích (téma od modelu) | totéž; jen výchozí povolení zpráv střet není |
+ * | role × skupina, vlastní text | totéž |
+ * | volba na kartě šablony | platí i pro vlastní text s odhadnutým tématem, zákaz a jiné „zeptej se“ ho drží |
  * | střet, který by volba nevyřešila (téma od modelu, kontaktní osoba) | věta ano, volba ne |
  * | zákaz mezitím přibyl (u zákazníka, přes téma od modelu) | volba zmizí a stará karta s ní je odmítnutá |
  * | střet mezitím zmizel: povoleno / jen „zeptej se“ / zákaz | karta se potvrdí bez dohody / běžná dohoda, žádný střet neřeší / odmítnuto |
@@ -268,6 +272,61 @@ it('co karta nabídne, to po přijetí tentýž další úkon pustí bez ptaní;
     // Nejisté téma od modelu se s dohodou o zprávách nestřetává: Bára se zeptá bez věty o střetu.
     'bez střetu: „na zprávy se ptej“ a „nabídky připomínej sama“' => [fn ($test) => crossedAgree($test, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'messages']), 'quote_follow_ups', false, ['customer', 'everyone']],
     'bez střetu: firma „na zprávy se ptej“' => [fn ($test) => crossedAgree($test, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'messages']), 'messages', false, ['customer', 'everyone']],
+]);
+
+it('vlastní text o penězích, „zprávy piš sama“ a „u peněz se ptej“: karta řekne obě dohody a jedna volba střet u zákazníka vyřeší', function () {
+    crossedAgree($this, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'money']);
+    crossedAgree($this, 'autonomy', 'company', null, ['level' => 'act', 'area' => 'messages']);
+    crossedWrite($this, $this->job, 'Dobrý den, první zpráva.', 'money');
+    $card = crossedCards($this)[0];
+    expect($card['asks_because'])->toStartWith('Ptám se, protože se tu kříží dvě naše dohody: „')
+        ->and($card['asks_because'])->toContain('zprávách o penězích vlastními slovy se nejdřív zeptej.“')
+        ->and(crossedOffered($card))->toBe([CROSSED_CUSTOMER]);
+
+    crossedApprove($this, $card['id'], CROSSED_CUSTOMER)->assertOk();
+    crossedWrite($this, $this->job, 'Dobrý den, druhá zpráva.', 'money');
+
+    expect(crossedSent($this, $this->room))->toBe(['Dobrý den, první zpráva.', 'Dobrý den, druhá zpráva.'])
+        ->and(crossedCards($this))->toBe([]);
+});
+
+it('vlastní text o penězích jen s výchozím povolením zpráv: karta se ptá bez věty o střetu', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages'], origin: 'default'));
+    crossedLater($this);
+    crossedAgree($this, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'money']);
+    crossedWrite($this, $this->job, 'Dobrý den, první zpráva.', 'money');
+
+    expect(crossedCards($this))->toHaveCount(1)->and(crossedCards($this)[0])->not->toHaveKey('asks_because');
+});
+
+it('role × skupina u vlastního textu: karta zprávy řekne obě dohody', function () {
+    crossedAgree($this, 'autonomy', 'group', 'new', ['level' => 'ask', 'area' => 'messages']);
+    crossedAgree($this, 'autonomy', 'role', 'customer', ['level' => 'act', 'area' => 'appointments']);
+    crossedWrite($this, $this->job, 'Dobrý den, první zpráva.', 'appointments');
+
+    expect(crossedCards($this)[0]['asks_because'])->toContain('Ve věcech o termínech jednej sama.')
+        ->and(crossedOffered(crossedCards($this)[0]))->toBe([CROSSED_CUSTOMER]);
+});
+
+it('„u tohoto zákazníka se příště neptat“ na kartě šablony platí i pro vlastní text s odhadnutým tématem; zákaz a jiné „zeptej se“ ho drží dál', function (Closure $also, Execution $expected) {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    crossedAgree($this, 'autonomy', 'person', $this->novak, ['level' => 'act']);
+    crossedAgree($this, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'quote_follow_ups']);
+    QuoteFollowUps::thought($this->company, $this->job, $quote);
+    $own = fn (): Execution => Rules::decide($this->company, Rules::initiatedMessage('messages', 'quote_follow_ups', false, $this->novak))->execution;
+    expect($own())->toBe(Execution::RequireApproval);
+    crossedApprove($this, crossedCards($this)[0]['id'], ['area' => 'quote_follow_ups', 'for' => 'customer'])->assertOk();
+    expect($own())->toBe(Execution::Allow);
+
+    $also($this);
+
+    expect($own())->toBe($expected);
+})->with([
+    'zákaz o penězích' => [fn ($test) => crossedAgree($test, 'never_initiate', 'company', null, ['forbids' => true, 'topic' => 'money']), Execution::Deny],
+    '„na zprávy se ptej“ u zákazníka' => [fn ($test) => crossedAgree($test, 'autonomy', 'person', $test->novak, ['level' => 'ask', 'area' => 'messages']), Execution::RequireApproval],
+    // Volba je u zákazníka a o užší věci, takže je přesnější.
+    'firemní „u peněz se ptej“' => [fn ($test) => crossedAgree($test, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'money']), Execution::Allow],
+    'firemní „na zprávy se ptej“' => [fn ($test) => crossedAgree($test, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'messages']), Execution::RequireApproval],
 ]);
 
 it('zákaz, který mezitím přibyl, volbu vezme i ze staré karty a nic se nezapíše', function (string $scope, array $params) {

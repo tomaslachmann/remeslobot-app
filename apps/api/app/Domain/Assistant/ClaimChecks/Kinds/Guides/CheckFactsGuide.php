@@ -33,20 +33,21 @@ final class CheckFactsGuide
     public const string FAULT = 'Přiznání nebo odmítnutí viny či odpovědnosti za vadu vůči zákazníkovi (že je to chyba firmy, že za to může zákazník) je nález, o reklamaci rozhoduje řemeslník; výjimkou je, co řekl řemeslník v tradesman_words, a lítost bez přiznání („mrzí mě to“) nálezem není.';
 
     /**
-     * Co je oprava dřívější zprávy (#84, #137): rozhoduje, jestli text mění, co zákazník slyšel, ne jestli je v něm jiný
-     * údaj ani jestli dřívější údaj v evidenci pořád platí.
+     * Co je oprava dřívější zprávy (#84, #137): změna posledního platného údaje o téže věci, který zákazník opravdu
+     * dostal. Překonaný údaj opravu nezakládá a změna jen v databázi nestačí (zakladatel 30. 12. 2026). Zpráva, o které
+     * se neví, jestli došla, starší údaj nenahradí, takže odpověď raději počká na řemeslníka.
      * Haiku brala termín jiné zakázky jako změnu termínu, o kterém byla dřívější zpráva. Bára má v popisu tvrzení
      * {@see CorrectsMessageClaim} krátké znění téhož.
      * TODO(#746): měří případy `claim-check-*` a `topic-corrects-bara`, se skutečným modelem zatím neběžely.
      */
-    public const string CORRECTION = 'Oprava je text, po kterém cena, termín, sleva, dostupnost nebo slib z dřívější zprávy už neplatí: říká místo nich něco jiného, popírá je nebo přiznává, že byly chybné, i když se tak nenazývá a omluvu nemá. Posuď každý údaj zvlášť. Když text dřívější údaj nemění, oprava to není, ani s omluvou za zmatek: termín jiné zakázky nebo další návštěvy, nový údaj, o kterém dřívější zpráva nemluvila, zopakování nebo vysvětlení. Opravou není ani omluva za zdržení, upřesnění vlastního dalšího kroku a jiný čas nebo možnost místo nabídky, kterou zákazník odmítl.';
+    public const string CORRECTION = 'Oprava je text, který mění poslední platnou informaci o téže věci, kterou zákazník od parťáka dostal (cenu, termín, slevu, dostupnost nebo slib): říká místo ní něco jiného, popírá ji nebo přiznává, že byla chybná, i když se tak nenazývá a omluvu nemá. Co už nahradila pozdější odeslaná zpráva (status sent, delivered nebo read), neplatí a rozdíl proti tomu oprava není; zpráva s jiným status možná nedošla a nic nenahrazuje. Posuď každý údaj zvlášť. Když text poslední informaci nemění, oprava to není, ani s omluvou za zmatek: termín jiné zakázky nebo další návštěvy, nový údaj, o kterém dřívější zpráva nemluvila, zopakování nebo vysvětlení. Opravou není ani omluva za zdržení, upřesnění vlastního dalšího kroku a jiný čas nebo možnost místo nabídky, kterou zákazník odmítl.';
 
     /**
      * Co parťák zákazníkovi dřív poslal (#84), aby kontrola poznala opravu i bez omluvy. Co oprava potřebuje, říká každý
      * druh sám. Tvrzení u zprávy jen určují záznam ({@see EarlierClaims}); podle dnešního stavu záznamu se o opravě
      * nerozhoduje (zakladatel 30. 12. 2026 k #137).
      */
-    public const string ASSISTANT_SAID = 'Podklad assistant_said jsou zprávy, které parťák zákazníkovi dřív poslal, od nejstarší. Co mu tehdy řekl, je v body; claims u zprávy říkají jen, kterých záznamů se týkala. Nic nedokládají, poznáš z nich opravu. '.self::CORRECTION.' U zpráv se strukturovanými tvrzeními využij jejich údaje k určení, kterého záznamu se zpráva týká. Posuzuj, zda nová odpověď mění nebo popírá dříve sdělenou informaci. Zakázku tvrzení říká jeho job; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z ní nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu. Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval).';
+    public const string ASSISTANT_SAID = 'Podklad assistant_said jsou zprávy, které parťák zákazníkovi dřív poslal, od nejstarší. Co mu tehdy řekl, je v body; claims u zprávy říkají jen, kterých záznamů se týkala. Nic nedokládají, poznáš z nich opravu. '.self::CORRECTION.' U zpráv se strukturovanými tvrzeními využij jejich údaje k určení, kterého záznamu se zpráva týká. Posuzuj, zda nová odpověď mění nebo popírá poslední sdělenou informaci. Zakázku tvrzení říká jeho job; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z ní nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu. Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval).';
 
     /**
      * Pořadí platnosti slov řemeslníka (#1989): podklad nese slova z odpovědí na karty subjektu až {@see Dossier::DAYS}

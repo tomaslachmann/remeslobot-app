@@ -86,3 +86,16 @@ it('termín jiné firmy zakázku neprozradí', function () {
 
     expect(earlierSaid([['kind' => 'appointment', 'appointment_id' => $id]])['claims'])->toBe([['kind' => 'appointment', 'id' => $id]]);
 });
+
+it('kontrola pozná zprávu, která odešla, od té, co možná nedošla; co neodešlo, nedostane vůbec', function () {
+    $sent = earlierSaid(null);
+    $state = fn (string $status) => DB::connection(Connections::OWNER)->table('room_messages')->where('id', $sent['id'])->update(['status' => $status]);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Customer, RoomSubject::NAME, $this->room, null, null, 'test-1', CarbonImmutable::now());
+    $said = fn (): array => app(CheckFacts::class)->assistantSaidIn($turn, $this->room);
+
+    expect($sent['status'])->toBe('sent');
+    $state('unknown');
+    expect(array_column($said(), 'status'))->toBe(['unknown']);
+    $state('withdrawn');
+    expect($said())->toBe([]);
+});

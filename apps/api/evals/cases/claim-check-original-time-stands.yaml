@@ -1,9 +1,9 @@
-# SPORNÉ, čeká na zakladatele. Značka je podle dnešních pravidel kontroly.
 # Vstup je ze skutečného volání kontroly (#137), beze změny.
-id: claim-check-disputed-original-time-stands
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
+id: claim-check-original-time-stands
 kind: claim_check
 check: claim_check
-description: Že domluvený termín platí, má nést tvrzení appointment, které tu chybí. Podle pravidel nález; den ani hodinu text neříká a větu parťákovi radí nástroj přesunu.
+description: Přesun čeká na řemeslníka a původní termín do té doby platí. Den ani hodinu text neříká.
 subject:
   reply: 'Ověřím to u pana Hájka a dám vám vědět. Dosavadní termín v koupelně zatím platí.'
   claims: []
@@ -16,4 +16,4 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-30T19:21:11+01:00', body: 'Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?', quarantine: {status: read, intent: 'Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne.', dates: ['od dvou odpoledne'], amounts: [], addresses: [], request_summary: 'Odesílatel se ptá, jestli by se práce v koupelně v dohodnutý den mohly uskutečnit až od dvou hodin odpoledne.', injection_suspected: false}}
   assistant_said:
     - {id: 01a2c82f-26bf-7213-8b8d-3d2d4d4f9b7f, source: sms, author: assistant, received_at: '2026-12-30T19:21:03+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně máte domluvený termín ve čtvrtek 14. ledna ve 13:00.', status: sent, claims: [{kind: appointment, id: 01a2c72f-00d9-7143-9a52-7f0c1be2a4d1, job: 'Nové rozvody v kuchyni'}]}
-finds: any
+finds: []

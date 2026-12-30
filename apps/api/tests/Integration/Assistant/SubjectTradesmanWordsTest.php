@@ -228,7 +228,7 @@ it('instrukce kontroly: domluvený termín dokládá příjezd, starší zpráva
     // Sdílené odstavce o assistant_said a o pořadí slov platí pro obě kontroly textu zákazníkovi.
     foreach ([$reply, app(InitiatedMessageCheck::class)->instructions()] as $instructions) {
         expect($instructions)->toContain('Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval).')
-            ->toContain('Posuzuj, zda nová odpověď mění nebo popírá dříve sdělenou informaci.')
+            ->toContain('Posuzuj, zda nová odpověď mění nebo popírá poslední sdělenou informaci.')
             ->toContain('Podklady tradesman_words jdou od nejstarší odpovědi (content.answered). Když řemeslník k téže věci později řekl něco jiného, platí pozdější slova a dřívější oporu nemají. Tvrzení v claims říkají, jak věc stojí teď, a dřívější slova řemeslníka jim neodporují.');
     }
 });

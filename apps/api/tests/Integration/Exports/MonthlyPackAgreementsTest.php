@@ -376,7 +376,7 @@ it('staženou zprávu účetní řemeslník uslyší a každou další, která n
 
     expect(array_map(fn (RoomMessage $message) => $message->status, $messages))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent])
         ->and($withdrawn)->toBe([MONTHLY_UNSENT])
-        ->and(array_values(array_filter($this->phone->buzzed(), fn (string $text) => $text === MONTHLY_UNSENT)))->toHaveCount(2)
+        ->and(array_values(array_filter(array_column(($this->inApp)(), 1), fn (string $text) => $text === MONTHLY_UNSENT)))->toHaveCount(2)
         ->and(CompanyContext::run($this->company->id, fn () => MonthlyPackDelivery::told($messages)))->toBe(array_fill_keys(array_column($messages, 'id'), true));
 });
 

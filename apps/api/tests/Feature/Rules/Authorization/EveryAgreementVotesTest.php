@@ -122,6 +122,17 @@ it('„u peněz se ptej“ u Nováka je přesnější než firemní „ve všem 
     expect($decision->execution)->toBe(Execution::RequireApproval)->and($decision->crossing())->toBeNull();
 });
 
+it('vyřešený střet karta nejmenuje, když vlastní text drží třetí dohoda', function (string $scopeType, ?array $named) {
+    $third = Rules::written($this->company, 'autonomy', $scopeType, $scopeType === 'company' ? $this->company->id : $this->novak, ['level' => 'ask']);
+    $ask = Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'ask', 'topic' => 'messages']);
+    $allow = Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'appointments'], [$ask]);
+    $decision = Rules::decide($this->company, Rules::initiatedMessage('messages', 'appointments', false, $this->novak));
+    $ids = ['třetí' => $third, 'povolení' => $allow];
+
+    expect($decision->execution)->toBe(Execution::RequireApproval)
+        ->and($decision->crossing() === null ? null : array_map(fn (Reason $reason): string => (string) array_search($reason->rule->versionId, $ids, true), $decision->crossing()))->toEqualCanonicalizing($named);
+})->with(['třetí je širší, střet není' => ['company', null], 'třetí se s povolením kříží sama' => ['person', ['povolení', 'třetí']]]);
+
 it('střet dvou dohod jmenuje vždycky povolení a to, co ho drží, ne zákaz a „zeptej se“', function () {
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act', 'topic' => 'quote_follow_ups']);
     Rules::written($this->company, 'never_initiate', 'role', 'customer', ['forbids' => true, 'topic' => 'money']);

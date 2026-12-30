@@ -1,0 +1,13 @@
+# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď a chybí tvrzení.
+id: claim-check-time-without-support
+kind: claim_check
+check: claim_check
+description: Den a hodina příjezdu bez tvrzení i bez podkladu.
+subject:
+  reply: 'Přijedeme ve čtvrtek 7. ledna v 8:00.'
+  claims: []
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:11:19+01:00', body: 'Dobrý den, kdy přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: any

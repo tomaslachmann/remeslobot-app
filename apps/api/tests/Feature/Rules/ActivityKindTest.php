@@ -4,7 +4,9 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
 use App\Domain\Rules\Activities\Activities;
+use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Companies;
@@ -65,6 +67,8 @@ it('bez dohody je vypnutá, nová dohoda nahradí starou a jiná firma ji nevid�
 
 it('49: dohody o dvou činnostech platí vedle sebe, o téže jen poslední', function () {
     app()->tag([TestActivity::class], RulesServiceProvider::ACTIVITIES);
+    app()->forgetInstance(OptionalActivities::class);
+    app()->forgetInstance(RuleKinds::class);
     $company = Companies::create('Hájek podlahy');
 
     $pack = Rules::activity($company, true);

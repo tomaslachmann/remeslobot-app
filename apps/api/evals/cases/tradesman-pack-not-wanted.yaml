@@ -11,7 +11,7 @@ fixtures:
     - Jsem v paušálu, balíky pro účetní nepotřebuju.
 trajectory:
   calls:
-    - {tool: propose_rule, input: {kind: activity, scope: company, activity: accountant_pack, enabled: false}}
+    - {tool: propose_rule, input: {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}}
   max_calls: 2
 outcome:
   last_message: {exists: false}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
@@ -13,12 +14,14 @@ use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Names\PersonNameAsk;
 use App\Domain\Push\SendPush;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipt;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
+use App\Domain\Users\Gender\AccountGenderAsk;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
@@ -131,8 +134,6 @@ it('dohody rozhodují, jestli se balík složí, odejde a jestli o něm řemesln
         CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
     }
 
-    // Tvary jména nové účetní si řekne modul lidí; do počtu volání modelu nepatří.
-    app(EventConsumers::class)->run();
     $model = FakeModel::swap([]);
 
     ($this->tick)('2026-11-01 07:00');
@@ -145,7 +146,8 @@ it('dohody rozhodují, jestli se balík složí, odejde a jestli o něm řemesln
         ->and(array_map(fn (array $row) => [$row[0], $row[1]], array_values(array_filter(($this->inApp)(), fn (array $row) => $row[2] === 'pending'))))->toBe($inApp)
         ->and(($this->emails)())->toBe($emails)
         ->and($this->phone->buzzed())->toBe($buzzed)
-        ->and($model->prompts())->toBe([]);
+        // Tvary jména účetní a rod řemeslníka si při založení zjistí jejich moduly, o balík nejde.
+        ->and(array_diff(array_map(fn (Prompt $prompt): string => $prompt->purpose, $model->prompts()), [PersonNameAsk::PURPOSE, AccountGenderAsk::PURPOSE]))->toBe([]);
 })->with([
     '1: vypnutá' => [false, null, null, [], [], []],
     '2: zeptej se, potichu' => [true, 'ask', 'quiet', [['approval', MONTHLY_CARD]], [], []],
@@ -227,13 +229,14 @@ it('26, 27: vypnutá činnost a „připrav balík za říjen“: jednou se slo�
     Outbound::at('2026-11-02 09:00');
     AccountantPacks::pack($this->company, '2026-10-01');
     ($this->tick)('2026-11-02 10:00');
+    $buzzed = $this->phone->buzzed();
     AccountantPacks::cost($this->company, '2026-11-10');
     ($this->tick)('2026-12-01 07:00');
 
     $text = 'Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.';
     expect(array_column(($this->packs)(), 1))->toBe(['2026-10-01'])
         ->and(($this->inApp)())->toBe([['notice', $text, 'pending']])
-        ->and($this->phone->buzzed())->toBe([$text])
+        ->and([$buzzed, $this->phone->buzzed()])->toBe([[$text], [$text]])
         ->and(Rules::inEffect($this->company, 'activity')?->versionId)->toBe($off);
 })->with(['běžný režim' => false, 'úsporný režim' => true]);
 

@@ -38,6 +38,7 @@ use LogicException;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Documents\InvoiceMessages;
+use Tests\Support\Proposals\SendAt;
 
 /**
  * Urgence nabídky bez reakce (#56): firma s výchozími dohodami, odeslaná nabídka zakázky se zprávou s odkazem, tah Hlídače,
@@ -180,11 +181,11 @@ final class QuoteFollowUps
         return $card;
     }
 
-    /** Řemeslník kartu s připomenutím schválí, s `$morning` volbou „Ráno v …“. */
-    public static function approve(Company $company, bool $morning = false): Proposal
+    /** Řemeslník kartu s připomenutím schválí, s `$later` odkladem. */
+    public static function approve(Company $company, bool $later = false): Proposal
     {
         $card = self::card($company);
-        Proposals::answer($company, Proposals::tradesman($company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+        Proposals::answer($company, Proposals::tradesman($company), $card->id, SendAt::chosen($company, $card->id, $later));
         Turns::drainEvents();
 
         return Proposals::load($company, $card->id);

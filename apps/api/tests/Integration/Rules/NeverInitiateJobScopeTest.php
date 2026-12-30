@@ -52,6 +52,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -190,7 +191,7 @@ function jobScopeApprove(Appointments $scene, bool $morning = false): Proposal
 {
     $cards = array_values(array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => $card->type === 'approval'));
     expect($cards)->toHaveCount(1);
-    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $cards[0]->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $cards[0]->id, SendAt::chosen($scene->company, $cards[0]->id, $morning));
     Turns::drainEvents();
 
     return Proposals::load($scene->company, $cards[0]->id);

@@ -44,6 +44,7 @@ use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 
 /*
  * Doklad poslat znovu nebo jiným kanálem (#1512, UC-8 story #51). Karta „Poslat znovu?“ (`resend_document`) přes
@@ -135,34 +136,34 @@ describe('karta Poslat znovu', function () {
             ->and(($this->spoken)($card))->toBe('Schváleno, je to hotové.');
     });
 
-    it('ve 23:00 nabídne i ráno: se souhlasem na ráno zpráva čeká a věta to řekne, bez volby odejde hned', function (array $answer, ?string $held, string $spoken) {
+    it('Č7 ve 23:00: odložená zpráva čeká a věta to řekne, „hned“ odejde hned', function (bool $later, ?string $held, string $spoken) {
         Outbound::at('2026-11-26 23:00');
         $card = ($this->card)();
         $options = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->answerOptions(Proposal::query()->findOrFail($card)));
 
-        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, $answer);
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, SendAt::chosen($this->company, $card, $later));
         app(EventConsumers::class)->run();
         [$message] = InvoiceMessages::sent($this->company);
 
-        expect([Outbound::zulu($options->morningAt), Outbound::zulu($message->held_until)])->toBe(['2026-11-27 07:00', $held])
+        expect([Outbound::zulu($options->sendTime?->later()), Outbound::zulu($message->held_until)])->toBe(['2026-11-27 07:00', $held])
             ->and(($this->spoken)($card))->toBe($spoken);
     })->with([
-        'Ráno v …' => [['decision' => 'approve', 'morning' => true], '2026-11-27 07:00', 'Schváleno: zpráva zákazníkovi čeká a odejde v pátek 27. listopadu v 8:00.'],
-        'Poslat' => [['decision' => 'approve'], null, 'Schváleno, je to hotové.'],
+        'odklad' => [true, '2026-11-27 07:00', 'Schváleno: zpráva zákazníkovi čeká a odejde v pátek 27. listopadu v 8:00.'],
+        'Poslat' => [false, null, 'Schváleno, je to hotové.'],
     ]);
 
-    it('odklad zvolený večer před nocí (Č3) platí i u dokladu: zpráva počká na začátek doby zpráv', function (array $answer, ?string $held) {
+    it('odklad zvolený večer před nocí (Č3) platí i u dokladu: zpráva počká na začátek doby zpráv', function (bool $later, ?string $held) {
         Outbound::at('2026-11-26 19:30');
         $card = ($this->card)();
 
-        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, $answer);
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, SendAt::chosen($this->company, $card, $later));
         app(EventConsumers::class)->run();
         [$message] = InvoiceMessages::sent($this->company);
 
         expect(Outbound::zulu($message->held_until))->toBe($held);
     })->with([
-        'odklad' => [['decision' => 'approve', 'morning' => true], '2026-11-27 07:00'],
-        'hned' => [['decision' => 'approve'], null],
+        'odklad' => [true, '2026-11-27 07:00'],
+        'hned' => [false, null],
     ]);
 
     it('exekutor odpověď zpracuje znovu: druhou zprávu nepošle', function () {

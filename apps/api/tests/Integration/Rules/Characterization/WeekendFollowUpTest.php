@@ -129,7 +129,7 @@ it('sobota večer schválené „Ráno v …“: čeká na pondělní okno, ne n
     QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
     Outbound::at('2026-11-28 23:00');
-    QuoteFollowUps::approve($this->company, morning: true);
+    QuoteFollowUps::approve($this->company, later: true);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
     Outbound::dispatch('2026-11-29 09:00');
     $sunday = Outbound::message($this->company, $queued->id)->status;

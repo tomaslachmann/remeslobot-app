@@ -28,6 +28,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 
 /*
  * Kdy odejde připomínka z karty, kterou po „Nezaplatil, připomeň“ založil kód (#1522), když ji řemeslník schválí (#1281;
@@ -75,7 +76,7 @@ function requestedReminderCard(object $test, string $asked, string $answered): P
 /** Schválí kartu `$card`, s `$morning` volbou „Ráno v …“; vrátí připomínku, kterou zařadila. */
 function requestedReminderApproved(object $test, Proposal $card, bool $morning): RoomMessage
 {
-    expect(Proposals::answer($test->company, $test->tradesman, $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])])->ok())->toBeTrue();
+    expect(Proposals::answer($test->company, $test->tradesman, $card->id, SendAt::chosen($test->company, $card->id, $morning))->ok())->toBeTrue();
     InvoiceReminders::consume();
     $messages = InvoiceReminders::messages($test->company, $test->room);
     expect($messages)->toHaveCount(1);

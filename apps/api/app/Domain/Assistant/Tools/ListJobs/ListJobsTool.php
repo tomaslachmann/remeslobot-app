@@ -16,7 +16,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
-use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
@@ -43,6 +42,10 @@ final readonly class ListJobsTool implements Free, TurnTool
 
     /** Kolik zakázek na stránku: s běžnými názvy se stránka vejde do paměti nástrojů zákazníka (3 000 znaků). */
     public const int PAGE = 10;
+
+    private const string OPEN = 'open';
+
+    private const string CLOSED = 'closed';
 
     public const string NOTHING = 'Zadání neodpovídá žádná zakázka zákazníka.';
 
@@ -105,9 +108,9 @@ final readonly class ListJobsTool implements Free, TurnTool
                     (new TextQuery($text))->apply($jobs, ['title']);
                 }
                 if (($status = $query->filter('status')) !== null) {
-                    $jobs->whereIn('status', array_column($this->policy->openStatuses(), 'value'), not: $status === JobsRecordKind::CLOSED);
+                    $jobs->whereIn('status', array_column($this->policy->openStatuses(), 'value'), not: $status === self::CLOSED);
                 }
-                $page = $query->page($jobs, fn (Job $job): RecordRow => new RecordRow(new RecordAddress(JobsRecordKind::NAME, $job->id), $job->title, job: [
+                $page = $query->page($jobs, fn (Job $job): RecordRow => new RecordRow(new RecordAddress(self::NAME, $job->id), $job->title, job: [
                     ...CustomerJobs::facts($job),
                     // Rok patří k datu i v hovoru: mluvená podoba dne ho nemá a stará zakázka by zněla jako letošní.
                     'created_on' => $job->created_at === null ? null : (string) $timezone->localDate($job->created_at),
@@ -118,7 +121,7 @@ final readonly class ListJobsTool implements Free, TurnTool
 
             return SourcedResult::of(self::NAME, [
                 'jobs' => array_map(fn (RecordRow $row): ?array => $row->job, $page->items),
-                ...($page->items === [] ? ['note' => self::NOTHING] : []),
+                ...($page->count === 0 ? ['note' => self::NOTHING] : []),
                 ...($page->nextCursor === null ? [] : ['next_cursor' => $page->nextCursor]),
             ]);
         });
@@ -129,7 +132,7 @@ final readonly class ListJobsTool implements Free, TurnTool
     {
         return [
             'query' => ['type' => 'string', 'maxLength' => TextMatch::MAX_LENGTH, 'description' => 'Hledá v názvu zakázky, háčky a velikost písmen nerozhodují. Víc slov musí být v názvu všechna, posílej je v 1. pádě. Bez něj všechny zakázky.'],
-            'status' => FilterSchema::oneOf([JobsRecordKind::OPEN, JobsRecordKind::CLOSED], 'open jen otevřené, closed jen uzavřené. Bez něj obojí.'),
+            'status' => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'open jen otevřené, closed jen uzavřené. Bez něj obojí.'),
         ];
     }
 }

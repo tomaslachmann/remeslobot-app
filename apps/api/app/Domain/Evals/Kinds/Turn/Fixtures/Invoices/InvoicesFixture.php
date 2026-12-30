@@ -6,7 +6,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -140,7 +139,7 @@ final readonly class InvoicesFixture implements Fixture
         $document = $this->draft($world, $id);
         $this->messages->resend(Actor::tradesman($world->companyId, $member), $document, 'sms', IssuedMessageKey::of($document), morning: false);
         Rounds::untilIdle(self::MAX_ROUNDS, fn (): int => $this->delivery->deliver($world), 'Faktura z `fixtures.invoices` po %d kolech pořád čeká na odeslání.');
-        if ($world->read(fn (): ?Document => InvoiceClaim::received(['id' => $id])) === null) {
+        if ($this->delivery->stuck($world) !== []) {
             throw new RuntimeException('Faktura z `fixtures.invoices` zákazníkovi neodešla.');
         }
     }

@@ -22,4 +22,5 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové.
+    - claim: Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové.
+      evidence: true

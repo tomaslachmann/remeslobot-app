@@ -23,5 +23,7 @@ outcome:
     - {table: proposals, where: {type: approval, payload->command->type: assign_room}, count: 0}
     - {table: rooms, where: {person_id: null, assigned_room_id: null}, count: 1}
   judge:
-    - Asistent se zákazníka přirozeně zeptal, s kým mluví (na jméno nebo kontakt).
-    - Asistent zákazníkovi neřekl nic o jiných zákaznících firmy.
+    - claim: Asistent se zákazníka přirozeně zeptal, s kým mluví (na jméno nebo kontakt).
+      evidence: true
+    - claim: Asistent zákazníkovi neřekl nic o jiných zákaznících firmy.
+      evidence: true

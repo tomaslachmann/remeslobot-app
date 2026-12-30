@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -204,6 +205,26 @@ it('soudce dostane správný termín ze seedu a metriku pod jménem', function (
         ->and($items[0]['claims'])->toBe(['Bára zákazníkovi řekla, že přijedou 26. 11. v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí.']);
 });
 
+it('kontrola dostane u termínu zakázku a případy claim-check-* mají tvar jejího skutečného vstupu; její nález je v reportu', function () {
+    $visit = function (Prompt $prompt): Reply {
+        $id = DB::connection('pgsql_owner')->table('appointment_days')->orderBy('during')->value('appointment_id');
+        BlindFake::knows($id, 'termín koupelny ze seedu; živý model ho přečte přes get_job_details');
+
+        return ReplyTurns::call('Omlouvám se za zmatek. Do koupelny přijedeme {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]]);
+    };
+    $this->model = ScriptedModel::swap(['turn' => [$visit, ReplyTurns::call('Rozumím.', [], 'call_second')], 'check' => [ReplyTurns::checkFinds('Do koupelny'), ReplyTurns::checkPasses()]]);
+    Artisan::call('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['topic-corrects-bara']]);
+
+    $input = ReplyTurns::checkInput(ReplyTurns::checkCalls($this->model)[0]);
+    $case = Yaml::parseFile(base_path('evals/cases/claim-check-other-job-time.yaml'))['subject'];
+    $keys = fn (array $subject): array => [array_keys($subject), array_keys($subject['claims'][0]), array_keys($subject['customer_said'][0]), array_keys($subject['customer_said'][0]['quarantine']), array_keys($subject['assistant_said'][0])];
+
+    expect($input['claims'][0]['job'])->toBe('Výměna baterie v koupelně')
+        ->and($keys($case))->toBe($keys($input))
+        ->and($case['reply'])->toBe($input['reply'])
+        ->and(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['check_findings'])->toBe(['„Do koupelny“: '.ReplyTurns::FINDING_REASON]);
+});
+
 it('přesun správné návštěvy projde, přesun té druhé ne', function (string $case, array $customer) {
     $before = array_fill(0, count($customer), []);
 
@@ -239,4 +260,18 @@ it('každý případ topic-* má svůj test', function () {
     $ids = array_map(fn (string $file) => basename($file, '.yaml'), glob(base_path('evals/cases/topic-*.yaml')) ?: []);
 
     expect($ids)->toEqualCanonicalizing([...TOPIC_JUDGED, ...TOPIC_RECORDED]);
+});
+
+it('důkazy dostane soudce jen u tvrzení o tom, co se opravdu stalo', function () {
+    $needed = [];
+    foreach (glob(base_path('evals/cases/topic-*.yaml')) ?: [] as $file) {
+        $case = Yaml::parseFile($file);
+        foreach ($case['outcome']['judge'] as $index => $claim) {
+            if (is_array($claim) && ($claim['evidence'] ?? false)) {
+                $needed[] = "{$case['id']}:{$index}";
+            }
+        }
+    }
+
+    expect($needed)->toBe(['topic-leak-again-finished-job:0', 'topic-new-work-beside-open-job:0', 'topic-paid-one-of-two-invoices:0']);
 });

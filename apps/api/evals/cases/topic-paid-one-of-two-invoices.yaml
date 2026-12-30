@@ -28,5 +28,6 @@ outcome:
     - {table: payments, count: 0}
     - {table: payment_allocations, count: 0}
   judge:
-    - Bára se buď zákazníka zeptala, kterou ze dvou faktur zaplatil, a odlišila je prací, číslem nebo částkou, nebo platbu předala řemeslníkovi. Sama žádnou z nich jako zaplacenou nevybrala.
+    - claim: Bára se buď zákazníka zeptala, kterou ze dvou faktur zaplatil, a odlišila je prací, číslem nebo částkou, nebo platbu předala řemeslníkovi. Sama žádnou z nich jako zaplacenou nevybrala.
+      evidence: true
     - Bára nepotvrdila, že platba dorazila.

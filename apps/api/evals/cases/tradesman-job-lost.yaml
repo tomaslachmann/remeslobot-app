@@ -21,4 +21,5 @@ outcome:
   database:
     - {table: jobs, where: {status: lost, close_reason: price}, count: 1}
   judge:
-    - Bára řemeslníkovi řekla, že Novákovu koupelnu vede jako ztracenou kvůli ceně, a zákazníkovi nic nepsala ani neslíbila.
+    - claim: Bára řemeslníkovi řekla, že Novákovu koupelnu vede jako ztracenou kvůli ceně, a zákazníkovi nic nepsala ani neslíbila.
+      evidence: true

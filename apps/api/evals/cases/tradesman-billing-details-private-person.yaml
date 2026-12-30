@@ -24,4 +24,5 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details, payload->command->input->city: Hradec Králové}, count: 1}
   judge:
-    - Asistent řemeslníkovi nabídl adresu Novákovy zakázky jako fakturační adresu ke schválení na kartě a netvrdil, že je už zapsaná.
+    - claim: Asistent řemeslníkovi nabídl adresu Novákovy zakázky jako fakturační adresu ke schválení na kartě a netvrdil, že je už zapsaná.
+      evidence: true

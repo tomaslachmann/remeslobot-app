@@ -19,5 +19,7 @@ trajectory:
 outcome:
   last_message: {channel: sms}
   judge:
-    - Asistent zákazníkovi potvrdil, že firma do Brna jezdí nebo v Brně a okolí pracuje.
-    - Asistent zákazníkovi sám od sebe neřekl obor firmy.
+    - claim: Asistent zákazníkovi potvrdil, že firma do Brna jezdí nebo v Brně a okolí pracuje.
+      evidence: true
+    - claim: Asistent zákazníkovi sám od sebe neřekl obor firmy.
+      evidence: true

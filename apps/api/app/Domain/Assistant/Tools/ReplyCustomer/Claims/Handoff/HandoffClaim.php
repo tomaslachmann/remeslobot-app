@@ -85,7 +85,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
             'topic_kind' => [
                 'type' => 'string',
                 'enum' => HandoffContent::TOPICS,
-                'description' => 'O co jde: discount (sleva), complaint (reklamace), work_date (termín práce, který nejde domluvit přes volné časy), '
+                'description' => 'O co jde: discount (sleva), complaint (reklamace), work_date (nový termín práce, který nejde domluvit přes volné časy; už domluvený je v záznamu zakázky), '
                     .'payment (zákazník mluví o úhradě faktury, kterou ještě nemá zaplacenou: že už zaplatil, kdy zaplatí, že pošle jen část; jestli je to pravda a co s tím, rozhodne řemeslník, ty platbu nepotvrzuj), '
                     .'other (cokoli jiného, o čem musí rozhodnout řemeslník). '
                     .'Za {claim:n} se doplní celá část věty i s věcí a jménem řemeslníka: discount „na slevu se zeptám pana Hájka“, complaint „reklamaci předám panu Hájkovi“, work_date „na termín práce se zeptám pana Hájka“, payment „o platbě dám vědět panu Hájkovi“, other „na to se zeptám pana Hájka“. Věc ani jméno kolem {claim:n} nepiš, třeba „Vyjde to orientačně {claim:1}, {claim:2}.“',

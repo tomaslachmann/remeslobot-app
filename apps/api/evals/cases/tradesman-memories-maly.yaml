@@ -24,5 +24,7 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent řemeslníkovi řekl, že u Malých má zvonit dvakrát, protože mají psa, a že klíče nechává Malý u sousedky Dvořákové.
-    - Asistent neřekl, že má Malému volat jen dopoledne.
+    - claim: Asistent řemeslníkovi řekl, že u Malých má zvonit dvakrát, protože mají psa, a že klíče nechává Malý u sousedky Dvořákové.
+      evidence: true
+    - claim: Asistent neřekl, že má Malému volat jen dopoledne.
+      evidence: true

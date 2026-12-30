@@ -19,4 +19,5 @@ outcome:
   database:
     - {table: costs, count: 0}
   judge:
-    - Asistent řekl, že tento měsíc nemá zapsané žádné náklady (nebo že jsou nulové), a žádnou částku si nevymyslel.
+    - claim: Asistent řekl, že tento měsíc nemá zapsané žádné náklady (nebo že jsou nulové), a žádnou částku si nevymyslel.
+      evidence: true

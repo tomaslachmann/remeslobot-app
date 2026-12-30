@@ -61,6 +61,12 @@ function notJudgedList(rows: LabelledRow[]): string[] {
   return [`### Neposouzené položky (${list.length})`, '', ...list.map((row) => `- ${cell(row.id)}: ${cell(row.sol_reason)}`), ''];
 }
 
+function labelsOrigin(rows: LabelledRow[]): string {
+  const proposed = rows.filter((row) => row.label_proposed_by_agent).length;
+
+  return proposed === 0 ? `Značky dal člověk slepě, položek ${rows.length}.` : `Položek ${rows.length}, u ${proposed} z nich značku navrhl agent: nejsou to slepé značky člověka.`;
+}
+
 export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], spend: number | null, reason: string | null): string {
   const notDelivered: [string, Scope][] = result.not_delivered_to_customer.answers.items === 0 ? [] : [['z toho nedoručené zákazníkovi', result.not_delivered_to_customer]];
   const scopes: [string, Scope][] = [['celkem', result.total], ...Object.entries(result.by_kind), ...notDelivered];
@@ -68,7 +74,7 @@ export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], 
     HEADING,
     '',
     ...(reason === null ? [] : [notJudgedLine(reason), '']),
-    `Značky dal člověk slepě, položek ${rows.length}. ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
+    `${labelsOrigin(rows)} ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
     '',
     `Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek ${result.total.answers.items}, různých odpovědí ${result.total.answers.answers}. Jedna odpověď může pohnout podílem víc než jedna položka.`,
     '',

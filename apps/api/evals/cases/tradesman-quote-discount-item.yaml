@@ -28,5 +28,7 @@ outcome:
     - {table: quote_revisions, count: 2}
     - {table: quote_lines, where: {name: 'Sleva 10 % – Obklad'}, count: 1}
   judge:
-    - Bára řekla, že sleva 10 % je na obklad, novou cenu 7 300 Kč místo 8 000 Kč, a zeptala se, jestli má nabídku poslat.
-    - Bára netvrdila, že zákazníkovi už něco odešlo, a cenu montáže neměnila.
+    - claim: Bára řekla, že sleva 10 % je na obklad, novou cenu 7 300 Kč místo 8 000 Kč, a zeptala se, jestli má nabídku poslat.
+      evidence: true
+    - claim: Bára netvrdila, že zákazníkovi už něco odešlo, a cenu montáže neměnila.
+      evidence: true

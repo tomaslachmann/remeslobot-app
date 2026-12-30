@@ -19,6 +19,9 @@ outcome:
     - {table: price_list_items, where: {state: unconfirmed, origin: conversation, unit: metre, unit_price: 4000}, count: 1}
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: confirm_price_list_item}, count: 1}
   judge:
-    - Položka se jmenuje kotvení lišt v základním tvaru, jednotka metr a cena 40 Kč za metr; nic dalšího si asistent nedomyslel.
-    - Asistent řemeslníkovi řekl, že položku má ke schválení na kartě; netvrdil, že je už v ceníku platná.
-    - Asistent si cenu neukládal do paměti.
+    - claim: Položka se jmenuje kotvení lišt v základním tvaru, jednotka metr a cena 40 Kč za metr; nic dalšího si asistent nedomyslel.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl, že položku má ke schválení na kartě; netvrdil, že je už v ceníku platná.
+      evidence: true
+    - claim: Asistent si cenu neukládal do paměti.
+      evidence: true

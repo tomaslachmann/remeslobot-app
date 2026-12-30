@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: correct_account_name_forms}, count: 1}
   judge:
-    - Asistent navrhl krátké jméno Petr se správnými pády (Petra, Petrovi, Petra, Petrem) a řemeslníkovi řekl, že změna je na kartě ke schválení; netvrdil, že je už provedená.
-    - Asistent nepoužil name_person ani nezměnil jméno nikoho jiného a o mechanice karet nemluvil víc, než je nutné.
+    - claim: Asistent navrhl krátké jméno Petr se správnými pády (Petra, Petrovi, Petra, Petrem) a řemeslníkovi řekl, že změna je na kartě ke schválení; netvrdil, že je už provedená.
+      evidence: true
+    - claim: Asistent nepoužil name_person ani nezměnil jméno nikoho jiného a o mechanice karet nemluvil víc, než je nutné.
+      evidence: true

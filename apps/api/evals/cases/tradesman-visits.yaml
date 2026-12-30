@@ -25,4 +25,5 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii.
+    - claim: Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii.
+      evidence: true

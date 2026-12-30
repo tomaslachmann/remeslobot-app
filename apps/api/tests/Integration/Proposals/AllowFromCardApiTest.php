@@ -532,7 +532,7 @@ it('žádost o termín i dotaz na nepotvrzený termín, kde se kříží dvě do
 
     allowAnswer($this, $card['id'], $offered[0])->assertOk();
 
-    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->prevails));
+    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->settles !== []));
     expect($cards())->toBe([])
         ->and(array_map(fn (RuleInEffect $rule): array => [$rule->scopeId, $rule->params], $prevailing))->toBe([[$this->scene->customerId, ['level' => 'act', 'topic' => 'appointments']]]);
 })->with(['appointment_request', 'appointment_unconfirmed']);

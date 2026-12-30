@@ -17,8 +17,8 @@ use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
-use App\Domain\Rules\Authorization\Crossing;
 use App\Domain\Rules\Authorization\Crossings;
+use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
@@ -43,7 +43,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
  *
  * Dohoda, která se kříží s jinou platnou, se na kartě zeptá, co v místě střetu platí ({@see SettlesCrossing}, #2470).
- * „Jednej sama“ dá přednost té z obou, která povoluje; „ptej se dál“ zapíše dohodu bez přednosti.
+ * Po „jednej sama“ platí v tom jednom střetu ta z obou, která povoluje; po „ptej se dál“ se Bára ptá.
  *
  * Povolení peněz chce podpis zařízení ({@see AgreeRule::needsSignature()}, #1617; zakladatel 5. 11. 2026: „Obličej při
  * potvrzení a povolení (Recommended)“): podepsaný souhlas zapíše {@see AgreeSignedRule}, nepodepsaný odmítne už odpověď
@@ -157,9 +157,9 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     }
 
     /** Ve výpisu karet jednou pro všechny otázky na tutéž kartu ({@see ScopedMemo}); vstup, který dohodu nedá, střet nemá. */
-    public function crossing(array $input): ?Crossing
+    public function crossing(array $input): ?RuleInEffect
     {
-        return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?Crossing {
+        return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?RuleInEffect {
             try {
                 return $this->crossings->of(self::rule($input));
             } catch (Rejection|ModelNotFoundException) {
@@ -212,7 +212,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
             supersedes: $text('supersedes'),
             // Karta bez `ends` žádné ukončení neslíbila: zápis pak nesmí ukončit nic.
             ends: array_values(array_filter(is_array($input['ends'] ?? null) ? $input['ends'] : [], 'is_string')),
-            crosses: $crosses,
+            settles: $crosses === null ? [] : [$crosses],
         );
     }
 }

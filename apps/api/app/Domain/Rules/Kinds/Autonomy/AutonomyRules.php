@@ -166,15 +166,18 @@ final readonly class AutonomyRules implements AreaGrants
         return array_map(fn (RuleInEffect $rule): string => $rule->sentence, $this->contradicted($area, $this->onScope($for, $entity)));
     }
 
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, bool $prevails = false): AgreeRule
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): AgreeRule
     {
         [$scopeType, $scopeId] = self::scopeOf($for, $entity);
         $onScope = $this->onScope($for, $entity);
         $replaced = array_find($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === $area);
 
+        $before = $replaced === null ? [] : array_values(array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, array_filter($this->rules->everything(), $replaced->settledWith(...))));
+
         // Větu dohody skládá druh z parametrů sám.
         return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId,
-            ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)), prevails: $prevails);
+            ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)),
+            settles: [...($settles === null ? [] : [$settles]), ...$before]);
     }
 
     public function lets(AgreeRule $agreement, array $acts): bool

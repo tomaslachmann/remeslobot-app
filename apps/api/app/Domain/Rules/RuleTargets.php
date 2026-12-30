@@ -110,7 +110,7 @@ final readonly class RuleTargets
      */
     private function found(string $type, array $ids): array
     {
-        return ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$type}:".implode(',', $ids), fn (): array => $this->scopes->find($type)?->resolve($ids) ?? []);
+        return ScopedMemo::rememberEach(self::class.':'.CompanyContext::current().":{$type}", $ids, fn (array $missing): array => $this->scopes->find($type)?->resolve($missing) ?? []);
     }
 
     /**

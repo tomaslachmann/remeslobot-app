@@ -8,7 +8,6 @@ use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleTargets;
@@ -19,22 +18,23 @@ use App\Domain\Rules\RuleTargets;
  * v každé oblasti a u každého, koho se nová dohoda týká a platí pro něj některá dohoda. O druzích dohod ani typech
  * rozsahů neví nic. Střet ohlásí, jen když:
  *
- * - nová dohoda je jednou z té dvojice a jedna z dvojice úkon povoluje;
- * - druhou řemeslník řekl; výchozí dohodu firmy ({@see RuleOrigin::Default}) ne;
- * - přednost povolení by ho opravdu vyřešila. Jinak by se Bára ptala dál, ať řemeslník řekne cokoli.
+ * - nová dohoda a ta druhá říkají opak a žádná není přesnější ({@see Precision::crosses()});
+ * - druhou řemeslník řekl; výchozí dohodu firmy ({@see RuleInEffect::isSpoken()}) ne;
+ * - „jednej sama“ v tomhle jednom střetu by úkon opravdu pustilo. Jinak by se Bára ptala dál, ať řemeslník řekne cokoli.
  *
  * Dohody i rozsahy čte jednou, ať je úkonů kolikkoli. Ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final readonly class Crossings
 {
-    public function __construct(private RulesInEffect $rules, private RuleTargets $targets, private MessageAreas $areas, private Authorization $authorization) {}
+    public function __construct(private RulesInEffect $rules, private RuleTargets $targets, private MessageAreas $areas, private Authorization $authorization, private Precision $precision) {}
 
     /**
-     * První střet nové dohody `$agreement`, od jejího vlastního rozsahu ke konkrétnějším; `null`, když žádný není.
+     * Platná dohoda, se kterou se nová `$agreement` kříží: první od jejího vlastního rozsahu ke konkrétnějším; `null`, když
+     * žádná.
      *
      * @throws Rejection dohodu by nešlo zapsat
      */
-    public function of(AgreeRule $agreement): ?Crossing
+    public function of(AgreeRule $agreement): ?RuleInEffect
     {
         $then = $this->rules->assuming($agreement);
         $new = $then->assumed();
@@ -44,22 +44,14 @@ final readonly class Crossings
         $rules = $then->ranked();
         foreach ($this->concerned($new, $rules) as $target) {
             foreach ($this->acts($target) as $act) {
-                foreach ($this->authorization->over($act, $target, $rules)->crossings() as $pair) {
-                    $crossing = self::between($new, $pair);
-                    if ($crossing !== null && $this->solvable($crossing, $new, $act, $target, $rules)) {
-                        return $crossing;
-                    }
+                $crossed = $this->crossed($new, $act, $target, $rules);
+                if ($crossed !== null) {
+                    return $crossed;
                 }
             }
         }
 
         return null;
-    }
-
-    /** Dohody se od zobrazení karty změnily: řemeslník odpovídal na jiný střet, než jaký by zápis vyřešil. */
-    public static function changed(): Rejection
-    {
-        return new Rejection('rule_crossing_changed', 'Mezitím se dohody změnily, nic se nezapsalo.');
     }
 
     /**
@@ -78,7 +70,12 @@ final readonly class Crossings
         return array_values(array_filter($this->targets->ofAll(array_values($entities)), fn (RuleTarget $target): bool => $target->covers((string) $new->scopeType, (string) $new->scopeId)));
     }
 
-    /** @return iterable<Act> co Bára sama v každé oblasti dělá: zpráva o ní i úkon, který nic neposílá */
+    /**
+     * Co Bára sama v každé oblasti dělá: zpráva o ní i úkon, který nic neposílá, a nakonec zpráva vlastními slovy, u které
+     * oblast jako téma určí jen model.
+     *
+     * @return iterable<Act>
+     */
     private function acts(RuleTarget $target): iterable
     {
         foreach ($this->areas->names() as $area) {
@@ -86,37 +83,23 @@ final readonly class Crossings
                 yield new Act($effect, Initiator::Assistant, $area, $effect === Effect::Outward ? [new Topic($area, trusted: true)] : [], [$target->target], $this->areas->autonomySigned($area));
             }
         }
-    }
-
-    /** @param  array{Reason, Reason}  $pair */
-    private static function between(RuleInEffect $new, array $pair): ?Crossing
-    {
-        [$own, $other] = $pair[0]->rule->versionId === $new->versionId ? $pair : [$pair[1], $pair[0]];
-        if ($own->rule->versionId !== $new->versionId || $other->rule->origin === RuleOrigin::Default) {
-            return null;
+        $own = $this->areas->ownTexts();
+        foreach ($own === null ? [] : $this->areas->names() as $topic) {
+            yield new Act(Effect::Outward, Initiator::Assistant, $own, [new Topic($topic, trusted: false)], [$target->target], $this->areas->autonomySigned((string) $own));
         }
-
-        return match (true) {
-            self::allows($own) => new Crossing($other->rule, newAllows: true),
-            self::allows($other) => new Crossing($other->rule, newAllows: false),
-            default => null,
-        };
     }
 
-    private static function allows(Reason $reason): bool
+    /**
+     * Dohoda, kvůli jejímuž střetu s novou by se Bára u úkonu `$act` ptala a po „jednej sama“ už ne.
+     *
+     * @param  list<RuleInEffect>  $rules
+     */
+    private function crossed(RuleInEffect $new, Act $act, RuleTarget $target, array $rules): ?RuleInEffect
     {
-        return $reason->says === Execution::Allow || $reason->lifts;
-    }
+        $decision = $this->authorization->over($act, $target, $rules);
+        $own = $decision->allowed() ? null : array_find($decision->reasons, fn (Reason $reason): bool => $reason->rule->versionId === $new->versionId);
 
-    /** @param  list<RuleInEffect>  $rules */
-    private function solvable(Crossing $crossing, RuleInEffect $new, Act $act, RuleTarget $target, array $rules): bool
-    {
-        $grant = $crossing->newAllows ? $new : $crossing->with;
-        $since = $new->validFrom?->addMicrosecond();
-
-        return $since !== null && $this->authorization->over($act, $target, array_map(
-            fn (RuleInEffect $rule): RuleInEffect => $rule->versionId === $grant->versionId ? $rule->prevailing($since) : $rule,
-            $rules,
-        ))->allowed();
+        return $own === null ? null : array_find($decision->reasons, fn (Reason $other): bool => $other->rule->isSpoken() && $this->precision->crosses($own, $other)
+            && $this->authorization->over($act, $target, array_map(fn (RuleInEffect $rule): RuleInEffect => $rule->versionId === $new->versionId ? $rule->settling($other->rule) : $rule, $rules))->allowed())?->rule;
     }
 }

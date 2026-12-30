@@ -58,7 +58,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words) {}
+    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words, private CrossingChoice $crossings) {}
 
     public function name(): string
     {
@@ -131,7 +131,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     {
         $options = $this->answerOptions($proposal);
 
-        // Přednost ve střetu dvou dohod dává jen řemeslník na kartě: „jo“ neříká, jestli má jednat, nebo se ptát.
+        // O střetu dvou dohod rozhoduje jen řemeslník na kartě: „jo“ neříká, jestli má jednat, nebo se ptát.
         return $options->because === null ? $options : null;
     }
 
@@ -160,7 +160,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
         $stored = $this->stored($proposal->payload);
         $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $stored);
-        $crossing = CrossingChoice::answer($answer, $decision === self::APPROVE, $stored);
+        $crossing = $this->crossings->answer($answer, $decision === self::APPROVE, $stored);
 
         return new Answer(['decision' => $decision, ...$morning, ...$crossing], binding: $decision === self::APPROVE);
     }
@@ -173,11 +173,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
         $stored = $this->stored($proposal->payload);
-        $crossing = CrossingChoice::of($stored);
+        $crossing = $this->crossings->of($stored);
         if ($crossing !== null) {
-            $approvals = array_map(fn (array $choice): array => ['decision' => self::APPROVE, ...$choice], CrossingChoice::choices($crossing));
+            $approvals = array_map(fn (array $choice): array => ['decision' => self::APPROVE, ...$choice], $this->crossings->choices($crossing));
 
-            return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: CrossingChoice::because($crossing));
+            return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: $this->crossings->because($crossing));
         }
         $morning = MorningChoice::at($proposal, $stored);
         $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];

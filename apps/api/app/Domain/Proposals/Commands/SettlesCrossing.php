@@ -2,7 +2,7 @@
 
 namespace App\Domain\Proposals\Commands;
 
-use App\Domain\Rules\Authorization\Crossing;
+use App\Domain\Rules\RuleInEffect;
 
 /**
  * Odložený příkaz, jehož schválením vznikne dohoda, která se může křížit s jinou (#2470; zakladatel 29. 12. 2026: „Jednat,
@@ -15,19 +15,19 @@ interface SettlesCrossing extends DeferredCommand
     /** Pole odpovědi s volbou: {@see self::ACT}, nebo {@see self::ASK}. */
     public const string ANSWER = 'crossing';
 
-    /** V místě střetu má Bára jednat sama: přednost dostane ta z obou dohod, která povoluje. */
+    /** V místě střetu má Bára jednat sama: platí ta z obou dohod, která povoluje. */
     public const string ACT = 'act';
 
-    /** V místě střetu se má Bára ptát dál: dohoda se zapíše bez přednosti. */
+    /** V místě střetu se má Bára ptát dál: dohoda se zapíše a střet zůstane. */
     public const string ASK = 'ask';
 
     /** Pole odpovědi s ID verze dohody, kterou karta jmenovala: volba platí jen o tomhle střetu. */
     public const string WITH = 'crosses';
 
     /**
-     * Střet, který by schválením teď vznikl; `null`, když žádný.
+     * Platná dohoda, se kterou by se ta schválená teď křížila; `null`, když žádná.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
-    public function crossing(array $input): ?Crossing;
+    public function crossing(array $input): ?RuleInEffect;
 }

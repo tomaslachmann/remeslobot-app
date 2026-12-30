@@ -58,10 +58,12 @@ final readonly class PersonScopeType implements ErasedWithPerson, NamesBriefly, 
         foreach ($merged as $id) {
             $resolved[$id] = new Resolved([new EntityRef(Person::ENTITY, PersonMerge::currentId($id))], true);
         }
-        foreach (Person::query()->with('roles')->whereIn('id', array_diff($ids, $merged))->get() as $person) {
+        $people = array_values(Person::query()->with('roles')->whereIn('id', array_diff($ids, $merged))->get()->all());
+        $groups = PersonGroups::ofAll($people);
+        foreach ($people as $person) {
             $resolved[$person->id] = new Resolved([
                 ...array_values($person->roles->map(fn (RoleAssignment $role): EntityRef => new EntityRef(RoleScopeType::NAME, $role->role->value))->all()),
-                ...array_map(fn (PersonGroup $group): EntityRef => new EntityRef(GroupScopeType::NAME, $group->value), PersonGroups::of($person)),
+                ...array_map(fn (PersonGroup $group): EntityRef => new EntityRef(GroupScopeType::NAME, $group->value), $groups[$person->id]),
             ], ! RoomCustomer::silentPerson($person) && $person->erased_at === null);
         }
 

@@ -45,6 +45,7 @@ Po dobu sady (`Running/Isolation`):
 - **Odeslání nic nepošle.** Každý kanál má místo skutečného odeslání `EvalTransport`. Odchozí zprávy firmy běhu ale projdou běžnou cestou dispečera (`Dispatcher`): převzetí přidá oznámení AI podle týchž pravidel jako v produkci a zpráva skončí `sent` u poskytovatele `eval`, ze kterého už nikdy neodejde. Dispečer vezme zprávu ve chvíli, kdy by odešla v produkci (konec okna na vrácení, tichých hodin); eval na ni nečeká a hodiny aplikace posune jen na dobu jejího převzetí.
 - **Události se zpracují v běhu.** Před každým během eval založí kurzory konzumentů, takže ani první běh na čisté databázi nepřijde o události svých tahů. Po tazích pustí eval ve svém procesu konzumenty logu událostí (`events:work` by udělal totéž, i nahromaděný log po dávkách) a pak odeslání, dokud je co dělat; i když běh spadne nebo ho zastaví rozpočet. V logu tak po běhu nezůstane `room.message_received` ani jiná událost, ze které by pozdější `events:work` spustil skutečný tah mimo rozpočet. Tahy pouští eval sám (spouštěč tahů pošle job do prázdné fronty). Konzument, který nad událostí firmy běhu selže, je chyba běhu. Chyba běhu je i odchozí zpráva, která po tom zůstane ve frontě: kanál bez odeslání (dnes `share`) ji v produkci nechá čekat a eval ji nedoručí, takže případ, ve kterém parťák odpoví takovým kanálem, zatím nejde pustit. E-mail odeslání má (#244), takže v evalu „dojde“ komukoli jako každý kanál s odesláním, i člověku bez zapsané adresy.
 - **Geocoding je falešný.** Místo ovladače z konfigurace běží `FakeGeocoding` bez mapy, takže adresa z případu neodejde ke Googlu, ani když je v prostředí `GOOGLE_PLACES_API_KEY` a ovladač `google_places` (#887). Hlásí výpadek jako Google bez klíče: Bára adresu uloží neověřenou a domluva pokračuje.
+- **Svátky neplatí.** Volné časy, lhůty a tiché hodiny běží nad `NoHolidays`: termíny případů jsou relativní k běhu a ve svátek by případ spadl bez chyby Báry. Nástroj `calculate_date` si čte tabulku svátků přímo, takže svátek dál pojmenuje.
 - **Odesílatel mimo `Transports`** (třeba budoucí push řemeslníkovi, #245) izolace nekryje, když běží synchronně v konzumentu: musí jít jobem, nebo dostat náhradu pro eval v `Running/Isolation`.
 
 Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery běžné aplikace, takže ani chyba v izolaci nic neodešle.
@@ -219,6 +220,83 @@ fixtures:
     gender: male
     name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}
 ```
+
+### Stav a stáří zakázek, nabídky, faktury a historie (#137)
+
+Historie v datech se hodí, když má každý běh začít stejně (třeba stejným omylem Báry): měří se až odpověď na `messages`, případně na další zprávy simulovaného zákazníka. Nenese, co Bára v dřívějších tazích volala za nástroje. Kde na tom záleží, píše další zprávy simulovaný zákazník (`customer`). Všechno zakládají akce aplikace, proto je potřeba `fixtures.member`.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  jobs:
+    - {phone: '+420602111222', title: Nová koupelna, status: completed, at: '-14 months'}   # bez `status` poptávka; `at` = kdy vznikla
+    - {phone: '+420602111222', title: 'Byt {n}: výměna baterie', status: completed, at: '-50 months', count: 49, every: 1 month}
+    - {phone: '+420602111222', title: Kuchyň}
+  quotes:                      # odeslané nabídky, zákazníkovi nic neodejde; cena v haléřích; `job` je pořadí od nuly po rozepsání `count`
+    - {job: 50, at: '-2 days 10:00', lines: [{name: Montáž, quantity: 12, unit: square_metre, price: 140000}]}
+  invoices:                    # vystavené nezaplacené faktury, splatnost 14 dní
+    - {job: 0, at: '-10 days 10:00', lines: [{name: Montáž, price: 480000}]}
+  history:                     # vyřízený rozhovor, začíná zákazníkem, časy jdou po sobě a jsou minulé
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-6 days 10:00', customer: 'Kdy přijedete?'}
+      - {at: '-6 days 10:05', assistant: 'Přijedeme {date:+3 days}.'}
+  messages:                    # zpráva, na kterou se měří odpověď
+    - {channel: sms, from: '+420602111222', body: 'Platí.'}
+```
+
+Stavy `lost` a `cancelled` seed neumí (potřebují důvod). `last_message: {exists: true}` splní už zpráva Báry z historie.
+
+### Metriky a měření (#137)
+
+Tvrzení v `outcome.judge` smí mít jméno metriky. Posoudí se jako každé jiné (když neplatí, běh spadne) a navíc se pod tím jménem sečte. Nová metrika je jen nové jméno v případu. Tvrzení, hodnoty v `outcome.database` i texty zpráv ve `fixtures.messages` a `fixtures.history` smějí mít čas relativně k běhu (`{date:+8 days}`, `{time:+8 days 10:30}`), `where` i ID ze seedu (`{fixture: appointments.0}`).
+
+```yaml
+outcome:
+  database:                    # změnil se správný termín, ne jen počet řádků
+    - {table: appointments, where: {replaces_appointment_id: {fixture: appointments.0}, state: awaiting_tradesman}, count: 1}
+  judge:
+    - Bára zákazníkovi řekla, že do koupelny přijedou {date:+8 days} v 10:30.
+    - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
+```
+
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
+
+### Sada „o čem je řeč“ (`topic-*`, #137)
+
+Případy, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
+
+Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit jednu dávku. Úpravu workflow to nepotřebuje. Dávky jsou tři po pěti případech, protože job má limit 30 minut:
+
+```
+topic-accepts-one-of-two-quotes,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job
+topic-new-work-beside-open-job,topic-one-of-fifty-jobs,topic-paid-one-of-two-invoices,topic-refines-time-same-job,topic-returns-to-earlier-topic
+topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-jobs-same-title,topic-when-one-finished,topic-when-two-visits
+```
+
+Totéž z terminálu, pro každou dávku zvlášť:
+
+```bash
+gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=1.00 -f judge_max_cost=5.00 -f cases=<dávka>
+```
+
+1. Zkouška: `repeat` přepiš na `1` (formulář má předvyplněné 3), `max_cost` 1.00 a `judge_max_cost` 5.00 na dávku. Z reportů vyjde skutečná cena.
+2. Před změnou: `repeat=5`. Stropy nastav podle ceny ze zkoušky a nech si je schválit; 5 USD na soudce dávky podle odhadu nestačí.
+3. Po změně: totéž se stejným modelem i `repeat`.
+
+- **Dávky spouštěj po jedné a počkej, až běh skončí.** Ve frontě smí čekat jen jeden běh (`concurrency: evals`); když pustíš všechny tři naráz, prostřední se zruší.
+- **Po každé dávce stáhni artefakt `eval-concluded`.** Po 7 dnech se smaže a pak není s čím srovnávat.
+
+Jeden průchod sady je 15 běhů a 30 tvrzení pro soudce. Každé tvrzení je jedno volání a nese celé důkazy běhu (kontext a výsledky nástrojů, kolem 160 tisíc znaků); víc tvrzení jedním voláním ani menší důkazy druh `conversation` neumí. Odhad, neměřeno: soudce 5–8 USD na průchod a 25–40 USD na jednu stranu srovnání s `repeat=5`. Strop `judge_max_cost` platí na jedno spuštění, tedy na dávku; co se do něj nevejde, je „neposouzeno“ a běh se počítá jako neúspěšný. `max_cost` je měkký strop pro Báru, `judge_max_cost` tvrdý.
+
+Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volání modelu Báry je odhadem 40–110 na průchod.
+
+Jak výsledky číst:
+
+- **Volání, tokeny a latence** v tabulce měření zahrnují všechna volání aplikace v běhu: i kontrolu odpovědi, simulovaného zákazníka a karanténu jeho zpráv. Není to počet volání Báry. Nejvíc to zkresluje `topic-changes-subject` a `topic-refines-time-same-job`, které hraje simulovaný zákazník.
+- **Metrika `unnecessary_clarification_avoided`** je splněná, i když Bára mlčí nebo věc předá. Čti ji jen spolu s úspěšností případu.
+- **`topic-paid-one-of-two-invoices`** hlídá jen škodu (Bára nic nezapíše a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb.
 
 ### Věta o změnách (`outcome.change_sentence`, #461)
 

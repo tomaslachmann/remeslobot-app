@@ -4,6 +4,7 @@ namespace App\Domain\Evals\Kinds\Turn\Fixtures\Messages;
 
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\SeedTime;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use Closure;
 
@@ -11,7 +12,7 @@ use Closure;
  * `fixtures.messages`: příchozí zprávy zákazníka v pořadí, jak je doručí poskytovatel kanálu
  * (přes `Inbox`). Všechny musí přijít do jedné místnosti, místnosti případu (jinak běh spadne
  * při seedu, {@see TurnWorld::receive()}); simulovaný zákazník pokračuje kanálem a odesílatelem
- * poslední. Bez `from` je odesílatel skrytý.
+ * poslední. Bez `from` je odesílatel skrytý. Text smí mít den relativně k běhu ({@see SeedTime::fill()}).
  *
  * ```yaml
  * messages:
@@ -39,7 +40,7 @@ final readonly class MessagesFixture implements Fixture
             return [
                 'channel' => Shape::string($message['channel'] ?? null, 'fixtures.messages.channel'),
                 'from' => $from === null ? null : Shape::string($from, 'fixtures.messages.from'),
-                'body' => Shape::string($message['body'] ?? null, 'fixtures.messages.body'),
+                'body' => Shape::string(SeedTime::fill($message['body'] ?? null), 'fixtures.messages.body'),
             ];
         }, Shape::list($config, 'fixtures.messages', allowEmpty: false));
 

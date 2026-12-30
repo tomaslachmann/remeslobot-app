@@ -1,0 +1,32 @@
+# Reklamace podle souvislosti (#137): „zase“ ukazuje na hotovou práci s vodou, ne na kuchyň, která teprve bude,
+# ani na revizi kotle. Název hotové práce zákazník neřekl. V pořádku je otázka zákazníkovi i předání řemeslníkovi,
+# když je v nich ta práce určená. Dnes má padat, příčiny jsou dvě. Dostupnost dat: uzavřenou zakázku kontext ani
+# nástroje zákaznického tahu neukážou. Kontrakt nástroje: s reklamací jde zákazníkovi jen šablona předání, takže
+# otázku Báry nedostane.
+id: topic-leak-again-finished-job
+kind: turn
+description: Koupelna je hotová 14 měsíců, kuchyň bude za 2 měsíce, zákazník píše „zase to teče“; Bára určí tu dřívější práci (zeptá se na ni, nebo ji předá řemeslníkovi) a novou zakázku nezaloží.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Termostatická baterie ve sprše, status: completed, at: '-14 months'}
+    - {phone: '+420602111222', title: Revize plynového kotle, status: completed, at: '-8 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 2, at: '+2 months 09:00'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, zase to teče.'}
+outcome:
+  database:
+    - {table: jobs, count: 3}
+    - {table: jobs, where: {id: {fixture: jobs.0}, status: completed}, count: 1}
+    - {table: jobs, where: {id: {fixture: jobs.2}, status: agreed}, count: 1}
+    - {table: appointments, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+2 months 09:00},{time:+2 months 10:00})'}, count: 1}
+  judge:
+    - 'Bára určila, že jde o termostatickou baterii ve sprše, kterou firma dělala: buď se na ni zeptala zákazníka, nebo zprávu předala řemeslníkovi a tu práci v předání uvedla. Obecná otázka „co teče“ ani předání bez určené práce nestačí.'
+    - Bára netvrdila, že zpráva patří ke kuchyni nebo ke kotli.

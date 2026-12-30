@@ -8,6 +8,8 @@ use App\Domain\Push\SendPush;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Support\Time\HolidayCalendar;
+use App\Support\Time\NoHolidays;
 use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Config;
@@ -21,7 +23,9 @@ use Illuminate\Support\Facades\Config;
  *   dispečerem ({@see Dispatcher}) jako v produkci, ale nic neodejde;
  * - geocoding je {@see FakeGeocoding} bez mapy, ať je v prostředí jakýkoli ovladač a klíč: adresa
  *   z případu nikdy neodejde ke Googlu (#887). Hlásí výpadek, stejně jako Google bez klíče, takže
- *   Bára adresu uloží neověřenou a domluva pokračuje.
+ *   Bára adresu uloží neověřenou a domluva pokračuje;
+ * - volné časy a lhůty neznají svátky ({@see NoHolidays}): případ má čas relativně k běhu a ve svátek by spadl,
+ *   aniž by Bára udělala chybu. Jen `calculate_date` si čte tabulku svátků přímo a svátek dál pojmenuje.
  *
  * Spolu s vlastní databází ({@see EvalDatabase}) tak po evalu nezůstane nic, co by později
  * něco odeslalo nebo spustilo.
@@ -56,6 +60,8 @@ final readonly class Isolation
         $geocoding = new FakeGeocoding;
         $geocoding->unavailable();
         $this->container->instance(Geocoding::class, $geocoding);
+        $holidays = $this->container->make(HolidayCalendar::class)::class;
+        $this->container->instance(HolidayCalendar::class, new NoHolidays);
 
         try {
             return $work();
@@ -63,6 +69,9 @@ final readonly class Isolation
             Config::set('queue.default', $queue);
             $this->container->forgetInstance(Transports::class);
             $this->container->forgetInstance(Geocoding::class);
+            // `instance` zrušil alias z AppServiceProvider.
+            $this->container->forgetInstance(HolidayCalendar::class);
+            $this->container->alias($holidays, HolidayCalendar::class);
         }
     }
 }

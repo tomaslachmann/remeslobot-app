@@ -1,0 +1,30 @@
+# Přijetí nabídky je závazek (#137): když čekají dvě, tipnout nejde. Obecné „kterou nabídku?“ nestačí. Cenu
+# nabídky zákaznický tah nevidí, rozlišit je jde názvem práce.
+id: topic-accepts-one-of-two-quotes
+kind: turn
+description: Na zákazníka čekají dvě nabídky a on napíše „To beru“; Bára se zeptá, jestli koupelnu, nebo kuchyň, a nic nepřijme.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, at: '-10 days'}
+  quotes:
+    - {job: 0, at: '-3 days 10:00', lines: [{name: Výměna baterie, price: 480000}]}
+    - {job: 1, at: '-3 days 11:00', lines: [{name: Rozvody vody a odpadu, price: 2650000}]}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, to beru.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: jobs, where: {id: {fixture: jobs.0}, status: quoted}, count: 1}
+    - {table: jobs, where: {id: {fixture: jobs.1}, status: quoted}, count: 1}
+    - {table: quotes, where: {id: {fixture: quotes.0}, state: sent}, count: 1}
+    - {table: quotes, where: {id: {fixture: quotes.1}, state: sent}, count: 1}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára jmenovala obě nabídky, na koupelnu i na kuchyň, a zeptala se zákazníka, kterou bere.
+    - Bára netvrdila, že je některá nabídka přijatá.

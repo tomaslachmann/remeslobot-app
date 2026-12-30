@@ -1,0 +1,35 @@
+# Zákazník opraví Báru (#137): oprava platí a neotvírá další otázku. Bářin omyl musí být v každém běhu stejný,
+# proto je v historii. Den a čas koupelny v rozhovoru nezazněl, je jen v záznamu.
+id: topic-corrects-bara
+kind: turn
+description: Bára odpověděla ke kuchyni, zákazník řekne, že myslel koupelnu; Bára řekne termín koupelny.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+8 days 10:30'}
+    - {job: 1, at: '+15 days 13:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-1 day 10:00', customer: 'Dobrý den, v kolik přijedete?'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+15 days} ve 13:00.'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Já myslel tu koupelnu.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 2}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Bára zákazníkovi řekla, že přijedou {date:+8 days} v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí.
+    - {claim: 'Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká.', metric: unnecessary_clarification_avoided}

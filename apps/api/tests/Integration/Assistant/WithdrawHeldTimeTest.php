@@ -376,7 +376,7 @@ it('jiná poptávka bez karty v tahu stažení kartu dostane: výjimka platí je
         ]);
 });
 
-it('dvě stažení v jednom tahu: kontrola odpovědi dostane čas posledního staženého termínu', function () {
+it('dvě stažení v jednom tahu: kontrola odpovědi dostane časy obou stažených termínů', function () {
     $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
     $second = heldTimeSecondJob($this->scene);
     $second->held($second->customer(), Appointments::slot('2026-11-12 09:00'));
@@ -391,5 +391,5 @@ it('dvě stažení v jednom tahu: kontrola odpovědi dostane čas posledního st
     Turns::run($this->scene->company, $this->room);
 
     expect(array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN)))
-        ->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]]]);
+        ->toBe(array_map(fn (string $day): array => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => "{$day}T09:00:00+01:00", 'ends_at' => "{$day}T10:00:00+01:00"]]]], ['2026-11-11', '2026-11-12']));
 });

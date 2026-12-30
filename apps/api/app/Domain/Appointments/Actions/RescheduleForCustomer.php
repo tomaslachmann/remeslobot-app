@@ -13,6 +13,8 @@ use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentStates;
+use App\Domain\Company\Company;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 
 /**
@@ -49,6 +51,11 @@ final readonly class RescheduleForCustomer implements ConcernsCustomer, ExpectsV
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
 
-        return ProposeAppointmentTime::proposeAs($context, $appointment, $party, AppointmentStates::rescheduleForCustomer($context, $appointment), $this->during);
+        $timezone = Company::current()->timezone;
+        $previous = array_map(fn (TimeRange $part): array => IsoTimeRange::toFieldsIn($part, $timezone), $appointment->parts());
+        $proposed = ProposeAppointmentTime::proposeAs($context, $appointment, $party, AppointmentStates::rescheduleForCustomer($context, $appointment), $this->during);
+
+        // Dřívější čas změněný na místě už v termínu není, proto ho nese výsledek; u přesunu ho dál nese původní termín.
+        return isset($proposed['replaces_appointment_id']) ? $proposed : [...$proposed, 'previous_parts' => $previous];
     }
 }

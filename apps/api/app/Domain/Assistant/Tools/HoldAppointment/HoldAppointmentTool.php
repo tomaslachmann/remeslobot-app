@@ -73,6 +73,9 @@ use LogicException;
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky.
  * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
+ * Podržení je vždy nová samostatná návštěva a žádný dosavadní termín nemění (#137): výsledek to modelu řekne. Druhá
+ * návštěva je v pořádku, nic se neodmítá; změna domluveného termínu je `move_agreed_time`.
+ *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
  * i s cestou řemeslníka ({@see ReachableTimes}, #143), a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
@@ -118,7 +121,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá; jinak null.'],
         ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z list_free_slots, který si sám vybral nebo přesně řekl. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi novou návštěvu (zaměření nebo práci) ve volném čase z list_free_slots, který si sám vybral nebo přesně řekl. Změna domluveného termínu je move_agreed_time. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

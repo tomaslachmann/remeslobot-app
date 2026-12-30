@@ -5,6 +5,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -85,6 +87,20 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         // Model odpověď neposlal, proto šablona předání; termín přes tvrzení je v `SlotAppointmentClaimTest`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
+
+it('zakázka s domluveným termínem: další návštěva se podrží a výsledek řekne, že je nová a nic nemění (#137)', function (bool $granted) {
+    $scene = Appointments::scene();
+    $agreed = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    GrantedAreas::install($granted, onlyFor: $scene->customerId);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId));
+
+    $second = HoldTurns::appointments($scene)[1];
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toContain('Vznikla nová samostatná návštěva a žádný dosavadní termín se nemění.')
+        ->and([$second->state, $second->replaces_appointment_id])->toBe([$granted ? AppointmentState::Agreed : AppointmentState::AwaitingTradesman, null])
+        ->and($scene->load($agreed)->state)->toBe(AppointmentState::Agreed);
+})->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
 it('řemeslník odpoví na otázku k podržení: potvrdit termín domluví, odmítnout ho uvolní', function (string $option, AppointmentState $state) {
     $scene = Appointments::scene();
@@ -497,4 +513,11 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
 
 it('pokyny režimu zákazník jmenují nástroje a tvrzení, kterými se termín nabízí a drží (#812)', function () {
     expect(app(CustomerMode::class)->instructions())->toContain(HoldAppointmentTool::NAME, FreeSlotsTool::NAME, FreeWindowClaim::NAME);
+});
+
+it('novou návštěvu od změny domluvené rozlišují pokyny i popisy obou nástrojů stejně (#137)', function () {
+    expect(app(CustomerMode::class)->instructions())->toContain('podrž ho: novou návštěvu přes hold_appointment, změnu domluveného termínu přes move_agreed_time.')
+        ->and(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('novou návštěvu nástrojem hold_appointment, změnu domluveného termínu nástrojem move_agreed_time.')
+        ->and(app(HoldAppointmentTool::class)->definition()->description)->toContain('novou návštěvu', 'Změna domluveného termínu je move_agreed_time.')
+        ->and(MoveAgreedTimeTool::DESCRIPTION)->toContain('který si sám vybral nebo přesně řekl. Když čas neřekl nebo jeho čas volný není, nabídni mu nejdřív dva volné časy.');
 });

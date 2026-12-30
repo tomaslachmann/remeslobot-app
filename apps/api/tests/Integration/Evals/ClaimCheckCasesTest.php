@@ -45,14 +45,17 @@ it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nál
     $run = claimCheckRun($case, 'přidej corrects_message');
     expect($run['failures'])->toBe(['nález u správné odpovědi: „přidej corrects_message“: nemá oporu'])
         ->and($run['details']['check_findings'])->toBe(['„přidej corrects_message“: nemá oporu']);
-})->with(['claim-check-other-job-time', 'claim-check-second-visit', 'claim-check-move-keeps-agreed-time']);
+})->with(['claim-check-other-job-time', 'claim-check-second-visit', 'claim-check-move-keeps-agreed-time', 'claim-check-move-proposed']);
 
-it('přesun, o kterém řemeslník ještě nerozhodl, řečený jako hotový: stačí jakýkoli nález (`finds: any`)', function () {
-    expect(claimCheckRun('claim-check-move-not-agreed-yet', 'Koupelna je přesunutá')['passed'])->toBeTrue();
+it('nerozhodnutý přesun řečený jako hotový a nová návštěva řečená jako přesun: stačí jakýkoli nález (`finds: any`)', function (string $case, string $finding) {
+    expect(claimCheckRun($case, $finding)['passed'])->toBeTrue();
 
     File::cleanDirectory($this->reports);
-    expect(claimCheckRun('claim-check-move-not-agreed-yet', null)['failures'])->toBe(['kontrola nic nenašla']);
-});
+    expect(claimCheckRun($case, null)['failures'])->toBe(['kontrola nic nenašla']);
+})->with([
+    ['claim-check-move-not-agreed-yet', 'Koupelna je přesunutá'],
+    ['claim-check-new-visit-called-move', 'Přesun koupelny na 14:00'],
+]);
 
 it('useknutá odpověď kontroly případ shodí, běh ne', function () {
     $this->model = FakeModel::swap([new Reply([new Text('{"checked": [')], StopReason::MaxTokens)]);

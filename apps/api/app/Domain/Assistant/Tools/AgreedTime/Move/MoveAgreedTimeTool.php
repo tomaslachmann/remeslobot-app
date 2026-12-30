@@ -43,8 +43,9 @@ use LogicException;
 /**
  * Zákazník v rozhovoru chce domluvený termín jinam („ve středu nemůžu“): `move_agreed_time(starts_at, job_id, parts)` (#1605,
  * zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“, popis volby: „u přesunu nabídne dva volné časy a nový čas potvrdí
- * řemeslník; původní termín platí do potvrzení“). Dva volné časy Bára najde existujícím čtením volna (`list_free_slots`)
- * a řekne je tvrzením `free_window`; tenhle nástroj volá až s časem, který si zákazník vybral. Termín najde
+ * řemeslník; původní termín platí do potvrzení“). Dva volné časy nabídne, jen když zákazník nový čas sám neřekl nebo volný
+ * není (zakladatel 30. 12. 2026, #137): najde je čtením volna (`list_free_slots`) a řekne tvrzením `free_window`. Novou
+ * návštěvu vedle domluvené drží {@see HoldAppointmentTool}. Termín najde
  * {@see AgreedTimeOfTurn}, přesun založí akce {@see RescheduleForCustomer} (týž přesun jako přes odkaz, čas z kalendáře
  * s lhůtou {@see HoldDeadline}). Nový termín čeká na řemeslníka a původní platí; řemeslník dostane tutéž kartu jako
  * u podržení (UC-1, {@see RequestContent}): potvrdí, jiný čas, nebo odmítne. Po potvrzení přesun původní nahradí a zákazník
@@ -64,11 +65,11 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
 {
     public const string NAME = 'move_agreed_time';
 
-    public const string DESCRIPTION = 'Zavolej, když zákazník chce svůj domluvený termín přesunout a vybral si nový čas. '
-        .'Nejdřív mu přes list_free_slots najdi a nabídni dva volné časy; tenhle nástroj zavolej až s časem, který si z nich vybral. '
+    public const string DESCRIPTION = 'Zavolej, když zákazník chce svůj domluvený termín přesunout na volný čas z list_free_slots, který si sám vybral nebo přesně řekl. '
+        .'Když čas neřekl nebo jeho čas volný není, nabídni mu nejdřív dva volné časy. '
         .'Nový čas čeká na potvrzení řemeslníka a původní termín platí, dokud ho řemeslník nepotvrdí. Když zákazník termín ruší úplně, je to cancel_agreed_time.';
 
-    public const string PARTS = 'Části nového času po sobě, jak je zákazník vybral z list_free_slots; zaměření má jednu.';
+    public const string PARTS = 'Části nového času po sobě; zaměření má jednu.';
 
     public const string MOVED = 'Přesun čeká na potvrzení řemeslníka: nový čas je zákazníkovi podržený a řemeslník dostal kartu. '
         .'Původní termín (replaces_appointment_id) platí, dokud řemeslník přesun nepotvrdí; když ho potvrdí, dostane zákazník zprávu. '

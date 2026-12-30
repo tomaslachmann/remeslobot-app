@@ -75,6 +75,9 @@ final readonly class HoldTexts
 
     private const string PICKED_JOB_REFUSED = ' Zakázku určil kód: job_id bylo null a zákazník má jedinou otevřenou zakázku (job_id, job_title), podržení patří k ní. Když zákazník chce jinou práci, založ ji přes create_enquiry se separate_job: true a termín podrž s jejím job_id.';
 
+    /** Podržení nikdy nic nepřesouvá, platí v každém stavu (#137). TODO(#746): měří `topic-changes-subject`. */
+    private const string NEW_VISIT = ' Vznikla nová samostatná návštěva a žádný dosavadní termín se nemění.';
+
     /** Zpráva řemeslníkovi, když nástroj k termínu založil novou poptávku (L5 z review #401). */
     private const array ENQUIRY_NOTICE = [' K termínu jsem založila novou poptávku.', ' K termínu jsem založil novou poptávku.'];
 
@@ -90,7 +93,8 @@ final readonly class HoldTexts
     {
         $state = self::state($hold);
         $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), self::TOLD[$told])
-            .(self::collides($hold) ? self::COLLISION_TEXT : '');
+            .(self::collides($hold) ? self::COLLISION_TEXT : '')
+            .self::NEW_VISIT;
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 

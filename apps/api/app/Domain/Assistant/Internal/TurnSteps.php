@@ -135,13 +135,15 @@ final readonly class TurnSteps
     }
 
     /**
-     * Co se v tahu doopravdy stalo u řemeslníka ({@see ToolOutcome::$reachedTradesman}), každé jednou.
+     * Volání nástrojů, která v tahu něco provedla (akci, nebo založila návrh); krok čtecího nástroje odkaz na nic takového nemá.
      *
-     * @return list<string>
+     * @return list<string> id volání
      */
-    public function reachedTradesman(): array
+    public function performedCalls(): array
     {
-        return array_values(array_unique(array_filter(array_map(fn (TurnStepRecord $step) => $step->reached_tradesman, $this->of(TurnStepKind::ToolResult)))));
+        $performed = array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => ! $step->is_error && ($step->action_invocation_id !== null || $step->proposal_id !== null));
+
+        return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->tool_call_id, $performed));
     }
 
     /**

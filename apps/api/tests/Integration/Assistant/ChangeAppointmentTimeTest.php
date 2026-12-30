@@ -123,14 +123,6 @@ it('čekající návštěva dostane nový čas na místě, i přes vlastní dosa
         ->and(Turns::handoffs($this->scene->company))->toBe([]);
 })->with(['jiná hodina' => '2026-11-11 10:00', 'o půl hodiny' => '2026-11-11 09:30'])->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('kontrola odpovědi dostane nový čas a že nic domluveného nenahrazuje', function () {
-    changeHeld($this);
-    changeTurn($this, changeInput('2026-11-11 10:00'));
-
-    $reached = array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls(app(FakeModel::class))[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN));
-    expect($reached[0]['content'])->toMatchArray(['parts' => [['starts_at' => '2026-11-11T10:00:00+01:00', 'ends_at' => '2026-11-11T11:00:00+01:00']], 'replaces_agreed_appointment' => null]);
-});
-
 it('nový čas je obsazený, předem i těsně před zápisem: zákazník o dosavadní čas nepřijde a řemeslník má dál jeho kartu', function (bool $meanwhile) {
     $id = changeHeld($this);
     $others = HoldTurns::otherProposals($this->scene);

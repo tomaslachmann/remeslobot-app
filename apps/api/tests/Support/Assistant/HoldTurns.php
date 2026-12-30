@@ -97,9 +97,9 @@ final class HoldTurns
     }
 
     /** Fakta z výstupu nástroje (jeho poslední řádek, JSON). @return array<string, mixed> */
-    public static function facts(ToolOutcome $output): array
+    public static function facts(ToolOutcome|string $output): array
     {
-        $lines = explode("\n", $output->text);
+        $lines = explode("\n", is_string($output) ? $output : $output->text);
 
         return json_decode((string) end($lines), true, flags: JSON_THROW_ON_ERROR);
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -216,6 +217,18 @@ final class ReplyTurns
         }
 
         return implode("\n", $parts);
+    }
+
+    /**
+     * Výsledky nástrojů, které první kontrola odpovědi dostala jako podklad, v pořadí tahu (#137).
+     *
+     * @return list<array{string, string}> jméno nástroje a text výsledku
+     */
+    public static function toolResults(FakeModel $model): array
+    {
+        $facts = array_filter(self::checkInput(self::checkCalls($model)[0])['facts'], fn (array $fact): bool => $fact['kind'] === ClaimCheck::TOOL_RESULT);
+
+        return array_values(array_map(fn (array $fact): array => [$fact['content']['tool'], $fact['content']['result']], $facts));
     }
 
     /**

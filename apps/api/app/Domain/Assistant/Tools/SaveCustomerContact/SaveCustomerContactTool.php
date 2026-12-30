@@ -52,7 +52,7 @@ use App\Support\Tenancy\CompanyContext;
  * změnilo (platný kontakt i s dosavadním, opravené jméno i s dosavadním, přání kanálu), se řemeslník dozví jednou
  * zprávou ({@see TurnNotice}, text {@see ContactChanges}), ať jde změnu vrátit.
  */
-final readonly class SaveCustomerContactTool implements CheckEvidence
+final readonly class SaveCustomerContactTool implements TurnTool
 {
     public const string NAME = 'save_customer_contact';
 
@@ -171,15 +171,6 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         // Chyba jen tehdy, když se neuložilo nic (bez kontaktu i jména běží jen přání): kontakt uložený vedle odmítnutého
         // kanálu výsledek nese v textu.
         return new ToolOutcome(implode(' ', $said), $saved === null && $wished?->ok() === false, $result?->invocationId, $proposalId);
-    }
-
-    /** Ze vstupu volání; z výsledku jen to, jestli kontakt platí hned ({@see self::OWN_SAVED}, {@see self::OWN_KNOWN}). */
-    public function checkEvidence(array $calls): array
-    {
-        $kinds = array_merge([], ...array_map(fn (array $pair) => array_keys(self::contacts($pair[0])), $calls));
-        $verified = array_filter($calls, fn (array $pair): bool => str_starts_with($pair[1]->content, self::OWN_SAVED) || str_starts_with($pair[1]->content, self::OWN_KNOWN)) !== [];
-
-        return $kinds === [] ? [] : [['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds)), 'verified' => $verified]]];
     }
 
     /**

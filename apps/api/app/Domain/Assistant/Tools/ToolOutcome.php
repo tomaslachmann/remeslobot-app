@@ -38,8 +38,6 @@ final class ToolOutcome
         public private(set) ?PendingNotice $pendingNotice = null,
         public private(set) ToolHandover $handover = new ToolHandover,
         public private(set) ToolCards $cards = new ToolCards,
-        /** Co se u řemeslníka stalo, bez slov zákazníka. */
-        public private(set) ?string $reachedTradesman = null,
     ) {
         $this->memory = new OutcomeMemory;
     }
@@ -60,18 +58,6 @@ final class ToolOutcome
     {
         $copy = clone $this;
         $copy->endsTurn = true;
-
-        return $copy;
-    }
-
-    /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
-    public function reached(string $event): self
-    {
-        if ($this->isError) {
-            return $this;
-        }
-        $copy = clone $this;
-        $copy->reachedTradesman = $event;
 
         return $copy;
     }

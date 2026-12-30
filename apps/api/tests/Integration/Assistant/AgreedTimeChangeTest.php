@@ -141,12 +141,6 @@ function agreedTimeOriginal(mixed $test, bool $outside = false): string
         : $scene->agreed($slot);
 }
 
-/** Podklad kontroly odpovědi o tom, co se v tahu stalo u řemeslníka. */
-function agreedTimeReached(): array
-{
-    return array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls(app(FakeModel::class))[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN));
-}
-
 /** Přesun ze čtvrtka v tahu; vrátí ID původního termínu, přesunu a karty řemeslníka. */
 function agreedTimeMovedInTurn(mixed $test, bool $outside = false, AssistantMode $mode = AssistantMode::Customer): array
 {
@@ -177,7 +171,7 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->end_reason])->toBe([AppointmentState::Released, EndReason::OriginalCancelled])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['notice', 'appointment', 'Zákazník zrušil domluvený termín.']])
         ->and(Turns::handoffs($this->scene->company))->toBe([])
-        ->and(agreedTimeReached())->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => CancelAgreedTimeTool::REACHED, 'parts' => [['starts_at' => AGREED_AT, 'ends_at' => '2026-11-11T10:00:00+01:00']]]]]);
+        ->and(ReplyTurns::toolResults(app(FakeModel::class)))->toBe([[CancelAgreedTimeTool::NAME, $result->text]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true])->with(['v aplikaci' => false, 'mimo aplikaci (#1598)' => true]);
 
 it('druhé „ruším to“ v dalším tahu: Bára se dozví, že termín už je zrušený, a nic nevznikne', function () {
@@ -275,11 +269,11 @@ it('„ve středu nemůžu“: Bára najde volné časy, vybraný čeká na řem
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $moved, 'replaces_appointment_id' => $original, 'state' => 'awaiting_tradesman'])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $moved, 'replaces_appointment_id' => $original, 'state' => 'awaiting_tradesman', 'parts' => AGREED_MOVED_TO])
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->replaces_appointment_id])->toBe([AppointmentState::AwaitingTradesman, $original])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['question', 'room', 'appointment_request'], ['notice', 'appointment', AGREED_NOTICE]])
-        ->and(agreedTimeReached()[0]['content'])->toMatchArray(['event' => CreateAppointmentTool::REACHED, 'awaiting' => 'tradesman_confirmation', 'parts' => AGREED_MOVED_TO]);
+        ->and(ReplyTurns::toolResults(app(FakeModel::class)))->toBe([[ChangeAppointmentTimeTool::NAME, $result->text]]);
 });
 
 it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, s povolením oblasti i bez něj', function (bool $granted, bool $outside) {

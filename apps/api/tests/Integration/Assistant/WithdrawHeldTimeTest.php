@@ -116,7 +116,6 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released'])
-        ->and($result->reachedTradesman)->toBe(WithdrawHeldTimeTool::REACHED)
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Released, EndReason::Withdrawn])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->find($card->id)->status))->toBe(ProposalStatus::Withdrawn)
         ->and(heldTimeShapes($new))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']])
@@ -124,9 +123,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($result->proposalId)->toBe($new[0]->id)
         ->and(Turns::handoffs($this->scene->company))->toBe([])
         ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.'])
-        // Kontrola odpovědi ví, který čas se uvolnil (review #1266, L2).
-        ->and(array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls(app(FakeModel::class))[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN)))
-        ->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => HELD_AT, 'ends_at' => '2026-11-11T10:00:00+01:00']]]]]);
+        ->and(ReplyTurns::toolResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, $result->text]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
 it('poptávka bez termínu: tah se staženým termínem jí kartu poptávky nezaloží, řemeslník dostane jen větu o termínu', function () {
@@ -376,7 +373,7 @@ it('jiná poptávka bez karty v tahu stažení kartu dostane: výjimka platí je
         ]);
 });
 
-it('dvě stažení v jednom tahu: kontrola odpovědi dostane čas posledního staženého termínu', function () {
+it('dvě stažení v jednom tahu: kontrola odpovědi dostane výsledek obou', function () {
     $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
     $second = heldTimeSecondJob($this->scene);
     $second->held($second->customer(), Appointments::slot('2026-11-12 09:00'));
@@ -390,6 +387,5 @@ it('dvě stažení v jednom tahu: kontrola odpovědi dostane čas posledního st
 
     Turns::run($this->scene->company, $this->room);
 
-    expect(array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN)))
-        ->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]]]);
+    expect(ReplyTurns::toolResults($model))->toBe([[WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw')->text], [WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw_thursday')->text]]);
 });

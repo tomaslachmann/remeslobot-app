@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\WithdrawHeldTime;
 
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
@@ -16,11 +17,9 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
-use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
@@ -51,7 +50,6 @@ use LogicException;
  * přes odkaz ({@see AppointmentReleased::noticeText()}): krok parťáka ve složce větu o změně od zákazníka nemá, takže
  * druhou nedá myšlení ani pojistka kódem (#231), a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Žádná otázka ani předání (#1181).
  * Kartu poptávky zakázce staženého termínu konec téhož tahu nezaloží ({@see TurnEnquiryCards}, {@see WithdrawnInTurn}).
- * Kontrola odpovědi dostane podklad {@see self::REACHED} s časem staženého termínu ({@see self::reachDetails()}).
  *
  * Obnovené volání vezme hotové stažení ({@see Actions::completed()}): kontrola před akcí by na uvolněný termín už
  * nenarazila. Jen režim zákazník (#707, `ToolModeSidesTest`); TODO(#1019) telefon.
@@ -59,12 +57,9 @@ use LogicException;
  * TODO(#746): eval sada neumí výchozí stav s termínem čekajícím na řemeslníka (`fixtures.appointments` zakládá jen
  * domluvené termíny); chybí případ „zákazník odvolá podržený termín“ i „zákazník jen váhá“. Texty: {@see WithdrawHeldTimeTexts}.
  */
-final readonly class WithdrawHeldTimeTool implements ReachDetails
+final readonly class WithdrawHeldTimeTool implements TurnTool
 {
     public const string NAME = 'withdraw_held_time';
-
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745): žádost zákazníka se stáhla a řemeslník o tom dostal větu. */
-    public const string REACHED = 'held_time_withdrawn';
 
     public function __construct(
         private Actions $actions,
@@ -107,12 +102,6 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
     public function modes(): array
     {
         return [AssistantMode::Customer];
-    }
-
-    /** Čas staženého termínu pro kontrolu odpovědi: den a hodina, které Bára zákazníkovi smí říct, že už nedrží. */
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
-    {
-        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -211,6 +200,6 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original);
 
-        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
+        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }
 }

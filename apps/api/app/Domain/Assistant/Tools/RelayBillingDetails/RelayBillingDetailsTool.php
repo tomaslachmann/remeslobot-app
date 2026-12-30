@@ -36,8 +36,7 @@ use App\Support\Tenancy\CompanyContext;
  * člověk je zákazník místnosti tahu, nikdy argument modelu: zákazník tak mění jen svoje údaje a cizí nevidí.
  *
  * Zákazník se o kartě ani o uložených údajích nic nedozví: výsledek pro model je u nové, nahrazené i už čekající karty
- * i u údajů, které už zapsané jsou, stejný, bez id karty (review #1939 S1 a L2), a nese událost u řemeslníka
- * ({@see REACHED}), o kterou kontrola odpovědi opře „předala jsem to“.
+ * i u údajů, které už zapsané jsou, stejný, bez id karty (review #1939 S1 a L2).
  * Nová karta nahradí čekající kartu téhož člověka v místnosti ({@see CommandCards}). Registr se ptá dřív, než
  * {@see CommandCards::raise()} otevře kontext firmy: na vnější službu se nečeká v transakci.
  *
@@ -46,9 +45,6 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class RelayBillingDetailsTool implements TurnTool
 {
     public const string NAME = 'relay_billing_details';
-
-    /** Událost u řemeslníka pro kontrolu odpovědi: dostal fakturační údaje od zákazníka ke schválení. */
-    public const string REACHED = 'billing_details_delivered';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string HANDED_OVER = 'Fakturační údaje má řemeslník ke schválení, zapíšou se až s jeho souhlasem. '
@@ -230,6 +226,6 @@ final readonly class RelayBillingDetailsTool implements TurnTool
             return $outcome->text === CommandCards::DECIDED_MEANWHILE ? ToolOutcome::error(self::DECIDED_MEANWHILE) : $outcome;
         }
 
-        return (new ToolOutcome(self::HANDED_OVER, actionInvocationId: $outcome->actionInvocationId, proposalId: $outcome->proposalId))->reached(self::REACHED);
+        return new ToolOutcome(self::HANDED_OVER, actionInvocationId: $outcome->actionInvocationId, proposalId: $outcome->proposalId);
     }
 }

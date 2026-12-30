@@ -40,9 +40,6 @@ final readonly class NoteFromCustomerTool implements TurnTool
 {
     public const string NAME = 'relay_customer_note';
 
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745); text poznámky je od zákazníka a oporou není. */
-    public const string REACHED = 'customer_note_delivered';
-
     public const int MAX_TEXT_LENGTH = RememberMemory::MAX_TEXT_LENGTH;
 
     private const string DESCRIPTION = 'Předá řemeslníkovi, co si podle zákazníka máš pamatovat '
@@ -104,6 +101,6 @@ final readonly class NoteFromCustomerTool implements TurnTool
             'text' => $call->input['text'] ?? null,
             // Běžná poznámka jen s výslovným `false`; cokoli jiného je o penězích.
             'about_money' => ($call->input['about_money'] ?? null) !== false,
-        ], self::NOTED)->reached(self::REACHED);
+        ], self::NOTED);
     }
 }

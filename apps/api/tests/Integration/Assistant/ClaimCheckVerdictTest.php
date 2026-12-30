@@ -376,7 +376,7 @@ dataset('oprávněná zamítnutí', [
             ReplyTurns::call('Poptávku jsem předala. Pak vám pan Hájek napíše k termínu.'),
         ],
         'Pak vám pan Hájek napíše k termínu',
-        fn (array $input) => expect(array_column($input['facts'], 'content'))->toContain(['event' => OpenEnquiryTool::REACHED]),
+        fn (array $input) => expect(array_column(array_column($input['facts'], 'content'), 'tool'))->toContain(OpenEnquiryTool::NAME),
     ],
 ]);
 

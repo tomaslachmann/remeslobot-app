@@ -100,7 +100,7 @@ final readonly class HoldTexts
 
         return self::withPickedJob($text, self::PICKED_JOB_HELD, $freeSlots, $timezone, $times, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
-            ...$times->sentParts($parts, $timezone),
+            'parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), $parts),
             'state' => $state,
             ...(is_string($expires) ? $times->moment('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
             'new_enquiry_job_id' => $enquiryJobId,

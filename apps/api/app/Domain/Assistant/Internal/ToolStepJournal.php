@@ -48,7 +48,6 @@ final readonly class ToolStepJournal
             // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, žádost o její podpis.
             'presented_proposal_ids' => $presented === [] ? null : $presented,
             'pending_question' => $outcome->cards->pendingQuestion,
-            'reached_tradesman' => $outcome->reachedTradesman,
             'recalled' => $recalled,
             // Text ne, jen ID: zůstanou s kostrou kroku a výmaz člověka podle nich najde tah (#1569).
             'record_ids' => $touched === null ? null : Jsonb::encode($touched),

@@ -25,11 +25,6 @@ final readonly class SpokenToolTimes implements ToolTimes
         return [...IsoTimeRange::toFieldsIn($during, $timezone), 'spoken' => SpokenTime::aloud($during->start, $timezone)];
     }
 
-    public function sentParts(array $parts, Timezone $timezone): array
-    {
-        return ['parts' => array_map(fn (TimeRange $part): array => $this->slot($part, $timezone), $parts)];
-    }
-
     public function moment(string $field, CarbonImmutable $at, Timezone $timezone): array
     {
         return [$field => IsoTimeRange::instantIn($at, $timezone), "spoken_{$field}" => SpokenTime::aloud($at, $timezone)];

@@ -445,12 +445,3 @@ it('v kontextu je fakt contact (jaké kontakty má, bez hodnot), ne samotný kon
     expect($before)->toMatch('/"recorded": \[\],\s*"unverified": \[\]/')->not->toContain('"vocative"')
         ->and($after)->toMatch('/"recorded": \[\],\s*"unverified": \[\s*"phone"\s*\]/')->not->toContain('+420777123456');
 });
-
-it('uložení kontaktu řemeslníkovi nic nedoručuje: krok tahu nemá událost pro kontrolu odpovědi', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = storefrontRoom($a);
-
-    contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456']);
-
-    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('tool_call_id', 'call_contact')->where('kind', 'tool_result')->value('reached_tradesman')))->toBeNull();
-});

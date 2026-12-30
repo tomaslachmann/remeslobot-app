@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\AgreedTime\Change;
 
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
@@ -23,10 +24,8 @@ use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
-use App\Domain\Assistant\Tools\CreateAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
-use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
@@ -55,8 +54,7 @@ use LogicException;
  * dá {@see HoldDeadline}. Řemeslník dostane tutéž kartu jako u nové návštěvy ({@see RequestContent}) s verzí termínu;
  * kartu k dřívějšímu času stáhne {@see StaleQuestions} a odpověď na ni skončí konfliktem verze (ADR 0006).
  *
- * Kontrola odpovědi dostane tentýž podklad jako po podržení ({@see CreateAppointmentTool::REACHED}, {@see HeldReachDetails}):
- * nový čas je zákazníkovi podržený a čeká na potvrzení řemeslníka. Že původní platí, řekne Bára tvrzením `appointment`.
+ * Že nový čas čeká na potvrzení a původní platí, dokládá kontrole odpovědi výsledek nástroje.
  * K přesunu domluvené návštěvy dostane řemeslník i jedinou větu ({@see self::NOTICE}) s časem původního termínu ve formátu
  * oznámení ({@see NoticedAppointments}), přes {@see TurnNotice} nad původním termínem pod klíčem volání: s povolením oblasti ji
  * „proveď a oznam“ vezme pod týmž klíčem a druhá nevznikne (review #1779, S1). Změna čekajícího času
@@ -66,7 +64,7 @@ use LogicException;
  * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
  * a zvýšit ho jde jen po živém volání (#104). Vstup ověří nástroj sám ({@see AgreedTimeOfTurn}, `IsoTimeRange`).
  */
-final readonly class ChangeAppointmentTimeTool implements ReachDetails
+final readonly class ChangeAppointmentTimeTool implements TurnTool
 {
     public const string NAME = 'change_appointment_time';
 
@@ -143,11 +141,6 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
         return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
-    {
-        return $event === CreateAppointmentTool::REACHED ? HeldReachDetails::of($turn, $results()) : [];
-    }
-
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $done = $this->actions->completed($run->actor(), RescheduleForCustomer::class, $run->idempotencyKey);
@@ -197,11 +190,12 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
             throw new LogicException('Změna času nevrátila termín.');
         }
         [$timezone, $original] = CompanyContext::run($run->turn->companyId, fn (): array => [Company::current()->timezone, Appointment::query()->findOrFail($id)->replaces_appointment_id]);
+        $times = $this->modes->toolTimesOf($run->turn->mode);
         $facts = json_encode([
             'appointment_id' => $id,
             'replaces_appointment_id' => $original,
             'state' => $result->data['state'] ?? null,
-            ...$this->modes->toolTimesOf($run->turn->mode)->sentParts(IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? [], $timezone),
+            'parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? []),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $text = ($original === null ? self::CHANGED : self::MOVED)."\n".$facts;
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $id, 'version' => $result->data['version'] ?? null];
@@ -221,7 +215,6 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
             $result->invocationId,
             $asked->proposalId,
             notice: new ToolNotice($notice),
-            reachedTradesman: $asked->isError ? null : CreateAppointmentTool::REACHED,
         );
     }
 

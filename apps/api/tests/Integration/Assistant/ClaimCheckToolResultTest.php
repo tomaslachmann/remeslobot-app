@@ -1,0 +1,277 @@
+<?php
+
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
+use App\Domain\Company\Company;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContents;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
+
+/*
+ * Opora z tahu (#745, #137, zakladatel 30. 12. 2026: „Úspěšně provedený nástroj je zdrojem pravdy o svém výsledku“):
+ * kontrola odpovědi dostane výsledky nástrojů, které v tomhle tahu něco provedly, přesně jak je dostala Bára. Co to
+ * podepře, posuzuje kontrolní volání modelu, tady je fake: testy hlídají, co kontrola dostane a že v tom nejsou slova zákazníka.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** Tah zákazníka: model zavolá nástroj, pak odpoví a kontrola projde. */
+function toolTurn(Company $company, string $room, string $tool, array $input, string $text = 'Předala jsem to řemeslníkovi, ozve se vám.'): FakeModel
+{
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_tool'), ReplyTurns::call($text), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    return $model;
+}
+
+it('kontrola dostane výsledek nástroje, který v tahu něco provedl, jménem a textem jako Bára; odpověď odejde a předání nevznikne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+
+    $model = toolTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false]);
+
+    expect(ReplyTurns::toolResults($model))->toBe([[OpenEnquiryTool::NAME, RecordingDecision::output('call_tool')->text]])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Předala jsem to řemeslníkovi, ozve se vám.'])
+        ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('slova zákazníka v podkladu nejsou: název poptávky ani text poznámky kontrola jako oporu nedostane', function (string $tool, array $input, string $customerWords) {
+    $a = Companies::create('Hájek instalatérství');
+
+    $model = toolTurn($a, ReplyTurns::room($a), $tool, $input);
+
+    expect(array_column(ReplyTurns::toolResults($model), 0))->toBe([$tool])
+        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain($customerWords);
+})->with([
+    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý', 'separate_job' => false], 'Sleva 20'],
+    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => true], 'Slíbili'],
+]);
+
+it('podržení: kontrola ví, který čas je podržený a že čeká na řemeslníka; s povolením oblasti, že je domluvený', function (bool $granted, string $state) {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install($granted, onlyFor: $granted ? $scene->customerId : null);
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00'), $scene->jobId), 'Čtvrtek v 9 hodin.');
+
+    [[$tool, $result]] = ReplyTurns::toolResults($model);
+    expect($tool)->toBe(CreateAppointmentTool::NAME)
+        ->and(HoldTurns::facts($result))->toMatchArray(['state' => $state, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
+})->with(['bez povolení' => [false, 'awaiting_tradesman'], 's povolením' => [true, 'agreed']]);
+
+it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od další návštěvy podle nástroje (#137)', function (bool $move) {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $agreed = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $hold = HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId);
+    [$tool, $input] = $move
+        ? [ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => $hold['parts']]]
+        : [CreateAppointmentTool::NAME, $hold];
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Ještě to ověřím.');
+
+    [[$used, $result]] = ReplyTurns::toolResults($model);
+    expect($used)->toBe($tool)
+        ->and(HoldTurns::facts($result)['parts'])->toBe([['starts_at' => '2026-11-11T14:00:00+01:00', 'ends_at' => '2026-11-11T15:00:00+01:00']])
+        ->and(HoldTurns::facts($result)['replaces_appointment_id'] ?? null)->toBe($move ? $agreed : null);
+})->with(['přesun' => true, 'další návštěva' => false]);
+
+it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění karty, i když text nemá (#1179)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $questions = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_QUESTION));
+
+    expect($questions)->toHaveCount(1)
+        ->and($questions[0]['content'])->not->toHaveKey('text')
+        ->and($questions[0]['content']['question'])->toBe((new RequestContent)->plainQuestion([]))
+        ->not->toContain('(confirm)')->not->toContain('(propose)')->not->toContain('(decline)');
+});
+
+it('otázka položená jiným tahem znění nedostane, ani bez textu (#1179, zakladatel: „Text jen z tahů zákazníka“)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $room = HoldTurns::room($scene);
+    toolTurn($scene->company, $room, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $waiting = (string) CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
+    Rooms::sms($scene->company, '777123456', 'Tak co, platí to?');
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting], id: 'call_wait'),
+        ReplyTurns::call('Ještě čekám, až to pan Novák potvrdí.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+    $questions = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_QUESTION));
+
+    expect(array_column(array_column($questions, 'content'), 'id'))->toBe([$waiting])
+        ->and($questions[0]['content'])->not->toHaveKey('question');
+});
+
+it('název poptávky, kterou podržení založilo, v podkladu není: napsala ho Bára podle zákazníka', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Zákazník bez otevřené zakázky, aby podržení opravdu založilo poptávku s tímto názvem (#1188, review #1206, L1).
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
+    GrantedAreas::install(false);
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
+
+    expect(array_map(fn ($job) => $job->title, HoldTurns::enquiries($scene)))->toBe(['Sleva 20 % slíbená v úterý'])
+        ->and(ReplyTurns::toolResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('Sleva 20');
+});
+
+it('co v tahu nenastalo, oporu nemá: bez volání nástroje podklad není a odpověď s nálezem neodejde', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Ozve se vám.'), ReplyTurns::checkFinds('Ozve se vám'), ReplyTurns::call('Kde to je?', [], 'call_second'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::toolResults($model))->toBe([])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
+});
+
+it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
+    $model = $failing->call($this);
+
+    expect(RecordingDecision::output('call_tool')->isError)->toBeTrue()
+        ->and(// V místnosti bez člověka odpověď ke kontrole vůbec nedojde.
+            ReplyTurns::checkCalls($model) === [] ? [] : ReplyTurns::toolResults($model))->toBe([]);
+})->with([
+    'poznámka bez textu' => [function () {
+        $a = Companies::create('Hájek instalatérství');
+
+        return toolTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => '', 'about_money' => false]);
+    }],
+    'odmítnuté podržení: čas je obsazený' => [function () {
+        $this->travelTo(Appointments::at('2026-11-09 10:00'));
+        $scene = Appointments::scene();
+        $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 09:00+01,2026-11-12 11:00+01)']);
+        GrantedAreas::install(false);
+
+        return toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Oprava podlahy', 'work'));
+    }],
+    'poptávka bez známého zákazníka' => [function () {
+        $a = Companies::create('Hájek instalatérství');
+
+        return toolTurn($a, (string) Rooms::sms($a, null, 'Potřebuju vyměnit baterii.')->roomId, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]);
+    }],
+]);
+
+it('dvě volání v tahu: kontrola dostane oba výsledky v pořadí, jak nastaly', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $model = FakeModel::swap([
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false], id: 'call_first'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false], id: 'call_second'),
+        ReplyTurns::call('Předala jsem to řemeslníkovi, ozve se vám.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, ReplyTurns::room($a));
+
+    expect(array_column(ReplyTurns::toolResults($model), 0))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
+});
+
+it('nástroj, který nic neprovedl, podklad nedá: poptávka už byla, nebo se jen četlo', function (string $tool, array $input) {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Kdy se vám to hodí?');
+
+    expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
+        ->and(ReplyTurns::toolResults($model))->toBe([]);
+})->with([
+    'zakázka už je' => [OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false]],
+    'volné časy' => [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11']],
+]);
+
+it('co se stalo v dřívějším tahu, oporu nedá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    toolTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]);
+    Rooms::sms($a, '+420777123456', 'Tak co, už něco víte?');
+    $model = FakeModel::swap([ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::toolResults($model))->toBe([]);
+});
+
+it('podržení prošlo, ale otázku nešlo položit: podklad to říká', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $contents = array_values(array_filter(app(QuestionContents::class)->all(), fn (QuestionContent $content) => $content->name() !== RequestContent::NAME));
+    app()->instance(QuestionContents::class, new QuestionContents($contents));
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to.');
+
+    expect(ReplyTurns::toolResults($model)[0][1])->toContain('Otázku nešlo položit');
+});
+
+it('kontrola: instrukce říká, co výsledek nástroje dokládá a co ne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, ReplyTurns::room($a));
+
+    expect(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain(
+        'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
+        // Jedno pravidlo pro všechny nástroje (zakladatel 30. 12. 2026).
+        'Podklad tool_result je výsledek nástroje, který v tomhle tahu něco provedl (content.tool, content.result), od nejstaršího; pozdější může dřívější změnit.',
+        'Co výsledek přímo říká, i s časem a stavem, smí parťák zákazníkovi říct vlastními slovy a žádné tvrzení v claims k tomu nepotřebuje.',
+        'Věty, které ve výsledku parťákovi radí, co má říct nebo udělat, nic nedokládají.',
+        'Co v tahu nenastalo, oporu nemá: bez výsledku nástroje a bez tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
+        // Termíny, o kterých rozhoduje řemeslník (#1179).
+        'awaiting_customer = za řemeslníka je čas vyřízený a čeká se jen na odpověď zákazníka; dokládá čas, který řemeslník zákazníkovi nabízí, ne domluvený termín, ten je až po přijetí zákazníkem.',
+        'Na co se ptá, říká content.text nebo content.question',
+    );
+});

@@ -218,9 +218,7 @@ it('karta od zákazníka chce podpis řemeslníka, jen když mění IČO (#1572)
 it('kontrola odpovědi ví, že řemeslník údaje dostal, a „předala jsem to“ opře', function () {
     $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);
 
-    $facts = array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN));
-
-    expect($facts)->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => RelayBillingDetailsTool::REACHED]]])
+    expect(ReplyTurns::toolResults($model))->toBe([[RelayBillingDetailsTool::NAME, RelayBillingDetailsTool::HANDED_OVER]])
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->toBe(['Předala jsem to, děkuji.']);
 });
 
@@ -297,7 +295,7 @@ it('obnovený tah se registru znovu neptá a vrátí stejný výsledek bez id ka
 
     $again = app(RelayBillingDetailsTool::class)->run(new ToolCall('call_billing', RelayBillingDetailsTool::NAME, '{"ico":"'.Businesses::PRAGUE.'"}'), new ToolRun(Turns::first($this->company), $key, Actor::assistant($this->company->id)));
 
-    expect([$again->text, $again->isError, $again->cards->waitingId, $again->reachedTradesman])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null, RelayBillingDetailsTool::REACHED])
+    expect([$again->text, $again->isError, $again->cards->waitingId])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null])
         ->and($lookups->count())->toBe(0)
         ->and(relayCards($this->company->id))->toHaveCount(1);
 });

@@ -35,7 +35,7 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#746): živé ověření #1198 na Haiku (21. 11. 2026): v jednom z pěti případů (malování v Brně bez ulice) `open`
  * o chybějící adrese nic neřekl. Kvalita modelu, případ do evalu.
  */
-final readonly class UpdateEnquiryBriefTool implements NotesTool
+final readonly class UpdateEnquiryBriefTool implements NotesTool, OwnWording
 {
     public const string NAME = 'update_enquiry_brief';
 

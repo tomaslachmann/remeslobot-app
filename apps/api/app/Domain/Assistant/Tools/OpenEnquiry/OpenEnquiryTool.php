@@ -38,15 +38,11 @@ use App\Domain\Push\SendPush;
  * a model dostane v chybě, ať věc předá řemeslníkovi.
  * Kartu poptávky dostane telefon jako oznámení z worker jobu push ({@see SendPush}, #245).
  *
- * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl. Znění
- * `enquiry_opened` v `CustomerReplyCheck` („dostal zprávu o nové poptávce“) se přepíše na kartu poptávky spolu s evaly kontroly.
+ * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl.
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry
 {
     public const string NAME = 'create_enquiry';
-
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
-    public const string REACHED = 'enquiry_opened';
 
     public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou kartu poptávky nedostane. '
         .'Jen když zákazník chce jinou práci, zavolej create_enquiry znovu se separate_job: true.';
@@ -120,7 +116,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
             return ToolOutcome::fromAction($opened, "Poptávku nešlo založit: {$opened->reason}");
         }
 
-        return (new ToolOutcome(self::created($jobId), false, $opened->invocationId))->reached(self::REACHED);
+        return new ToolOutcome(self::created($jobId), false, $opened->invocationId);
     }
 
     /**

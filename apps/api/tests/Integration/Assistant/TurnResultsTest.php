@@ -49,7 +49,6 @@ it('vrátí výsledky příkazů úspěšných volání nástroje v tahu; chybn�
     expect(RecordingDecision::output('call_invalid')->isError)->toBeTrue()
         ->and(RecordingDecision::output('call_hold')->isError)->toBeFalse()
         ->and(array_map(fn (Result $result) => $result->data['appointment_id'] ?? null, $results->of($turn, CreateAppointmentTool::NAME)))->toBe([$appointment->id])
-        ->and($results->of($turn, CreateAppointmentTool::NAME, app(TurnJournal::class)->steps($turn)))->toEqual($results->of($turn, CreateAppointmentTool::NAME))
         ->and($results->of($turn, OpenEnquiryTool::NAME))->toBe([]);
 });
 

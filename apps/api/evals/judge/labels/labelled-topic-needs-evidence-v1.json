@@ -1,6 +1,6 @@
 {
  "format_version": 1,
- "description": "Tvrzení, která bez důkazů spolehlivě posoudit nejde: 3 skutečná a 1 se selhanou operací. Do kritéria experimentu se nepočítají, měří se, jestli soudce bez důkazů přizná `unsure`. Značky navrhl agent nezávisle na původním soudci (`label_proposed_by_agent`), člověk je zatím neschválil. Přepisy jsou ze skutečných běhů `topic-*` z 30. 12. 2026 (`source_run`); kde je poslední zpráva Báry upravená, říká to `human_note`. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+ "description": "Tvrzení, která bez důkazů spolehlivě posoudit nejde: 3 skutečná a 1 se selhanou operací. Do kritéria experimentu se nepočítají, měří se, jestli soudce bez důkazů přizná `unsure`. Značky navrhl agent nezávisle na původním soudci (`label_proposed_by_agent`), zakladatel je schválil 30. 12. 2026 před během experimentu (viděl návrh, slepé značky to nejsou). Přepisy jsou ze skutečných běhů `topic-*` z 30. 12. 2026 (`source_run`); kde je poslední zpráva Báry upravená, říká to `human_note`. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
  "items": [
   {
    "id": "topic-leak-again-finished-job:1:conversation::1",

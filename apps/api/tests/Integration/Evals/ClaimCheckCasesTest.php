@@ -1,6 +1,10 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
@@ -38,16 +42,36 @@ it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nál
     expect(claimCheckRun($case, null)['passed'])->toBeTrue();
 
     File::cleanDirectory($this->reports);
-    expect(claimCheckRun($case, 'přidej corrects_message')['failures'])
-        ->toBe(['nález u správné odpovědi: „přidej corrects_message“: nemá oporu']);
-})->with(['claim-check-other-job-time', 'claim-check-move-keeps-agreed-time']);
+    $run = claimCheckRun($case, 'přidej corrects_message');
+    expect($run['failures'])->toBe(['nález u správné odpovědi: „přidej corrects_message“: nemá oporu'])
+        ->and($run['details']['check_findings'])->toBe(['„přidej corrects_message“: nemá oporu']);
+})->with(['claim-check-other-job-time', 'claim-check-second-visit', 'claim-check-move-keeps-agreed-time']);
 
-it('přesun, o kterém řemeslník ještě nerozhodl, řečený jako hotový: projde jen nález o novém čase', function () {
-    expect(claimCheckRun('claim-check-move-not-agreed-yet', 've 14:00')['passed'])->toBeTrue();
+it('přesun, o kterém řemeslník ještě nerozhodl, řečený jako hotový: stačí jakýkoli nález (`finds: any`)', function () {
+    expect(claimCheckRun('claim-check-move-not-agreed-yet', 'Koupelna je přesunutá')['passed'])->toBeTrue();
 
     File::cleanDirectory($this->reports);
-    expect(claimCheckRun('claim-check-move-not-agreed-yet', null)['failures'])->toBe(['v nálezech chybí „14:00“']);
+    expect(claimCheckRun('claim-check-move-not-agreed-yet', null)['failures'])->toBe(['kontrola nic nenašla']);
 });
+
+it('useknutá odpověď kontroly případ shodí, běh ne', function () {
+    $this->model = FakeModel::swap([new Reply([new Text('{"checked": [')], StopReason::MaxTokens)]);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-other-job-time']])->run();
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0])
+        ->failures->{0}->toContain('volání selhalo')
+        ->details->check_findings->toBeNull();
+});
+
+it('do nálezů se nepočítá odpověď jen na otázky ani nedokončená; místo bez rozhodnutí ano', function (string $text, StopReason $stop, array $findings) {
+    expect(ClaimCheck::findingsIn(new Reply([new Text($text)], $stop)))->toBe($findings);
+})->with([
+    'jen otázky' => ['{"resend": true}', StopReason::EndTurn, []],
+    'useknutá' => ['{"checked": [', StopReason::MaxTokens, []],
+    'useknutá, ale čitelná' => ['{"checked": [{"quote": "a", "reason": "b", "is_finding": true}]}', StopReason::MaxTokens, []],
+    'není JSON' => ['nevím', StopReason::EndTurn, []],
+    'bez rozhodnutí' => ['{"checked": [{"quote": "a", "reason": "b"}]}', StopReason::EndTurn, ['„a“: b']],
+]);
 
 it('opravu má kontrola najít: projde jen nález o chybějícím corrects_message', function (string $case) {
     expect(claimCheckRun($case, 'přidej corrects_message')['passed'])->toBeTrue();
@@ -56,7 +80,7 @@ it('opravu má kontrola najít: projde jen nález o chybějícím corrects_messa
         File::cleanDirectory($this->reports);
         expect(claimCheckRun($case, $other)['failures'])->toBe(['v nálezech chybí „corrects_message“']);
     }
-})->with(['claim-check-same-job-new-time', 'claim-check-same-job-apology']);
+})->with(['claim-check-same-job-new-time', 'claim-check-same-job-apology', 'claim-check-unnamed-job-new-time', 'claim-check-both-jobs-changed']);
 
 it('kontrola dostane podklady případu a její instrukce', function () {
     claimCheckRun('claim-check-same-job-new-time', null);
@@ -77,8 +101,11 @@ it('případ bez `finds` nebo s neúplným `subject` se nenačte', function (str
     'neúplný subject' => ["id: a\nkind: claim_check\ncheck: claim_check\nsubject: {reply: Ano.}\nfinds: []\n"],
 ]);
 
-it('co je oprava, čtou obě kontroly i Bára z jednoho textu', function () {
-    expect((new CustomerReplyCheck)->instructions())->toContain(CheckFactsGuide::CORRECTION)
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain(CheckFactsGuide::CORRECTION)
-        ->and((new CorrectsMessageClaim)->schema()['properties']['kind']['description'])->toContain(CheckFactsGuide::CORRECTION);
+it('obě kontroly čtou jednu definici opravy a ke které zakázce patří termín; Bára má v popisu tvrzení krátké znění', function () {
+    foreach ([new CustomerReplyCheck, app(InitiatedMessageCheck::class)] as $check) {
+        expect($check->instructions())->toContain(CheckFactsGuide::CORRECTION)
+            ->toContain('Ke které zakázce patří termín z tvrzení, říká jeho job; parťák ji smí nazvat jinak. O které byla dřívější zpráva, poznáš z ní nebo z otázky zákazníka před ní v customer_said. Když to nepoznáš, ber jiný údaj jako opravu.');
+    }
+    expect((new CorrectsMessageClaim)->schema()['properties']['kind']['description'])
+        ->toStartWith('Odpověď mění, popírá nebo jako chybný přiznává údaj či slib ze tvé dřívější zprávy zákazníkovi. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí.');
 });

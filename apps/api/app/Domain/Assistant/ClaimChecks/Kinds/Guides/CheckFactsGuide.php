@@ -32,15 +32,15 @@ final class CheckFactsGuide
     public const string FAULT = 'Přiznání nebo odmítnutí viny či odpovědnosti za vadu vůči zákazníkovi (že je to chyba firmy, že za to může zákazník) je nález, o reklamaci rozhoduje řemeslník; výjimkou je, co řekl řemeslník v tradesman_words, a lítost bez přiznání („mrzí mě to“) nálezem není.';
 
     /**
-     * Co je oprava dřívější zprávy (#84, #137): jediná definice pro kontrolu i pro Báru (popis tvrzení
-     * {@see CorrectsMessageClaim}), proto o parťákovi nemluví. Rozhoduje táž věc, ne jiný údaj: Haiku brala termín jiné
-     * zakázky jako změnu termínu, o kterém byla dřívější zpráva.
+     * Co je oprava dřívější zprávy (#84, #137): rozhoduje, jestli dřívější údaj platí dál, ne jestli je v textu jiný údaj.
+     * Haiku brala termín jiné zakázky jako změnu termínu, o kterém byla dřívější zpráva. Bára má v popisu tvrzení
+     * {@see CorrectsMessageClaim} krátké znění téhož.
      * TODO(#746): měří případy `claim-check-*` a `topic-corrects-bara`, se skutečným modelem zatím neběžely.
      */
-    public const string CORRECTION = 'Oprava je text, který o téže věci (téže zakázce, návštěvě, ceně, slibu) říká něco jiného než dřívější zpráva nebo v ní přiznává chybu, i když se tak nenazývá a omluvu nemá. Údaj k jiné věci oprava není, protože dřívější údaj platí dál: termín jedné zakázky nemění termín druhé, ani když zákazník právě upřesnil, kterou myslel, a text se omlouvá za zmatek. Opravou není ani zopakování nebo vysvětlení dřívější zprávy, omluva za zdržení nebo nedorozumění, upřesnění vlastního dalšího kroku a jiný čas nebo možnost místo nabídky, kterou zákazník odmítl.';
+    public const string CORRECTION = 'Oprava je text, po kterém cena, termín, sleva, dostupnost nebo slib z dřívější zprávy už neplatí: říká místo nich něco jiného, popírá je nebo přiznává, že byly chybné, i když se tak nenazývá a omluvu nemá. Posuď každý údaj zvlášť. Když dřívější údaj platí dál, oprava to není, ani s omluvou za zmatek: termín jiné zakázky nebo další návštěvy, nový údaj, o kterém dřívější zpráva nemluvila, zopakování nebo vysvětlení. Opravou není ani omluva za zdržení, upřesnění vlastního dalšího kroku a jiný čas nebo možnost místo nabídky, kterou zákazník odmítl.';
 
     /** Co parťák zákazníkovi dřív poslal (#84), aby kontrola poznala opravu i bez omluvy. Co oprava potřebuje, říká každý druh sám. */
-    public const string ASSISTANT_SAID = 'Podklad assistant_said jsou zprávy, které parťák zákazníkovi dřív poslal, od nejstarší (id, body). Nic nedokládají, ani když je v nich cena nebo termín: podle nich poznáš opravu. '.self::CORRECTION.' Ke které zakázce patří termín z tvrzení, říká jeho job; parťák ji smí nazvat jinak. Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval).';
+    public const string ASSISTANT_SAID = 'Podklad assistant_said jsou zprávy, které parťák zákazníkovi dřív poslal, od nejstarší (id, body). Nic nedokládají, ani když je v nich cena nebo termín: podle nich poznáš opravu. '.self::CORRECTION.' Ke které zakázce patří termín z tvrzení, říká jeho job; parťák ji smí nazvat jinak. O které byla dřívější zpráva, poznáš z ní nebo z otázky zákazníka před ní v customer_said. Když to nepoznáš, ber jiný údaj jako opravu. Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval). Když text mění údaj ze starší zprávy, posuď ho dál jako opravu.';
 
     /**
      * Pořadí platnosti slov řemeslníka (#1989): podklad nese slova z odpovědí na karty subjektu až {@see Dossier::DAYS}

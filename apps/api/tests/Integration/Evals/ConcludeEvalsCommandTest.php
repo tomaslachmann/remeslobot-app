@@ -413,6 +413,7 @@ it('starší report bez tokenů cache jde uzavřít; vstupní tokeny neznáme, o
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(0);
 
-    expect(concludedReport($this->dir)['cases'][0]['measurements'])->toMatchArray(['check_findings' => null, 'tokens_in' => null, 'tokens_out' => 1, 'metrics' => []])
+    expect(concludedReport($this->dir)['cases'][0]['measurements'])->toMatchArray(['tokens_out' => 1, 'metrics' => []])
+        ->and(array_intersect_key(concludedReport($this->dir)['cases'][0]['measurements'], ['check_findings' => 0, 'tokens_in' => 0]))->toBe(['check_findings' => null, 'tokens_in' => null])
         ->and(File::get($this->markdown))->toContain('| – | 1 | 0,0 | – |');
 });

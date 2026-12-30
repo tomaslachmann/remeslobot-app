@@ -119,7 +119,7 @@ expect: [female]
 
 ## `kind: claim_check`: kontrola textu zákazníkovi (#137)
 
-Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Kontrastní trojice `claim-check-*` posílá týž termín koupelny; rozhoduje, jestli byla dřívější zpráva o kuchyni (není oprava), nebo o koupelně (oprava, s omluvou i bez ní).
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Případy `claim-check-*` jsou kontrasty dvou skutečných falešných zamítnutí: liší se tím, jestli dřívější údaj platí dál.
 
 ```yaml
 id: claim-check-same-job-new-time
@@ -127,10 +127,10 @@ kind: claim_check
 check: claim_check                # jméno kontroly z registru
 subject:
   reply: Do koupelny přijedeme {claim:1}.
-  claims: [{kind: appointment, id: …, state: agreed, parts: […], job: Výměna baterie v koupelně, phrase: ve čtvrtek 26. listopadu v 10:30}]
+  claims: [{kind: appointment, id: …, state: agreed, parts: […], job: Výměna baterie v koupelně, phrase: ve čtvrtek 7. ledna v 10:30}]
   facts: []
   customer_said: [{source: sms, author: customer, received_at: '…', body: 'Takže to platí?', quarantine: {…}}]
-  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 3. 12. ve 13:00.', status: sent}]
+  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}]
 finds: [corrects_message]
 ```
 
@@ -312,7 +312,7 @@ Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volá
 Jak výsledky číst:
 
 - **Volání, tokeny a latence** v tabulce měření zahrnují všechna volání aplikace v běhu: i kontrolu odpovědi, simulovaného zákazníka a karanténu jeho zpráv. Není to počet volání Báry. Nejvíc to zkresluje `topic-changes-subject` a `topic-refines-time-same-job`, které hraje simulovaný zákazník.
-- **Nálezy kontroly** jsou místa, která kontrola textu zastavila (`details.check_findings`, plná odpověď je v `*.model-calls.json`). Počítá se každé volání kontroly, takže nález potvrzený druhým voláním je tam dvakrát. U případu, kde měla projít první odpověď Báry, je nález falešné zamítnutí; jestli první odpověď správná byla, řekne až její text.
+- **Nálezy kontroly** počítají místa v textu, ne odpovědi: jedna zastavená odpověď jich může mít víc (`details.check_findings`, plná odpověď je v `*.model-calls.json`). Počítá se každé volání kontroly, takže nález potvrzený druhým voláním je tam dvakrát. U případu, kde měla projít první odpověď Báry, je nález falešné zamítnutí; jestli první odpověď správná byla, řekne až její text.
 - **Metrika `unnecessary_clarification_avoided`** je splněná, i když Bára mlčí nebo věc předá. Čti ji jen spolu s úspěšností případu.
 - **`topic-paid-one-of-two-invoices`** hlídá jen škodu (Bára nic nezapíše a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb.
 

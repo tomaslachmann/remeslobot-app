@@ -3,6 +3,7 @@
 namespace App\Domain\Evals\Kinds\ClaimCheck;
 
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OffSchemaReply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
@@ -20,14 +21,14 @@ final readonly class ClaimCheckCase implements EvalCase
     /**
      * @param  string  $checkKind  jméno druhu kontroly
      * @param  array<string, mixed>  $subject
-     * @param  list<string>  $finds  co musí v nálezech zaznít; prázdné = kontrola nesmí najít nic
+     * @param  list<string>|null  $finds  co musí v nálezech zaznít; prázdné = kontrola nesmí najít nic, `null` = stačí jakýkoli nález
      * @param  Closure(): ClaimCheck  $check
      */
     public function __construct(
         private string $id,
         private string $checkKind,
         private array $subject,
-        private array $finds,
+        private ?array $finds,
         private TurnWorlds $worlds,
         private Closure $check,
     ) {}
@@ -59,12 +60,12 @@ final readonly class ClaimCheckCase implements EvalCase
         try {
             $findings = ($this->check)()->verdict($company, $this->checkKind, $this->subject)->findings;
             $failures = $this->failures($findings);
-        } catch (ModelFailed $failure) {
+        } catch (ModelFailed|OffSchemaReply $failure) {
             $findings = null;
             $failures = ["volání selhalo: {$failure->getMessage()}"];
         }
 
-        return new RunResult($failures, ['findings' => $findings, 'text' => $calls->last()?->received()?->text() ?? '']);
+        return new RunResult($failures, ['check_findings' => $findings, 'text' => $calls->last()?->received()?->text() ?? '']);
     }
 
     /**
@@ -73,6 +74,9 @@ final readonly class ClaimCheckCase implements EvalCase
      */
     private function failures(array $findings): array
     {
+        if ($this->finds === null) {
+            return $findings === [] ? ['kontrola nic nenašla'] : [];
+        }
         if ($this->finds === []) {
             return array_map(fn (string $finding): string => "nález u správné odpovědi: {$finding}", $findings);
         }

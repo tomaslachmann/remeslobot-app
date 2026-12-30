@@ -17,6 +17,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Support\Tenancy\CompanyContext;
+use UnexpectedValueException;
 
 /**
  * Kontrolní volání modelu (návrh §2.2): volný text ověřit kódem nejde, proto model posoudí, jestli
@@ -129,13 +130,20 @@ final readonly class ClaimCheck
     }
 
     /**
-     * Nálezy z hotové odpovědi kontroly, pro měření evalů (#137).
+     * Nálezy z hotové odpovědi kontroly, pro měření evalů (#137). Odpověď bez posouzených míst ({@see answersOnly()})
+     * a nedokončená nebo nečitelná odpověď nález nenesou: měření nesmí shodit běh, na text se tu nerozhoduje.
      *
      * @return list<string>
      */
     public static function findingsIn(Reply $answer): array
     {
-        return self::read($answer->outputObject(), [])->findings;
+        try {
+            $output = $answer->stopReason === StopReason::EndTurn ? $answer->outputObject() : [];
+        } catch (UnexpectedValueException) {
+            return [];
+        }
+
+        return array_key_exists('checked', $output) ? self::read($output, [])->findings : [];
     }
 
     /**

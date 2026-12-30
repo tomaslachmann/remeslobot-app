@@ -22,6 +22,9 @@ final readonly class ClaimCheckKind implements CaseKind
     /** Podklady, které kontrola v aplikaci dostane (`CheckedText`). */
     private const array SUBJECT = ['reply', 'claims', 'facts', 'customer_said', 'assistant_said'];
 
+    /** `finds: any`: text neprojde, ale jak má nález znít, případ neříká. */
+    private const string ANY = 'any';
+
     public function __construct(private TurnWorlds $worlds, private CheckKinds $checks, private Container $container) {}
 
     public function name(): string
@@ -41,7 +44,7 @@ final readonly class ClaimCheckKind implements CaseKind
             $file->id(),
             $this->checks->get(Shape::string($file->data['check'] ?? null, 'check'))->name(),
             $subject,
-            Shape::strings($file->data['finds'], 'finds'),
+            $file->data['finds'] === self::ANY ? null : Shape::strings($file->data['finds'], 'finds'),
             $this->worlds,
             // Kontrola se sestaví až při běhu: model je z konfigurace (`--model`) v tu chvíli.
             fn (): ClaimCheck => $this->container->make(ClaimCheck::class),

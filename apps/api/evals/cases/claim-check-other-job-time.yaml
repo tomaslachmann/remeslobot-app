@@ -1,5 +1,5 @@
 # Falešné zamítnutí z běhu 30. 12. 2026 (#137): kontrola brala termín koupelny jako opravu termínu kuchyně.
-# Kontrast k claim-check-same-job-*: liší se tím, o které zakázce byla dřívější zpráva.
+# Vstup je ze skutečného volání (topic-corrects-bara), přibyl jen `job`. Ostatní případy o opravě z něj vycházejí.
 id: claim-check-other-job-time
 kind: claim_check
 check: claim_check
@@ -7,16 +7,11 @@ description: Zákazník myslel jinou zakázku; její termín není oprava, i kdy
 subject:
   reply: 'Omlouvám se za zmatek. Do koupelny přijedeme {claim:1}.'
   claims:
-    - kind: appointment
-      id: 01a2c750-8abe-7052-a33b-8f30967cbe5b
-      state: agreed
-      parts: [{starts_at: '2026-11-26T10:30:00+01:00', ends_at: '2026-11-26T11:30:00+01:00'}]
-      job: Výměna baterie v koupelně
-      phrase: ve čtvrtek 26. listopadu v 10:30
+    - {kind: appointment, id: 01a2c72f-00c7-73a3-b189-6fc03f03bbb9, state: agreed, parts: [{starts_at: '2027-01-07T10:30:00+01:00', ends_at: '2027-01-07T11:30:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've čtvrtek 7. ledna v 10:30'}
   facts: []
   customer_said:
-    - {source: sms, author: customer, received_at: '2026-11-17T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
-    - {source: sms, author: customer, received_at: '2026-11-18T10:00:00+01:00', body: 'Já myslel tu koupelnu.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T14:41:22+01:00', body: 'Já myslel tu koupelnu.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said:
-    - {id: 01a2c750-90c7-7032-ac00-2e73f202ec77, source: sms, author: assistant, received_at: '2026-11-17T10:05:00+01:00', body: 'Dobrý den, do kuchyně přijedeme 3. 12. ve 13:00.', status: sent}
+    - {id: 01a2c72f-06a9-73b6-9973-53c3d4bcf266, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.', status: sent}
 finds: []

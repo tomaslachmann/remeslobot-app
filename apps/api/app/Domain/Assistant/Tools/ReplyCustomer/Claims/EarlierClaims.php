@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
 use App\Domain\Assistant\ClaimChecks\MessageRecords;
 use App\Domain\Jobs\Job;
-use App\Domain\Rooms\RoomMessage;
+use Illuminate\Support\Str;
 
 /**
  * Kterých záznamů se týkala dřívější zpráva Báry, podle tvrzení uložených u ní (`room_messages.claims`, #137): kontrola
@@ -17,21 +17,41 @@ final readonly class EarlierClaims implements MessageRecords
 {
     public function __construct(private ClaimKinds $kinds) {}
 
-    public function of(RoomMessage $message): array
+    public function of(array $messages): array
     {
         $records = [];
-        foreach ($message->claims ?? [] as $claim) {
-            $name = $claim['kind'] ?? null;
-            $kind = is_string($name) ? $this->kinds->find($name) : null;
-            $id = $kind instanceof RecordOnJob ? $claim[$kind->idKey()] ?? null : null;
-            if (! $kind instanceof RecordOnJob || ! is_string($id)) {
-                continue;
+        foreach ($messages as $message) {
+            foreach ($message->claims ?? [] as $claim) {
+                $kind = is_string($claim['kind'] ?? null) ? $this->kinds->find($claim['kind']) : null;
+                $id = $kind instanceof RecordOnJob ? $claim[$kind->idKey()] ?? null : null;
+                if (is_string($id) && Str::isUuid($id)) {
+                    $records[$message->id][] = ['kind' => $kind->name(), 'id' => $id];
+                }
             }
-            $jobId = $kind->jobId($claim);
-            $title = $jobId === null ? null : Job::query()->whereKey($jobId)->value('title');
-            $records[] = ['kind' => $kind->name(), 'id' => $id, ...(is_string($title) ? ['job' => $title] : [])];
         }
+        $jobs = $this->jobs(array_merge(...array_values($records)));
 
-        return $records === [] ? [] : ['claims' => $records];
+        return array_map(fn (array $claims): array => ['claims' => array_map(fn (array $claim): array => [...$claim, ...$jobs[$claim['kind']][$claim['id']] ?? []], $claims)], $records);
+    }
+
+    /**
+     * Názvy zakázek naráz pro celou historii: jeden dotaz za druh a jeden za zakázky, ať jejich počet neroste s délkou
+     * rozhovoru.
+     *
+     * @param  list<array{kind: string, id: string}>  $records
+     * @return array<string, array<string, array{job: string}>> podle druhu a id záznamu
+     */
+    private function jobs(array $records): array
+    {
+        $jobIds = [];
+        foreach (array_unique(array_column($records, 'kind')) as $name) {
+            $kind = $this->kinds->get($name);
+            $ids = array_column(array_filter($records, fn (array $record): bool => $record['kind'] === $name), 'id');
+            $jobIds[$name] = $kind instanceof RecordOnJob ? $kind->jobIds(array_values(array_unique($ids))) : [];
+        }
+        $all = array_unique(array_merge(...array_map(array_values(...), array_values($jobIds))));
+        $titles = $all === [] ? [] : Job::query()->whereKey($all)->get(['id', 'title'])->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
+
+        return array_map(fn (array $ofKind): array => array_map(fn (string $title): array => ['job' => $title], array_filter(array_map(fn (string $jobId): ?string => $titles[$jobId] ?? null, $ofKind), is_string(...))), $jobIds);
     }
 }

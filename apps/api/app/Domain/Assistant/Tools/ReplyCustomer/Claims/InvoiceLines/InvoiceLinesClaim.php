@@ -119,6 +119,11 @@ final readonly class InvoiceLinesClaim implements AboutRecordedJob, ConfirmUntil
         return $this->invoice->retryAdvice($claim, $script);
     }
 
+    public function jobIds(array $ids): array
+    {
+        return $this->invoice->jobIds($ids);
+    }
+
     public function jobId(array $claim): ?string
     {
         return $this->invoice->jobId($claim);

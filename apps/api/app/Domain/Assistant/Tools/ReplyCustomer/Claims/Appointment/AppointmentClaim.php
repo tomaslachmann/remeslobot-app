@@ -123,11 +123,9 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
         };
     }
 
-    public function jobId(array $claim): ?string
+    public function jobIds(array $ids): array
     {
-        $id = $claim[$this->idKey()] ?? null;
-
-        return is_string($id) && Str::isUuid($id) ? Appointment::query()->whereKey($id)->first()?->job_id : null;
+        return Appointment::query()->whereKey($ids)->get(['id', 'job_id'])->mapWithKeys(fn (Appointment $appointment): array => [$appointment->id => $appointment->job_id])->all();
     }
 
     public function riskType(): string

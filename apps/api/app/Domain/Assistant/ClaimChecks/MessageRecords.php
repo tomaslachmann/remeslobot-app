@@ -4,13 +4,15 @@ namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Rooms\RoomMessage;
 
-/** Kterých záznamů se týkala dřívější zpráva Báry, pro podklad `assistant_said` ({@see CheckFacts}, #137). */
+/** Kterých záznamů se týkaly dřívější zprávy Báry, pro podklad `assistant_said` ({@see CheckFacts}, #137). */
 interface MessageRecords
 {
     /**
-     * Klíč `claims` obalu zprávy, prázdné pole, když o žádném záznamu neví. Čte ve firmě volajícího.
+     * Klíč `claims` obalu podle id zprávy; zpráva, u které o žádném záznamu neví, chybí. Bere celou historii naráz, ať
+     * počet dotazů neroste s její délkou. Čte ve firmě volajícího.
      *
-     * @return array{claims?: list<array{kind: string, id: string, job?: string}>}
+     * @param  list<RoomMessage>  $messages
+     * @return array<string, array{claims: list<array{kind: string, id: string, job?: string}>}>
      */
-    public function of(RoomMessage $message): array;
+    public function of(array $messages): array;
 }

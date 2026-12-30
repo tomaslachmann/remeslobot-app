@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Jobs;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -23,6 +24,9 @@ use Tests\Support\Rooms\RecordingOutbound;
  */
 
 uses(CleanDatabase::class);
+
+/** Dotazy celého podkladu `assistant_said`, když v historii mluví jen jeden druh tvrzení. */
+const EARLIER_QUERIES = 7;
 
 beforeEach(function () {
     CarbonImmutable::setTestNow(Appointments::at('2026-11-09 10:00'));
@@ -100,4 +104,50 @@ it('kontrola pozná zprávu, která odešla, od té, co možná nedošla; co neo
         $state($notSent);
         expect($said())->toBe([]);
     }
+});
+
+/**
+ * Kolik dotazů stojí podklad o `$messages` dřívějších zprávách, u kterých jsou tvrzení `$claims` (podle pořadí zprávy).
+ *
+ * @param  Closure(int): list<array<string, mixed>>  $claims
+ */
+function earlierQueries(int $messages, Closure $claims): int
+{
+    $company = test()->scene->company;
+    foreach (range(1, $messages) as $at) {
+        $id = RecordingOutbound::write($company, test()->room);
+        DB::connection(Connections::OWNER)->table('room_messages')->where('id', $id)->update(['claims' => json_encode($claims($at), JSON_THROW_ON_ERROR)]);
+    }
+    $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Customer, RoomSubject::NAME, test()->room, null, null, 'test-1', CarbonImmutable::now());
+    $facts = app(CheckFacts::class);
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $said = $facts->assistantSaidIn($turn, test()->room);
+    DB::disableQueryLog();
+    expect(array_sum(array_map(fn (array $message): int => count($message['claims'] ?? []), $said)))->toBe(array_sum(array_map(fn (int $at): int => count($claims($at)), range(1, $messages))));
+
+    return count(DB::getQueryLog());
+}
+
+it('počet dotazů neroste s délkou historie ani s počtem tvrzení, jen s druhy v ní', function (int $messages, int $perMessage, bool $sameJob) {
+    // Dva termíny na zprávu, každý jiný; bez $sameJob má každý i svou zakázku.
+    $ids = array_map(function (int $at) use ($sameJob): string {
+        $job = $sameJob ? $this->scene->jobId : Jobs::create($this->scene->company, $this->scene->customerId, "Zakázka {$at}");
+        $scene = new Appointments($this->scene->company, $this->scene->workerId, $this->scene->customerId, $job);
+
+        return $scene->agreed(Appointments::slot(sprintf('2026-11-%02d %02d:00', 11 + intdiv($at, 3), 8 + 3 * ($at % 3))));
+    }, range(0, $messages * $perMessage - 1));
+
+    $queries = earlierQueries($messages, fn (int $at): array => array_map(
+        fn (string $id): array => ['kind' => 'appointment', 'appointment_id' => $id],
+        array_slice($ids, ($at - 1) * $perMessage, $perMessage),
+    ));
+
+    expect($queries)->toBe(EARLIER_QUERIES);
+})->with([1, 5, 10])->with([1, 2])->with(['různé zakázky' => false, 'tatáž zakázka' => true]);
+
+it('další druh tvrzení v historii přidá nejvýš jeden dotaz', function () {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    expect(earlierQueries(5, fn (): array => [['kind' => 'appointment', 'appointment_id' => $id], ['kind' => 'accepted_time', 'appointment_id' => $id]]))->toBe(EARLIER_QUERIES + 1);
 });

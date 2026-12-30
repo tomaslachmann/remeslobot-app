@@ -167,7 +167,12 @@ final readonly class InvoiceClaim implements AboutRecordedJob, ConfirmUntilGrant
     {
         $id = $claim[$this->idKey()] ?? null;
 
-        return is_string($id) ? Document::query()->whereKey(strtolower($id))->first()?->job_id : null;
+        return is_string($id) ? $this->jobIds([strtolower($id)])[strtolower($id)] ?? null : null;
+    }
+
+    public function jobIds(array $ids): array
+    {
+        return Document::query()->whereKey($ids)->get(['id', 'job_id'])->mapWithKeys(fn (Document $document): array => $document->job_id === null ? [] : [$document->id => $document->job_id])->all();
     }
 
     public function riskType(): string

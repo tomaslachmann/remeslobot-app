@@ -2,6 +2,8 @@
 
 namespace App\Domain\Evals\Kinds\Turn\Fixtures\History;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Background\OutboundDelivery;
@@ -49,6 +51,7 @@ final readonly class HistoryFixture implements Fixture
         private AnsweredInputs $answered,
         private ApprovedReplies $replies,
         private OutboundDelivery $delivery,
+        private Actions $actions,
     ) {}
 
     public function name(): string
@@ -103,7 +106,10 @@ final readonly class HistoryFixture implements Fixture
             throw new RuntimeException('Zpráva Báry z `fixtures.history` neodešla.');
         }
         if ($claims !== []) {
-            $world->read(fn () => RoomMessage::query()->findOrFail($id)->forceFill(['claims' => $claims])->save());
+            $recorded = $this->actions->run(Actor::system($world->companyId), new RecordSeedClaims($id, $claims));
+            if (! $recorded->ok()) {
+                throw new RuntimeException("Tvrzení zprávy z `fixtures.history` se neuložila: {$recorded->reason}");
+            }
         }
     }
 

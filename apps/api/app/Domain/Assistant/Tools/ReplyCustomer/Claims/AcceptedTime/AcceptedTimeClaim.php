@@ -118,9 +118,9 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
         };
     }
 
-    public function jobId(array $claim): ?string
+    public function jobIds(array $ids): array
     {
-        return $this->appointments->jobId($claim);
+        return $this->appointments->jobIds($ids);
     }
 
     public function riskType(): string

@@ -9,9 +9,11 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 interface RecordOnJob extends SingleIdClaim
 {
     /**
-     * Zakázka záznamu, nebo `null`, když je bez zakázky. Čte ve firmě volajícího a najde i záznam, který už skončil.
+     * Zakázky záznamů `$ids` jedním dotazem, podle id záznamu; záznam bez zakázky nebo neznámý chybí. Čte ve firmě
+     * volajícího a najde i záznam, který už skončil.
      *
-     * @param  array<string, mixed>  $claim  tvrzení v interním tvaru
+     * @param  list<string>  $ids
+     * @return array<string, string>
      */
-    public function jobId(array $claim): ?string;
+    public function jobIds(array $ids): array;
 }

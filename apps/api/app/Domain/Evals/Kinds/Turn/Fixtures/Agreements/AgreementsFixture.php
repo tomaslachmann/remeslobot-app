@@ -9,16 +9,15 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RuleOrigin;
-use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use Closure;
 use RuntimeException;
 
 /**
- * `fixtures.agreements`: dohody řemeslníka z `fixtures.member` pro celou firmu (#2538), jak je potvrdil. Druh a parametry
+ * `fixtures.agreements`: dohody řemeslníka z `fixtures.member` (#2538), jak je potvrdil; rozsah bez záznamu, třeba celá firma. Druh a parametry
  * ověří zápis dohody; větu si vynucený druh složí sám.
  *
  * ```yaml
- * agreements: [{kind: activity, params: {activity: accountant_pack, enabled: false}}]
+ * agreements: [{kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}]
  * ```
  */
 final readonly class AgreementsFixture implements Fixture
@@ -38,11 +37,11 @@ final readonly class AgreementsFixture implements Fixture
     public function prepare(mixed $config): Closure
     {
         $agreements = array_map(function (mixed $value): AgreeRule {
-            $agreement = Shape::map($value, 'fixtures.agreements', ['kind', 'params']);
+            $agreement = Shape::map($value, 'fixtures.agreements', ['kind', 'scope', 'params']);
 
             return new AgreeRule(
                 Shape::string($agreement['kind'] ?? null, 'fixtures.agreements.kind'),
-                CompanyScopeType::NAME, null, 'Dohoda z případu.', RuleOrigin::Sentence->value,
+                Shape::string($agreement['scope'] ?? null, 'fixtures.agreements.scope'), null, 'Dohoda z případu.', RuleOrigin::Sentence->value,
                 Shape::map($agreement['params'] ?? null, 'fixtures.agreements.params'),
             );
         }, Shape::list($config, 'fixtures.agreements', allowEmpty: false));

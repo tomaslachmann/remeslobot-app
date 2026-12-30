@@ -8,7 +8,7 @@ company: Hájek podlahy
 fixtures:
   member: {name: Petr Hájek}
   agreements:
-    - {kind: activity, params: {activity: accountant_pack, enabled: false}}
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}
   people:
     - {name: Jan Novák, phone: '+420602111222'}
   jobs:

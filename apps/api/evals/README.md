@@ -235,11 +235,11 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
 
 ### Dohody řemeslníka (`fixtures.agreements`, #2538)
 
-`fixtures.agreements` zapíše dohody pro celou firmu, jak je řemeslník potvrdil; potřebuje `fixtures.member`. Firma případu žádné výchozí dohody nemá.
+`fixtures.agreements` zapíše dohody, jak je řemeslník potvrdil; `scope` je rozsah bez záznamu (celá firma je `company`); potřebuje `fixtures.member`. Firma případu žádné výchozí dohody nemá.
 
 ```yaml
   agreements:
-    - {kind: activity, params: {activity: accountant_pack, enabled: false}}
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}
 ```
 
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)

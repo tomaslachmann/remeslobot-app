@@ -31,8 +31,8 @@ final readonly class EntryDigest
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
      * Bára napsala před nástrojem, a s tlačítky pod odpovědí (otázka v odpovědi je jen tady, paměť nástrojů ji nenese, #1717); návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
-     * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
-     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
+     * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohla opřít nabídka
+     * dohody z opakovaného pokynu (`propose_rule`, #433); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
      * je jeho odpovědí na kartě (`said_on_card`, {@see CardAnswers::answers()}, #1828), nese pak jako jeho zpráva text,
      * `id` i znění otázky.
      *
@@ -75,7 +75,7 @@ final readonly class EntryDigest
     }
 
     /**
-     * Historie tahu: záznamy rozhovoru ({@see briefs()}, s `id` pro tvrzení) a zvlášť fakta záznamů o tom, co se stalo
+     * Historie tahu: záznamy rozhovoru ({@see briefs()}, s `id` jeho zpráv) a zvlášť fakta záznamů o tom, co se stalo
      * mimo rozhovor ({@see apart()}).
      *
      * @param  list<ConversationEntry>  $entries

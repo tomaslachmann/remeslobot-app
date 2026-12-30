@@ -23,10 +23,9 @@ use Illuminate\Database\Eloquent\Builder;
  * původu ani kanálu se nevětví. „Nikdy nepsal“ = místnost nemá žádnou příchozí zprávu, kterýmkoli kanálem. Kdy oznámení
  * zpráva nese (jednou v kanálu, po neodeslané znovu), rozhoduje {@see AiDisclosure::opens()}.
  *
- * Zpráva řemeslníka to řekne podpisem „Jan Hájek, Hájek podlahy“ na konci ({@see self::signOff()}), který řemeslník vidí
- * dřív, než ji schválí nebo odešle (zakladatel 13. 12. 2026: „Podpis viditelný na kartě (Doporučeno)“): karta ho má v textu
- * od vzniku ({@see self::signed()}) a „Píšu sám“ ho dostane v místnosti k zobrazení. Při odeslání se nepřidává nic, odejde
- * přesně to, co viděl. Podpis nese jen první zpráva: místnost nemá příchozí zprávu ani odchozí, která k člověku došla nebo
+ * Zpráva řemeslníka („Píšu sám“) to řekne podpisem „Jan Hájek, Hájek podlahy“ na konci ({@see self::signOff()}), který
+ * řemeslník vidí dřív, než ji odešle (zakladatel 13. 12. 2026: „Podpis viditelný na kartě (Doporučeno)“): aplikace ho dostane
+ * s místností a do textu ho vloží sama. Při odeslání se nepřidává nic, odejde přesně to, co viděl. Podpis nese jen první zpráva: místnost nemá příchozí zprávu ani odchozí, která k člověku došla nebo
  * ještě dojít může.
  *
  * Firma se vynechá, když se jmenuje přesně jako člověk, za kterého zpráva mluví (OSVČ z ARES: „Jan Hájek“); porovnání
@@ -34,9 +33,6 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class FirstContact
 {
-    /** Odstavec mezi textem zprávy a podpisem. */
-    public const string SIGN_OFF_SEPARATOR = "\n\n";
-
     public function __construct(private CustomerPersonas $personas) {}
 
     /** Oznámení AI, kterým zpráva `$message` začne; člověku, který nikdy nepsal, i s firmou. */
@@ -92,20 +88,6 @@ final readonly class FirstContact
         $signOff = implode(', ', array_filter([$name, $this->beside($name)], fn (?string $part) => $part !== null && $part !== ''));
 
         return $signOff === '' ? null : $signOff;
-    }
-
-    /**
-     * Text `$text` první zprávy člena `$userId` do místnosti `$roomId` s podpisem na konci; text, který podpisem už
-     * končí (nový návrh téže zprávy), ani text další zprávy se nemění.
-     *
-     * TODO(#2064 D2): v aplikaci už nemá volajícího (zprávy z nástrojů jsou od #2064 Bářiny, bez podpisu); smazat, nebo
-     * použít, až se rozhodne o zprávě řemeslníka jeho slovy.
-     */
-    public function signed(string $roomId, ?string $userId, string $text): string
-    {
-        $signOff = $this->signOff($roomId, $userId);
-
-        return $signOff === null || str_ends_with($text, $signOff) ? $text : $text.self::SIGN_OFF_SEPARATOR.$signOff;
     }
 
     /**

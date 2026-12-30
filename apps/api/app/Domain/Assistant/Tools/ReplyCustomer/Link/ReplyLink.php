@@ -35,7 +35,7 @@ final readonly class ReplyLink
     public function of(ToolCall $call, AssistantTurn $turn): ?array
     {
         $names = array_column(ReplyClaims::claims($call), 'kind');
-        if (! array_any($names, fn (mixed $name): bool => is_string($name) && $this->kinds->onSide($name, tradesman: false) instanceof CarriesLink)) {
+        if (! array_any($names, fn (mixed $name): bool => is_string($name) && $this->kinds->find($name) instanceof CarriesLink)) {
             return null;
         }
         [$script, $resolved] = $this->claims->of($call, $turn);

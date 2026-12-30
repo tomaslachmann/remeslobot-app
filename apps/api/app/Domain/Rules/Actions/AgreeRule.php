@@ -14,6 +14,7 @@ use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -93,7 +94,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
      * Ve firmě z kontextu.
      *
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>, note: ?string}
      *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
@@ -117,6 +118,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             'replaces' => $replaced?->sentence,
             'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
             'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
+            'note' => $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params) : null,
         ];
     }
 

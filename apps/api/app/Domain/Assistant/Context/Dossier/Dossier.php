@@ -20,6 +20,7 @@ use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\Steps;
@@ -91,6 +92,7 @@ final readonly class Dossier
         private Recollections $recollections,
         private MemoryBriefs $briefs,
         private AutonomyRules $autonomy,
+        private Activities $activities,
         private CustomerPersonas $personas,
     ) {}
 
@@ -124,6 +126,8 @@ final readonly class Dossier
             'memory' => $this->briefs->of($company->id, $this->recollections->about($mode->memoryAudience($turn), $now, $focus['memory'])),
             // Co smí sama a co má zakázané (#1446, #56), stejně jako v tahu řemeslníka.
             ...$this->autonomy->forModel($focus['rule_target']),
+            // Co sama od sebe nedělá (#2538).
+            ...$this->activities->forModel(),
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
         $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);

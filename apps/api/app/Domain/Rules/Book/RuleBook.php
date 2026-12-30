@@ -106,7 +106,7 @@ final readonly class RuleBook
             $followers[] = $released;
         }
         $sentences = array_map(fn (RuleInEffect $rule): string => $rule->sentence, $followers);
-        $default = $uncovered ? $this->withoutAgreement($kind) : ['sentence' => null, 'asks' => false];
+        $default = $uncovered ? $this->withoutAgreement($kind, $ending->params) : ['sentence' => null, 'asks' => false];
 
         return ['sentences' => array_values(array_unique([...$sentences, ...($default['sentence'] === null ? [] : [$default['sentence']])])), 'asks' => $default['asks'], 'members' => $this->memberLayers($ending)];
     }
@@ -154,14 +154,15 @@ final readonly class RuleBook
     }
 
     /**
-     * Výchozí stav druhu bez dohody: věta, nebo že se Bára zeptá.
+     * Výchozí stav druhu bez dohody s parametry `$params`: věta, nebo že se Bára zeptá.
      *
+     * @param  array<string, mixed>  $params
      * @return array{sentence: ?string, asks: bool}
      */
-    private function withoutAgreement(RuleKind $kind): array
+    private function withoutAgreement(RuleKind $kind, array $params): array
     {
         if ($kind instanceof DefaultsInCode) {
-            $sentence = $kind->withoutAgreement();
+            $sentence = $kind->withoutAgreement($params);
 
             return ['sentence' => $sentence, 'asks' => $sentence === null];
         }

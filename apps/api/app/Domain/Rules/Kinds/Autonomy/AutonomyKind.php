@@ -5,12 +5,14 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\People\Person;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
@@ -35,7 +37,7 @@ use LogicException;
  * Jestli Bára o úkonu, který provedla sama, dá vědět, samostatnost neříká: to je dohoda o komunikaci (`NotifyKind`,
  * ADR 0051). Bez ní dá vědět.
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -56,6 +58,9 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         self::ASK => '%s se nejdřív zeptej.',
         self::ACT => '%s jednej sama.',
     ];
+
+    /** Povolení v oblasti, jejíž činnost je vypnutá; `%s` je věta, která ji vypíná. */
+    private const string SWITCHED_OFF = 'Zatím to nic nezmění, platí totiž: „%s“';
 
     public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
 
@@ -118,7 +123,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /** Bez dohody se Bára zeptá; úroveň, která by jednat dovolila, by řekla větou. */
-    public function withoutAgreement(): ?string
+    public function withoutAgreement(array $params): ?string
     {
         return self::grants(self::WITHOUT_AGREEMENT) ? $this->sentence(['level' => self::WITHOUT_AGREEMENT]) : null;
     }
@@ -179,6 +184,18 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function heldTopic(array $params): ?string
     {
         return self::grants(self::levelOf($params)) ? null : self::OWN_TEXTS;
+    }
+
+    /**
+     * „Podklady pro účetní posílej sama“ u činnosti, kterou řemeslník vypnul. Dohody čte z kontejneru až tady: registr druhů,
+     * do kterého tenhle druh patří, k jejich čtení teprve vede.
+     */
+    public function cardNote(array $params): ?string
+    {
+        $area = AreaAgreements::topicOf($params);
+        $off = $area === null || ! self::grants(self::levelOf($params)) ? [] : app(Activities::class)->off($area);
+
+        return $off === [] ? null : sprintf(self::SWITCHED_OFF, implode(' ', $off));
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

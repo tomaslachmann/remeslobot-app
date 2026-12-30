@@ -78,7 +78,7 @@ final readonly class CustomerRepliesKind implements ChangesNothing, DefaultsInCo
         return null;
     }
 
-    public function withoutAgreement(): string
+    public function withoutAgreement(array $params): string
     {
         return $this->sentence([self::SHOW_FIRST => false]);
     }

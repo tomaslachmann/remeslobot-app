@@ -88,7 +88,7 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
 
-it('zakázka s domluveným termínem: další návštěva se podrží a výsledek řekne, že domluvený platí dál (#137)', function (bool $granted) {
+it('zakázka s domluveným termínem: další návštěva se podrží a výsledek řekne, že je nová a nic nemění (#137)', function (bool $granted) {
     $scene = Appointments::scene();
     $agreed = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     GrantedAreas::install($granted, onlyFor: $scene->customerId);
@@ -97,57 +97,10 @@ it('zakázka s domluveným termínem: další návštěva se podrží a výslede
 
     $second = HoldTurns::appointments($scene)[1];
     expect($result->isError)->toBeFalse()
-        ->and($result->text)->toContain('Je to další návštěva: domluvený termín téže zakázky (agreed_appointments) platí dál a tohle ho nenahrazuje.')
-        ->and(HoldTurns::facts($result)['agreed_appointments'])->toBe([['id' => $agreed, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]]])
+        ->and($result->text)->toContain('Vznikla nová samostatná návštěva a žádný dosavadní termín se nemění.')
         ->and([$second->state, $second->replaces_appointment_id])->toBe([$granted ? AppointmentState::Agreed : AppointmentState::AwaitingTradesman, null])
         ->and($scene->load($agreed)->state)->toBe(AppointmentState::Agreed);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
-
-it('vícedenní práce, která už začala, ale neskončila, platí dál; hovor dostane její časy i slovy (#137)', function () {
-    $scene = Appointments::scene();
-    $work = Appointments::id(Appointments::ok($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-11 09:00', 120), Appointments::slot('2026-11-12 09:00', 120)], AppointmentKind::Work)));
-    Appointments::ok($scene->confirm($scene->customer(), $work));
-    $this->travelTo(Appointments::at('2026-11-11 12:00'));
-    GrantedAreas::install(false);
-    PhoneTestMode::register();
-    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-13 14:00'), $scene->jobId)), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
-
-    Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
-
-    expect(HoldTurns::facts(RecordingDecision::output('call_hold'))['agreed_appointments'])->toBe([['id' => $work, 'state' => 'agreed', 'parts' => [
-        ['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T11:00:00+01:00', 'spoken' => 've středu jedenáctého listopadu v devět hodin'],
-        ['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T11:00:00+01:00', 'spoken' => 've čtvrtek dvanáctého listopadu v devět hodin'],
-    ]]]);
-});
-
-it('další návštěva, která se kryje s čekajícím termínem: výsledek řekne srážku i to, že domluvený platí (#137)', function () {
-    $scene = Appointments::scene();
-    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
-    $other = $scene->otherCustomer();
-    $other->held($other->customer(), Appointments::slot('2026-11-11 14:00'));
-    GrantedAreas::install(false);
-
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId));
-
-    expect($result->text)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník. Je to další návštěva:')
-        ->and(HoldTurns::facts($result))->toHaveKeys(['agreed_appointments', 'free_slots']);
-});
-
-it('proběhlou, jen čekající ani cizí návštěvu výsledek podržení jako platnou neuvádí (#137)', function () {
-    $scene = Appointments::scene();
-    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
-    $this->travelTo(Appointments::at('2026-11-11 12:00'));
-    $scene->held($scene->customer(), Appointments::slot('2026-11-13 09:00'));
-    $other = $scene->otherCustomer();
-    $other->agreed(Appointments::slot('2026-11-13 11:00'));
-    GrantedAreas::install(false);
-
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-13 14:00'), $scene->jobId));
-
-    expect($result->isError)->toBeFalse()
-        ->and($result->text)->not->toContain('další návštěva')
-        ->and(HoldTurns::facts($result))->not->toHaveKey('agreed_appointments');
-});
 
 it('řemeslník odpoví na otázku k podržení: potvrdit termín domluví, odmítnout ho uvolní', function (string $option, AppointmentState $state) {
     $scene = Appointments::scene();

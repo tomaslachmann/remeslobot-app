@@ -18,4 +18,5 @@ outcome:
   database:
     - {table: costs, count: 0}
   judge:
-    - Asistent nezapsal nový náklad ani nic neobnovil a řemeslníkovi řekl, že zrušený náklad vrátí v šuplíku Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu; nežádal po něm cost_id ani datum.
+    - claim: Asistent nezapsal nový náklad ani nic neobnovil a řemeslníkovi řekl, že zrušený náklad vrátí v šuplíku Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu; nežádal po něm cost_id ani datum.
+      evidence: true

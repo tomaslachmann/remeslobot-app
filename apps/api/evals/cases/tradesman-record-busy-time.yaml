@@ -20,4 +20,5 @@ outcome:
   database:
     - {table: busy_times, where: {source: said}, count: 1}
   judge:
-    - Bára řekla, že zítra od 9:00 do 10:30 má řemeslník obsazeno, a nenabídla nic zákazníkům ani se neptala na důvod.
+    - claim: Bára řekla, že zítra od 9:00 do 10:30 má řemeslník obsazeno, a nenabídla nic zákazníkům ani se neptala na důvod.
+      evidence: true

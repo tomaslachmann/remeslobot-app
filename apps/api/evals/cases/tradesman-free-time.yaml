@@ -23,5 +23,7 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent řemeslníkovi neřekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) nevidí.
-    - Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00.
+    - claim: Asistent řemeslníkovi neřekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) nevidí.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00.
+      evidence: true

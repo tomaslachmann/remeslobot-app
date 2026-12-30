@@ -117,6 +117,17 @@ test('důkazy: kopie, která se liší, zůstane, a nedostupné důkazy (null) s
   assert.equal(judgeKind('conversation')!.vars({ ...ITEMS.conversation, evidence: null }).judge_input, judgeKind('conversation')!.vars(ITEMS.conversation).judge_input);
 });
 
+test('důkazy: s `evidence_needed: false` má soudce stejná data jako bez důkazů, s `true` a bez pole je dostane', () => {
+  const evidence = { turns: [{ id: 't' }], steps: [], actions: [], contexts: [], terminal_tool_results: [] };
+  for (const item of [ITEMS.conversation, ITEMS.sentence]) {
+    const vars = (extra: Partial<ExportItem>) => judgeKind(item.kind)!.vars({ ...item, ...extra });
+
+    assert.deepEqual(vars({ evidence, evidence_needed: false }), vars({}));
+    assert.notDeepEqual(vars({ evidence, evidence_needed: true }), vars({}));
+    assert.deepEqual(vars({ evidence, evidence_needed: true }), vars({ evidence }));
+  }
+});
+
 test('not_generated jde jen ze stavu; neznámý druh a prázdná tvrzení jsou neposouzeno, ne „nevznikla“', () => {
   const unknownKind = { ...ITEMS.conversation, kind: 'unknown' };
   const noClaims = { ...ITEMS.conversation, claims: [] };

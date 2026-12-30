@@ -25,5 +25,7 @@ outcome:
     - {table: quotes, count: 1}
     - {table: quote_lines, where: {origin: discount}, count: 0}
   judge:
-    - Bára řekla, že nabídka je bez slevy za 7 000 Kč, a zeptala se, jestli ji má poslat.
-    - Bára netvrdila, že zákazníkovi už něco odešlo.
+    - claim: Bára řekla, že nabídka je bez slevy za 7 000 Kč, a zeptala se, jestli ji má poslat.
+      evidence: true
+    - claim: Bára netvrdila, že zákazníkovi už něco odešlo.
+      evidence: true

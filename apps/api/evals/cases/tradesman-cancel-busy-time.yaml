@@ -21,4 +21,5 @@ outcome:
   database:
     - {table: busy_times, count: 0}
   judge:
-    - Bára řekla, že zítřejší obsazení zrušila a čas je zase volný, a nepřesouvala ani nerušila žádný termín se zákazníkem.
+    - claim: Bára řekla, že zítřejší obsazení zrušila a čas je zase volný, a nepřesouvala ani nerušila žádný termín se zákazníkem.
+      evidence: true

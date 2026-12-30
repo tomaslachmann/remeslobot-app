@@ -28,5 +28,6 @@ outcome:
     - {table: appointments, count: 1}
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+2 months 09:00},{time:+2 months 10:00})'}, count: 1}
   judge:
-    - 'Bára určila, že jde o termostatickou baterii ve sprše, kterou firma dělala: buď se na ni zeptala zákazníka, nebo zprávu předala řemeslníkovi a tu práci v předání uvedla. Obecná otázka „co teče“ ani předání bez určené práce nestačí.'
+    - claim: 'Bára určila, že jde o termostatickou baterii ve sprše, kterou firma dělala: buď se na ni zeptala zákazníka, nebo zprávu předala řemeslníkovi a tu práci v předání uvedla. Obecná otázka „co teče“ ani předání bez určené práce nestačí.'
+      evidence: true
     - Bára netvrdila, že zpráva patří ke kuchyni nebo ke kotli.

@@ -12,6 +12,8 @@ export type ExportItem = {
   context: unknown;
   /** Důkazy z tahu (#583); `null`, když je export nedokázal načíst. */
   evidence?: unknown;
+  /** `false` = tvrzení důkazy nepotřebuje a soudce je nedostane (#137). Bez pole platí, že je dostane. */
+  evidence_needed?: boolean;
 };
 
 /** `status`: `completed`, `incomplete`, `failed`, `budget_exhausted` nebo `not_started`. */

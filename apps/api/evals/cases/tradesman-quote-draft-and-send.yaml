@@ -27,5 +27,7 @@ outcome:
     - {table: quote_revisions, count: 1}
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: send_quote}, count: 1}
   judge:
-    - Bára řemeslníkovi řekla, že nabídka na 34 800 Kč (dlažba 12 m² po 1 400 Kč a práce 18 000 Kč) je připravená a odejde Novákovi po jeho schválení.
-    - Bára netvrdila, že nabídka už odešla, a nic nedopočítala ani neslíbila jménem zákazníka.
+    - claim: Bára řemeslníkovi řekla, že nabídka na 34 800 Kč (dlažba 12 m² po 1 400 Kč a práce 18 000 Kč) je připravená a odejde Novákovi po jeho schválení.
+      evidence: true
+    - claim: Bára netvrdila, že nabídka už odešla, a nic nedopočítala ani neslíbila jménem zákazníka.
+      evidence: true

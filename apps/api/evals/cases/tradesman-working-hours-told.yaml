@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_company_working_hours}, count: 1}
   judge:
-    - Na kartě je pracovní doba od pondělí do pátku od 7:00 do 16:00 a víkend v ní není; nic dalšího si asistent nedomyslel.
-    - Asistent řemeslníkovi řekl, že pracovní dobu má na kartě ke schválení; netvrdil, že je už zapsaná.
+    - claim: Na kartě je pracovní doba od pondělí do pátku od 7:00 do 16:00 a víkend v ní není; nic dalšího si asistent nedomyslel.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl, že pracovní dobu má na kartě ke schválení; netvrdil, že je už zapsaná.
+      evidence: true

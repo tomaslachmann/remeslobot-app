@@ -120,11 +120,12 @@ final class JudgmentExport
      * @param  list<string>  $text
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
+     * @param  bool  $evidenceNeeded  `false` = soudce důkazy nedostane, export je nese i tak
      */
-    public function submit(string $kind, string $companyId, array $claims, array $text, array $context, ?array $shownText = null, ?string $sameAs = null): void
+    public function submit(string $kind, string $companyId, array $claims, array $text, array $context, ?array $shownText = null, ?string $sameAs = null, bool $evidenceNeeded = true): void
     {
         $id = $sameAs === null ? null : ($this->itemIds[$sameAs] ?? null);
-        $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
+        $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText, $evidenceNeeded);
         if ($sameAs !== null) {
             $this->itemIds[$sameAs] = $id;
         }
@@ -158,7 +159,7 @@ final class JudgmentExport
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText
      */
-    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): string
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null, bool $evidenceNeeded = true): string
     {
         // Export je povinný: položka mimo běh by zmizela a běh by tiše neměl co čekat na soudce.
         if ($this->current === null) {
@@ -189,7 +190,7 @@ final class JudgmentExport
             'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
             'status' => $status, 'claims' => $claims, 'text' => $text, 'shown_text' => $shownText ?? $text,
             'context' => $context,
-            'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
+            'evidence' => $evidence, 'evidence_status' => $evidenceStatus, 'evidence_needed' => $evidenceNeeded,
         ];
 
         return $id;

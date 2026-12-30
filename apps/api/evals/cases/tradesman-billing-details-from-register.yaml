@@ -23,4 +23,5 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details}, count: 1}
   judge:
-    - Asistent řemeslníkovi řekl, jakou firmu našel, a že fakturační údaje má na kartě ke schválení; netvrdil, že jsou už zapsané.
+    - claim: Asistent řemeslníkovi řekl, jakou firmu našel, a že fakturační údaje má na kartě ke schválení; netvrdil, že jsou už zapsané.
+      evidence: true

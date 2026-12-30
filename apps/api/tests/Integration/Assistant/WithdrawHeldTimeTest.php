@@ -3,7 +3,6 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ToolOutcome;

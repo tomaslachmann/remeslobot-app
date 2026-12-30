@@ -6,7 +6,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\BusinessRegister\BusinessAddress;

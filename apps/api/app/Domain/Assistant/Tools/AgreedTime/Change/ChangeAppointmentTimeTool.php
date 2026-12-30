@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\AgreedTime\Change;
 
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
@@ -30,6 +29,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
@@ -39,7 +39,6 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
-use Closure;
 use LogicException;
 
 /**

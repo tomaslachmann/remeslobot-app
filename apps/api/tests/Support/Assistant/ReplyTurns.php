@@ -2,7 +2,6 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -10,6 +9,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;

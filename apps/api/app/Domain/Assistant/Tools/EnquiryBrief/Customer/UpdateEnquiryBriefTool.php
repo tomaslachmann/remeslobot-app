@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\NotesTool;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;

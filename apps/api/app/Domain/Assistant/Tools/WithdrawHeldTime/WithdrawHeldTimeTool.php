@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\WithdrawHeldTime;
 
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
@@ -23,6 +22,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
@@ -31,7 +31,6 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
-use Closure;
 use LogicException;
 
 /**

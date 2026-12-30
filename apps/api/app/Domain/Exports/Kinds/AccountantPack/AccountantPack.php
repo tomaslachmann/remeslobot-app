@@ -12,6 +12,7 @@ use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Messages\UnsentMonths;
+use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -100,12 +101,13 @@ final readonly class AccountantPack implements ExportKind
         return $months;
     }
 
+    /** Za ním je vždycky otázka, komu ho poslat: když to jde, přijde místo oznámení karta ({@see MonthlyPackOffer}). */
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
         [$early, $sentBefore, $unsent] = CompanyContext::run($export->company_id, fn (): array => [PackClaim::of($export)->beforeMonthEnd, SharePack::sentBefore($export), UnsentMonths::before($export)]);
 
-        return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
+        return 'Balík za '.PackClaim::spoken($month).' je připravený.'
             .($sentBefore ? ' '.PackClaim::SENT_BEFORE : '')
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '')

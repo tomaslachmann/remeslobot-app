@@ -1,17 +1,21 @@
 <?php
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\MonthPack\MonthPack;
 use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
+use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
+use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackSentTemplate;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -143,6 +147,42 @@ it('nad balíkem už čeká nabídka, kterou Bára založila sama (#2538): druh�
         ->and(array_map(fn (Proposal $card) => [$card->subject_type, $card->status], array_values(array_filter(($this->cards)(), fn (Proposal $card) => $card->status === ProposalStatus::Pending))))
         ->toBe([['company_export', ProposalStatus::Pending]]);
 });
+
+it('na otázku, komu balík poslat, řemeslník odpoví větou: Bára balík nabídne, s „posílej sama“ rovnou pošle', function (Closure $people, string $answer, ?array $record, ?string $chosen, bool $alone) {
+    AccountantPacks::cost($this->company);
+    $person = $people($this->company);
+    AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('act');
+    $id = fn (Prompt $prompt): string => $chosen === null ? $person : CompanyContext::run($this->company->id, fn () => (string) Person::query()->where('display_name', $chosen)->sole()->id);
+    $send = fn (Prompt $prompt): Reply => Reply::withToolCall(SendAccountantPackTool::NAME, ['month' => '2026-10', ...($chosen === null ? [] : ['person_id' => $id($prompt)])], id: 'call_send');
+
+    $model = TradesmanTurns::ask($this->scene, $answer, [
+        ...($record === null ? [] : [fn (Prompt $prompt): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['operation' => 'record', ...$record, ...(isset($record['name']) ? [] : ['person_id' => $person])], id: 'call_record')]),
+        $send,
+        Reply::withText('Hotovo.'),
+    ]);
+    Turns::drainEvents();
+
+    $cards = array_values(array_filter(($this->cards)(), fn (Proposal $card) => $card->type === ApprovalType::NAME));
+    expect(array_column(ReplyTurns::results($model), 1))->each->toBeFalse()
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->status)->toBe($alone ? ProposalStatus::Answered : ProposalStatus::Pending)
+        ->and(($this->emails)())->toBe($alone ? ['nova@ucto.cz'] : []);
+})->with([
+    'účetní není' => [fn () => '', 'Je to Eva Nová, nova@ucto.cz.', ['name' => 'Eva Nová', 'role' => 'accountant', 'email' => 'nova@ucto.cz'], null],
+    'chybí e-mail' => [fn (Company $company) => AccountantPacks::accountant($company, null), 'nova@ucto.cz', ['email' => 'nova@ucto.cz'], null],
+    'účetní si nepřeje zprávy' => [function (Company $company) {
+        $jana = AccountantPacks::accountant($company);
+        People::run($company, new SetContactRefusal($jana, true));
+
+        return $jana;
+    }, 'Pošli ho Evě Nové, nova@ucto.cz.', ['name' => 'Eva Nová', 'role' => 'accountant', 'email' => 'nova@ucto.cz'], 'Eva Nová'],
+    'účetních je víc' => [function (Company $company) {
+        AccountantPacks::accountant($company);
+
+        return AccountantPacks::accountant($company, 'nova@ucto.cz', 'Eva Nová', '+420602555444');
+    }, 'Té Nové.', null, 'Eva Nová'],
+])->with(['bez dohody' => [false], 's dohodou' => [true]]);
 
 it('kartu téhož balíku v soukromém rozhovoru jiného člena nástroj nevidí', function () {
     $accountant = AccountantPacks::accountant($this->company);

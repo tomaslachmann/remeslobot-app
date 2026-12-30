@@ -2,6 +2,7 @@
 
 namespace App\Domain\Exports\MonthlyPack;
 
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -10,7 +11,6 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Messages\PackNotes;
-use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -28,9 +28,10 @@ final readonly class MonthlyPackDelivery implements Consumer
 {
     private const string SENT = 'Balík pro účetní za %s odešel e-mailem.';
 
-    private const string UNSENT = 'Balík pro účetní za %s se nepodařilo odeslat.';
+    /** Tykání a vykání. Znění zakladatel 30. 12. 2026. */
+    private const array UNSENT = ['Balík za %s se účetní nepodařilo doručit. Když budeš chtít, pošlu ho znovu.', 'Balík za %s se účetní nepodařilo doručit. Když budete chtít, pošlu ho znovu.'];
 
-    public function __construct(private AnnounceExport $announce, private MonthlyPackOffer $offer) {}
+    public function __construct(private AnnounceExport $announce, private MonthlyPackOffer $offer, private AssistantPersonas $personas) {}
 
     public function name(): string
     {
@@ -48,7 +49,7 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         $status = OutboundStatus::from(Arr::string($event->payload, 'status'));
-        $dropped = $status === OutboundStatus::Failed || ($status === OutboundStatus::Withdrawn && ($event->payload['ask'] ?? null) === null && ($event->payload['reason'] ?? null) !== UnmergedPerson::ERASED);
+        $dropped = $status === OutboundStatus::Failed || ($status === OutboundStatus::Withdrawn && ($event->payload['ask'] ?? null) === null);
         if (! $dropped && $status !== OutboundStatus::Sent) {
             return;
         }
@@ -58,7 +59,7 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         if ($dropped) {
-            $this->announce->notice($export, self::text(self::UNSENT, $export), about: self::about($message));
+            $this->announce->notice($export, self::text($this->personas->of($export->company_id)->tradesmanAddress->pick(...self::UNSENT), $export), about: self::about($message));
 
             return;
         }

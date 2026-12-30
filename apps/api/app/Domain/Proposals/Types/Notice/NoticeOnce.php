@@ -20,7 +20,7 @@ final readonly class NoticeOnce implements TradesmanNotices
 {
     public function __construct(private Actions $actions, private ConsumerActions $consumerActions) {}
 
-    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false): void
+    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false, array $people = []): void
     {
         $actor = Actor::system($companyId);
 
@@ -34,7 +34,7 @@ final readonly class NoticeOnce implements TradesmanNotices
         }
 
         // Jméno v textu návrhu i ve vstupu `RaiseProposal` smaže výmaz člověka (`ProposalsErasureStep`, ADR 0040).
-        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body], $key, quiet: $quiet), $key);
+        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body, ...($people === [] ? [] : [NoticeType::PEOPLE => $people])], $key, quiet: $quiet), $key);
     }
 
     public function forJobOrRoom(?string $jobId, ?string $roomId, string $text, string $key): ?RaiseProposal

@@ -11,8 +11,11 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 use Tests\Support\Rules\TestActivity;
 
@@ -105,7 +108,7 @@ it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama o
     $text = CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
 
     expect($text)->toBeString()
-        ->and(str_contains((string) $text, 'Sama od sebe je ale chystat nebudu, platí totiž: „'.PACK_OFF.'“'))->toBe($warned);
+        ->and(str_contains((string) $text, 'Sama je ale chystat nebudu. Máme domluveno, že podklady pro účetní nechystám.'))->toBe($warned);
 })->with([
     'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', true],
     'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', false],
@@ -121,6 +124,18 @@ it('karta ukončení dohody řekne, že balík dál nebude', function () {
 
     expect($text)->toStartWith('Přestanu se řídit: „'.PACK_ON.'“')->toEndWith(' Pak platí: „'.PACK_OFF.'“');
 });
+
+it('karta zrušení „nechystej“ řekne, že se tím nic nezapne; vyká, komu Bára vyká', function (string $address, string $expected) {
+    $company = Companies::create('Hájek podlahy');
+    $owner = Proposals::tradesman($company);
+    $id = Rules::activity($company, false);
+    UserContext::run($owner, fn () => CompanyContext::run($company->id, fn () => DB::table('memberships')->where('user_id', $owner)->update(['address_form' => $address])));
+
+    expect(CompanyContext::run($company->id, fn () => app(EndRuleCommand::class)->text(['rule_version_id' => $id])))->toBe($expected);
+})->with([
+    'tykání' => ['informal', 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řekneš.'],
+    'vykání' => ['formal', 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řeknete.'],
+]);
 
 it('model ví jen o tom, co Bára sama nedělá', function () {
     $company = Companies::create('Hájek podlahy');

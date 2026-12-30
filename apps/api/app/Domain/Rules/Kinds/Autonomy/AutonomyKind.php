@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Activities\Activities;
+use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
@@ -60,9 +61,6 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         self::ASK => '%s se nejdřív zeptej.',
         self::ACT => '%s jednej sama.',
     ];
-
-    /** Povolení v oblasti, jejíž činnost je vypnutá; `%s` je věta, která ji vypíná. */
-    private const string SWITCHED_OFF = 'Sama od sebe je ale chystat nebudu, platí totiž: „%s“';
 
     public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
 
@@ -197,7 +195,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         $area = AreaAgreements::topicOf($params);
         $off = $area === null || ! self::grants(self::levelOf($params)) ? [] : app(Activities::class)->off($area);
 
-        return $off === [] ? null : sprintf(self::SWITCHED_OFF, implode(' ', $off));
+        return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff(), $off));
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

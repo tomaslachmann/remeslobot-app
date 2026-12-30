@@ -76,7 +76,7 @@ const MONTHLY_CARD = 'Poslat balík pro účetní za říjen 2026 na jana@ucto.c
 
 const MONTHLY_SENT = 'Balík pro účetní za říjen 2026 odešel e-mailem.';
 
-const MONTHLY_UNSENT = 'Balík pro účetní za říjen 2026 se nepodařilo odeslat.';
+const MONTHLY_UNSENT = 'Balík za říjen 2026 se účetní nepodařilo doručit. Když budeš chtít, pošlu ho znovu.';
 
 const MONTHLY_FAILED = 'Balík pro účetní za říjen 2026 se nepodařilo připravit. Zkus to prosím znovu.';
 
@@ -242,7 +242,7 @@ it('vyžádaný StartExport při vypnuté činnosti: balík se složí a řemesl
     AccountantPacks::cost($this->company, '2026-11-10');
     ($this->tick)('2026-12-01 07:00');
 
-    $text = 'Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. Účetní ale nemám zapsanou: napiš mi její jméno a e-mail.';
+    $text = 'Balík za říjen 2026 je připravený. Účetní zatím nemám zapsanou. Napiš mi její jméno a e-mail.';
     expect(array_column(($this->packs)(), 1))->toBe(['2026-10-01'])
         ->and(($this->inApp)())->toBe([['notice', $text, 'pending']])
         ->and([$buzzed, $this->phone->buzzed()])->toBe([[$text], [$text]])
@@ -282,6 +282,42 @@ it('řemeslník si o balík řekl, dokud se skládal: karta přijde vždy na tel
         ->and(($this->emails)())->toBe([]);
 });
 
+it('činnost vypnutá, zatímco se balík skládal, a balík se nepovedl: řemeslník nic neuslyší, o balíku na přání ano', function (bool $requested) {
+    ($this->activity)(true);
+    AccountantPacks::cost($this->company);
+    Outbound::at('2026-11-02 07:00');
+    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    $requested && CompanyActions::run($this->company, new StartExport(AccountantPack::NAME, LocalDate::fromString('2026-10-01')), actor: Rules::tradesman($this->company));
+    $this->travel(1)->minutes();
+    ($this->activity)(false);
+
+    (new BuildExport($this->company->id, ($this->packs)()[0][0]))->failed(null);
+
+    expect(array_column(($this->inApp)(), 1))->toBe($requested ? [MONTHLY_FAILED] : [])
+        ->and($this->phone->buzzed())->toBe($requested ? [MONTHLY_FAILED] : []);
+})->with(['sama od sebe' => false, 'na přání' => true]);
+
+it('výmaz účetní zastaví e-mail s balíkem: Bára to jako nedoručení nehlásí', function () {
+    ($this->activity)(true);
+    ($this->agreements)('act', null);
+    $jana = AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    Outbound::at('2026-11-02 07:00');
+    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    AccountantPacks::build($this->company, ($this->packs)()[0][0]);
+    while (app(EventConsumers::class)->run() > 0);
+    expect(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('link_kind', PackLink::NAME)->sole()->status))->toBe(OutboundStatus::Queued);
+
+    expect(People::run($this->company, new ErasePerson($jana))->ok())->toBeTrue();
+    ($this->settle)();
+
+    // Zpráva v místnosti účetní zmizí s místností, takže se o ní nemá co hlásit.
+    expect(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('link_kind', PackLink::NAME)->count()))->toBe(0)
+        ->and(($this->emails)())->toBe([])
+        ->and(array_filter(array_column(($this->inApp)(), 1), fn (?string $text) => str_contains((string) $text, 'nepodařilo doručit')))->toBe([])
+        ->and($this->phone->buzzed())->toBe([]);
+});
+
 it('činnost vypnutá, zatímco se balík skládal: řemeslník nic nedostane a nic neodejde', function () {
     ($this->activity)(true);
     ($this->agreements)('act', null);
@@ -305,19 +341,43 @@ it('není komu balík poslat: jedna zpráva s otázkou, ať dohoda říká cokol
     ($this->tick)('2026-11-02 07:00');
     ($this->tick)('2026-11-02 08:00');
 
-    $text = "Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní. {$question}";
+    $text = "Balík za říjen 2026 je připravený. {$question}";
     expect(($this->inApp)())->toBe([['notice', $text, 'pending']])
         ->and($this->phone->buzzed())->toBe([$text])
         ->and(($this->emails)())->toBe([]);
 })->with([
-    'účetní není' => [fn () => null, 'Účetní ale nemám zapsanou: napiš mi její jméno a e-mail.'],
-    'účetní bez e-mailu' => [fn ($company) => AccountantPacks::accountant($company, null), 'Nemám ale e-mail účetní, na který jde psát: napiš mi ho.'],
-    'účetní si nepřeje zprávy' => [fn ($company) => People::run($company, new SetContactRefusal(AccountantPacks::accountant($company), true)), 'Zapsaná účetní si ale nepřeje dostávat zprávy: napiš mi, komu ho mám poslat.'],
+    'účetní není' => [fn () => null, 'Účetní zatím nemám zapsanou. Napiš mi její jméno a e-mail.'],
+    'účetní bez e-mailu' => [fn ($company) => AccountantPacks::accountant($company, null), 'Chybí mi e-mail na účetní. Napiš mi ho, prosím.'],
+    'účetní si nepřeje zprávy' => [fn ($company) => People::run($company, new SetContactRefusal(AccountantPacks::accountant($company), true)), 'Účetní si nepřeje dostávat zprávy. Komu mám balík poslat?'],
     'účetní jsou dvě' => [function ($company) {
         AccountantPacks::accountant($company);
         AccountantPacks::accountant($company, 'eva@ucto.cz', 'Eva Druhá', '+420602555444');
-    }, 'Účetních ale máš zapsaných víc: napiš mi, které ho mám poslat.'],
+    }, 'Máš zapsaných víc účetních: Jana Účetní, Eva Druhá. Které mám balík poslat?'],
 ]);
+
+it('řemeslníkovi, kterému Bára vyká, vyká i u balíku', function () {
+    DB::connection(Connections::OWNER)->table('memberships')->update(['address_form' => 'formal']);
+    ($this->activity)(true);
+    AccountantPacks::cost($this->company);
+
+    ($this->tick)('2026-11-02 07:00');
+
+    expect(array_column(($this->inApp)(), 1))->toBe(['Balík za říjen 2026 je připravený. Účetní zatím nemám zapsanou. Napište mi její jméno a e-mail.']);
+});
+
+it('výmaz účetní smaže i její jméno z otázky, které balík poslat', function () {
+    ($this->activity)(true);
+    $jana = AccountantPacks::accountant($this->company);
+    AccountantPacks::accountant($this->company, 'eva@ucto.cz', 'Eva Druhá', '+420602555444');
+    AccountantPacks::cost($this->company);
+    ($this->tick)('2026-11-02 07:00');
+    expect(($this->inApp)()[0][1])->toContain('Jana Účetní');
+
+    expect(People::run($this->company, new ErasePerson($jana))->ok())->toBeTrue();
+
+    $stored = CompanyContext::run($this->company->id, fn () => json_encode([DB::table('proposals')->get(), DB::table('action_invocations')->get()], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    expect(str_contains($stored, 'Jana Účetní'))->toBeFalse();
+});
 
 it('není komu balík poslat: otázka přijde i na telefon, i když řemeslník o balících vědět nechce', function (string $mode) {
     ($this->activity)(true);

@@ -3,12 +3,14 @@
 namespace App\Domain\Rules\Kinds\Activity;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
+use App\Domain\Rules\Kinds\EndsInOwnWords;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -23,7 +25,7 @@ use App\Domain\Rules\Scopes\ScopeType;
  * a o téže jedna (`EXCLUDE` nad `rule_version_topic()`); z věty ho Bára posílá jako `activity`. Bez dohody je činnost vypnutá
  * a nová firma dostane za každou výchozí „zapnuto“, kterou vidí v Šuplíku.
  */
-final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence, ProvidesDefaults
+final readonly class ActivityKind implements DefaultsInCode, EndsInOwnWords, ParamsFromSentence, ProvidesDefaults
 {
     public const string NAME = 'activity';
 
@@ -82,6 +84,11 @@ final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence,
     public function withoutAgreement(array $params): string
     {
         return $this->sentence([...$params, self::ENABLED => false]);
+    }
+
+    public function endText(array $params, TradesmanAddress $address): ?string
+    {
+        return self::enables($params) ? null : $this->activities->get((string) self::activityOf($params))->endedOff($address);
     }
 
     public function stacks(): bool

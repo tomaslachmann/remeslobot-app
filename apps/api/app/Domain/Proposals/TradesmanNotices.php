@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use Closure;
 
 /**
@@ -16,8 +17,9 @@ interface TradesmanNotices
      * dodá `$text` až potom; `null` = zpráva nevznikne. S `$quiet` je jen v aplikaci, na telefon nepřijde.
      *
      * @param  Closure(): ?string  $text
+     * @param  list<string>  $people  lidé, o kterých text je a z předmětu neplynou ({@see NoticeType::PEOPLE})
      */
-    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false): void;
+    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false, array $people = []): void;
 
     /**
      * Zpráva k věci, která patří zakázce, nebo jen člověku: u zakázky, bez ní v jeho místnosti (#1885). Vrátí ji

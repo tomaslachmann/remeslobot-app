@@ -107,7 +107,7 @@ Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
 
 ### Volitelná a systémová činnost
 
-Činnost (`Activity`) je věc, kterou Bára dělá sama od sebe a kterou řemeslník umí pojmenovat a chtít změnit. Registr činností nekopíruje registr nástrojů: jedna činnost může používat deset nástrojů. Činnost je modul v registru se jménem, oblastí, větou a výchozím stavem.
+Činnost (`OptionalActivity`) je věc, kterou Bára dělá sama od sebe a kterou řemeslník umí pojmenovat a chtít změnit. Registr činností nekopíruje registr nástrojů: jedna činnost může používat deset nástrojů. Činnost je modul v registru se jménem, oblastí, větou a výchozím stavem.
 
 Činnost je volitelná (jde vypnout dohodou), když její vypnutí neztratí data, neporuší slib zákazníkovi ani lhůtu, bezpečnost, právo nebo smlouvu s námi. Jinak je systémová a dohoda ji nevypíná.
 

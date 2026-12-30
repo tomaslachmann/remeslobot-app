@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules\Activities;
 
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Support\Registry\Named;
 
@@ -21,4 +22,10 @@ interface OptionalActivity extends Named
 
     /** Kanonická věta dohody, která činnost zapíná, nebo vypíná. */
     public function sentence(bool $enabled): string;
+
+    /** Na kartě povolení v oblasti činnosti: povolení ji nezapne, protože je domluvené, že ji Bára sama nedělá. */
+    public function staysOff(): string;
+
+    /** Karta zrušení dohody, která činnost vypíná: samo zrušení ji nezapne. */
+    public function endedOff(TradesmanAddress $address): string;
 }

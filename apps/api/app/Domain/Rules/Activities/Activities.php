@@ -21,9 +21,9 @@ interface Activities
     public function forModel(): array;
 
     /**
-     * Věty o vypnutých činnostech; s `$area` jen o těch, jejichž akce patří do téhle oblasti.
+     * Vypnuté činnosti; s `$area` jen ty, jejichž akce patří do téhle oblasti.
      *
-     * @return list<string>
+     * @return list<OptionalActivity>
      */
     public function off(?string $area = null): array;
 }

@@ -7,11 +7,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Company\Membership;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\Accountants;
 use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -34,19 +36,21 @@ use LogicException;
  */
 final readonly class OfferMonthlyPack implements MonthlyPackOffer
 {
-    public const string NO_ACCOUNTANT = 'Účetní ale nemám zapsanou: napiš mi její jméno a e-mail.';
+    /** Na co se zeptat, když není komu poslat: tykání a vykání. Znění zakladatel 30. 12. 2026. */
+    private const array NO_ACCOUNTANT = ['Účetní zatím nemám zapsanou. Napiš mi její jméno a e-mail.', 'Účetní zatím nemám zapsanou. Napište mi její jméno a e-mail.'];
 
-    public const string WHICH = 'Účetních ale máš zapsaných víc: napiš mi, které ho mám poslat.';
+    /** `%s` jsou jména v 1. pádě oddělená čárkou. */
+    private const array WHICH = ['Máš zapsaných víc účetních: %s. Které mám balík poslat?', 'Máte zapsaných víc účetních: %s. Které mám balík poslat?'];
 
     /** Proč účetní nejde napsat a na co se zeptat, podle kódu odmítnutí. */
     private const array QUESTIONS = [
-        SendAccountantPackCommand::NO_EMAIL => 'Nemám ale e-mail účetní, na který jde psát: napiš mi ho.',
-        SendAccountantPackCommand::REFUSED => 'Zapsaná účetní si ale nepřeje dostávat zprávy: napiš mi, komu ho mám poslat.',
+        SendAccountantPackCommand::NO_EMAIL => ['Chybí mi e-mail na účetní. Napiš mi ho, prosím.', 'Chybí mi e-mail na účetní. Napište mi ho, prosím.'],
+        SendAccountantPackCommand::REFUSED => ['Účetní si nepřeje dostávat zprávy. Komu mám balík poslat?', 'Účetní si nepřeje dostávat zprávy. Komu mám balík poslat?'],
     ];
 
-    public function __construct(private Actions $actions, private Activities $activities, private SendAccountantPackCommand $command, private TypeAuthorization $authorization) {}
+    public function __construct(private Actions $actions, private Activities $activities, private SendAccountantPackCommand $command, private TypeAuthorization $authorization, private AssistantPersonas $personas) {}
 
-    public function offer(CompanyExport $export): ?string
+    public function offer(CompanyExport $export): ?array
     {
         // Řemeslník činnost vypnul, zatímco se balík skládal.
         if ($export->self_started && ! $this->activities->enabled(MonthlyPackActivity::NAME)) {
@@ -54,13 +58,17 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         }
         $accountants = Accountants::all();
         if (count($accountants) !== 1) {
-            return $accountants === [] ? self::NO_ACCOUNTANT : self::WHICH;
+            $names = implode(', ', array_map(fn (Person $person): string => $person->display_name ?? 'bez jména', $accountants));
+
+            return [sprintf($this->asked($export, $accountants === [] ? self::NO_ACCOUNTANT : self::WHICH), $names), array_map(fn (Person $person): string => $person->id, $accountants)];
         }
         [$accountant] = $accountants;
         try {
             $address = $this->command->addressOf($accountant);
         } catch (Rejection $rejection) {
-            return self::QUESTIONS[$rejection->reasonCode] ?? throw new LogicException("Účetní nejde oslovit: {$rejection->getMessage()}", previous: $rejection);
+            $question = self::QUESTIONS[$rejection->reasonCode] ?? throw new LogicException("Účetní nejde oslovit: {$rejection->getMessage()}", previous: $rejection);
+
+            return [$this->asked($export, $question), [$accountant->id]];
         }
         $actor = Actor::assistantFor($export->company_id, Membership::eldestOwner($export->company_id) ?? $export->requested_by);
         $key = self::key($export);
@@ -83,6 +91,12 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         }
 
         return $this->inform($export, Arr::string($card->payload, 'command.input.person_id'));
+    }
+
+    /** @param  array{string, string}  $question */
+    private function asked(CompanyExport $export, array $question): string
+    {
+        return $this->personas->of($export->company_id)->tradesmanAddress->pick(...$question);
     }
 
     /** Jak dát podle dohod vědět o poslání balíku účetní `$accountantId`. */

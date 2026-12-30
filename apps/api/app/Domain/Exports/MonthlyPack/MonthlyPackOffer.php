@@ -11,8 +11,12 @@ use App\Domain\Rules\Authorization\Inform;
  */
 interface MonthlyPackOffer
 {
-    /** Otázka, bez které balík poslat nejde, protože není komu; jinak `null`. */
-    public function offer(CompanyExport $export): ?string;
+    /**
+     * Otázka, bez které balík poslat nejde, protože není komu, a ID účetních, o kterých je; jinak `null`.
+     *
+     * @return array{string, list<string>}|null
+     */
+    public function offer(CompanyExport $export): ?array;
 
     /**
      * Jak říct, že balík odešel zprávou pod klíčem `$messageKey`, podle dohod o účetní, které opravdu šel; `null`, když

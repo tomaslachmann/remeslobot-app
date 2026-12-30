@@ -25,15 +25,13 @@ final readonly class ActivityAgreements implements Activities
 
     public function forModel(): array
     {
-        $off = $this->off();
+        $off = array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $this->off());
 
         return $off === [] ? [] : ['never_on_your_own' => $off];
     }
 
     public function off(?string $area = null): array
     {
-        $off = array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! $this->enabled($activity->name()));
-
-        return array_values(array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $off));
+        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! $this->enabled($activity->name())));
     }
 }

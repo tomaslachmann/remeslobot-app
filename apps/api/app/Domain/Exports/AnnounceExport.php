@@ -7,9 +7,11 @@ use App\Domain\Actions\Targets\Effect;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Steps\Actions\RecordStep;
@@ -37,7 +39,7 @@ final readonly class AnnounceExport
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization) {}
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization, private Activities $activities) {}
 
     public function ready(CompanyExport $export): void
     {
@@ -52,25 +54,39 @@ final readonly class AnnounceExport
         }
         $this->entries->place($export->company_id, $export->requested_by, $stepId);
         // Export za měsíc je balík pro účetní; všechna data firmy se nikomu neposílají.
-        $question = $export->month === null ? '' : CompanyContext::run($export->company_id, fn (): ?string => $this->offer->offer($export));
+        $question = $export->month === null ? ['', []] : CompanyContext::run($export->company_id, fn (): ?array => $this->offer->offer($export));
         if ($question !== null) {
-            $this->notice($export, rtrim("{$this->kinds->get($export->kind)->readyText($export)} {$question}"));
+            [$text, $people] = $question;
+            $this->notice($export, rtrim("{$this->kinds->get($export->kind)->readyText($export)} {$text}"), people: $people);
         }
     }
 
     /** Nesložený balík nemá příjemce: o tom, který Bára skládala sama, rozhodují dohody celé firmy. */
     public function failed(CompanyExport $export): void
     {
-        $inform = $export->self_started
-            ? CompanyContext::run($export->company_id, fn (): Inform => $this->authorization->decide(Actor::system($export->company_id), SharePack::class, [], Effect::Outward)->inform)
-            : Inform::Alert;
+        $inform = $export->self_started ? CompanyContext::run($export->company_id, fn (): ?Inform => $this->informOfFailure($export)) : Inform::Alert;
+        if ($inform === null) {
+            return;
+        }
         $this->notice($export, $this->kinds->get($export->kind)->failedText($export), $inform);
     }
 
-    /** Řekne řemeslníkovi `$text` o exportu; `$about` je o čem, každou věc řekne jednou. */
-    public function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert, string $about = 'notice'): void
+    /** Jak dát vědět, že se balík, který Bára skládala sama, nepodařilo složit; `null`, když řemeslník činnost mezitím vypnul. */
+    private function informOfFailure(CompanyExport $export): ?Inform
     {
-        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, self::key($export->id, $about), fn () => $text, quiet: $inform !== Inform::Alert);
+        return $this->activities->enabled(MonthlyPackActivity::NAME)
+            ? $this->authorization->decide(Actor::system($export->company_id), SharePack::class, [], Effect::Outward)->inform
+            : null;
+    }
+
+    /**
+     * Řekne řemeslníkovi `$text` o exportu; `$about` je o čem, každou věc řekne jednou.
+     *
+     * @param  list<string>  $people  lidé, o kterých text je
+     */
+    public function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert, string $about = 'notice', array $people = []): void
+    {
+        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, self::key($export->id, $about), fn () => $text, quiet: $inform !== Inform::Alert, people: $people);
     }
 
     /** Klíč zprávy o exportu `$exportId`; `$about` je o čem. */

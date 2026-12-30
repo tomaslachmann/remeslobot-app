@@ -198,18 +198,18 @@ it('starší měsíc, který účetní neodešel, připomene oznámení i karta,
     $september = ' Podklady za září 2026 jsem účetní ještě neposlala. Když mi řekneš, nachystám je k odeslání.';
 
     $waiting = $card($december);
-    expect($notice($december))->toBe('Balík pro účetní za prosinec 2026 je připravený. Když mi řekneš, pošlu ho účetní.'.$both)
+    expect($notice($december))->toBe('Balík za prosinec 2026 je připravený.'.$both)
         ->and($waiting->payload['text'])->toBe('Poslat balík pro účetní za prosinec 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.'.$both)
         ->and($notice($november))->toEndWith($september);
 
     ($this->send)(AccountantPacks::pack($this->company, '2026-11-01'));
-    expect($notice($december))->toEndWith('pošlu ho účetní.'.$september);
+    expect($notice($december))->toEndWith('je připravený.'.$september);
 
     // Karta z doby, kdy listopad ještě chyběl, jde schválit dál.
     CreditNotes::approveCard($this->company, $waiting->id, null);
     ($this->send)(AccountantPacks::pack($this->company, '2026-09-01'));
     expect(CompanyContext::run($this->company->id, fn () => SharePack::messageWith($december)))->not->toBeNull()
-        ->and($notice($december))->toEndWith('pošlu ho účetní.');
+        ->and($notice($december))->toEndWith('je připravený.');
 });
 
 it('starší měsíc jen s fakturou se připomene, se zrušeným nákladem ne', function () {

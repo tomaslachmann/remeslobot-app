@@ -187,7 +187,9 @@ it('zákazníci by se o přesunu nedozvěděli včas: dohoda kartu nevyřídí, 
     expect($card->status)->toBe(ProposalStatus::Pending)
         ->and(($this->movedTo)($first))->toBeNull()
         ->and(($this->sent)())->toBe(0)
-        ->and($result)->toContain('ať se rozhodne')->not->toContain('už napsala');
+        ->and($result)->toContain('ať se rozhodne')->not->toContain('už napsala')
+        ->and(($this->asked)())->toBe([])
+        ->and(($this->his)())->toBe([null]);
 
     Appointments::ok(Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']));
     Turns::drainEvents();

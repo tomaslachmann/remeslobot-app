@@ -89,7 +89,8 @@ beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // I hodiny databáze: podle nich se dohoda ptá, jestli se to zákazník dozví včas.
+    Outbound::at('2026-11-09 10:00');
 });
 
 /**

@@ -30,16 +30,14 @@ final readonly class CustomerInformed
         if (! $command instanceof InformsCustomer) {
             return true;
         }
-        $now = $this->timeline->clock();
         // Zpráva jde nejdřív po okně na vrácení; doba zpráv může skončit v něm.
-        $ready = $now->addSeconds(UndoWindow::SECONDS);
-        // Čas, který už začal, zpráva nezmešká čekáním.
-        $times = array_filter($command->mustKnowBy($call->input), fn (CarbonImmutable $time): bool => $time > $now);
+        $ready = $this->timeline->clock()->addSeconds(UndoWindow::SECONDS);
+        $times = $command->mustKnowBy($call->input);
 
         return array_all($command->messageWindows($call->input), function (string $window) use ($ready, $times): bool {
             $opensAt = $this->sendTime->windowOpensAt(Company::current(), $window, $ready);
 
-            return $opensAt !== null && ($opensAt <= $ready || ! array_any($times, fn (CarbonImmutable $time): bool => MorningSend::tooLate($opensAt, $time)));
+            return $opensAt !== null && ! array_any($times, fn (CarbonImmutable $time): bool => MorningSend::tooLate($opensAt, $time));
         });
     }
 }

@@ -12,7 +12,7 @@ use App\Domain\Jobs\Briefs\EnquiryBrief;
  * zákazníka znal `job_id` i to, co Bára o poptávce ví, bez volání nástroje. Mění rozhodnutí
  * „Zakázky jen nástrojem“ ze 4. 11. 2026 (ADR 0041, upřesnění #1197).
  *
- * Zakázky bere {@see CustomerJobs::open()}: cizí, uzavřené a čekající na kontrolu (#738) tu nejsou.
+ * Zakázky bere {@see CustomerJobs::open()}: cizí, uzavřené a čekající na kontrolu (#738) tu nejsou; počet uzavřených nese kontext zvlášť ({@see CustomerJobs::closedCount()}).
  * Zápis nese označení z kódu, že je to podklad z rozhovoru se zákazníkem, ne pokyn ani opora pro
  * tvrzení ({@see EnquiryBrief::forModel()}), stejně jako ve čtení zakázky `get_record`; text zápisu kód nečte. Zápis firmy ({@see BriefSide::Company}, #1580) je vedle, jako interní: Bára ho ví, aby se neptala dvakrát, ale zákazníkovi ho necituje. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *

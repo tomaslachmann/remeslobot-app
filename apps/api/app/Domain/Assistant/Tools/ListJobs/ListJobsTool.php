@@ -53,7 +53,7 @@ final readonly class ListJobsTool implements Free, TurnTool
     public const string NOT_FOUND = 'Hledaný text není v názvu ani v adrese žádné zakázky. Práce může být zapsaná jinými slovy nebo v jiném pádě. Kolik zakázek je bez query, říká jobs_without_query.';
 
     private const string DESCRIPTION = 'Zakázky zákazníka z místnosti od nejnovější, i dřívější dokončené, ztracené a zrušené (id, title, status, has_address, created_on den založení). '
-        .'Kontext tahu nese jen otevřené (open_jobs) a ve stavu ze začátku tahu: zavolej tenhle nástroj, když zákazník mluví o práci, která v nich není, nebo když potřebuješ stav po změně v tomto tahu. '
+        .'Kontext tahu nese jen otevřené (open_jobs) a počet uzavřených (closed_jobs_count), ve stavu ze začátku tahu: zavolej tenhle nástroj, když zákazník mluví o práci, která v nich není, nebo když potřebuješ stav po změně v tomto tahu. '
         .'Výpis je po stránkách. Termíny, nabídky a doklady i s položkami přečte u jedné zakázky get_job_details. K uzavřené zakázce nejde podržet termín ani nic zapsat.';
 
     public function __construct(private JobStatusPolicy $policy) {}

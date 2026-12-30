@@ -22,6 +22,7 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\CustomerAppointments;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
@@ -74,6 +75,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         private MemoryRecall $memory,
         private MemoryBriefs $briefs,
         private OpenJobBriefs $jobs,
+        private CustomerJobs $customerJobs,
         private UnheardConfirmations $confirmations,
         private CustomerAppointments $appointments,
         private Inbox $inbox,
@@ -200,6 +202,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         $owner = TradesmanProfile::ownerName($turn->companyId);
         $timezone = TurnClock::timezone();
         $jobs = $this->jobs->of($inputs->personId);
+        $closedJobs = $this->customerJobs->closedCount($inputs->personId);
         $unheard = $inputs->isEmpty() ? [] : $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, $timezone);
         $offered = $inputs->isEmpty() ? [] : $this->appointments->factsInState($turn, AppointmentState::AwaitingCustomer, $timezone);
         // Volné dohody řemeslníka tu nejsou: tah zákazníka je má v kontextu režimu (`CustomerAgreements`, #1220), Hlídač ve složce.
@@ -220,6 +223,8 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             ],
             // Rozdělané zakázky zákazníka se zápisem poptávky (#1197 část 2); bez nich klíč chybí.
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),
+            // Jen počet uzavřených: že existují, Bára jinak neví a tvrdila, že v záznamech nic není (#137). Bez nich klíč chybí.
+            ...($closedJobs === 0 ? [] : ['closed_jobs_count' => $closedJobs]),
             // Termín, který řemeslník potvrdil a zákazník to kvůli své zprávě nedostal; Bára mu ho řekne v tahu na novou zprávu (#793).
             ...($unheard === [] ? [] : ['unheard_confirmations' => $unheard]),
             // Nabídnuté časy, které čekají na zákazníkovo ano; přijme je `confirm_offered_time` (#1083). Bez nich klíč chybí.

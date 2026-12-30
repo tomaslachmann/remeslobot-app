@@ -1,6 +1,11 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Support\Tenancy\CompanyContext;
+use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
@@ -25,7 +30,7 @@ use Tests\Support\Rooms;
  * Rozdělané zakázky v kontextu tahu zákazníka (#1197 část 2, ADR 0041 upřesnění #1197): vrstva 5 nese
  * otevřené zakázky zákazníka místnosti (`open_jobs`) se zápisem poptávky, označeným jako podklad
  * z rozhovoru, ne pokyn. Druhý tah téhož zákazníka zná `job_id` i zápis bez `list_jobs`. Cizí,
- * uzavřené a čekající na kontrolu zakázky v kontextu nejsou.
+ * uzavřené a čekající na kontrolu zakázky v kontextu nejsou; z uzavřených jen jejich počet (`closed_jobs_count`, #137).
  */
 
 uses(CleanDatabase::class);
@@ -144,4 +149,32 @@ it('zákazník bez rozdělané zakázky: kontext klíč open_jobs nemá', functi
     $model = briefedTurn($scene, 'Dobrý den.', [Reply::withText('Předám to.')]);
 
     expect(briefedRoom($model->prompts()[0]))->not->toHaveKey('open_jobs');
+});
+
+it('z uzavřených zakázek nese kontext jen počet, tytéž co list_jobs: cizí, založená omylem a čekající na kontrolu v něm nejsou', function () {
+    $scene = $this->scene;
+    $close = function (string $customerId, string $title, CloseReason $reason = CloseReason::CustomerRejected) use ($scene): string {
+        $job = Jobs::create($scene->company, $customerId, $title);
+        Jobs::run($scene->company, new OverrideJobStatus($job, JobStatus::Lost, 1, $reason));
+
+        return $job;
+    };
+    $closed = [$close($scene->customerId, 'Svod na garáži'), $close($scene->customerId, 'Svod na domě')];
+    $close($scene->customerId, 'Založená omylem', CloseReason::CreatedByMistake);
+    $held = $close($scene->customerId, 'Ke kontrole');
+    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    $close($scene->otherCustomer()->customerId, 'Cizí zakázka');
+
+    $prompt = briefedTurn($scene, 'Z čeho je ten svod na garáži?', [Reply::withText('Předám to.')])->prompts()[0];
+
+    expect(briefedRoom($prompt)['closed_jobs_count'])->toBe(2)
+        ->and(array_column(briefedRoom($prompt)['open_jobs'], 'id'))->toBe([$scene->jobId])
+        ->and($prompt->system)->not->toContain('Svod na garáži')->not->toContain($closed[0])
+        // Počet je v kontextu tahu, ne ve stálé části promptu, takže její cache nemění.
+        ->and($prompt->stablePrefix)->not->toContain('"closed_jobs_count"');
+});
+
+it('zákazník bez uzavřené zakázky a místnost bez člověka klíč closed_jobs_count nemají', function () {
+    expect(briefedRoom(briefedTurn($this->scene, 'Dobrý den.', [Reply::withText('Předám to.')])->prompts()[0]))->not->toHaveKey('closed_jobs_count')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(CustomerJobs::class)->closedCount(null)))->toBe(0);
 });

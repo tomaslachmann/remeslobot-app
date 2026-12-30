@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\Jobs\JobStatusPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -25,12 +26,12 @@ final readonly class CustomerJobs
     /** Začátek odmítnutí zakázky, která mezi otevřenými zakázkami zákazníka není ({@see self::openId()}). */
     public const string NOT_OPEN = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti.';
 
-    public function __construct(private JobLookup $jobs, private JobsUnderReview $reviews, private bool $hidesUnderReview = true) {}
+    public function __construct(private JobLookup $jobs, private JobsUnderReview $reviews, private JobStatusPolicy $policy, private bool $hidesUnderReview = true) {}
 
     /** Tytéž zakázky pro rozhovor s řemeslníkem: i ty, které čekají na jeho kontrolu. */
     public function forTradesman(): self
     {
-        return new self($this->jobs, $this->reviews, false);
+        return new self($this->jobs, $this->reviews, $this->policy, false);
     }
 
     /**
@@ -90,6 +91,15 @@ final readonly class CustomerJobs
     {
         return Job::withoutCreatedByMistake(Job::query()->where('customer_person_id', $personId)
             ->whereNotIn('id', $this->hidesUnderReview ? $this->reviews->ofPerson($personId) : []));
+    }
+
+    /**
+     * Kolik má zákazník uzavřených zakázek: tytéž, které vypíše `list_jobs` se status closed. V kontextu tahu Báře říká,
+     * že je kde hledat (#137); které to jsou, zjistí až nástrojem. V místnosti bez člověka (`null`) žádné.
+     */
+    public function closedCount(?string $personId): int
+    {
+        return $personId === null ? 0 : $this->ofCustomer($personId)->whereNotIn('status', array_column($this->policy->openStatuses(), 'value'))->count();
     }
 
     /** Zakázka zákazníka i uzavřená ({@see JobLookup::ofPerson()}), nebo `null`. */

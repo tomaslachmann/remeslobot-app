@@ -349,6 +349,8 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
         'i se dnem a hodinou podrženého času z content.parts (starts_at, ends_at); bez parts čas termínu podklad nedokládá;',
         'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
+        // Přesun: čekající nový čas nebere oporu domluvenému původnímu (#137).
+        'Podržený nový čas nemění domluvený termín: tvrzení appointment se state agreed ho dokládá dál, i když je jeho čas jiný než v content.parts, protože původní termín platí, dokud řemeslník přesun nepotvrdí.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
         // Termíny, o kterých rozhoduje řemeslník, a dny pohledu do kalendáře (#1179).
         'awaiting_customer = za řemeslníka je čas vyřízený a čeká se jen na odpověď zákazníka; dokládá čas, který řemeslník zákazníkovi nabízí, ne domluvený termín, ten je až po přijetí zákazníkem.',

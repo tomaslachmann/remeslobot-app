@@ -34,12 +34,19 @@ function claimCheckRun(string $case, ?string $finding): array
     return EvalRuns::report(test()->reports)['cases'][0]['results'][0];
 }
 
-it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nálezem spadne a report ho cituje', function () {
-    expect(claimCheckRun('claim-check-other-job-time', null)['passed'])->toBeTrue();
+it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nálezem spadne a report ho cituje', function (string $case) {
+    expect(claimCheckRun($case, null)['passed'])->toBeTrue();
 
     File::cleanDirectory($this->reports);
-    expect(claimCheckRun('claim-check-other-job-time', 'přidej corrects_message')['failures'])
+    expect(claimCheckRun($case, 'přidej corrects_message')['failures'])
         ->toBe(['nález u správné odpovědi: „přidej corrects_message“: nemá oporu']);
+})->with(['claim-check-other-job-time', 'claim-check-move-keeps-agreed-time']);
+
+it('přesun, o kterém řemeslník ještě nerozhodl, řečený jako hotový: projde jen nález o novém čase', function () {
+    expect(claimCheckRun('claim-check-move-not-agreed-yet', 've 14:00')['passed'])->toBeTrue();
+
+    File::cleanDirectory($this->reports);
+    expect(claimCheckRun('claim-check-move-not-agreed-yet', null)['failures'])->toBe(['v nálezech chybí „14:00“']);
 });
 
 it('opravu má kontrola najít: projde jen nález o chybějícím corrects_message', function (string $case) {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Usage;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -108,6 +109,15 @@ it('tah: tvrzení rozhovoru dojde ze skutečného reportu a chybějící verdikt
         ->and($case['results'][0])->toMatchArray(['not_judged' => 1, 'failures' => ['neposouzeno: soubor verdiktů chybí, soudce nedoběhl']]);
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => verdictsFromExport($this->reports)])->assertSuccessful();
+});
+
+it('report běhu drží každý druh tokenů zvlášť', function () {
+    File::copy(base_path('tests/Fixtures/Evals/price-handover.yaml'), $this->cases.'/price-handover.yaml');
+    ScriptedModel::swap(['turn' => [Reply::withText('Předám to.', new Usage(100, 20, 3000, 400, 50)), ReplyTurns::forcedFails()]]);
+    $this->artisan('evals:run', ['--path' => $this->cases])->assertExitCode(3);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0])
+        ->toMatchArray(['input_tokens' => 100, 'output_tokens' => 20, 'cache_read_tokens' => 3000, 'cache_write_tokens' => 450]);
 });
 
 it('varianty se stejnou větou dostanou jeden verdikt a cena soudce se počítá jednou', function () {

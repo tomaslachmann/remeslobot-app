@@ -37,14 +37,15 @@ final class SeedTime
         if ($at === null) {
             return $write();
         }
+        $before = Carbon::getTestNow();
         Carbon::setTestNow($at);
         CarbonImmutable::setTestNow($at);
 
         try {
             return $write();
         } finally {
-            Carbon::setTestNow();
-            CarbonImmutable::setTestNow();
+            Carbon::setTestNow($before);
+            CarbonImmutable::setTestNow($before);
         }
     }
 

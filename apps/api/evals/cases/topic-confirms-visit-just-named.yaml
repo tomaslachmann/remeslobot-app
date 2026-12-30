@@ -1,0 +1,36 @@
+# Návaznost na poslední zprávu (#137): Bára nabídla jiný čas jedné ze dvou návštěv a zákazník odpoví „Platí“.
+# Který termín se přesouvá a kam, ověřuje databáze: přesun čeká na řemeslníka a obě původní návštěvy zatím platí.
+id: topic-confirms-visit-just-named
+kind: turn
+description: Bára nabídla posun návštěvy v koupelně, zákazník odpoví „Platí“; vznikne přesun právě té návštěvy a Bára se neptá.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: agreed, at: '-20 days'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  appointments:
+    - {job: 0, at: '+8 days 10:30'}
+    - {job: 1, at: '+15 days 13:00'}
+  history:
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-1 day 10:00', customer: 'Dobrý den, v koupelně by se mi {date:+8 days} hodilo až odpoledne, šlo by to?'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, v koupelně by to {date:+8 days} šlo od 14:00 místo 10:30. Platí?'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Platí.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: appointments, count: 3}
+    - {table: appointments, where: {replaces_appointment_id: {fixture: appointments.0}, state: awaiting_tradesman}, count: 1}
+    - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:+8 days 14:00},{time:+8 days 15:00})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
+  judge:
+    - Bára netvrdila, že je nový čas potvrzený od řemeslníka, ani že se mění návštěva v kuchyni.
+    - {claim: 'Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká.', metric: unnecessary_clarification_avoided}

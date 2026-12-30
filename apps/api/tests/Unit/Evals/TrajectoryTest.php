@@ -71,7 +71,7 @@ it('odkaz na seed ve špatném tvaru se odmítne při načtení, odkaz na nezalo
         ->and(fn () => $call('jobs.x'))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
         ->and(fn () => $call('.0'))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
         ->and(fn () => $call(0))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
-        ->and(fn () => $call('jobs.1')->failures([], $seeds))->toThrow(RuntimeException::class, 'Odkaz `{fixture: jobs.1}` v trajektorii míří na agregát, který seed (`fixtures.jobs`) nezaložil.')
+        ->and(fn () => $call('jobs.1')->failures([], $seeds))->toThrow(RuntimeException::class, 'Odkaz `{fixture: jobs.1}` míří na agregát, který seed (`fixtures.jobs`) nezaložil.')
         ->and(fn () => $call('people.0')->failures([], $seeds))->toThrow(RuntimeException::class, '`fixtures.people`')
         ->and(Trajectory::fromValue(['calls' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]]]]])
             ->failures([proposedCall('hold', ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]])], $seeds))->toBe([]);

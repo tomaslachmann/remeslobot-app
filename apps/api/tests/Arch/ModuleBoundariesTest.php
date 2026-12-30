@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Action;
 use App\Domain\Evals\Kinds\Turn\Background\OutboundDelivery;
+use App\Domain\Evals\Kinds\Turn\Fixtures\History\HistoryFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Users\SignIn\SignIn;
 use App\Domain\Users\SignIn\VerifiedIdentity;
@@ -36,6 +37,11 @@ arch('vlastníka zakládá jen založení firmy a registrace uživatele')
     ->expect('App\Domain\Actions\CreatesOwner')
     ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany', 'App\Domain\Users\Actions\RegisterUser']);
 
+// Podpis bez člověka (#137) smí vzniknout jen v seedu vymyšlených dat.
+arch('podpis seedu používají jen seedy evalů a ukázková firma')
+    ->expect('App\Domain\Evals\Signing\SeedSigner')
+    ->toOnlyBeUsedIn(['App\Domain\Evals\Kinds\Turn\Fixtures', 'App\Domain\Demo\DemoPrices']);
+
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
     ->not->toBeUsed();
@@ -68,9 +74,9 @@ test('hodiny databáze zastavuje jen DatabaseClock', function () {
     expect($using)->toBe(['app/Support/Time/DatabaseClock.php']);
 });
 
-arch('DatabaseClock používá jen doručení zpráv v evalu a testy')
+arch('DatabaseClock používá jen doručení zpráv a historie v evalu a testy')
     ->expect(DatabaseClock::class)
-    ->toOnlyBeUsedIn([OutboundDelivery::class, 'Tests']);
+    ->toOnlyBeUsedIn([OutboundDelivery::class, HistoryFixture::class, 'Tests']);
 
 // Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
 // který běží jen nad databází evalu (pojistka v TurnWorlds). Kontrola podle tříd, ne podle textu

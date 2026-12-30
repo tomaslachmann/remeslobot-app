@@ -20,7 +20,9 @@ use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalWords;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -69,7 +71,7 @@ use Tests\Support\Rules;
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
  * | další zpráva po kartě vyřízené dohodou | výsledek toho volání je v paměti nástrojů dřívější stav: kartu provedl vykonavatel mimo volání (#2373) |
  * | dohoda schválí kartu mimo dobu zpráv (úterý 20:00, 7:00) | úkon hned, zpráva zákazníkovi čeká na začátek doby zpráv a výsledek to říká (#2549) |
- * | totéž a řemeslník zahajování zpráv vypnul | zákazníkovi nic neodejde a výsledek to neskryje (#2549) |
+ * | řemeslník zahajování zpráv vypnul, nebo doba zpráv začne až po čase, o kterém zpráva mluví | karta čeká na řemeslníka, nic neproběhne; po jeho souhlasu úkon i zpráva jako dnes (#2549) |
  * | dohoda schválí kartu v noci (úterý 23:00) | úkon hned, zpráva zákazníkovi čeká do středy 8:00 a výsledek to říká (zakladatel 9. 12. 2026) |
  *
  * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
@@ -133,18 +135,19 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
 }
 
 /**
- * Pokyn řemeslníka a volání nástroje: `offer` nabídne středu 9:00, `cancel` zruší domluvený termín ve středu 9:00 (vznikne
- * tady), `reschedule` ho přesune na čtvrtek 10:00 (#1601). Vrátí text pokynu, jméno nástroje a vstup bez tvrzení.
+ * Pokyn řemeslníka a volání nástroje: `offer` nabídne čas `$start` (středa 9:00), `cancel` zruší domluvený termín v tom
+ * čase (vznikne tady), `reschedule` ho přesune na čtvrtek 10:00 (#1601). Vrátí text pokynu, jméno nástroje a vstup bez tvrzení.
  *
  * @return array{string, string, array<string, mixed>}
  */
-function byAgreementCall(Appointments $scene, string $action): array
+function byAgreementCall(Appointments $scene, string $action, string $start = '2026-11-11 09:00'): array
 {
+    [$date, $time] = explode(' ', $start);
     if ($action === 'offer') {
         return ['Dej Horákové středu v 9 na zaměření, zeptej se jí.', OfferAppointmentTool::NAME, ['said' => 'zeptej se jí', 'job_id' => $scene->jobId, 'kind' => 'survey',
-            'parts' => [['date' => '2026-11-11', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?']];
+            'parts' => [['date' => $date, 'from_time' => $time, 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?']];
     }
-    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $id = $scene->agreed(Appointments::slot($start));
     HoldTurns::consumers();
     Turns::drainEvents();
     BlindFake::knows($id, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
@@ -165,9 +168,9 @@ function byAgreementProof(Appointments $scene): int
 }
 
 /** Řemeslník dá pokyn `$action`, Bára zavolá nástroj a odpoví; vrátí model tahu. */
-function byAgreementTurn(Appointments $scene, string $action): FakeModel
+function byAgreementTurn(Appointments $scene, string $action, string $start = '2026-11-11 09:00'): FakeModel
 {
-    [$text, $tool, $input] = byAgreementCall($scene, $action);
+    [$text, $tool, $input] = byAgreementCall($scene, $action, $start);
     $call = fn () => Reply::withToolCall($tool, $input, id: 'call_by_agreement');
     $model = TradesmanTurns::ask($scene, $text, [$call, ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::drainEvents();
@@ -416,17 +419,73 @@ it('dohoda schválí kartu mimo dobu zpráv: úkon proběhne hned, zpráva záka
     'úterý 7:00' => ['2026-11-10 07:00', '2026-11-10 08:00', 'v úterý 10. listopadu v 8:00'],
 ]);
 
-it('řemeslník zahajování zpráv vypnul a kartu vyřídí dohoda: zákazníkovi nic neodejde a Bára řekne, že to nešlo', function () {
+/** Karta `$action` nad termínem v `$start` čeká, úkon neproběhl a zákazníkovi nic neodešlo; po souhlasu řemeslníka proběhne úkon i zpráva jako dnes. */
+function byAgreementWaits(Appointments $scene, string $action, string $start = '2026-11-11 09:00'): void
+{
+    $ready = ['offer' => OfferAppointmentTool::READY, 'cancel' => CancelAppointmentTool::READY, 'reschedule' => RescheduleAppointmentTool::READY][$action];
+    $before = $action === 'offer' ? [] : [AppointmentState::Agreed];
+    $after = ['offer' => [AppointmentState::AwaitingCustomer], 'cancel' => [AppointmentState::Cancelled], 'reschedule' => [AppointmentState::Agreed, AppointmentState::AwaitingCustomer]][$action];
+    $states = fn (): array => array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene));
+    $sent = fn (): array => array_filter(Outbound::outgoing($scene->company, HoldTurns::room($scene)), fn ($message) => $message->initiated_by === InitiatedBy::Tradesman);
+
+    $model = byAgreementTurn($scene, $action, $start);
+
+    expect(byAgreementResult($model))->toBe($ready)
+        ->and(byAgreementArrived($model))->toBe([])
+        ->and(byAgreementCard($scene)->status)->toBe(ProposalStatus::Pending)
+        ->and($states())->toBe($before)
+        ->and($sent())->toBe([]);
+
+    Appointments::ok(Proposals::answer($scene->company, $scene->workerId, byAgreementCard($scene)->id, ['decision' => 'approve']));
+    Turns::drainEvents();
+
+    expect(byAgreementCard($scene)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and($states())->toBe($after)
+        ->and(array_map(fn ($message) => [$message->status, $message->held_until], array_values($sent())))->toBe([[OutboundStatus::Queued, null]]);
+}
+
+// Review #2573 B1: doba zpráv nikdy nezačne, takže by termín skončil a zákazník se to nedozvěděl.
+it('řemeslník zahajování zpráv vypnul: dohoda kartu nevyřídí, termín se nezmění a po jeho souhlasu proběhne úkon i zpráva', function (string $action) {
     $scene = byAgreementScene();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     expect(Outbound::window($scene->company, [])->ok())->toBeTrue();
     Outbound::at('2026-11-10 10:00');
 
-    $arrived = byAgreementArrived(byAgreementTurn($scene, 'offer'));
+    byAgreementWaits($scene, $action);
+})->with(['nabídka času' => 'offer', 'zrušení termínu' => 'cancel', 'přesun termínu' => 'reschedule']);
 
-    expect(Outbound::outgoing($scene->company, HoldTurns::room($scene)))->toBe([])
-        ->and($arrived[0]['outcome']['result'])->not->toBe('approved');
-});
+// Review #2573 S1: zpráva by zákazníkovi přišla, až když čas, o kterém mluví, začal.
+it('doba zpráv začne až po čase, o kterém zpráva mluví: dohoda kartu nevyřídí a rozhodne řemeslník', function (string $action, string $at, string $start) {
+    $scene = byAgreementScene();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Outbound::at($at);
+
+    byAgreementWaits($scene, $action, $start);
+})->with([
+    'nabídka na středu 7:00 v úterý večer' => ['offer', '2026-11-10 20:00', '2026-11-11 07:00'],
+    'zrušení středy 7:00 v úterý večer' => ['cancel', '2026-11-10 20:00', '2026-11-11 07:00'],
+    'přesun ze středy 7:00 na čtvrtek v úterý večer' => ['reschedule', '2026-11-10 20:00', '2026-11-11 07:00'],
+    'zrušení přesně na začátku doby zpráv' => ['cancel', '2026-11-10 20:00', '2026-11-11 08:00'],
+    'doba zpráv skončí dřív než okno na vrácení' => ['cancel', '2026-11-10 17:59:30', '2026-11-11 07:00'],
+]);
+
+it('termín začne až po začátku doby zpráv, nebo doba zpráv právě je: kartu vyřídí dohoda', function (string $action, string $at, string $start, ?string $held) {
+    $scene = byAgreementScene();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Outbound::at($at);
+
+    $model = byAgreementTurn($scene, $action, $start);
+    $sent = array_values(array_filter(Outbound::outgoing($scene->company, HoldTurns::room($scene)), fn ($message) => $message->initiated_by === InitiatedBy::Tradesman));
+
+    expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
+        ->and(byAgreementCard($scene)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($held);
+})->with([
+    'zrušení středy 8:30 v úterý večer' => ['cancel', '2026-11-10 20:00', '2026-11-11 08:30', '2026-11-11 08:00'],
+    'přesun ze středy 8:30 v úterý večer' => ['reschedule', '2026-11-10 20:00', '2026-11-11 08:30', '2026-11-11 08:00'],
+    'zrušení středy 7:00 v úterý odpoledne' => ['cancel', '2026-11-10 15:00', '2026-11-11 07:00', null],
+]);
 
 /** Kolikrát byla karta `$card` zodpovězena. */
 function byAgreementAnswers(Appointments $scene, string $card): int

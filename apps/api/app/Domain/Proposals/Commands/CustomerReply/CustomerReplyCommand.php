@@ -21,6 +21,7 @@ use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
@@ -89,7 +90,7 @@ use Throwable;
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, InformsCustomer, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -356,6 +357,17 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
         $content = self::content($input);
 
         return $content instanceof GrantedContent ? $content->grantedActions($input['reply']) : [];
+    }
+
+    public function messageWindows(array $input): array
+    {
+        return [ApprovedReply::WINDOW];
+    }
+
+    /** Karta, kterou smí vyřídit dohoda ({@see self::grantedActions()}), nese vlastní text Báry a ten platnost nemá. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

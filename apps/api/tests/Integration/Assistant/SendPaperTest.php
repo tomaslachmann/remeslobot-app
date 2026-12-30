@@ -198,6 +198,21 @@ it('bez dohody o dokumentech: karta s dokumentem, po schválení zpráva s odkaz
     $this->get("/p/{$token}?pdf={$reply['claims'][0]['version_id']}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
 })->with(['firma bez dohody' => [false], 'dohoda „zeptej se“' => [true]]);
 
+it('řemeslník zahajování zpráv vypnul: dohoda dokument nepošle, karta čeká a po jeho souhlasu zpráva odejde (#2549)', function () {
+    Rules::messagesDefault($this->company);
+    sendPaperAgrees($this, 'papers', 'act');
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    $result = sendPaperTurn($this, ($this->paper)());
+    [$card] = sendPaperCards($this);
+
+    expect($result)->toStartWith(CustomerCard::PENDING)
+        ->and($card->status)->toBe(ProposalStatus::Pending)
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
+        ->and(sendPaperApprove($this, $card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(WriteCustomerScene::sent($this->scene))->toHaveCount(1);
+});
+
 it('s dohodou „sama“ dokument odejde bez čekání na řemeslníka, po návratu k „zeptej se“ zase čeká karta', function () {
     Rules::messagesDefault($this->company);
     $agreement = sendPaperAgrees($this, 'papers', 'act');

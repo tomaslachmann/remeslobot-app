@@ -153,6 +153,8 @@ Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: okna zůst
 - Řemeslník vidí čas na tlačítku. Přes den je první „Poslat hned“; mimo dobu zpráv je vedle něj odklad s dnem a hodinou („Poslat zítra v 8:00“, „Poslat v pondělí v 8:00“). V noci 22–06 je první odklad („Poslat ráno v 8:00“) a „Poslat hned“ je druhá, výslovná volba, která opravdu odešle.
 - Odklad míří vždy na začátek doby zpráv a tlačítko ten den a hodinu říká; v pátek večer je to pondělí.
 - Karta s úkonem a zprávou (faktura, termín) nese stejnou volbu; úkon proběhne hned, čeká jen zpráva.
+- Kartu, jejíž zpráva by podle doby zpráv neodešla nikdy (řemeslník ji vypnul), nebo až po čase, o kterém mluví (zrušení středečních 7:00 by přišlo v 8:00), dohoda nevyřídí: nic neproběhne a karta čeká na řemeslníka (#2549).
+- Doba zpráv je o psaní zákazníkům; e-mail účetní na ni nečeká.
 - Po uplynutí času se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
 - Čas je čas firmy; svátek doba zpráv vynechává.
 

@@ -82,6 +82,8 @@ Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „�
 | Č16 | Č6 a v sobotu řemeslník přidá sobotu do doby zpráv | odejde v sobotu v 8:00 |
 | Č17 | Odklad se zprávou platnou jen do rána | odklad se nenabídne; jen „Poslat hned“ a věta proč |
 | Č18 | Út 23:00, hlasem „jo, pošli“ | jako Č4; „pošli to hned“ jako Č5 |
+| Č19 | Řemeslník dobu zpráv vypnul a kartu by vyřídila dohoda | úkon neproběhne, nic neodejde; karta čeká na řemeslníka |
+| Č20 | Út 20:00, dohoda by zrušila středeční termín v 7:00 | jako Č19: zpráva by přišla až v 8:00 |
 
 ## Kde se scénáře zavádějí
 
@@ -89,7 +91,7 @@ Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „�
 |---|---|
 | 1 (charakterizace dnešního chování) | 12, 13, 20–25, 34, 37 |
 | 2 (kontrakt, dvě úrovně, nejistý rozsah, převod `alone`) | 12–15, 20–25, 34, 37, 46, 50 |
-| Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č18 |
+| Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č20 |
 | 3 (balík pro účetní) | 1–11, 18, 19, 26, 27, 36, 45, 47–49 |
 | 4 (komunikace všude) | 16, 17, 28, 32, 33, 35, 41 |
 | 5 (ostatní činnosti, push, telefon) | 29–31, 38–40, 42, 43 |

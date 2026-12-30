@@ -27,6 +27,7 @@ use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -72,7 +73,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ActsUnderAgreement, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
+final readonly class IssueInvoiceCommand implements ActsUnderAgreement, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, InformsCustomer, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
 {
     use IssuesDraftInPlace;
 
@@ -246,6 +247,19 @@ final readonly class IssueInvoiceCommand implements ActsUnderAgreement, Composes
     public function grantedActions(array $input): array
     {
         return [IssueDocument::ofCard($input)];
+    }
+
+    /** Zpráva s fakturou; karta bez kanálu nic neposílá. */
+    public function messageWindows(array $input): array
+    {
+        /** @var array{document_id: string, channel: string|null} $input ověřený vstup */
+        return $input['channel'] === null ? [] : [$this->message->window(AggregateLookup::find(Document::class, $input['document_id']))];
+    }
+
+    /** Faktura nemluví o žádném čase, který by čekáním zmeškala. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
     }
 
     /** Vystavení a s kanálem na kartě i odeslání: fakturu drží dohoda o kterémkoli z nich ({@see SendingAgreements::forbids()}). */

@@ -19,6 +19,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
@@ -46,7 +47,7 @@ use Carbon\CarbonImmutable;
  * o termínech (Doporučeno)“): musí povolit přesun každého termínu na kartě pro jeho zákazníka ({@see GrantedByAgreement}),
  * jinak celá karta čeká na řemeslníka.
  */
-final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, ReportsOutcome
+final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, InformsCustomer, ReportsOutcome
 {
     public const string NAME = 'move_appointments';
 
@@ -156,6 +157,21 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         $items = $input['items'];
 
         return array_merge(...array_map(fn (array $item): array => $this->propose->grantedActions($item[self::PROPOSE]), $items));
+    }
+
+    /** Zprávy všech termínů karty; všechny mají stejné okno. */
+    public function messageWindows(array $input): array
+    {
+        return $this->message->messageWindows($input);
+    }
+
+    /** Původní i nový čas každého termínu: nestihne-li se jediný, čeká na řemeslníka celá karta. */
+    public function mustKnowBy(array $input): array
+    {
+        /** @var list<array{propose: array<string, mixed>, message: array<string, mixed>}> $items ověřený vstup */
+        $items = $input['items'];
+
+        return array_merge(...array_map(fn (array $item): array => [...$this->propose->mustKnowBy($item[self::PROPOSE]), ...$this->message->mustKnowBy($item[self::MESSAGE])], $items));
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

@@ -157,10 +157,11 @@ final readonly class InvoiceCards
         if ($card === null) {
             return $outcome;
         }
-        [$input, $amount] = CompanyContext::run($run->turn->companyId, fn () => [data_get(Proposal::query()->find($card)?->payload, 'command.input'), self::amount($card)]);
+        /** @var array<string, mixed> $input vstup uložené karty */
+        [$input, $amount] = CompanyContext::run($run->turn->companyId, fn () => [data_get(Proposal::query()->findOrFail($card)->payload, 'command.input'), self::amount($card)]);
         $held = '';
         if (IssueByAgreement::asked($call)) {
-            $reason = $this->issuing->heldBy($call, $run, $documentId, $input);
+            $reason = $this->issuing->heldBy($call, $run, $documentId, new CommandCall(IssueInvoiceCommand::NAME, $input));
             $decided = $reason === null ? $this->agreement->decided($run, $card, $outcome->actionInvocationId) : null;
             if ($decided !== null) {
                 return $decided;

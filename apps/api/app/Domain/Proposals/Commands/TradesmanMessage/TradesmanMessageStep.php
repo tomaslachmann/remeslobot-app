@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
@@ -36,7 +37,7 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * Zákaz platí už při volání nástroje termínu, takže karta ani úkon nevzniknou (`CustomerBans`, review #2164 B1); tady
  * je jen pojistka pro zákaz, který přišel mezi kartou a schválením: úkon karty pak proběhl a zpráva neodejde.
  */
-abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand
+abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand, InformsCustomer
 {
     protected const string CODE = 'invalid_payload';
 
@@ -86,6 +87,12 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
     final public function messageText(array $input): ?string
     {
         return is_string($input['text'] ?? null) ? $input['text'] : null;
+    }
+
+    /** Zprávu odešle {@see CustomerReplyCommand}, okno má tedy jeho. */
+    final public function messageWindows(array $input): array
+    {
+        return $this->reply->messageWindows($input);
     }
 
     final public function requiresSignature(): bool

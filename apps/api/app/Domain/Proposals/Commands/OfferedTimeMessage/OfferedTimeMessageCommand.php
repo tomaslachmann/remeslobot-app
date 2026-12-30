@@ -65,6 +65,14 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         return $input['job_id'];
     }
 
+    /** Začátek nabídnutého času. */
+    public function mustKnowBy(array $input): array
+    {
+        $startsAt = IsoTimeRange::instant($input['starts_at'] ?? null);
+
+        return $startsAt === null ? [] : [$startsAt];
+    }
+
     protected function outgoingText(ApprovedCommand $command): string
     {
         /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */

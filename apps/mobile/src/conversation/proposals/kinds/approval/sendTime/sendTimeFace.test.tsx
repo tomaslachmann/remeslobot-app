@@ -20,7 +20,7 @@ const LATER = { decision: 'approve', send_at: AT };
 const DECLINE = { decision: 'decline' };
 
 type Offer = NonNullable<OpenProposal['send_time']>;
-const offer = (spoken: string, night = false): Offer => ({ later: { at: AT, spoken }, night, too_late: false });
+const offer = (spoken: string, night = false): Offer => ({ later: { at: AT, spoken }, night, too_late: null });
 
 const card = (answers: ProposalAnswer[], time: Offer | undefined, command: { type: string; input: ProposalAnswer }, channel?: string): OpenProposal => ({
   id: 'p-1',
@@ -54,6 +54,7 @@ it.each([
   ['T2 večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), reply), ['Poslat hned', 'Poslat zítra v 8:00', 'Ještě ne.']],
   ['T3 v noci', card([LATER, NOW, DECLINE], offer('ráno v 8:00', true), reply), ['Poslat ráno v 8:00', 'Poslat hned', 'Ještě ne.']],
   ['T4 v pátek v noci', card([LATER, NOW, DECLINE], offer('v pondělí v 8:00', true), reply), ['Poslat v pondělí v 8:00', 'Poslat hned', 'Ještě ne.']],
+  ['v noci, doba zpráv od 13:00', card([LATER, NOW, DECLINE], offer('zítra ve 13:00', true), reply), ['Poslat zítra ve 13:00', 'Poslat hned', 'Ještě ne.']],
   ['T5 dobropis v noci', card([LATER, NOW, DECLINE], offer('ráno v 8:00', true), creditNote), ['Vystavit, poslat ráno v 8:00', 'Vystavit a poslat hned', 'Ještě ne.']],
   ['zrušení termínu večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), cancel), ['Zrušit a poslat hned', 'Zrušit, poslat zítra v 8:00', 'Ještě ne.']],
   ['jedna zpráva proti dohodě přes den', card([NOW, DECLINE], undefined, release), ['Poslat tuhle', 'Neposílat']],
@@ -73,16 +74,17 @@ const notes = (proposal: OpenProposal, assistant = defaultAssistant) => {
 it('v noci řekne nad tlačítky, že je noc, a u SMS, že zákazníkovi pípne telefon (T6, T7)', () => {
   const night = offer('ráno v 8:00', true);
 
-  expect(notes(card([LATER, NOW, DECLINE], night, reply, 'sms'))).toEqual(['Je noc. Sama bych to poslala až ráno.', 'Zákazníkovi teď pípne telefon.']);
+  expect(notes(card([LATER, NOW, DECLINE], night, reply, 'sms'))).toEqual(['Je noc. Radši bych s tím počkala.', 'Zákazníkovi teď pípne telefon.']);
   expect(notes(card([LATER, NOW, DECLINE], night, creditNote))[1]).toBe('Zákazníkovi teď pípne telefon.');
-  expect(notes(card([LATER, NOW, DECLINE], night, reply, 'email'))).toEqual(['Je noc. Sama bych to poslala až ráno.', undefined]);
-  expect(notes(card([LATER, NOW, DECLINE], night, reply), { ...defaultAssistant, name: 'Karel', gender: 'male' })[0]).toBe('Je noc. Sám bych to poslal až ráno.');
+  expect(notes(card([LATER, NOW, DECLINE], night, reply, 'email'))).toEqual(['Je noc. Radši bych s tím počkala.', undefined]);
+  expect(notes(card([LATER, NOW, DECLINE], night, reply), { ...defaultAssistant, name: 'Karel', gender: 'male' })[0]).toBe('Je noc. Radši bych s tím počkal.');
   expect(notes(card([NOW, LATER, DECLINE], offer('zítra v 8:00'), reply, 'sms'))).toEqual([undefined, undefined]);
 });
 
 it('když odklad nejde, řekne proč (T14), a noc už nepřipomíná', () => {
-  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: true }, reply, 'email'))).toEqual(['Ráno by ta zpráva přišla pozdě, jde poslat jen hned.', undefined]);
-  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: false }, reply, 'sms'))).toEqual([undefined, 'Zákazníkovi teď pípne telefon.']);
+  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'ráno v 8:00' }, reply, 'email'))).toEqual(['Ráno v 8:00 by ta zpráva přišla pozdě, jde poslat jen hned.', undefined]);
+  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'zítra ve 13:00' }, reply, 'email'))[0]).toBe('Zítra ve 13:00 by ta zpráva přišla pozdě, jde poslat jen hned.');
+  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: null }, reply, 'sms'))).toEqual([undefined, 'Zákazníkovi teď pípne telefon.']);
 });
 
 it('věty i obě tlačítka jsou na kartě a každé pošle přesně svou odpověď; odklad po sobě nechá větu s časem (T8)', async () => {
@@ -93,7 +95,7 @@ it('věty i obě tlačítka jsou na kartě a každé pošle přesně svou odpov�
   await tap(buttonNamed(screen, 'Poslat v pondělí v 8:00'));
   await tap(buttonNamed(screen, 'Poslat hned'));
 
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Je noc. Sama bych to poslala až ráno.', 'Zákazníkovi teď pípne telefon.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Je noc. Radši bych s tím počkala.', 'Zákazníkovi teď pípne telefon.']));
   expect(byType(screen, 'Pressable').length).toBeGreaterThanOrEqual(3);
   expect(chosen.map(({ answer, outcome }) => [answer, outcome])).toEqual([
     [LATER, 'Dobře. Odejde v pondělí v 8:00, do té doby to můžeš vrátit.'],

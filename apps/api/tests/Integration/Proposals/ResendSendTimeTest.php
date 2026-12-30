@@ -258,6 +258,6 @@ it('Č17: připomínka sobotního termínu by po víkendu bez zpráv přišla po
 
     expect($resend->payload['command']['type'])->toBe('resend_message')
         ->and($offer->choices)->toBe([['decision' => 'approve', 'send_at' => 'now'], ['decision' => 'decline']])
-        ->and([$offer->sendTime?->tooLate, $offer->sendTime?->later()])->toBe([true, null])
+        ->and([$offer->sendTime?->tooLate, $offer->sendTime?->spoken, $offer->sendTime?->later()])->toBe([true, 'v pondělí v 8:00', null])
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Unknown);
 });

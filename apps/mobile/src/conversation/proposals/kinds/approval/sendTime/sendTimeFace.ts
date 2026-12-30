@@ -17,7 +17,7 @@ type SendTimeFace = {
 export function sendTimeFace({ send_time: time }: ProposalOf<'approval'>, labels: SendLabels, channel: unknown, assistant: Assistant): SendTimeFace {
   const later = time?.later ?? null;
   const spokenOf = ({ send_at: at }: ProposalAnswer) => (later !== null && at === later.at ? later.spoken : undefined);
-  const before = time?.too_late ? texts.tooLate : time?.night && later !== null ? texts.night(assistant) : undefined;
+  const before = time?.too_late ? texts.tooLate(time.too_late) : time?.night && later !== null ? texts.night(assistant) : undefined;
 
   return {
     labelOf: (answer) => {

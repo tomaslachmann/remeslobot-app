@@ -32,11 +32,11 @@ use Carbon\CarbonImmutable;
  */
 final class SendTimeChoice
 {
-    /** Souhlas neřekl, kdy zprávu poslat, a na výběr je. Návrh znění, schvaluje zakladatel. */
-    public const string MISSING = 'Vyber, jestli zprávu poslat hned, nebo později. Nic neodešlo.';
+    /** Souhlas neřekl, kdy zprávu poslat, a na výběr je. Zakladatel 30. 12. 2026. */
+    public const string MISSING = 'Kdy mám zprávu poslat? Zatím nic neodešlo.';
 
-    /** Čas z tlačítka mezitím přestal platit. Návrh znění, schvaluje zakladatel. */
-    public const string CHANGED = 'Čas odeslání se mezitím změnil, nic neodešlo. Vyber znovu.';
+    /** Čas z tlačítka mezitím přestal platit. Zakladatel 30. 12. 2026. */
+    public const string CHANGED = 'Čas odeslání se mezitím změnil. Nic neodešlo. Vyber prosím znovu.';
 
     /**
      * Kdy by zpráva po souhlasu odešla; `null` u karty, po které zákazníkovi žádná nejde.
@@ -146,7 +146,7 @@ final class SendTimeChoice
         $waits = $opensAt !== null && $opensAt > $now;
         $tooLate = $waits && array_any(self::limits($command, $input, $proposal), fn (CarbonImmutable $until): bool => SendTime::tooLate($opensAt, $until));
 
-        return new SendTimeOffer($now, $opensAt, $tooLate, $night, $waits && ! $tooLate ? SpokenTime::soon($opensAt, $now, $company->timezone, $night) : null);
+        return new SendTimeOffer($now, $opensAt, $tooLate, $night, $waits ? SpokenTime::soon($opensAt, $now, $company->timezone, $night) : null);
     }
 
     /**

@@ -13641,7 +13641,10 @@
                                 "type": "boolean"
                             },
                             "too_late": {
-                                "type": "boolean"
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             }
                         },
                         "required": [
@@ -13650,7 +13653,7 @@
                             "too_late"
                         ],
                         "additionalProperties": false,
-                        "description": "Kdy po souhlasu odejde zpr\u00e1va z\u00e1kazn\u00edkovi (#2550). Ka\u017ed\u00fd takov\u00fd souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okam\u017eik je odklad na za\u010d\u00e1tek doby zpr\u00e1v; po\u0159ad\u00ed souhlas\u016f je po\u0159ad\u00ed tla\u010d\u00edtek (v noci je prvn\u00ed odklad). `later` je ten odklad: `at` jako v odpov\u011bdi a `spoken` zn\u011bn\u00ed pro tla\u010d\u00edtko (\u201er\u00e1no v 8:00\u201c, \u201ev pond\u011bl\u00ed v 8:00\u201c); null = jde jen hned. `night`: je noc (22:00\u201306:00 \u010dasu firmy). `too_late`: odklad nejde, na za\u010d\u00e1tku doby zpr\u00e1v by zpr\u00e1va u\u017e neplatila. \u00dakon karty prob\u011bhne hned, \u010dek\u00e1 jen zpr\u00e1va a do t\u00e9 doby ji jde vr\u00e1tit. Odklad, kter\u00fd by neode\u0161el v \u010dase z tla\u010d\u00edtka, server odm\u00edtne (`send_time_changed`) a neprovede nic. Chyb\u00ed, kdy\u017e nen\u00ed co vyb\u00edrat: zpr\u00e1va odejde hned, nebo po souhlasu \u017e\u00e1dn\u00e1 nejde."
+                        "description": "Kdy po souhlasu odejde zpr\u00e1va z\u00e1kazn\u00edkovi (#2550). Ka\u017ed\u00fd takov\u00fd souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okam\u017eik je odklad na za\u010d\u00e1tek doby zpr\u00e1v; po\u0159ad\u00ed souhlas\u016f je po\u0159ad\u00ed tla\u010d\u00edtek (v noci je prvn\u00ed odklad). `later` je ten odklad: `at` jako v odpov\u011bdi a `spoken` zn\u011bn\u00ed pro tla\u010d\u00edtko (\u201er\u00e1no v 8:00\u201c, \u201ev pond\u011bl\u00ed v 8:00\u201c); null = jde jen hned. `night`: je noc (22:00\u201306:00 \u010dasu firmy). `too_late`: odklad nejde, proto\u017ee na tomhle za\u010d\u00e1tku doby zpr\u00e1v (zn\u011bn\u00ed jako `spoken`) by zpr\u00e1va u\u017e neplatila; jinak null. \u00dakon karty prob\u011bhne hned, \u010dek\u00e1 jen zpr\u00e1va a do t\u00e9 doby ji jde vr\u00e1tit. Odklad, kter\u00fd by neode\u0161el v \u010dase z tla\u010d\u00edtka, server odm\u00edtne (`send_time_changed`) a neprovede nic. Chyb\u00ed, kdy\u017e nen\u00ed co vyb\u00edrat: zpr\u00e1va odejde hned, nebo po souhlasu \u017e\u00e1dn\u00e1 nejde."
                     },
                     "recipient": {
                         "type": "object",

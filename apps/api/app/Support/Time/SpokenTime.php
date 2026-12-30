@@ -142,7 +142,7 @@ final class SpokenTime
 
     /**
      * Blízký okamžik `$at` tak, jak ho řekne tlačítko v `$now`: „ráno v 8:00“ (za noci nebo téhož dne brzy ráno), „zítra
-     * v 8:00“, „v pondělí v 8:00“. „dnes ve 14:00“ a datum u dne za týden a dál jsou návrh znění, schvaluje zakladatel.
+     * v 8:00“, „v pondělí v 8:00“. „dnes ve 14:00“, u dne za týden a dál s datem.
      */
     public static function soon(CarbonImmutable $at, CarbonImmutable $now, Timezone $timezone, bool $night): string
     {

@@ -152,7 +152,7 @@ it('nabídne „hned“ a odklad s časem; v noci je první odklad, v době zpr�
     $now = ['decision' => 'approve', 'send_at' => 'now'];
     $later = ['decision' => 'approve', 'send_at' => $at];
     expect($listed['answer_options'])->toBe([...($at === null ? [$now] : ($night ? [$later, $now] : [$now, $later])), ['decision' => 'decline']])
-        ->and($listed['send_time'] ?? null)->toBe($at === null ? null : ['later' => ['at' => $at, 'spoken' => $spoken], 'night' => $night, 'too_late' => false]);
+        ->and($listed['send_time'] ?? null)->toBe($at === null ? null : ['later' => ['at' => $at, 'spoken' => $spoken], 'night' => $night, 'too_late' => null]);
 })->with([
     'Č1 úterý 15:00' => ['2026-11-03 15:00', null, null, false],
     'Č3 úterý 19:30' => ['2026-11-03 19:30', '2026-11-04T07:00:00Z', 'zítra v 8:00', false],
@@ -164,6 +164,13 @@ it('nabídne „hned“ a odklad s časem; v noci je první odklad, v době zpr�
     '#2546 sobota večer' => ['2026-11-07 20:00', '2026-11-09T07:00:00Z', 'v pondělí v 8:00', false],
     'Č11 svátek ve středu 10:00' => ['2026-10-28 10:00', '2026-10-29T07:00:00Z', 'zítra v 8:00', false],
 ]);
+
+it('v noci se začátkem doby zpráv odpoledne karta neříká „ráno“', function () {
+    $card = sendTimeCard($this, '2026-11-03 23:00');
+    Outbound::window($card['company'], array_fill_keys([1, 2, 3, 4, 5], [['13:00', '18:00']]));
+
+    expect(sendTimeListed($this, $card)['send_time'] ?? null)->toBe(['later' => ['at' => '2026-11-04T12:00:00Z', 'spoken' => 'zítra ve 13:00'], 'night' => true, 'too_late' => null]);
+});
 
 it('zpráva, kterou Bára zahájila sama, nabízí totéž; „hned“ od řemeslníka platí i pro ni, odklad čeká', function (InitiatedBy $origin, InitiatedBy $allowed, bool $replyTo, string $local, bool $later, ?string $held) {
     $card = sendTimeCard($this, $local, $origin, $allowed, $replyTo);

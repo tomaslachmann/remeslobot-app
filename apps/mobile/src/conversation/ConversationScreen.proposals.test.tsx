@@ -546,7 +546,7 @@ it('noční karta: povolení patří k hlavnímu tlačítku (odkladu) a každý 
   const later = { send_at: '2026-11-10T07:00:00Z' };
   const now = { send_at: 'now' };
   const night = [{ decision: 'approve', ...later }, { decision: 'approve', ...now }, { decision: 'decline' }, { ...customer, ...later }, { ...customer, ...now }, { ...everyone, ...later }, { ...everyone, ...now }];
-  const { screen, server } = await conversation(() => [{ ...approval, answer_options: night, send_time: { later: { at: later.send_at, spoken: 'ráno v 8:00' }, night: true, too_late: false } }]);
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: night, send_time: { later: { at: later.send_at, spoken: 'ráno v 8:00' }, night: true, too_late: null } }]);
   await press(screen, 'Příště se neptat');
   for (const label of ['U tohoto zákazníka se příště neptat', 'Příště se neptat u nikoho']) {
     expect(byType(screen, 'Pressable').filter((node) => node.props.accessibilityLabel === label)).toHaveLength(1);
@@ -557,7 +557,7 @@ it('noční karta: povolení patří k hlavnímu tlačítku (odkladu) a každý 
 
 it('po odkladu zůstane v rozhovoru věta s časem místo „Tvoje odpověď“ (T8)', async () => {
   const at = '2026-11-09T07:00:00Z';
-  const { screen, server } = await conversation(() => [{ ...approval, answer_options: [{ decision: 'approve', send_at: 'now' }, { decision: 'approve', send_at: at }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: false, too_late: false } }]);
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: [{ decision: 'approve', send_at: 'now' }, { decision: 'approve', send_at: at }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: false, too_late: null } }]);
   await press(screen, 'Poslat v pondělí v 8:00');
   expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: { decision: 'approve', send_at: at } }]);
   expect(textsOf(screen)).toContain('Dobře. Odejde v pondělí v 8:00, do té doby to můžeš vrátit.');

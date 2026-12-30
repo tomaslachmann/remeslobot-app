@@ -113,7 +113,7 @@ it('odpověď, kterou karta nenabízí a není to text, nechá „Už vyřízeno
 
 it('odloženou zprávu, kterou vyřídil větou, řekne stopa s časem jako po ťuknutí (T8)', async () => {
   const at = '2026-11-09T07:00:00Z';
-  const card = { ...approval, answer_options: [{ decision: 'approve', send_at: at }, { decision: 'approve', send_at: 'now' }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: true, too_late: false } };
+  const card = { ...approval, answer_options: [{ decision: 'approve', send_at: at }, { decision: 'approve', send_at: 'now' }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: true, too_late: null } };
   const screen = await vanished(card, [decision(card.id, { decision: 'approve', send_at: at }, 'conversation')]);
 
   expect(textsOf(screen)).toContain('Dobře. Odejde v pondělí v 8:00, do té doby to můžeš vrátit.');

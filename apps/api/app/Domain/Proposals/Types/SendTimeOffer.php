@@ -22,7 +22,7 @@ final readonly class SendTimeOffer
      * @param  CarbonImmutable|null  $opensAt  od kdy zpráva smí odejít podle doby zpráv: `$now`, její nejbližší začátek, nebo `null` = řemeslník ji vypnul
      * @param  bool  $tooLate  na začátku doby zpráv by zpráva už neplatila, odklad proto nejde
      * @param  bool  $night  je noc, kdy je první volbou odklad
-     * @param  string|null  $spoken  začátek doby zpráv, jak ho řekne tlačítko („ráno v 8:00“); `null` bez odkladu
+     * @param  string|null  $spoken  začátek doby zpráv, jak ho řekne karta („ráno v 8:00“), i když by na něm zpráva už neplatila; `null`, když není na co čekat
      */
     public function __construct(public CarbonImmutable $now, public ?CarbonImmutable $opensAt, public bool $tooLate, public bool $night, public ?string $spoken) {}
 

@@ -156,9 +156,9 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 ...PayloadSchema::object([
                     'later' => ['type' => ['object', 'null'], 'properties' => ['at' => ['type' => 'string'], 'spoken' => PayloadSchema::TEXT], 'required' => ['at', 'spoken'], 'additionalProperties' => false],
                     'night' => ['type' => 'boolean'],
-                    'too_late' => ['type' => 'boolean'],
+                    'too_late' => ['type' => ['string', 'null']],
                 ]),
-                'description' => 'Kdy po souhlasu odejde zpráva zákazníkovi (#2550). Každý takový souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okamžik je odklad na začátek doby zpráv; pořadí souhlasů je pořadí tlačítek (v noci je první odklad). `later` je ten odklad: `at` jako v odpovědi a `spoken` znění pro tlačítko („ráno v 8:00“, „v pondělí v 8:00“); null = jde jen hned. `night`: je noc (22:00–06:00 času firmy). `too_late`: odklad nejde, na začátku doby zpráv by zpráva už neplatila. Úkon karty proběhne hned, čeká jen zpráva a do té doby ji jde vrátit. Odklad, který by neodešel v čase z tlačítka, server odmítne (`send_time_changed`) a neprovede nic. Chybí, když není co vybírat: zpráva odejde hned, nebo po souhlasu žádná nejde.',
+                'description' => 'Kdy po souhlasu odejde zpráva zákazníkovi (#2550). Každý takový souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okamžik je odklad na začátek doby zpráv; pořadí souhlasů je pořadí tlačítek (v noci je první odklad). `later` je ten odklad: `at` jako v odpovědi a `spoken` znění pro tlačítko („ráno v 8:00“, „v pondělí v 8:00“); null = jde jen hned. `night`: je noc (22:00–06:00 času firmy). `too_late`: odklad nejde, protože na tomhle začátku doby zpráv (znění jako `spoken`) by zpráva už neplatila; jinak null. Úkon karty proběhne hned, čeká jen zpráva a do té doby ji jde vrátit. Odklad, který by neodešel v čase z tlačítka, server odmítne (`send_time_changed`) a neprovede nic. Chybí, když není co vybírat: zpráva odejde hned, nebo po souhlasu žádná nejde.',
             ],
             'recipient' => [
                 ...PayloadSchema::object(['channel' => PayloadSchema::TEXT], ['address' => PayloadSchema::TEXT, 'name' => PayloadSchema::TEXT]),

@@ -4,8 +4,8 @@ namespace App\Domain\Proposals\Commands;
 
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\SendTimeOffer;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\SendWhen;
 
 /**
@@ -31,12 +31,12 @@ final readonly class ApprovedCommand
         public ?string $signature = null,
     ) {}
 
-    /** Kdy má odejít zpráva zákazníkovi podle tlačítka na kartě ({@see SendTimeOffer}); dohoda „hned“ říct nemůže. */
+    /** Kdy má odejít zpráva zákazníkovi podle tlačítka na kartě ({@see SendTimeOffer}); „hned“ platí jen se souhlasem člena ({@see MessageActs::sentNow()}). */
     public function sendWhen(): SendWhen
     {
         return match ($this->answer[SendTimeOffer::ANSWER] ?? null) {
             null => SendWhen::ByRules,
-            SendTimeOffer::NOW => Answer::byAgreement($this->answer) ? SendWhen::ByRules : SendWhen::Now,
+            SendTimeOffer::NOW => SendWhen::Now,
             default => SendWhen::WindowOpens,
         };
     }

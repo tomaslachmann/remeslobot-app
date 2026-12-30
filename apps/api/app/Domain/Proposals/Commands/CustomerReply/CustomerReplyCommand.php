@@ -22,6 +22,7 @@ use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
@@ -91,7 +92,7 @@ use Throwable;
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, ReleasesBans, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, InformsCustomer, LabelsKind, OffersAutonomy, OffersMorning, ReleasesBans, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -316,12 +317,14 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
     }
 
     /**
-     * Ráno, na které v noci počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu,
-     * {@see MorningSend::holdsFollowUp()}); `null` = odejde hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     * Kdy odejde odpověď, kterou karta s odpovědí `$answer` pošle jako následek svého úkonu bez volby „Ráno v …“ (krok
+     * řetězu, {@see MorningSend::followUpAt()}); `null` = hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     *
+     * @param  array<string, mixed>  $answer
      */
-    public static function followUpMorning(string $companyId): ?CarbonImmutable
+    public static function followUpAt(string $companyId, array $answer): ?CarbonImmutable
     {
-        return app(MorningSend::class)->forCompany($companyId, ApprovedReply::WINDOW);
+        return app(MorningSend::class)->followUpAt($companyId, ApprovedReply::WINDOW, Answer::byAgreement($answer));
     }
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void
@@ -365,6 +368,17 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
         $content = self::content($input);
 
         return $content instanceof GrantedContent ? $content->grantedActions($input['reply']) : [];
+    }
+
+    public function messageWindows(array $input): array
+    {
+        return [ApprovedReply::WINDOW];
+    }
+
+    /** Karta, kterou smí vyřídit dohoda ({@see self::grantedActions()}), nese vlastní text Báry a ten platnost nemá. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

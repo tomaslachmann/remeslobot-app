@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Allowances\CustomerInformed;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Proposal;
@@ -84,7 +85,7 @@ final readonly class MovesByAgreement
 
     /**
      * Povolí dohoda, aby Bára zákazníkům napsala sama, co provede příkaz karty `$call`? Jen čte, stejným pravidlem jako
-     * odpověď dohodou ({@see AnswerCardByAgreement::grants()}: akce řekne příkaz, {@see GrantedByAgreement}); ví se to už
+     * odpověď dohodou ({@see AnswerCardByAgreement::grants()}: akce řekne příkaz, {@see GrantedByAgreement}; {@see CustomerInformed}: zákazníci se to dozvědí včas); ví se to už
      * před založením karty, takže u dohody „zeptej se“ se na slova řemeslníka nikdo neptá.
      */
     public function allows(ToolRun $run, CommandCall $call): bool
@@ -92,7 +93,7 @@ final readonly class MovesByAgreement
         $command = $this->commands->find($call->name);
 
         return $command instanceof GrantedByAgreement
-            && CompanyContext::run($run->turn->companyId, fn (): bool => AnswerCardByAgreement::grants($run->actor(), $command->grantedActions($call->input)));
+            && CompanyContext::run($run->turn->companyId, fn (): bool => AnswerCardByAgreement::grants($run->actor(), $command->grantedActions($call->input)) && app(CustomerInformed::class)->inTime($call));
     }
 
     /**

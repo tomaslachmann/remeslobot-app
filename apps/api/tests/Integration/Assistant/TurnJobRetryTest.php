@@ -17,6 +17,8 @@ use Tests\Support\CleanDatabase;
 uses(CleanDatabase::class);
 
 it('zpožděný job tahu má lhůtu opakování od chvíle, kdy začne platit', function (Closure $job, int $delay) {
+    // Lhůtu i `available_at` počítá fronta každou svým voláním hodin; na přelomu sekundy by se rozešly.
+    $this->freezeSecond();
     config(['queue.default' => 'database']);
     $company = (string) Str::uuid7();
     $subject = (string) Str::uuid7();
@@ -38,6 +40,7 @@ it('zpožděný job tahu má lhůtu opakování od chvíle, kdy začne platit', 
 ]);
 
 it('okno řetězu pro plánovač pokryje zpoždění všech kol i lhůtu, kterou job kola dostane ve frontě', function () {
+    $this->freezeSecond();
     config(['queue.default' => 'database']);
     $last = RecoverAssistantTurn::ROUNDS - 1;
 
@@ -47,7 +50,6 @@ it('okno řetězu pro plánovač pokryje zpoždění všech kol i lhůtu, kterou
     $lifetime = (int) (json_decode((string) $row?->payload, true)['retryUntil'] ?? 0) - (int) $row?->available_at;
     $delays = array_sum(array_map(RecoverAssistantTurn::delayAfter(...), range(1, $last)));
 
-    // Pár sekund rezervy: lhůtu i `available_at` počítá fronta každou svým voláním hodin.
     expect($lifetime)->toBeGreaterThan(0)
-        ->and(RecoverAssistantTurn::chainSeconds())->toBeGreaterThanOrEqual($delays + $lifetime - 5);
+        ->and(RecoverAssistantTurn::chainSeconds())->toBeGreaterThanOrEqual($delays + $lifetime);
 });

@@ -4,17 +4,25 @@ namespace App\Domain\Proposals\Commands\ProposeAppointmentTime;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\Appointment\PreviousTime;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;
+use Carbon\CarbonImmutable;
 
 /**
  * Řemeslník potvrdil jiný čas, který mu Bára navrhla k podržení (#1073, zakladatel 14. 11. 2026: „Bára navrhne
@@ -32,7 +40,7 @@ use App\Support\Time\IsoTimeRange;
  * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
  * vyřizuje jen nástroj z jeho pokynu (`reschedule_appointment`, zápis nepřítomnosti a obsazeného času, #1611).
  */
-final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, GrantedByAgreement
+final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, GrantedByAgreement, InformsCustomer
 {
     public const string NAME = 'propose_appointment_time';
 
@@ -71,6 +79,29 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
     public function grantedActions(array $input): array
     {
         return [self::propose($input)];
+    }
+
+    /** Zprávu s novým časem posílá krok po přesunu. */
+    public function messageWindows(array $input): array
+    {
+        return [];
+    }
+
+    /**
+     * Dokud přesouvaný termín nezačal (pak by zákazník čekal v původním čase) a dokud neskončí lhůta na potvrzení nového
+     * času, jakou přesun dostane.
+     *
+     * @throws Rejection
+     */
+    public function mustKnowBy(array $input): array
+    {
+        /** @var array{appointment_id: string} $input ověřený vstup */
+        $appointment = AggregateLookup::find(Appointment::class, $input['appointment_id']);
+        $times = AppointmentTimes::of(self::propose($input)->during, Company::current()->timezone);
+        // Domluvený termín má strop svým začátkem; čas, který kdysi nahradil, už nic neznamená.
+        $original = $appointment->state === AppointmentState::Agreed ? null : $appointment->originalStartsAt();
+
+        return [$appointment->startsAt(), app(HoldDeadline::class)->expiresAt($times, CarbonImmutable::now(), $original)];
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

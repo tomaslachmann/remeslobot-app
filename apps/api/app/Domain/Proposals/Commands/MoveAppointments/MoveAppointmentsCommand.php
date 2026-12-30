@@ -19,6 +19,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
@@ -46,7 +47,7 @@ use Carbon\CarbonImmutable;
  * o termínech (Doporučeno)“): musí povolit přesun každého termínu na kartě pro jeho zákazníka ({@see GrantedByAgreement}),
  * jinak celá karta čeká na řemeslníka.
  */
-final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, ReportsOutcome
+final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, InformsCustomer, ReportsOutcome
 {
     public const string NAME = 'move_appointments';
 
@@ -158,6 +159,21 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return array_merge(...array_map(fn (array $item): array => $this->propose->grantedActions($item[self::PROPOSE]), $items));
     }
 
+    /** Zprávy všech termínů karty; všechny mají stejné okno. */
+    public function messageWindows(array $input): array
+    {
+        return $this->message->messageWindows($input);
+    }
+
+    /** Původní čas a lhůta na potvrzení nového u každého termínu: nestihne-li se jediný, čeká na řemeslníka celá karta. */
+    public function mustKnowBy(array $input): array
+    {
+        /** @var list<array{propose: array<string, mixed>}> $items ověřený vstup */
+        $items = $input['items'];
+
+        return array_merge(...array_map(fn (array $item): array => $this->propose->mustKnowBy($item[self::PROPOSE]), $items));
+    }
+
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         /** @var array{items: list<array{room_id: string, customer: string|null, job: string, propose: array{appointment_id: string}, message: array{starts_at: string}}>} $input ověřený vstup */
@@ -179,7 +195,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
         return $this->actions->run(
             $actor,
-            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, self::messagesAt($command->companyId)?->getTimestamp()),
+            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, CustomerReplyCommand::followUpAt($command->companyId, $command->answer)?->getTimestamp()),
             $command->idempotencyKey,
         );
     }
@@ -222,13 +238,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return null;
     }
 
-    /** Kdy zprávy o přesunu odejdou, když by teď čekaly na ráno; `null` = hned. */
-    private static function messagesAt(string $companyId): ?CarbonImmutable
-    {
-        return CustomerReplyCommand::followUpMorning($companyId);
-    }
-
-    /** Kdo dostal nový čas, kdo ne a proč, a kdy zprávy odejdou, když v noci čekají. TODO(#746): text pro model bez evalu. */
+    /** Kdo dostal nový čas, kdo ne a proč, a kdy zprávy odejdou, když čekají. TODO(#746): text pro model bez evalu. */
     public function outcomeNote(Result $result): ?string
     {
         /** @var array{moved?: list<array{appointment_id: string, starts_at: string}>, skipped?: list<array{appointment_id: string, reason: string}>, messages_at_unix?: int|null} $data data {@see RecordAppointmentMoves} */

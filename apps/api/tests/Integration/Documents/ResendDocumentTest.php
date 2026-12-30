@@ -151,6 +151,20 @@ describe('karta Poslat znovu', function () {
         'Poslat' => [['decision' => 'approve'], null, 'Schváleno, je to hotové.'],
     ]);
 
+    it('odklad zvolený večer před nocí (Č3) platí i u dokladu: zpráva počká na začátek doby zpráv', function (array $answer, ?string $held) {
+        Outbound::at('2026-11-26 19:30');
+        $card = ($this->card)();
+
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, $answer);
+        app(EventConsumers::class)->run();
+        [$message] = InvoiceMessages::sent($this->company);
+
+        expect(Outbound::zulu($message->held_until))->toBe($held);
+    })->with([
+        'odklad' => [['decision' => 'approve', 'morning' => true], '2026-11-27 07:00'],
+        'hned' => [['decision' => 'approve'], null],
+    ]);
+
     it('exekutor odpověď zpracuje znovu: druhou zprávu nepošle', function () {
         ($this->approve)(($this->card)());
 

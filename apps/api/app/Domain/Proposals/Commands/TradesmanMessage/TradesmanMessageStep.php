@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
@@ -26,8 +27,9 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * svá pole vstupu a jejich ověření a co musí platit před odesláním ({@see self::refusal()}); když to neplatí, krok vrátí
  * `claims_changed` jako odpověď, jejíž tvrzení přestala platit, a zpráva neodejde.
  *
- * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: v noci proto počká na ráno
- * ({@see MorningSend::holdsFollowUp()}), ať kartu ťukl řemeslník, nebo ji schválila dohoda; úkon karty proběhne hned.
+ * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: když kartu ťukl
+ * řemeslník, v noci počká na ráno, a když ji vyřídila dohoda, na nejbližší začátek doby zpráv ({@see MorningSend::followUpAt()});
+ * úkon karty proběhne hned.
  *
  * Zpráva je Bářina, ne řemeslníkova (zakladatel 21. 12. 2026 k #2064: „Ano, vše Bářino (Doporučeno)“): jde jako její
  * vlastní text ke schválení ({@see OwnTextReply}), takže ji převzetí začne oznámením AI (při prvním kontaktu i s firmou)
@@ -35,7 +37,7 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * Zákaz platí už při volání nástroje termínu, takže karta ani úkon nevzniknou (`CustomerBans`, review #2164 B1); tady
  * je jen pojistka pro zákaz, který přišel mezi kartou a schválením: úkon karty pak proběhl a zpráva neodejde.
  */
-abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand
+abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand, InformsCustomer
 {
     protected const string CODE = 'invalid_payload';
 
@@ -87,6 +89,12 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
         return is_string($input['text'] ?? null) ? $input['text'] : null;
     }
 
+    /** Zprávu odešle {@see CustomerReplyCommand}, okno má tedy jeho. */
+    final public function messageWindows(array $input): array
+    {
+        return $this->reply->messageWindows($input);
+    }
+
     final public function requiresSignature(): bool
     {
         return false;
@@ -111,7 +119,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->payloadHash,
             $command->subject,
             self::reply(['text' => $this->outgoingText($command)], $this->jobId($command->input)),
-            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpMorning($command->companyId) !== null],
+            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpAt($command->companyId, $command->answer) !== null],
             $command->idempotencyKey,
             $command->signature,
         ));

@@ -120,7 +120,9 @@ it('odeslané nabídky i vystavené faktury najde model v detailu zakázky', fun
     expect($run['failures'])->toBe([])
         ->and(pragueTime(DB::connection('pgsql_owner')->table('quote_revisions')->value('sent_at'), 'Y-m-d H:i'))->toBe(now('Europe/Prague')->subDays(2)->format('Y-m-d').' 10:00')
         ->and(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"state\":\"sent\"')
-        ->and(json_encode($model->prompts()[2]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"outstanding\":\"2 400 Kč\"');
+        ->and(json_encode($model->prompts()[2]->messages, JSON_UNESCAPED_UNICODE))->toContain('\"outstanding\":\"2 400 Kč\"')
+        // Podpisové zařízení seedu se po práci odhlásilo.
+        ->and(DB::connection('pgsql_owner')->table('devices')->count())->toBe(0);
 });
 
 it('historie je v rozhovoru s časy a vyřízená: měřený tah odpovídá jen na novou zprávu', function () {

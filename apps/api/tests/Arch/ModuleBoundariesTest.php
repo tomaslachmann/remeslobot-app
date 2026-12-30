@@ -37,6 +37,11 @@ arch('vlastníka zakládá jen založení firmy a registrace uživatele')
     ->expect('App\Domain\Actions\CreatesOwner')
     ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany', 'App\Domain\Users\Actions\RegisterUser']);
 
+// Podpis bez člověka (#137) smí vzniknout jen v seedu vymyšlených dat.
+arch('podpis seedu používají jen seedy evalů a ukázková firma')
+    ->expect('App\Domain\Evals\Signing\SeedSigner')
+    ->toOnlyBeUsedIn(['App\Domain\Evals\Kinds\Turn\Fixtures', 'App\Domain\Demo\DemoPrices']);
+
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
     ->not->toBeUsed();

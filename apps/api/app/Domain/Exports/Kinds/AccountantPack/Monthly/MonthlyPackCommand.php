@@ -28,8 +28,8 @@ use Throwable;
  * Měsíc vyhodnotí každé firmě jednou: povedený {@see StartExport} pod klíčem z měsíce ({@see self::KEY}), ať balík spustil,
  * nebo nebylo co, firmu z výběru `monthly_pack_companies` vyřadí. Nezkouší se tak znovu ani balík, který se nepodařilo složit, a doklad
  * přidaný potom nový nevyvolá; řemeslník si o něj řekne. Co se vyhodnotit nestihlo (plánovač neběžel, běh spadl, činnost
- * byla vypnutá), dožene další běh do dne {@see self::LAST_DAY} místního měsíce, potom už nic; jen první pracovní den projde
- * vždycky, i když je později.
+ * byla vypnutá), dožene další běh do dne {@see self::LAST_DAY} místního měsíce, potom už nic.
+ * Připadne-li první pracovní den později, dohání se 24 hodin od jeho porady: porada 15. v 7:00 → naposledy běh 16. v 6:00.
  */
 final class MonthlyPackCommand extends Command
 {
@@ -78,7 +78,7 @@ final class MonthlyPackCommand extends Command
             $first = $today->firstOfMonth();
             $opens = app(MorningBriefing::class)->firstFrom($first);
             $now = CarbonImmutable::now();
-            // První pracovní den může být i později (jen pátky, 1. a 8. května svátek); pak má na spuštění den.
+            // První pracovní den může být i později (jen soboty, 1. a 8. května svátek); pak má na spuštění 24 hodin od porady.
             $open = $now >= $opens && ($today->compare($first->plusDays(self::LAST_DAY)) < 0 || $now < $opens->addDay());
             $owner = $open ? Membership::eldestOwner($companyId) : null;
 

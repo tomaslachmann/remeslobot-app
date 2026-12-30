@@ -30,9 +30,6 @@ final readonly class AccountantPack implements ExportKind
 {
     public const string NAME = ExportKinds::ACCOUNTANT;
 
-    /** Kód odmítnutí: v měsíci není co balit. */
-    public const string EMPTY_MONTH = 'empty_month';
-
     /** Kód odmítnutí: měsíc ještě nezačal. */
     public const string FUTURE_MONTH = 'future_month';
 

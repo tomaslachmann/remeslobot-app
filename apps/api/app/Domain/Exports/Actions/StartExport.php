@@ -9,6 +9,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Bus;
@@ -41,8 +42,10 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
         try {
             $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
         } catch (Rejection $rejection) {
-            // Bára se nemá komu omluvit: měsíc, ve kterém není co balit, je pro ni vyřízený.
-            return $this->selfStarted ? ['export_id' => null, 'started' => false, 'code' => $rejection->reasonCode] : throw $rejection;
+            // Měsíc, ve kterém není co balit, je pro Báru vyřízený; jiné odmítnutí ne, zkusí to při dalším běhu.
+            return $this->selfStarted && $rejection->reasonCode === ExportKind::EMPTY_MONTH
+                ? ['export_id' => null, 'started' => false, 'code' => $rejection->reasonCode]
+                : throw $rejection;
         }
         $valid = $this->selfStarted ? self::valid($this->kind, $month) : null;
         if ($valid !== null) {

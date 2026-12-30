@@ -16,6 +16,9 @@ use Carbon\CarbonImmutable;
  */
 interface ExportKind extends Named
 {
+    /** Kód odmítnutí: v měsíci není co exportovat ({@see self::admit()}). */
+    public const string EMPTY_MONTH = 'empty_month';
+
     /**
      * Jde export za `$month` založit? Vrátí první den měsíce, za který bude, nebo `null` u druhu bez období. Volá se
      * v kontextu firmy.

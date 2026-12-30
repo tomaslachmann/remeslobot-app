@@ -6,16 +6,13 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\ApprovedReplies;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\DecidedCards;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\RoomMessage;
 use Closure;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -36,6 +33,7 @@ final readonly class ReturnedFixture implements Fixture
 {
     public function __construct(
         private DecidedCards $cards,
+        private ApprovedReplies $replies,
         private Actions $actions,
         private BackgroundWork $background,
     ) {}
@@ -62,28 +60,11 @@ final readonly class ReturnedFixture implements Fixture
             $member = $this->cards->member($world, 'fixtures.returned');
 
             foreach ($messages as $message) {
-                $world->seeds->add($this->name(), $this->returnMessage($world, $member, $this->queue($world, $message)));
+                $world->seeds->add($this->name(), $this->returnMessage($world, $member, $this->replies->queue($world, $message['card'], $message['text'], InitiatedBy::Assistant, null, 'fixtures.returned')));
             }
             // Vrácení je událost jako každá jiná: ať z ní plyne totéž co v aplikaci, než se Bára zamyslí.
             $this->background->consume();
         };
-    }
-
-    /**
-     * Schválená odpověď ve frontě; vrátí ID zprávy.
-     *
-     * @param  array{card: string, text: string}  $message
-     */
-    private function queue(TurnWorld $world, array $message): string
-    {
-        $call = CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $message['text']], null);
-        $proposalId = $this->cards->decide($world, [
-            'type' => ApprovalType::NAME,
-            'payload' => ['text' => $message['card'], 'command' => ['type' => $call->name, 'input' => $call->input]],
-        ], ['decision' => 'approve'], 'fixtures.returned');
-        $id = $world->read(fn () => RoomMessage::query()->where('proposal_id', $proposalId)->where('direction', MessageDirection::Outbound)->value('id'));
-
-        return is_string($id) ? $id : throw new RuntimeException('Schválená odpověď z `fixtures.returned` se nezařadila: exekutor kartu neprovedl.');
     }
 
     private function returnMessage(TurnWorld $world, string $member, string $messageId): string

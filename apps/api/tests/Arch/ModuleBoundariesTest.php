@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Action;
 use App\Domain\Evals\Kinds\Turn\Background\OutboundDelivery;
+use App\Domain\Evals\Kinds\Turn\Fixtures\History\HistoryFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Users\SignIn\SignIn;
 use App\Domain\Users\SignIn\VerifiedIdentity;
@@ -68,9 +69,9 @@ test('hodiny databáze zastavuje jen DatabaseClock', function () {
     expect($using)->toBe(['app/Support/Time/DatabaseClock.php']);
 });
 
-arch('DatabaseClock používá jen doručení zpráv v evalu a testy')
+arch('DatabaseClock používá jen doručení zpráv a historie v evalu a testy')
     ->expect(DatabaseClock::class)
-    ->toOnlyBeUsedIn([OutboundDelivery::class, 'Tests']);
+    ->toOnlyBeUsedIn([OutboundDelivery::class, HistoryFixture::class, 'Tests']);
 
 // Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
 // který běží jen nad databází evalu (pojistka v TurnWorlds). Kontrola podle tříd, ne podle textu

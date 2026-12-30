@@ -137,6 +137,8 @@ final readonly class SuiteRunner
             'latency_ms' => array_sum(array_map(fn ($call) => $call->latencyMs, $calls)),
             'input_tokens' => array_sum(array_map(fn ($call) => $call->usage()->inputTokens ?? 0, $calls)),
             'output_tokens' => array_sum(array_map(fn ($call) => $call->usage()->outputTokens ?? 0, $calls)),
+            'cache_read_tokens' => array_sum(array_map(fn ($call) => $call->usage()->cacheReadTokens ?? 0, $calls)),
+            'cache_write_tokens' => array_sum(array_map(fn ($call) => ($call->usage()->cacheWriteShortTokens ?? 0) + ($call->usage()->cacheWriteLongTokens ?? 0), $calls)),
             'cost_microusd' => $ledger->runCost(),
             'details' => $result->details,
             'judgments' => $judgments,

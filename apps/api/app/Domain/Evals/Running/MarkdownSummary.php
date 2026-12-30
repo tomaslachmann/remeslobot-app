@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\File;
  * Souhrn sady v Markdownu pro shrnutí běhu v CI (`$GITHUB_STEP_SUMMARY`): úspěšnost pass^k,
  * pass@1, útrata celé sady (i běhu, který přerušil rozpočet) a cena započtených běhů po
  * případech. S verdikty soudce (`evals:conclude`) i soudce, „neposouzeno“ a útrata OpenAI.
+ * Pod tím měření případů ({@see CaseMeasurements}).
  * Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
  */
 final class MarkdownSummary
@@ -52,6 +53,8 @@ final class MarkdownSummary
                 str_replace(['|', "\n"], ['\|', ' '], $failure),
             );
         }
+
+        array_push($lines, '', ...CaseMeasurements::markdown(array_column($report->cases(), 'measurements', 'id')));
 
         return implode("\n", $lines)."\n";
     }

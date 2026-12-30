@@ -25,7 +25,7 @@ function awaitingRun(int $round, array $judgments, array $details = [], array $f
 {
     return [
         'run' => $round, 'passed' => false, 'failures' => $failures, 'model_calls' => 1, 'model_call_ids' => [],
-        'latency_ms' => 10, 'input_tokens' => 1, 'output_tokens' => 1, 'cost_microusd' => 100, 'details' => $details,
+        'latency_ms' => 10, 'input_tokens' => 1, 'output_tokens' => 1, 'cache_read_tokens' => 20, 'cache_write_tokens' => 4, 'cost_microusd' => 100, 'details' => $details,
         'judgments' => $judgments, 'not_judged' => 0,
     ];
 }
@@ -385,4 +385,23 @@ it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
 
     expect(concludedReport($this->dir)['cases'][0]['pass_k'])->toBeTrue()
         ->and(concludedReport($this->dir)['stopped'])->toBe('rozpočet');
+});
+
+it('zbytečné doptání se počítá podle verdiktu a souhrn srovná případy; nejisté a neposouzené se nepočítá', function () {
+    $needless = fn (string $id): array => [...conversationJudgment($id), 'variant' => 'needless_question'];
+    $tools = ['tools_called' => ['list_open_jobs', 'reply_customer']];
+    $report = writeConcludeReport($this->dir, [singleCase([
+        awaitingRun(1, [$needless('q1'), conversationJudgment('c1')], $tools),
+        awaitingRun(2, [$needless('q2')], ['tools_called' => ['reply_customer']]),
+        awaitingRun(3, [$needless('q3')], $tools),
+        awaitingRun(4, [$needless('q4')], $tools),
+    ])], repeat: 4);
+    $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('q1', 'fails'), verdictRow('c1', 'fails'), verdictRow('q2', 'holds'), verdictRow('q3', 'unsure')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
+
+    $case = concludedReport($this->dir)['cases'][0];
+    expect($case['measurements'])->toEqual(['tools_used' => 1.8, 'model_calls' => 1, 'tokens_in' => 25, 'tokens_out' => 1, 'latency_ms' => 10, 'needless_questions' => 1, 'needless_questions_judged' => 2])
+        ->and($case['passed_runs'])->toBe(1)
+        ->and(File::get($this->markdown))->toContain('| a | 1,8 | 1,0 | 25 | 1 | 0,0 | 1/2 |');
 });

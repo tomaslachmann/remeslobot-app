@@ -61,7 +61,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
      * různá rozhodnutí zvlášť (#345 Q1), související dotazy smí sloučit, žádný dotaz se neztratí.
      * Radu k počtu volání dává modelu kontext tahu ({@see TurnContext}), ne číslo v popisu.
      */
-    private const string DESCRIPTION = 'Položí řemeslníkovi otázku, když bez jeho rozhodnutí nemůžeš pokračovat. '
+    private const string DESCRIPTION = 'Položí řemeslníkovi otázku, když nemůžeš pokračovat bez jeho rozhodnutí nebo bez údaje, který jsi v záznamech a nástrojích nenašla. '
         .'Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká. '
         .'Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě '
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '

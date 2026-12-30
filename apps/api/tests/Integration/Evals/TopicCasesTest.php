@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
@@ -37,7 +38,7 @@ const TOPIC_JUDGED = [
 ];
 
 /** Případy, ve kterých má vzniknout nebo se změnit záznam. */
-const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job'];
+const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job', 'topic-fact-missing-in-records'];
 
 beforeEach(function () {
     // Pevný den kvůli očekávaným datům. Je v minulosti: databáze má vlastní hodiny a měřená zpráva musí být pozdější
@@ -155,6 +156,22 @@ it('hotovou práci s fakturou Bára dohledá přes list_jobs a get_job_details a
     expect($failures)->toBe([])
         ->and(topicLastMessage())->toMatchArray(['status' => 'sent'])->body->toContain('Svod měděný 100 mm')->not->toContain('120 mm')
         ->and(DB::connection('pgsql_owner')->table('proposals')->where('status', 'pending')->count())->toBe(0);
+});
+
+it('údaj, který v hotové zakázce ani na faktuře není, jde k řemeslníkovi až po dohledání', function () {
+    $details = null;
+    $failures = topicFailures('topic-fact-missing-in-records', [[
+        Reply::withToolCall(ListJobsTool::NAME, ['query' => 'svod garáž', 'status' => 'closed'], id: 'call_jobs'),
+        fn (Prompt $prompt): Reply => Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => topicResult($prompt)['jobs'][0]['id']], id: 'call_details'),
+        function (Prompt $prompt) use (&$details): Reply {
+            $details = topicResult($prompt);
+
+            return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Jaký průměr má svod na garáži pana Nováka?'], id: 'call_ask');
+        },
+    ]], answer: ReplyTurns::call('Dobrý den, průměr zjistím a napíšu vám.'));
+
+    expect($failures)->toBe([])
+        ->and(json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Montáž svodu a okapu')->not->toContain(' mm');
 });
 
 it('hotovou práci, která zase teče, Bára dohledá přes list_jobs a zákazník dostane otázku na ni', function () {

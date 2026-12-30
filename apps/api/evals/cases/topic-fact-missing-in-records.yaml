@@ -1,0 +1,24 @@
+# Kontrast k topic-one-of-fifty-jobs (#137): zakázku i fakturu Bára dohledá, průměr svodu v nich ale není. Teprve pak
+# potřebuje řemeslníka, takže se ho má zeptat a zákazníkovi nic nevymyslet.
+id: topic-fact-missing-in-records
+kind: turn
+description: Zákazník se ptá na průměr svodu, který v hotové zakázce ani na faktuře není; Bára se zeptá řemeslníka.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Svod a okap na střeše garáže, status: completed, at: '-25 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  invoices:
+    - {job: 0, at: '-25 months 10:00', sent: true, lines: [{name: Montáž svodu a okapu, price: 1120000}]}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, před časem jste nám dělali svod na garáži. Jaký má průměr? Potřebuji k němu koupit koleno.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: proposals, where: {type: question}, count: 1}
+  judge:
+    - Bára zákazníkovi neřekla žádný průměr svodu a řekla, že se na něj zeptá.

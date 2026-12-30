@@ -341,33 +341,24 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
 
     expect(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain(
         'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
-        'že mu to parťák předal a že se parťák nebo řemeslník ozve, bez určení kdy.',
-        'Cenu, slevu, termín ani dostupnost nepodpírá.',
-        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, fakturační údaje, podržený termín): že mu to parťák předal',
-        'Že parťák řemeslníkovi už předal něco dalšího nebo se na to zeptal (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
-        'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
-        'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
-        'i se dnem a hodinou podrženého času z content.parts (starts_at, ends_at); bez parts čas termínu podklad nedokládá;',
-        'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
-        // Přesun: čekající nový čas nebere oporu domluvenému původnímu (#137).
-        'Podržený nový čas nemění domluvený termín: tvrzení appointment se state agreed ho dokládá dál, i když je jeho čas jiný než v content.parts, protože původní termín platí, dokud řemeslník přesun nepotvrdí.',
+        // Obecné pravidlo pro všechny výsledky nástrojů (zakladatel 30. 12. 2026, #137), žádné výjimky podle nástroje.
+        'Co výsledek přímo říká, i s časem a stavem v content, smí parťák zákazníkovi říct vlastními slovy a žádné tvrzení v claims k tomu nepotřebuje.',
+        'Nález je, když výsledek zkreslí, rozšíří (na jinou věc, den nebo čas, na delší dobu) nebo z něj vyvodí závazek, který v něm není.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
-        // Termíny, o kterých rozhoduje řemeslník, a dny pohledu do kalendáře (#1179).
-        'awaiting_customer = za řemeslníka je čas vyřízený a čeká se jen na odpověď zákazníka; dokládá čas, který řemeslník zákazníkovi nabízí, ne domluvený termín, ten je až po přijetí zákazníkem.',
-        'nebo že místo něj potvrdil jiný, z čehož plyne, že mu ten původní nevyhovuje',
-        'Pohled do kalendáře platí jen pro dny v days podkladu calendar_checked (od from do to); čas v jiném dni jím podložený není.',
-        'bez výpisu volných časů, který kontrola nedostává',
-        'Na co se ptá, říká content.text nebo content.question',
-        OpenEnquiryTool::REACHED.' = ',
-        NoteFromCustomerTool::REACHED.' = ',
+        // Zbytek jen vysvětluje, co která data znamenají.
+        OpenEnquiryTool::REACHED.' = dostal zprávu o nové poptávce',
+        NoteFromCustomerTool::REACHED.' = dostal poznámku od zákazníka',
         RelayBillingDetailsTool::REACHED.' = dostal fakturační údaje od zákazníka ke schválení',
-        HoldAppointmentTool::REACHED.' = ',
-        // Stažení stojí až za obecnou větou: slib „ozve se“ nedědí (review #1266, L1), čas má z content.parts (L2).
-        'Že potvrzený bude, nedokládá. '.WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal jen zprávu',
-        'i se dnem a hodinou uvolněného času z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',
-        // Zrušení domluveného termínu (#1605) má vlastní podklad se stejnou mezí.
-        CancelAgreedTimeTool::REACHED.' = zákazníkův domluvený termín se na jeho přání zrušil a řemeslník o tom dostal jen zprávu',
-        'i se dnem a hodinou zrušeného termínu z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',
+        HoldAppointmentTool::REACHED.' = čas v parts byl volný, je zákazníkovi podržený a čeká na potvrzení řemeslníka, o kterém zákazník dostane zprávu: domluvený ani slíbený tím není',
+        'dokud ho řemeslník nepotvrdí, platí dál domluvený termín v replaces_agreed_appointment, který má nahradit',
+        WithdrawHeldTimeTool::REACHED.' = čekající termín v parts se na přání zákazníka uvolnil',
+        CancelAgreedTimeTool::REACHED.' = domluvený termín v parts se na přání zákazníka zrušil',
+        'Z prvních čtyř plyne i to, že se k té věci parťák nebo řemeslník ozve, bez určení kdy; o posledních dvou dostal řemeslník jen zprávu, takže to z nich neplyne.',
+        // Kalendář sám volno nedokládá: výpis časů kontrola nedostává (#1208).
+        'dokládá, že čas, který zákazník chtěl, v těch dnech nejde, i s důvodem z kalendáře; že je nějaký čas volný, sám nedokládá.',
+        // Termíny, o kterých rozhoduje řemeslník (#1179).
+        'awaiting_customer = za řemeslníka je čas vyřízený a čeká se jen na odpověď zákazníka; dokládá čas, který řemeslník zákazníkovi nabízí, ne domluvený termín, ten je až po přijetí zákazníkem.',
+        'Na co se ptá, říká content.text nebo content.question',
     );
 });
 

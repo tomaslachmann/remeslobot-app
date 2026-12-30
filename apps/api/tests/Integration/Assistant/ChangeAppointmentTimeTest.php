@@ -5,7 +5,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\VisitOfTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;

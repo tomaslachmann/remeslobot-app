@@ -43,7 +43,6 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
-use Closure;
 use LogicException;
 
 /**

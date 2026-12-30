@@ -3,8 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
@@ -22,6 +22,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -95,6 +96,8 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     $room = HoldTurns::room($scene);
+    // Mapa v evalech neběží, proto adresu ani tady nejde ověřit.
+    app(FakeGeocoding::class)->unavailable();
     $hold = fn (string $at): array => [CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot($at), $scene->jobId)];
 
     $real = factsAfter($scene->company, $room, [

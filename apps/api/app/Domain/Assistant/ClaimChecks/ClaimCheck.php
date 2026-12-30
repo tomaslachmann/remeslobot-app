@@ -122,6 +122,22 @@ final readonly class ClaimCheck
 
     public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
+    /** Pro evaly: umí model kontroly její nastavení? */
+    public function assertSupported(): void
+    {
+        $this->model->assertSupports($this->modes->sideCallThinking(), $this->modes->sideCallEffort());
+    }
+
+    /**
+     * Nálezy z hotové odpovědi kontroly, pro měření evalů (#137).
+     *
+     * @return list<string>
+     */
+    public static function findingsIn(Reply $answer): array
+    {
+        return self::read($answer->outputObject(), [])->findings;
+    }
+
     /**
      * Co v textu nemá oporu; prázdné = text smí dál. Jediné volání bez opakování a bez otázek navíc: pro volajícího,
      * u kterého jde o peníze vždy (částka do paměti, `SaidAmount`), takže nález platí rovnou.

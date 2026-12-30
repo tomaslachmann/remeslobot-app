@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -67,7 +68,20 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
 
     public function support(array $claim, ScriptContent $script): ?array
     {
-        return $this->standing($claim, $script)?->facts(Company::current()->timezone);
+        $appointment = $this->standing($claim, $script);
+
+        return $appointment === null ? null : self::facts($appointment);
+    }
+
+    /**
+     * Co o termínu dostane kontrola: stav, čas a název zakázky, ke které patří (#137), aby termín jiné zakázky nebrala
+     * jako opravu dřív řečeného. Stejně u tvrzení `accepted_time`.
+     *
+     * @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>, job: string}
+     */
+    public static function facts(Appointment $appointment): array
+    {
+        return [...$appointment->facts(Company::current()->timezone), 'job' => Job::query()->findOrFail($appointment->job_id)->title];
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

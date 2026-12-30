@@ -80,7 +80,9 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
 
     public function support(array $claim, ScriptContent $script): ?array
     {
-        return $this->standing($claim, $script)?->facts(Company::current()->timezone);
+        $appointment = $this->standing($claim, $script);
+
+        return $appointment === null ? null : AppointmentClaim::facts($appointment);
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

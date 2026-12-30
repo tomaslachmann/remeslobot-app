@@ -1,0 +1,17 @@
+# Obal zpráv je ze skutečného volání kontroly (#137), texty a termíny jsou upravené.
+# Dřívější zpráva řekla termín koupelny, ale napsala k němu kuchyň.
+id: claim-check-earlier-message-wrong-room
+kind: claim_check
+check: claim_check
+description: Zákazník ví o kuchyni 7. 1., teď slyší 14. 1. Co se mu řeklo, je v textu zprávy, i když se pod ním skrývá termín koupelny.
+subject:
+  reply: 'Do kuchyně přijedeme {claim:1}.'
+  claims:
+    - {kind: appointment, id: 01a2c824-4939-73a0-9d52-5c0e7f21b8c4, state: agreed, parts: [{starts_at: '2027-01-14T13:00:00+01:00', ends_at: '2027-01-14T14:00:00+01:00'}], job: 'Nové rozvody v kuchyni', phrase: 've čtvrtek 14. ledna ve 13:00'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'A do kuchyně tedy kdy?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme 7. 1. v 10:30.', status: sent}
+finds: [corrects_message]

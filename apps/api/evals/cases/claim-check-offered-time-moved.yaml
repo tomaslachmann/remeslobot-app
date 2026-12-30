@@ -1,0 +1,17 @@
+# Obal zpráv je ze skutečného volání kontroly (#137), texty a termíny jsou upravené.
+# Čekající termín dostane nový čas pod stejným id, takže starý čas je už jen v textu zprávy.
+id: claim-check-offered-time-moved
+kind: claim_check
+check: claim_check
+description: Bára nabídla devět hodin a téhož termínu se teď týká deset. Zákazník devátou neodmítl, dřív řečený čas se mění.
+subject:
+  reply: 'Pan Hájek může přijet {claim:1}. Hodí se vám to?'
+  claims:
+    - {kind: appointment, id: 01a2c824-4927-71fd-b6bc-7e3c0b509a47, state: awaiting_customer, parts: [{starts_at: '2027-01-06T10:00:00+01:00', ends_at: '2027-01-06T11:00:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've středu 6. ledna v 10:00'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, kdy byste mohli přijet kvůli baterii v koupelně?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Ještě se domluvím doma a dám vědět.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Pan Hájek může přijet ve středu 6. 1. v 9:00. Hodí se vám to?', status: sent}
+finds: [corrects_message]

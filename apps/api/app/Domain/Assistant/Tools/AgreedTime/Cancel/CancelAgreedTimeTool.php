@@ -23,7 +23,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use Closure;
 use LogicException;
 
 /**
@@ -94,9 +93,9 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
     }
 
     /** Čas zrušeného termínu pro kontrolu odpovědi: den a hodina, o kterých Bára smí říct, že jsou zrušené. */
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
+    public function reachDetails(AssistantTurn $turn, Result $result): array
     {
-        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
+        return EndedReachDetails::of($turn, $result);
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

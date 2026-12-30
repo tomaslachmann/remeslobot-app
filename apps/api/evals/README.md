@@ -119,7 +119,7 @@ expect: [female]
 
 ## `kind: claim_check`: kontrola textu zákazníkovi (#137)
 
-Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Sada `claim-check-*` porovnává kontrolní modely (`--model`) a má tři části: správné odpovědi (`[]`), opravy dřívější zprávy (`[corrects_message]`) a nepodložené údaje (`any`). Spadlý případ `[]` je falešné zamítnutí, spadlý případ z ostatních dvou propuštěná chyba.
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Sada `claim-check-*` porovnává kontrolní modely (`--model`) a má tři části: správné odpovědi (`[]`), opravy dřívější zprávy (`[corrects_message]`) a nepodložené údaje (`any`). Spadlý případ `[]` je falešné zamítnutí, spadlý případ z ostatních dvou propuštěná chyba. Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
 
 ```yaml
 id: claim-check-same-job-new-time

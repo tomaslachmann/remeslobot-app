@@ -24,9 +24,14 @@ final readonly class TurnResults
      */
     public function of(AssistantTurn $turn, string $toolName, ?TurnSteps $steps = null): array
     {
-        $actor = Actor::assistant($turn->companyId);
-        $results = array_map(fn (string $id) => $this->actions->outcomeOf($actor, $id), ($steps ?? $this->journal->steps($turn))->invocations($toolName));
+        $results = array_map(fn (string $id) => $this->at($turn, $id), ($steps ?? $this->journal->steps($turn))->invocations($toolName));
 
         return array_values(array_filter($results, fn (?Result $result) => $result !== null));
+    }
+
+    /** Výsledek příkazu jednoho volání, podle jeho záznamu `$invocationId`. */
+    public function at(AssistantTurn $turn, string $invocationId): ?Result
+    {
+        return $this->actions->outcomeOf(Actor::assistant($turn->companyId), $invocationId);
     }
 }

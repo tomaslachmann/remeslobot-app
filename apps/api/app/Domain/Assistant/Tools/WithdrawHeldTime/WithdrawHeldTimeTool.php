@@ -32,7 +32,6 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
-use Closure;
 use LogicException;
 
 /**
@@ -110,9 +109,9 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
     }
 
     /** Čas staženého termínu pro kontrolu odpovědi: den a hodina, které Bára zákazníkovi smí říct, že už nedrží. */
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
+    public function reachDetails(AssistantTurn $turn, Result $result): array
     {
-        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
+        return EndedReachDetails::of($turn, $result);
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

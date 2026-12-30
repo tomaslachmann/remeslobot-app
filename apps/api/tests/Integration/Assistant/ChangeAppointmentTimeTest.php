@@ -352,6 +352,16 @@ it('čas, na který by řemeslník nestihl cestu: nic se nezmění a Bára dosta
         ->and(changeTurn($this, changeInput('2026-11-12 09:00'))->isError)->toBeFalse();
 })->with(['domluvená návštěva' => true, 'čekající návštěva' => false]);
 
+it('posun přes vlastní čas počítá s cestou taky: kdy by z dílny dojel pozdě, nejde', function (bool $agreed) {
+    TravelScene::site($this->scene, 'place-prague', TravelScene::PRAGUE);
+    TravelScene::workshop($this->scene);
+    $agreed ? $this->scene->agreed(Appointments::slot('2026-11-11 09:00')) : $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    // Z dílny dojede v 8:21; 8:20–9:20 se kryje s jeho dosavadním časem, který změně nebrání.
+    expect(changeTurn($this, changeInput('2026-11-11 08:20'))->text)->toStartWith(sprintf(ChangeAppointmentTimeTool::REFUSED, ChosenTime::NO_TRAVEL))
+        ->and(changeTurn($this, changeInput('2026-11-11 08:21'))->isError)->toBeFalse();
+})->with(['domluvená návštěva' => true, 'čekající návštěva' => false]);
+
 it('návštěva změněná mezi čtením a zápisem: nic se nezmění a Bára má zavolat znovu, bez interních názvů', function () {
     $id = changeHeld($this);
     // Jiné spojení termín změní hned po každém čtení nástroje; zamčené čtení akce ne.

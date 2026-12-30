@@ -3,13 +3,15 @@
 namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Kinds\ExportKinds;
-use App\Domain\Exports\MonthlyPack\MonthlyPackNotice;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
@@ -22,8 +24,9 @@ use RuntimeException;
  * a u hotového exportu krok v deníku toho, kdo o něj požádal. Klíče jsou z ID exportu, takže opakovaná úloha nic
  * nezdvojí. Větu dává druh exportu ({@see ExportKinds}), vzniká bez volání modelu.
  *
- * Balík pro účetní, který Bára složila sama od sebe (#2538), místo oznámení nabídne nebo pošle ({@see MonthlyPackOffer}) a
- * jestli o něm, i neúspěšném, dá vědět na telefon, říkají dohody. Kdo si o export řekl, dozví se to vždy.
+ * Hotový balík pro účetní místo oznámení přijde jako karta s odesláním, nebo ho Bára podle dohody rovnou pošle
+ * ({@see MonthlyPackOffer}, #2538). U balíku, který složila sama od sebe, říkají dohody i to, jestli dá vědět na telefon;
+ * kdo si o export řekl, dozví se to vždy.
  */
 final readonly class AnnounceExport
 {
@@ -34,7 +37,7 @@ final readonly class AnnounceExport
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private MonthlyPackNotice $monthly) {}
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization) {}
 
     public function ready(CompanyExport $export): void
     {
@@ -48,31 +51,31 @@ final readonly class AnnounceExport
             throw new RuntimeException("Krok exportu nejde zapsat: {$step->reason}");
         }
         $this->entries->place($export->company_id, $export->requested_by, $stepId);
-        if (! $export->self_started) {
-            $this->notice($export, $this->kinds->get($export->kind)->readyText($export));
-
-            return;
-        }
-        $inform = $this->inform($export);
-        $question = CompanyContext::run($export->company_id, fn (): ?string => $this->offer->offer($export, $inform));
+        // Export za měsíc je balík pro účetní; všechna data firmy se nikomu neposílají.
+        $question = $export->month === null ? '' : CompanyContext::run($export->company_id, fn (): ?string => $this->offer->offer($export));
         if ($question !== null) {
-            $this->notice($export, "{$this->kinds->get($export->kind)->readyText($export)} {$question}", $inform);
+            $this->notice($export, rtrim("{$this->kinds->get($export->kind)->readyText($export)} {$question}"));
         }
     }
 
+    /** Nesložený balík nemá příjemce: o tom, který Bára skládala sama, rozhodují dohody celé firmy. */
     public function failed(CompanyExport $export): void
     {
-        $this->notice($export, $this->kinds->get($export->kind)->failedText($export), $export->self_started ? $this->inform($export) : Inform::Alert);
-    }
-
-    private function inform(CompanyExport $export): Inform
-    {
-        return CompanyContext::run($export->company_id, fn (): Inform => $this->monthly->inform($export->company_id));
+        $inform = $export->self_started
+            ? CompanyContext::run($export->company_id, fn (): Inform => $this->authorization->decide(Actor::system($export->company_id), SharePack::class, [], Effect::Outward)->inform)
+            : Inform::Alert;
+        $this->notice($export, $this->kinds->get($export->kind)->failedText($export), $inform);
     }
 
     /** Řekne řemeslníkovi `$text` o exportu; `$about` je o čem, každou věc řekne jednou. */
     public function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert, string $about = 'notice'): void
     {
-        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, "export:{$export->id}:{$about}", fn () => $text, quiet: $inform !== Inform::Alert);
+        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, self::key($export->id, $about), fn () => $text, quiet: $inform !== Inform::Alert);
+    }
+
+    /** Klíč zprávy o exportu `$exportId`; `$about` je o čem. */
+    public static function key(string $exportId, string $about): string
+    {
+        return "export:{$exportId}:{$about}";
     }
 }

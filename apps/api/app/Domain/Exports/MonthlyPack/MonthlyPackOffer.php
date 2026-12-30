@@ -6,14 +6,17 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Rules\Authorization\Inform;
 
 /**
- * Port toho, co Bára udělá s hotovým balíkem, který složila sama ({@see MonthlyPackCommand}): nabídne ho kartou, nebo ho
- * podle dohody účetní rovnou pošle. Volá se ve firmě balíku; opakované volání nic nezdvojí.
+ * Port toho, co Bára udělá s hotovým balíkem pro účetní: nabídne ho kartou, nebo ten, který složila sama
+ * (`exports:monthly-pack`), podle dohody účetní rovnou pošle. Volá se ve firmě balíku; opakované volání nic nezdvojí.
  */
 interface MonthlyPackOffer
 {
-    /** @return string|null otázka, bez které balík poslat nejde, protože není komu; `null`, když ji řemeslník nedostane */
-    public function offer(CompanyExport $export, Inform $inform): ?string;
+    /** Otázka, bez které balík poslat nejde, protože není komu; jinak `null`. */
+    public function offer(CompanyExport $export): ?string;
 
-    /** Poslala Bára zprávu pod klíčem `$messageKey` z téhle nabídky podle dohody, bez řemeslníkova souhlasu? */
-    public function sentByAgreement(CompanyExport $export, ?string $messageKey): bool;
+    /**
+     * Jak říct, že balík odešel zprávou pod klíčem `$messageKey`, podle dohod o účetní, které opravdu šel; `null`, když
+     * ho neposlala Bára podle dohody z téhle nabídky.
+     */
+    public function informOfSent(CompanyExport $export, ?string $messageKey): ?Inform;
 }

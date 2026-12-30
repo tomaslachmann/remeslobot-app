@@ -201,7 +201,7 @@ it('balík z doby před koncem měsíce už účetní odešel: když něco přib
     AccountantPacks::build($this->company, $new);
     $notice = fn (string $pack): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_id', $pack)->value('payload->text'));
     expect($notice($new))->toBe('Poslat balík pro účetní za říjen 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní. Podklady za tenhle měsíc už účetní jednou odešly, tyhle je nahrazují.')
-        ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Balík pro účetní za září 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
+        ->and($notice(AccountantPacks::ready($this->company, '2026-09-01')))->toBe('Poslat balík pro účetní za září 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.');
 });
 
 it('odeslaný balík z neúplného měsíce platí, i když vznikl novější neposlaný a nic nepřibylo', function () {
@@ -362,6 +362,16 @@ it('měsíc se firmě vyhodnotí jednou: vyřízenou už plánovač nevybere a c
     }, [['accountant_pack', '2026-10-01', 'ready']]],
 ]);
 
+it('vyřízený je jen měsíc, ve kterém není co balit: jiné odmítnutí firmu na měsíc nevyřadí', function (string $month, ?string $code, array $selected) {
+    $result = CompanyActions::run($this->company, new StartExport(AccountantPack::NAME, LocalDate::fromString($month), selfStarted: true), 'monthly_pack:2026-10-01', Rules::tradesman($this->company));
+
+    expect([$result->ok(), $result->data['code'] ?? null])->toBe([$selected === [], $code])
+        ->and(monthlyPackSelected('2026-11-02 07:00Z'))->toBe(array_map(fn () => $this->company->id, $selected));
+})->with([
+    'není co balit' => ['2026-10-01', 'empty_month', []],
+    'budoucí měsíc' => ['2026-12-01', 'future_month', ['firma']],
+]);
+
 it('řemeslník si o balík řekl, dokud ho Bára skládala: firma zůstává vyřízená', function () {
     AccountantPacks::cost($this->company);
     monthlyPackAt();
@@ -370,6 +380,16 @@ it('řemeslník si o balík řekl, dokud ho Bára skládala: firma zůstává vy
     expect(CompanyContext::run($this->company->id, fn () => CompanyExport::query()->sole()->self_started))->toBeFalse()
         ->and(monthlyPackSelected('2026-11-02 07:00Z'))->toBe([]);
 });
+
+it('první pracovní den až 15.: dohání se 24 hodin od porady', function (string $at, bool $packed) {
+    $this->travelTo(CarbonImmutable::parse('2027-04-20 10:00Z'));
+    AccountantPacks::cost($this->company, '2027-04-02');
+    monthlyPackWeek($this->company, [6]);
+
+    monthlyPackAt($at);
+
+    expect(monthlyPacks($this->company))->toHaveCount($packed ? 1 : 0);
+})->with(['16. v 6:00' => ['2027-05-16 04:00Z', true], '16. v 7:00' => ['2027-05-16 05:00Z', false]]);
 
 it('později zapnutá činnost balík složí hned, po 14. dni už ne', function (string $day, bool $packed) {
     $this->travel(1)->minutes();

@@ -9,6 +9,9 @@ use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
+use App\Domain\Exports\Messages\PackNotes;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -23,11 +26,11 @@ use Illuminate\Support\Arr;
  */
 final readonly class MonthlyPackDelivery implements Consumer
 {
-    private const string SENT = 'Balík pro účetní za %s odešel účetní e-mailem.';
+    private const string SENT = 'Balík pro účetní za %s odešel e-mailem.';
 
     private const string UNSENT = 'Balík pro účetní za %s se nepodařilo odeslat.';
 
-    public function __construct(private AnnounceExport $announce, private MonthlyPackOffer $offer, private MonthlyPackNotice $monthly) {}
+    public function __construct(private AnnounceExport $announce, private MonthlyPackOffer $offer) {}
 
     public function name(): string
     {
@@ -45,7 +48,7 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         $status = OutboundStatus::from(Arr::string($event->payload, 'status'));
-        $dropped = $status === OutboundStatus::Failed || ($status === OutboundStatus::Withdrawn && ($event->payload['ask'] ?? null) === null);
+        $dropped = $status === OutboundStatus::Failed || ($status === OutboundStatus::Withdrawn && ($event->payload['ask'] ?? null) === null && ($event->payload['reason'] ?? null) !== UnmergedPerson::ERASED);
         if (! $dropped && $status !== OutboundStatus::Sent) {
             return;
         }
@@ -55,13 +58,43 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         if ($dropped) {
-            $this->announce->notice($export, self::text(self::UNSENT, $export), about: "unsent:{$message->id}");
-        } elseif ($export->self_started && $this->offer->sentByAgreement($export, $message->idempotency_key)) {
-            $inform = $this->monthly->inform($export->company_id);
-            if ($inform !== Inform::Log) {
-                $this->announce->notice($export, self::text(self::SENT, $export), $inform, 'sent');
+            $this->announce->notice($export, self::text(self::UNSENT, $export), about: self::about($message));
+
+            return;
+        }
+        $inform = $this->offer->informOfSent($export, $message->idempotency_key);
+        // Neúplný balík je problém jako nepovedené odeslání: řemeslník ho uslyší vždycky (zakladatel 30. 12. 2026: „Ano, i na telefon“).
+        $inform = $inform !== null && $export->missing > 0 ? Inform::Alert : $inform;
+        if ($inform !== null && $inform !== Inform::Log) {
+            $this->announce->notice($export, self::text(self::SENT, $export).PackNotes::of($export), $inform, 'sent');
+        }
+    }
+
+    /**
+     * Zprávy z `$messages`, o jejichž nedoručení už řemeslník dostal oznámení, podle ID: Bára mu o nich nepíše podruhé.
+     *
+     * @param  list<RoomMessage>  $messages
+     * @return array<string, true>
+     */
+    public static function told(array $messages): array
+    {
+        $keys = [];
+        foreach ($messages as $message) {
+            if ($message->link_kind === PackLink::NAME) {
+                $keys[$message->id] = AnnounceExport::key((string) $message->link_ref, self::about($message));
             }
         }
+        if ($keys === []) {
+            return [];
+        }
+        $raised = Proposal::query()->whereIn('idempotency_key', $keys)->pluck('id', 'idempotency_key')->all();
+
+        return array_map(fn (): bool => true, array_filter($keys, fn (string $key): bool => isset($raised[$key])));
+    }
+
+    private static function about(RoomMessage $message): string
+    {
+        return "unsent:{$message->id}";
     }
 
     private static function text(string $text, CompanyExport $export): string

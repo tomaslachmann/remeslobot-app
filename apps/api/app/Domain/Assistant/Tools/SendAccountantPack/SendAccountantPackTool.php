@@ -74,8 +74,8 @@ final readonly class SendAccountantPackTool implements TurnTool
     public const string NOT_FOUND = 'účetní s tímhle person_id ve firmě není. Zavolej send_accountant_pack znovu bez person_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string PREPARING = 'Podklady za %s se teprve připravují a účetní zatím nic neodešlo. Až budou hotové, řemeslníkovi přijde zpráva. '
-        .'Řekni mu, že je připravuješ, a ať ti pak řekne, že je máš poslat; neslibuj, že odejdou samy. Pak zavolej send_accountant_pack znovu, už bez rebuild.';
+    public const string PREPARING = 'Podklady za %s se teprve připravují a účetní zatím nic neodešlo. Až budou hotové, řemeslníkovi přijde karta s jejich odesláním. '
+        .'Řekni mu, že je připravuješ a že pak rozhodne na kartě; neslibuj, že odejdou samy. Řekne-li si o poslání znovu, zavolej send_accountant_pack znovu, už bez rebuild.';
 
     /** Co Bára s důvodem udělá, podle kódu odmítnutí. TODO(#746): změna textu pro model bez evalu. */
     public const array HINTS = [

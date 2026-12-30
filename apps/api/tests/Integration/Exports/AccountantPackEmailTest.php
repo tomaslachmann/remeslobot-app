@@ -257,10 +257,13 @@ it('e-mail, který řemeslník vrátil, novému odeslání nebrání', function 
 });
 
 it('komu balík poslat nejde, tomu karta nevznikne a důvod má kód', function (Closure $person, string $code) {
+    $cards = fn (): int => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', ApprovalType::NAME)->count());
+    $before = $cards();
+
     $raised = packEmailRaise($this->company, $this->export, $person($this->company, $this->accountant));
 
     expect([$raised->ok(), $raised->data['code'] ?? null])->toBe([false, $code])
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', ApprovalType::NAME)->count()))->toBe(0);
+        ->and($cards())->toBe($before);
 })->with([
     'účetní bez e-mailu' => [fn (Company $company) => People::create($company, 'Petr Účetní', '+420602555222', [PersonRole::Accountant]), 'accountant_without_email'],
     'zákazník, ne účetní' => [function (Company $company) {

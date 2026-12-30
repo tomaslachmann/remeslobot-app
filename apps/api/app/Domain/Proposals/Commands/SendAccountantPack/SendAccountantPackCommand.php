@@ -13,8 +13,8 @@ use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
+use App\Domain\Exports\Messages\PackNotes;
 use App\Domain\Exports\Messages\PackSentTemplate;
-use App\Domain\Exports\Messages\UnsentMonths;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -83,8 +83,6 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
     private const string TEXT = 'Poslat balík pro účetní za %s na %s (%s)? Odkaz v e-mailu bude platit %d dní.';
 
-    private const string INCOMPLETE = ' Něco v balíku chybí, seznam je v něm přiložený.';
-
     private const string REBUILDING = 'Balík mezitím zastaral, tak ho připravuju znovu. Až bude hotový, dám ti vědět.';
 
     private const string NEWER_READY = 'Balík mezitím zastaral a nový už je připravený. Když mi řekneš, pošlu ho účetní.';
@@ -120,14 +118,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
             return null;
         }
 
-        $pack = PackClaim::of($export);
-        $unsent = UnsentMonths::before($export);
-
-        return sprintf(self::TEXT, $pack->spokenMonth(), $address, $person->display_name ?? 'bez jména', PackLink::VALID_DAYS)
-            .($pack->beforeMonthEnd ? ' '.PackClaim::BEFORE_MONTH_END : '')
-            .(SharePack::sentBefore($export) ? ' '.PackClaim::SENT_BEFORE : '')
-            .($pack->incomplete ? self::INCOMPLETE : '')
-            .($unsent === null ? '' : ' '.$unsent);
+        return sprintf(self::TEXT, PackClaim::of($export)->spokenMonth(), $address, $person->display_name ?? 'bez jména', PackLink::VALID_DAYS).PackNotes::of($export);
     }
 
     public function outcomeNote(Result $result): string

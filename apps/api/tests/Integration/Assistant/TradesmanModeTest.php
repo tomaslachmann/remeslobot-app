@@ -374,6 +374,17 @@ it('po ukončení dohody o oblasti ji další tah nevidí', function () {
     expect([$before, tradesmanAutonomy($scene, 'A co teď?')])->toBe(['act', []]);
 });
 
+it('vypnutou činnost vidí tah řemeslníka i složka myšlení, zapnutou ne', function (bool $enabled) {
+    $scene = Appointments::scene();
+    Rules::activity($scene->company, $enabled);
+
+    $turn = tradesmanFacts(TradesmanTurns::ask($scene, 'Co chystáš?', [Reply::withText('Podívám se.')])->prompts()[0]);
+    $dossier = Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id);
+
+    $off = $enabled ? null : ['Podklady pro účetní nechystej.'];
+    expect([$turn['never_on_your_own'] ?? null, $dossier['never_on_your_own'] ?? null])->toBe([$off, $off]);
+})->with(['vypnutá' => false, 'zapnutá' => true]);
+
 it('dohoda pro jednoho zákazníka v autonomy firmy není', function () {
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);

@@ -50,9 +50,14 @@ final readonly class IssuedDocumentMessage
     {
         $channel = $command->input['channel'] ?? null;
         $id = $issued->data['document_id'] ?? null;
-        $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
-        if ($document !== null) {
-            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, waitsForWindow: app(MorningSend::class)->holdsFollowUp($document->company_id, $this->window($document)), consent: SendingAgreements::heldAsAssistant($command) ? Consent::Agreement : Consent::Member);
+        $prepared = is_string($id) ? CompanyContext::run($command->companyId, function () use ($id): ?array {
+            $document = Document::query()->find($id);
+
+            return $document === null ? null : [$document, app(MorningSend::class)->holdsFollowUp($document->company_id, $this->window($document))];
+        }) : null;
+        if ($prepared !== null) {
+            [$document, $morning] = $prepared;
+            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, waitsForWindow: $morning, consent: SendingAgreements::heldAsAssistant($command) ? Consent::Agreement : Consent::Member);
         }
 
         return $issued;

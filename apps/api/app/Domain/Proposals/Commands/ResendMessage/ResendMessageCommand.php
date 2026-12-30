@@ -11,17 +11,18 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
-use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\SendsApprovedMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
-use App\Domain\Rooms\Outbound\Morning\MorningResend;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * „Nevím, jestli … došla. Poslat znovu?“ (#36, rozhodnutí zakladatele 3. 11. 2026, bod 5):
@@ -37,17 +38,14 @@ use Carbon\CarbonImmutable;
  * Jen zápis v transakci exekutora (kontrakt {@see DeferredCommand::execute()}): zprávu odešle
  * dispečer odchozích zpráv po commitu.
  *
- * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465, rozhodnutí zakladatele 9. 11. 2026:
- * „Ano, nabídnout i u karet“), jen u zprávy, kterou tiché hodiny samy nedrží ({@see MorningResend}): nový
- * pokus pak počká na okno zprávy a do té doby jde vrátit. Ráno se nepřeověřuje (zakladatel 18. 11. 2026:
- * „Nepřeověřovat“). Výpočet se bere z kontejneru až při použití: sahá na svátky, scoped službu, a příkaz
- * drží registr celý běh workeru (`TurnToolsGraphTest`).
+ * Nový pokus odejde, kdy řemeslník řekl na kartě (#2550); odložený počká na okno zprávy a do té doby jde vrátit. Po odkladu se
+ * nepřeověřuje (zakladatel 18. 11. 2026: „Nepřeověřovat“).
  *
  * Zákazník mezitím napsal (#199): nový pokus nevznikne a příkaz skončí odmítnutím s kódem `needs_judgment`
  * ({@see RequeueMessage::NEEDS_JUDGMENT}), ať karta po pravdě řekne, že zpráva znovu neodešla, a v deníku je
  * „zahodil“ s důvodem. Zastavení zapsala akce (podnět k místnosti); co dál, rozhodne úsudek myslícího tahu.
  */
-final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
+final readonly class ResendMessageCommand implements LabelsKind, SendsApprovedMessage
 {
     public const string NAME = 'resend_message';
 
@@ -100,9 +98,7 @@ final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
         $input = $command->input;
 
         // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
-        $waits = ($command->answer[self::ANSWER] ?? false) === true;
-
-        $result = $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $waits), $command->idempotencyKey);
+        $result = $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $command->deferred(), $command->sentNow()), $command->idempotencyKey);
         if (RequeueMessage::needsJudgment($result)) {
             return new Result(Outcome::Rejected, $result->invocationId, ['code' => RequeueMessage::NEEDS_JUDGMENT], self::NEEDS_JUDGMENT, $result->replayed);
         }
@@ -110,23 +106,36 @@ final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
         return DispatchMessage::afterQueued($command->companyId, $result);
     }
 
-    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
+    public function messageWindows(array $input): array
     {
-        return app(MorningResend::class)->at($proposal->company_id, self::messageId($input));
+        $window = self::message($input)?->send_window;
+
+        return $window === null ? [] : [$window];
     }
 
-    public function ensureMorningPossible(array $input, Proposal $proposal): void
+    /** Do kdy zpráva platí, nese ona sama ({@see self::validUntil()}). */
+    public function mustKnowBy(array $input): array
     {
-        $window = app(MorningResend::class)->window(self::messageId($input));
-        if ($window !== null) {
-            app(MorningSend::class)->ensureOpen($proposal->company_id, $window);
-        }
+        return [];
+    }
+
+    public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        return self::message($input)?->valid_until;
     }
 
     /** Nový pokus je pořád tatáž zpráva (`message_id`), ne zpráva návrhu. */
     public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         return app(ApprovedMessages::class)->messageHeldUntil(self::messageId($input));
+    }
+
+    /** @param  array<string, mixed>  $input */
+    private static function message(array $input): ?RoomMessage
+    {
+        $id = self::messageId($input);
+
+        return Str::isUuid($id) ? RoomMessage::query()->whereKey($id)->where('direction', MessageDirection::Outbound)->first(['id', 'send_window', 'valid_until']) : null;
     }
 
     /** @param  array<string, mixed>  $input */

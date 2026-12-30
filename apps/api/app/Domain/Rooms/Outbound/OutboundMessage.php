@@ -33,5 +33,7 @@ final readonly class OutboundMessage
         public ?string $jobId = null,
         /** Řekl zakázku záznam nebo řemeslník, ne jen Bára? */
         public bool $jobConfirmed = false,
+        /** Řekl člen na kartě „hned“? Pak na dobu zpráv nečeká ani zpráva, kterou Bára zahájila sama (#2550). */
+        public bool $sentNow = false,
     ) {}
 }

@@ -67,7 +67,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
      * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
      */
-    public function __construct(public string $messageId, public string $proposalId, public bool $waitsForWindow = false) {}
+    public function __construct(public string $messageId, public string $proposalId, public bool $waitsForWindow = false, public bool $sentNow = false) {}
 
     /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
     public function customerId(): ?string
@@ -131,7 +131,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
         $said = self::confirmedSince($this->proposalId, $now);
 
-        return self::confirmedAttempt($context, $message, $now, $said, $reason === null ? $message->confirmed_at : $said, $this->waitsForWindow);
+        return self::confirmedAttempt($context, $message, $now, $said, $reason === null ? $message->confirmed_at : $said, $this->waitsForWindow, $this->sentNow);
     }
 
     /**
@@ -141,17 +141,18 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
      *
      * @param  CarbonImmutable  $saidAt  kdy řemeslník řekl „ano“: od té chvíle platí jeho souhlas proti dohodám ({@see MessageActs::releasedByMember()})
      * @param  CarbonImmutable|null  $confirmedAt  od kdy souhlas platí: přeověření počítá jen to, co přišlo potom (#685)
-     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
+     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy (odklad)
+     * @param  bool  $sentNow  člen na kartě řekl „hned“ ({@see MessageActs::sentNow()})
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, CarbonImmutable $saidAt, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
+    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, CarbonImmutable $saidAt, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false, bool $sentNow = false): array
     {
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
         // Od téhle chvíle zprávu pouští člen, ne dohoda, takže bez odkladu už na dobu zpráv nečeká.
-        $message->act = MessageActs::releasedByMember($message->act, $saidAt);
+        $message->act = MessageActs::sentNow(MessageActs::releasedByMember($message->act, $saidAt), $sentNow);
         // Zprávu, která čeká, podrží už nový pokus stejně jako zařazení, ne až převzetí po okně na vrácení: věta
         // souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
         $heldUntil = app(SendTime::class)->heldUntil($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."), $message->act, $waitsForWindow, (string) $message->send_window, $now, $message->valid_until);

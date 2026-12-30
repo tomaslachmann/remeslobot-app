@@ -69,7 +69,9 @@ final readonly class AnswerCardTool implements TurnTool
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle kartě, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle karty.';
 
-    private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech jen u karty s answer_own_words, když řekne víc než jednu z nich (třeba jiný čas nebo podmínku): na kartu se pak zapíšou jeho slova.';
+    private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech jen u karty s answer_own_words, když řekne víc než jednu z nich (třeba jiný čas nebo podmínku): na kartu se pak zapíšou jeho slova. '
+        // TODO(#746): bez evalu.
+        .'Když karta nabízí víc souhlasů, liší se tím, kdy zpráva odejde: send_at „now“ je hned, send_at s časem je odklad na send_later. Souhlas bez času („jo, pošli“) je první z nich, „pošli to hned“ je ten s „now“.';
 
     /**
      * Po zápisu, když výsledek karty do jeho rozhovoru nepřijde ({@see OutcomeDelivery::Unreported}): nic dokončeného netvrdí.

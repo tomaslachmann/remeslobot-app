@@ -28,7 +28,7 @@ final class InitiationWindow
      */
     public static function of(Company $company): WorkingHours
     {
-        $rule = app(RulesInEffect::class)->of(InitiationWindowKind::NAME, app(RuleTargets::class)->company());
+        $rule = self::agreement();
         if ($rule === null) {
             return self::default($company->timezone);
         }
@@ -38,6 +38,12 @@ final class InitiationWindow
         } catch (InvalidArgumentException $e) {
             throw $rule->invalidParams($e->getMessage());
         }
+    }
+
+    /** Platná dohoda firmy o době zpráv; `null`, když platí výchozí. */
+    public static function agreement(): ?RuleInEffect
+    {
+        return app(RulesInEffect::class)->of(InitiationWindowKind::NAME, app(RuleTargets::class)->company());
     }
 
     public static function default(Timezone $timezone): WorkingHours

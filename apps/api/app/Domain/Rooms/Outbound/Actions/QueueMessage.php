@@ -106,6 +106,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public bool $jobConfirmed = false,
         /** Kdo zprávu pustil, když to odesílatel ví; úkon zprávy ho nese ({@see MessageActs::queued()}). */
         public ?Consent $consent = null,
+        /** Řekl člen na kartě „hned“ ({@see MessageActs::sentNow()})? */
+        public bool $sentNow = false,
     ) {}
 
     public function customerId(): ?string
@@ -165,7 +167,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $stored = $act === null ? null : MessageActs::stored($act);
+        $stored = $act === null ? null : MessageActs::sentNow(MessageActs::stored($act), $this->sentNow);
         $heldUntil = app(SendTime::class)->heldUntil($this->initiatedBy, $stored, $this->waitsForWindow, $this->sendWindow, $now, $this->validUntil);
 
         $message = RoomMessage::query()->create([

@@ -228,16 +228,17 @@ final readonly class CustomerOutbox
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
      * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
      * @param  string|null  $jobId  zakázka, o které zpráva mluví (#137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
+     * @param  bool  $sentNow  člen na kartě řekl „hned“, zpráva na dobu zpráv nečeká (#2550)
      */
-    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, ?Consent $consent, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false, ?string $jobId = null, bool $jobConfirmed = false): Result
+    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, ?Consent $consent, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false, ?string $jobId = null, bool $jobConfirmed = false, bool $sentNow = false): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow, $jobId, $jobConfirmed, $consent) {
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow, $jobId, $jobConfirmed, $consent, $sentNow) {
             $route = $this->routes->choose($companyId, $roomId, $content->partOfConversation(), $replyTo, $via, $reachableOnly);
 
             return $route instanceof RefuseOutbound
                 ? $route
-                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $consent, $this->personas->of($companyId), $waitsForWindow, $jobId, $jobConfirmed);
+                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $consent, $this->personas->of($companyId), $waitsForWindow, $jobId, $jobConfirmed, $sentNow);
         });
 
         return $message instanceof RefuseOutbound

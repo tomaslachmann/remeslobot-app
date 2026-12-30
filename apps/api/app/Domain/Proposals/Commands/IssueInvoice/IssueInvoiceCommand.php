@@ -41,7 +41,6 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rules\Authorization\TypeAuthorization;
@@ -70,8 +69,8 @@ use App\Support\Time\SpokenTime;
  * {@see IssuedDocumentMessage::send()} v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
  * neodejde (zákaz kontaktu, žádný kontakt; `preview.unsent`); věta souhlasu řekne, kudy odkaz odchází, nebo proč
  * neodešel, podle výsledku uloženého při odeslání ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná
- * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
- * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
+ * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Faktura se vystaví
+ * hned a zpráva odejde, kdy řekl řemeslník na kartě (#2550); doklad ani datum vystavení se tím nemění.
  */
 final readonly class IssueInvoiceCommand implements ActsUnderAgreement, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, InformsCustomer, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
 {
@@ -102,7 +101,7 @@ final readonly class IssueInvoiceCommand implements ActsUnderAgreement, Composes
     /** Zpráva je zařazená, ne nutně doručená: „odchází“ (review #1802). */
     private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
 
-    /** Zpráva podepsaná v noci čeká na ráno (zakladatel 9. 12. 2026: „Ano, takhle (Doporučeno)“): kanál a kdy odejde. */
+    /** Zpráva čeká na dobu zpráv (zakladatel 9. 12. 2026: „Ano, takhle (Doporučeno)“): kanál a kdy odejde. */
     private const string HELD = ' Odkaz na ni odejde zákazníkovi %s %s.';
 
     /** Proč zpráva s fakturou neodešla, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */

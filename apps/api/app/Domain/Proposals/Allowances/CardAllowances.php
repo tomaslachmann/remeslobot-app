@@ -12,9 +12,11 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\SaidAgreements;
 use App\Support\Memo\ScopedMemo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -65,10 +67,13 @@ final readonly class CardAllowances
             }
         }
 
-        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->morningAt, $options->because);
+        return new AnswerOptions([...$options->choices, ...$allowing], $options->freeTextField, $options->sendTime, $options->because);
     }
 
-    /** Věta, proč se Bára na kartu `$proposal` ptá, když se u některé z jejích odpovědí `$options` kříží dvě dohody; jinak `null`. */
+    /**
+     * Věta, proč se Bára na kartu `$proposal` ptá, i když úkon povolený má: u některé z odpovědí `$options` se kříží dvě
+     * dohody, nebo zákazníkům podle dohody sama nepíše nikdy a zpráva by neodešla (#2550). Jinak `null`.
+     */
     public function because(Proposal $proposal, AnswerOptions $options): ?string
     {
         foreach ($options->choices as $choice) {
@@ -77,8 +82,21 @@ final readonly class CardAllowances
                 return $because;
             }
         }
+        $agreement = $options->sendTime !== null && $options->sendTime->opensAt === null ? InitiationWindow::agreement() : null;
 
-        return null;
+        return $agreement !== null && array_any($options->choices, fn (array $choice): bool => self::letsAct($proposal, $choice)) ? ltrim(SaidAgreements::sentence([$agreement])) : null;
+    }
+
+    /**
+     * Nechaly by dohody Báru provést úkon karty po odpovědi `$answer` bez ptaní?
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    private static function letsAct(Proposal $proposal, array $answer): bool
+    {
+        $acts = self::acts($proposal, $answer) ?? [];
+
+        return $acts !== [] && self::standing($acts)->allowed;
     }
 
     /**

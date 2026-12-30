@@ -60,6 +60,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->jobId,
             $message->jobConfirmed,
             $message->consent,
+            $message->sentNow,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

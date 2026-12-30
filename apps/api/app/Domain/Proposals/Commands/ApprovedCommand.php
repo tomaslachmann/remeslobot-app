@@ -4,6 +4,8 @@ namespace App\Domain\Proposals\Commands;
 
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\SendTimeOffer;
 
 /**
  * Schválený odložený příkaz, jak ho exekutor předá modulu příkazu: firma návrhu, kdo souhlasil,
@@ -27,6 +29,18 @@ final readonly class ApprovedCommand
         public string $idempotencyKey,
         public ?string $signature = null,
     ) {}
+
+    /** Řekl člen na kartě, že zpráva zákazníkovi má odejít hned ({@see SendTimeOffer})? Dohoda to říct nemůže. */
+    public function sentNow(): bool
+    {
+        return ($this->answer[SendTimeOffer::ANSWER] ?? null) === SendTimeOffer::NOW && ! Answer::byAgreement($this->answer);
+    }
+
+    /** Odložil člen zprávu zákazníkovi na začátek doby zpráv? */
+    public function deferred(): bool
+    {
+        return isset($this->answer[SendTimeOffer::ANSWER]) && $this->answer[SendTimeOffer::ANSWER] !== SendTimeOffer::NOW;
+    }
 
     /**
      * Zpráva, kterou zařízení podepsalo při souhlasu ({@see ProposalSignature}): vnitřní akce

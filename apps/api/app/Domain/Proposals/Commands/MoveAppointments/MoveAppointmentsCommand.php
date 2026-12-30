@@ -195,7 +195,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
         return $this->actions->run(
             $actor,
-            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, CustomerReplyCommand::followUpAt($command->companyId, $command->answer)?->getTimestamp()),
+            new RecordAppointmentMoves($command->proposalId, $moved, $skipped, CustomerReplyCommand::leavesAt($command)?->getTimestamp()),
             $command->idempotencyKey,
         );
     }

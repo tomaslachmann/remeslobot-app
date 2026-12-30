@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -95,10 +96,13 @@ function opensEnquiry(): Reply
     return Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Přípojka pro myčku', 'separate_job' => true], id: 'call_enquiry');
 }
 
-/** Všechno, co modely (Bára i hraný zákazník) dostaly, a co dostane soudce. */
+/** Co z případu dostanou modely a soudce: zprávy, pokyny hraného zákazníka a tvrzení (nástroje Báry mají vlastní `{time:1}`). */
 function topicTexts(): string
 {
-    return json_encode([test()->model->prompts(), EvalRuns::judgments(test()->reports)['items']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    $prompts = array_map(fn (Prompt $prompt): array => [$prompt->messages, $prompt->outputSchema?->name === 'customer_message' ? $prompt->system : null], test()->model->prompts());
+    $judged = array_map(fn (array $item): array => [$item['claims'], $item['context']['conversation']], EvalRuns::judgments(test()->reports)['items']);
+
+    return json_encode([$prompts, $judged], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 }
 
 it('odpověď bez úkonu projde jen tam, kde nic nevzniká, a nikdo nedostane nedoplněný zástupek času', function (string $case) {

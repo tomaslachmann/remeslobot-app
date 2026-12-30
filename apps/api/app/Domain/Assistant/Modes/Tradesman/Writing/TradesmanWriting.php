@@ -9,7 +9,7 @@ use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
+use App\Domain\Assistant\Tools\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;

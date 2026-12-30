@@ -20,6 +20,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -42,6 +43,8 @@ use Tests\Support\Rooms\RecordingOutbound;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    // Pevný den: podnět v noci čeká na ráno a potvrzené zrušení posouvá hodiny o 25 hodin.
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00', 'Europe/Prague'));
     Proposals::registerTestModules();
     Queue::fake([RunAssistantTurn::class]);
 });

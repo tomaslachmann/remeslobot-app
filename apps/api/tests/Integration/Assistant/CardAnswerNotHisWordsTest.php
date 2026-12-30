@@ -4,12 +4,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\RecordAgreedAppointment;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
@@ -40,7 +37,7 @@ use Tests\Support\Proposals;
  * | Situace | Výsledek |
  * |---|---|
  * | po ťuknutí Schválit / Zamítnout `cancel_appointment` / `cancel_mistaken_appointment` se `said` z odpovědi karty | „tohle v jeho zprávě není“, termín platí |
- * | `tradesman_said` opřený o výsledek karty od systému | bez opory |
+ * | zpráva zákazníkovi opřená o výsledek karty od systému | bez opory |
  * | vlastní slova napsaná do karty | jeho slova i výrok, termín se zruší |
  * | neprovedené schválení, ťuknutí na nabídnuté stažení | stejně jako schválení a zamítnutí |
  * | ťuknutá možnost („Ano“) | jeho odpověď i s otázkou (výsledek od systému s jeho slovy a `id`, i `said` u akce) |
@@ -154,24 +151,20 @@ it('po ťuknutí se věta od kódu jako jeho slova nepoužije: termín se nezru�
     'stažení kartou, zrušení se zprávou' => ['withdrawn', CancelAppointmentTool::NAME, 'už to nechci'],
 ]);
 
-/** Opora tvrzení `tradesman_said` o záznam s odpovědí na kartu `$card` v rozhovoru scény: jeho zprávu, nebo výsledek od systému. */
-function notWordsSupport(Appointments $scene, string $card): ?array
+/** Výrok řemeslníka ze záznamu s odpovědí na kartu `$card` v rozhovoru scény: z jeho zprávy, nebo z výsledku od systému. */
+function notWordsStatement(Appointments $scene, string $card): ?array
 {
-    return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($card) {
-        $entry = ConversationEntry::query()->whereIn('kind', ['text_user', 'proposal_outcome'])->where('proposal_id', $card)->sole();
+    $entryId = UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->whereIn('kind', ['text_user', 'proposal_outcome'])->where('proposal_id', $card)->sole()->id));
+    $statement = TradesmanTurns::statement($scene, $entryId);
 
-        $support = app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
-            ?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []));
-
-        // Čas jeho slov hlídá `AppointmentTimeGroundingTest`; tady jde o slova a otázku.
-        return $support === null ? null : array_diff_key($support, ['at' => true]);
-    }));
+    // Čas jeho slov hlídá `AppointmentTimeGroundingTest`; tady jde o slova a otázku.
+    return $statement === null ? null : array_diff_key($statement, ['at' => true]);
 }
 
-it('výsledek karty od systému není výrok řemeslníka: tvrzení tradesman_said se o něj neopře (oprava P1)', function (string $decision) {
+it('výsledek karty od systému není výrok řemeslníka: zpráva zákazníkovi se o něj neopře (oprava P1)', function (string $decision) {
     $card = notWordsTappedCard($this->scene, $decision);
 
-    expect(notWordsSupport($this->scene, $card))->toBeNull();
+    expect(notWordsStatement($this->scene, $card))->toBeNull();
 })->with(['schválení' => 'approve', 'zamítnutí' => 'decline', 'neprovedené schválení' => 'failed', 'stažení kartou' => 'withdrawn']);
 
 it('ťuknutí na kartě učení zapíše výsledek od systému, ne jeho výrok', function () {
@@ -184,7 +177,7 @@ it('ťuknutí na kartě učení zapíše výsledek od systému, ne jeho výrok',
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => LearningContent::DISCARD]);
     notWordsDrain();
 
-    expect(notWordsSupport($this->scene, $card))->toBeNull();
+    expect(notWordsStatement($this->scene, $card))->toBeNull();
 });
 
 /** Otázka v jeho rozhovoru s možnostmi `$options`, na kterou odpoví `$answer`; vrátí ID karty. */
@@ -201,14 +194,14 @@ function notWordsAnsweredQuestion(Appointments $scene, array $answer, array $opt
 it('vlastní slova napsaná do karty jsou jeho výrok i s otázkou, na kterou odpověděl', function () {
     $typed = notWordsAnsweredQuestion($this->scene, ['text' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.']);
 
-    expect(notWordsSupport($this->scene, $typed))->toBe(['said' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.', 'question' => 'Co s tím čtvrtečním termínem?']);
+    expect(notWordsStatement($this->scene, $typed))->toBe(['said' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.', 'question' => 'Co s tím čtvrtečním termínem?']);
 });
 
 it('odpověď na kartu nese otázku karty, i když těsně před kartou položila Bára jinou otázku textem (karta má přednost, #2064)', function () {
     Conversations::append(Actor::system($this->scene->company->id), $this->scene->workerId, 'text_assistant', ['text' => 'Mám ten termín přesunout na pátek?']);
     $typed = notWordsAnsweredQuestion($this->scene, ['text' => 'Ano.']);
 
-    expect(notWordsSupport($this->scene, $typed))->toBe(['said' => 'Ano.', 'question' => 'Co s tím čtvrtečním termínem?']);
+    expect(notWordsStatement($this->scene, $typed))->toBe(['said' => 'Ano.', 'question' => 'Co s tím čtvrtečním termínem?']);
 });
 
 it('slova, která do karty sám napsal, jako jeho slova projdou: termín zapsaný mimo aplikaci se zruší', function () {
@@ -232,7 +225,7 @@ it('ťuknutá možnost je jeho odpověď i s otázkou: výsledek od systému nes
     TradesmanTurns::run($this->scene);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
-    expect(notWordsSupport($this->scene, $card))->toBe(['said' => 'Ano, zrušit', 'question' => 'Co s tím čtvrtečním termínem?'])
+    expect(notWordsStatement($this->scene, $card))->toBe(['said' => 'Ano, zrušit', 'question' => 'Co s tím čtvrtečním termínem?'])
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('Ano, zrušit')
         ->and($inputs[0])->toHaveKey('id')

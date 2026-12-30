@@ -6,10 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
@@ -358,15 +355,12 @@ it('izolace firem: karta firmy A s tahem pro zákazníka firmy B do žádného r
  * a za slova řemeslníka neplatí.
  */
 
-it('výsledek karty není výrok řemeslníka: tvrzení tradesman_said se o něj neopře (#1820)', function () {
+it('výsledek karty není výrok řemeslníka: zpráva zákazníkovi se o něj neopře (#1820)', function () {
     outcomeDecide($this->scene, customerCard($this->scene, ['fail' => true]), 'approve');
     $entry = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => ConversationEntry::query()->sole()));
 
-    $support = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(ClaimKinds::class)
-        ->onSide(TradesmanSaidClaim::NAME, tradesman: true)?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []))));
-
     expect($entry->kind)->toBe('proposal_outcome')
-        ->and($support)->toBeNull();
+        ->and(TradesmanTurns::statement($this->scene, $entry->id))->toBeNull();
 });
 
 it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, který tah nespouští, pole nemá (#1820)', function () {

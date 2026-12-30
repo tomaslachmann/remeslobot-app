@@ -30,9 +30,9 @@ use Illuminate\Support\Str;
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
  * záznamu, ne podle jména druhu), a výsledky karet od systému, které tah spouštějí ({@see SystemInput}, #1820), v pořadí `seq`; tah jich najednou vezme nejvýš
  * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
- * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`;
- * oporu zprávy zákazníkovi z jeho slov už z něj model neskládá, dodává ji server z téhož okna ({@see self::seenUntil()}, #2064 D2).
- * TODO(#2064): krok 2 rozhodne, jestli `id` u jeho zpráv model ještě potřebuje.
+ * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`: model na ně
+ * odkazuje v `propose_rule`, když nabízí dohodu z opakovaného pokynu (`instructions/<id>`, `InstructionEvidence`, #433).
+ * Oporu zprávy zákazníkovi z jeho slov z něj neskládá, tu dodává server z téhož okna ({@see self::seenUntil()}, #2064 D2).
  *
  * Čte v `UserContext` vlastníka rozhovoru (RLS `company_user_owner`) a ve firmě z
  * `CompanyContext::run()` volajícího.
@@ -93,7 +93,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $facts = $this->digest->facts($entries);
             $outcomes = $this->cardAnswers->systemOutcomes($entries);
 
-            // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
+            // Výsledek karty od systému nese text a `id` jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
             // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,

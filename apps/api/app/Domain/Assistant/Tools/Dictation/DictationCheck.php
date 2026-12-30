@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation;
+namespace App\Domain\Assistant\Tools\Dictation;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;

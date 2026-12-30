@@ -21,7 +21,7 @@ final readonly class AnswerOptions
         public array $choices,
         public ?string $freeTextField = null,
         public ?CarbonImmutable $morningAt = null,
-        /** Věta, na co se karta navíc ptá, když volby odpovídají na střet dvou dohod (#2470); jinak `null`. */
+        /** Věta, na co se karta navíc ptá, když volby odpovídají na střet dvou dohod (#2470), nebo zprávu drží zákaz, který přibyl po vzniku karty (#2537); jinak `null`. */
         public ?string $because = null,
     ) {}
 }

@@ -389,7 +389,7 @@ it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
 
 it('pojmenovaná metrika se sečte podle verdiktu a souhrn srovná případy; nejisté a neposouzené se nepočítá', function () {
     $measured = fn (string $id): array => [...conversationJudgment($id), 'variant' => 'unnecessary_clarification_avoided'];
-    $tools = ['tools_called' => ['list_open_jobs', 'reply_customer']];
+    $tools = ['tools_called' => ['list_jobs', 'reply_customer']];
     $report = writeConcludeReport($this->dir, [singleCase([
         awaitingRun(1, [$measured('q1'), conversationJudgment('c1')], $tools),
         awaitingRun(2, [$measured('q2')], ['tools_called' => ['reply_customer']]),

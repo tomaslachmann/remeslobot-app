@@ -6,8 +6,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Geocoding\AddressCandidate;
@@ -421,13 +421,13 @@ it('geocoding se volá mimo databázovou transakci', function () {
         ->and(AddressTurns::jobs($a)[0]['job_site_address'])->toBe(AddressTurns::TEXT);
 });
 
-it('zakázka s adresou to Báře řekne v list_open_jobs, adresu samu ne', function () {
+it('zakázka s adresou to Báře řekne v list_jobs, adresu samu ne', function () {
     $a = Companies::create('Hájek instalatérství');
     [$room, $customer] = AddressTurns::room($a);
     $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
     FakeModel::swap([
         Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT], id: 'call_address_0'),
-        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_jobs'),
         Reply::withText('Vyřídím.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -435,7 +435,7 @@ it('zakázka s adresou to Báře řekne v list_open_jobs, adresu samu ne', funct
     Turns::run($a, $room);
     $listed = RecordingDecision::output('call_jobs')->text;
 
-    expect(json_decode($listed, true)['body'])->toBe([['id' => $jobId, 'title' => 'Oprava kohoutku', 'status' => 'enquiry', 'has_address' => true]])
+    expect(json_decode($listed, true)['body']['jobs'][0])->toMatchArray(['id' => $jobId, 'title' => 'Oprava kohoutku', 'status' => 'enquiry', 'has_address' => true])
         ->and($listed)->not->toContain('Dlouhá');
 });
 

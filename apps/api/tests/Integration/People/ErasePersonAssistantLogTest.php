@@ -115,7 +115,7 @@ it('po výmazu nezbyde v deníku nic o člověku: tahy jeho místnosti a zakázk
     ToolMemories::say($scene, 'Zavolej zítra Horákové na Lipovou 12.');
     ToolMemories::customerSays($foreign->company, '602999888', 'Tady Horáková z Lipové 12, jiná firma.');
     $jobTurn = ToolMemories::recordedTurn($scene->company, AssistantMode::Watcher, JobTurnSubject::NAME, $scene->jobId, $scene->customerId, 'get_job_details', 'Horáková, Lipová 12');
-    ToolMemories::earlierTurn($scene, AssistantMode::Tradesman, 'message', null, 'list_open_jobs', 'Horáková: kohout');
+    ToolMemories::earlierTurn($scene, AssistantMode::Tradesman, 'message', null, 'list_jobs', 'Horáková: kohout');
     Turns::repairInserts();
     $spend = logRows('company_spend_days', $company);
     $foreignLog = [logRows('assistant_turns', $foreign->company->id), logRows('assistant_turn_steps', $foreign->company->id), logRows('model_calls', $foreign->company->id)];

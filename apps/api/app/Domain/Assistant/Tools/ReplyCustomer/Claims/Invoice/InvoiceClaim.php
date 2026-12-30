@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AboutRecordedJob;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
@@ -51,7 +52,7 @@ use Illuminate\Support\Str;
  * dobropis), neodejde (#2448, zakladatel 25. 12. 2026: „Stejně jako u nabídky (Doporučeno)“). Doklad je neměnný, proto se
  * u tvrzení pamatuje jen zbytek ({@see stated()}).
  */
-final readonly class InvoiceClaim implements ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceClaim implements AboutRecordedJob, ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'invoice';
 
@@ -161,6 +162,13 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, ExplainsLostSu
     public function lostSupport(array $claim, ScriptContent $script): ?string
     {
         return $this->billed($claim, $script) === null ? null : self::OUTDATED;
+    }
+
+    public function jobId(array $claim): ?string
+    {
+        $id = $claim[$this->idKey()] ?? null;
+
+        return is_string($id) ? Document::query()->whereKey(strtolower($id))->first()?->job_id : null;
     }
 
     public function riskType(): string

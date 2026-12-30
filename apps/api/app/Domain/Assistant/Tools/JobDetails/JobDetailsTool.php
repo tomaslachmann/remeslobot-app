@@ -26,8 +26,8 @@ use App\Support\Time\TimeRange;
 /**
  * Čtecí nástroj subjektu `get_job_details(job_id)` (#345, část 4c): stav jedné
  * zakázky zákazníka tahu, její termíny, odeslané nabídky a vystavené doklady i s obsahem ({@see JobDocuments}, #635). Zakázka má tvar jako
- * v nástroji `list_open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
- * model zná z `open_jobs` v kontextu tahu (#1197) nebo z `list_open_jobs`.
+ * v nástroji `list_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
+ * model zná z `open_jobs` v kontextu tahu (#1197) nebo z `list_jobs`.
  *
  * Zákazník je zákazník místnosti tahu, nikdy argument modelu. Zakázku jiného zákazníka odmítne
  * brána ({@see JobPerson}: zákazník načtené zakázky ≠ rozsah režimu, `OTHER_CUSTOMER`) a nástroj
@@ -40,16 +40,16 @@ final readonly class JobDetailsTool implements Free, TurnTool
 {
     public const string NAME = 'get_job_details';
 
-    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
+    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_jobs.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
         .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady) i s obsahem: '.JobDocuments::CONTENT.' '
         .'Stav lapsed označuje nabídku po platnosti. Stav none označuje doklad bez vlastní úhrady. '
-        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id jen z id dokladu s doc_type invoice. '
+        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id jen z id dokladu s doc_type invoice. '
         .JobDocuments::SAY_BY_CLAIM;
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
+        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_jobs."}'
         .'},"required":["job_id"]}';
 
     public function __construct(private TurnModes $modes) {}

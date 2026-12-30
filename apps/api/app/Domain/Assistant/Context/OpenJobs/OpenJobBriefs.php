@@ -8,7 +8,7 @@ use App\Domain\Jobs\Briefs\EnquiryBrief;
 
 /**
  * Rozdělané zakázky zákazníka pro kontext tahu (vrstva 5, #1197 část 2): stejný tvar jako
- * `list_open_jobs` ({@see CustomerJobs::facts()}) a k němu zápis poptávky, aby druhý tah téhož
+ * `list_jobs` ({@see CustomerJobs::facts()}) a k němu zápis poptávky, aby druhý tah téhož
  * zákazníka znal `job_id` i to, co Bára o poptávce ví, bez volání nástroje. Mění rozhodnutí
  * „Zakázky jen nástrojem“ ze 4. 11. 2026 (ADR 0041, upřesnění #1197).
  *

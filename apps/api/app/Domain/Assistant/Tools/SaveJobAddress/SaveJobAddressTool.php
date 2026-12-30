@@ -89,7 +89,7 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
         $schema = ['type' => 'object', 'properties' => [
             'address' => [...$text('Adresa místa práce slovy zákazníka.'), 'maxLength' => SetJobSite::MAX_ADDRESS_LENGTH],
             'place_id' => $text('Místo z poslední nabídky, kterou ti tenhle nástroj vrátil k adrese zakázky, a které sedí s tím, co zákazník řekl. Posílá se bez address.'),
-            'job_id' => $text('Otevřená zakázka zákazníka z open_jobs v kontextu nebo z list_open_jobs. Nutné, jen když jich má víc.'),
+            'job_id' => $text('Otevřená zakázka zákazníka z open_jobs v kontextu nebo z list_jobs. Nutné, jen když jich má víc.'),
             'title' => $text('Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá.'),
         ]];
 

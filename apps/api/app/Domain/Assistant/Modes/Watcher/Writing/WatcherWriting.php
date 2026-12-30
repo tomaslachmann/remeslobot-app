@@ -16,9 +16,11 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -77,13 +79,24 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->already($run->turn);
     }
 
-    /** Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu. */
+    /** Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu; zakázku ({@see MessageJob}) ano. */
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
         $focus = $this->drafts->reachableFocus($run);
         $room = $focus['room_id'] ?? null;
 
-        return $room === null ? ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER) : ['room_id' => $room, 'person_id' => $focus['person_id'] ?? null, 'job_id' => $focus['job_id'] ?? null];
+        if ($room === null) {
+            return ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER);
+        }
+        $person = $focus['person_id'] ?? null;
+        $job = app(MessageJob::class)->of($call, $person);
+        if ($job instanceof ToolOutcome) {
+            return $job;
+        }
+        // Zakázka, nad kterou Bára myslí, neříká, o které zpráva je: jen ji navrhuje.
+        $job ??= $focus['job_id'] ?? null;
+
+        return ['room_id' => $room, 'person_id' => $person, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string
@@ -96,7 +109,7 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->initiating($run->turn, $target['room_id'], null, $target['job_id'], $topic);
     }
 
-    /** Zamyšlení je vlastní iniciativa Báry: zákaz v něm nikdo nepustí. */
+    /** Zamyšlení je vlastní iniciativa Báry: zákaz, který se zprávy týká jistě, v něm nikdo nepustí. */
     public function liftable(ToolRun $run, array $target): null
     {
         return null;
@@ -113,9 +126,9 @@ final readonly class WatcherWriting implements CustomerWriting
      * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::refusal()}). Tiché hodiny ani strop
      * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, Decision $decision): bool
     {
-        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic, $target['job_id']) !== null;
+        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $decision) !== null;
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

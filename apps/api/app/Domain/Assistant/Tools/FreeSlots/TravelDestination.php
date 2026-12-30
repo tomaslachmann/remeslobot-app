@@ -28,7 +28,7 @@ final readonly class TravelDestination
     public const string UNVERIFIED_ADDRESS = 'unverified_address';
 
     /** `job_id` od modelu, které mezi otevřenými zakázkami zákazníka není. */
-    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Pošli job_id z open_jobs v kontextu nebo z list_open_jobs, nebo ho vynech.';
+    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Pošli job_id z open_jobs v kontextu nebo z list_jobs, nebo ho vynech.';
 
     /**
      * @param  string|null  $placeId  ověřené místo realizace

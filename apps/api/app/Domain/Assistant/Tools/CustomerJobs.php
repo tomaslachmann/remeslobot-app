@@ -5,11 +5,12 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Zakázky zákazníka tahu pro model (#345 G5, část 4c): jediný tvar zakázky (`id`, `title`,
- * `status`, `has_address`) pro čtecí nástroje subjektu `list_open_jobs` a `get_job_details`, aby
+ * `status`, `has_address`) pro čtecí nástroje subjektu `list_jobs` a `get_job_details`, aby
  * model viděl zakázku v obou stejně a `id` mohl poslat dalšímu nástroji. Stejný tvar nese od #1197 i kontext
  * tahu (vrstva 5) se zápisem poptávky ({@see OpenJobBriefs}). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
@@ -77,6 +78,18 @@ final readonly class CustomerJobs
         $open = array_map(fn (Job $job) => $job->id, $this->openJobs($personId));
 
         return in_array($id, $open, true) ? $id : null;
+    }
+
+    /**
+     * Dotaz na všechny zakázky zákazníka, i uzavřené, pro výpis po stránkách. Založené omylem v něm nejsou, stejně jako
+     * v Šuplíku ({@see Job::withoutCreatedByMistake()}).
+     *
+     * @return Builder<Job>
+     */
+    public function ofCustomer(string $personId): Builder
+    {
+        return Job::withoutCreatedByMistake(Job::query()->where('customer_person_id', $personId)
+            ->whereNotIn('id', $this->hidesUnderReview ? $this->reviews->ofPerson($personId) : []));
     }
 
     /** Zakázka zákazníka i uzavřená ({@see JobLookup::ofPerson()}), nebo `null`. */

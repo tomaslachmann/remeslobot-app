@@ -3,10 +3,10 @@
 namespace App\Domain\Assistant\ClaimChecks\Kinds\Guides;
 
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
-use App\Domain\Assistant\ClaimChecks\Facts\EarlierClaims;
 use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\MessageRecords;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 
@@ -44,7 +44,7 @@ final class CheckFactsGuide
 
     /**
      * Co parťák zákazníkovi dřív poslal (#84), aby kontrola poznala opravu i bez omluvy. Co oprava potřebuje, říká každý
-     * druh sám. Tvrzení u zprávy jen určují záznam ({@see EarlierClaims}); podle dnešního stavu záznamu se o opravě
+     * druh sám. Tvrzení u zprávy jen určují záznam ({@see MessageRecords}); podle dnešního stavu záznamu se o opravě
      * nerozhoduje (zakladatel 30. 12. 2026 k #137).
      */
     public const string ASSISTANT_SAID = 'Podklad assistant_said jsou zprávy, které parťák zákazníkovi dřív poslal, od nejstarší. Co mu tehdy řekl, je v body; claims u zprávy říkají jen, kterých záznamů se týkala. Nic nedokládají, poznáš z nich opravu. '.self::CORRECTION.' U zpráv se strukturovanými tvrzeními využij jejich údaje k určení, kterého záznamu se zpráva týká. Posuzuj, zda nová odpověď mění nebo popírá poslední sdělenou informaci. Zakázku tvrzení říká jeho job; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z ní nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu. Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval).';

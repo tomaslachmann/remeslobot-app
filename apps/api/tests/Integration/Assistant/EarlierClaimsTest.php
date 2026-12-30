@@ -3,7 +3,7 @@
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
-use App\Domain\Assistant\ClaimChecks\Facts\EarlierClaims;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\EarlierClaims;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Support\Tenancy\CompanyContext;
@@ -96,6 +96,8 @@ it('kontrola pozná zprávu, která odešla, od té, co možná nedošla; co neo
     expect($sent['status'])->toBe('sent');
     $state('unknown');
     expect(array_column($said(), 'status'))->toBe(['unknown']);
-    $state('withdrawn');
-    expect($said())->toBe([]);
+    foreach (['queued', 'withdrawn'] as $notSent) {
+        $state($notSent);
+        expect($said())->toBe([]);
+    }
 });

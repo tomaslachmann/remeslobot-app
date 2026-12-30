@@ -3,7 +3,6 @@
 namespace App\Domain\Evals\Kinds\Turn\Fixtures\Decided;
 
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
@@ -19,16 +18,10 @@ final readonly class ApprovedReplies
 {
     public function __construct(private DecidedCards $cards) {}
 
-    /**
-     * Vrátí ID zprávy ve frontě; `$replyTo` je zpráva zákazníka, na kterou odpovídá.
-     *
-     * @param  list<array<string, mixed>>  $claims  tvrzení zprávy; s nimi jde jako vlastní text Báry ke schválení
-     */
-    public function queue(TurnWorld $world, string $card, string $text, InitiatedBy $initiatedBy, ?string $replyTo, string $owner, array $claims = []): string
+    /** Vrátí ID zprávy ve frontě; `$replyTo` je zpráva zákazníka, na kterou odpovídá. */
+    public function queue(TurnWorld $world, string $card, string $text, InitiatedBy $initiatedBy, ?string $replyTo, string $owner): string
     {
-        $call = $claims === []
-            ? CustomerReplyCommand::call($initiatedBy, ['text' => $text], $replyTo)
-            : CustomerReplyCommand::call($initiatedBy, ['text' => $text, 'claims' => $claims], $replyTo, OwnTextReply::NAME);
+        $call = CustomerReplyCommand::call($initiatedBy, ['text' => $text], $replyTo);
         $proposalId = $this->cards->decide($world, [
             'type' => ApprovalType::NAME,
             'payload' => ['text' => $card, 'command' => ['type' => $call->name, 'input' => $call->input]],

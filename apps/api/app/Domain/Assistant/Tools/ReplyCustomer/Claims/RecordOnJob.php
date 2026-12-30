@@ -2,8 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
-use App\Domain\Assistant\ClaimChecks\Facts\EarlierClaims;
-
 /**
  * Tvrzení o záznamu, který svou zakázku zná (termín, faktura). Kontrola podle ní pozná, čeho se týkala dřívější zpráva
  * ({@see EarlierClaims}, #137). O dohodách zakázky nic neříká, to je až {@see AboutRecordedJob}.

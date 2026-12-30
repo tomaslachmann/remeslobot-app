@@ -97,10 +97,13 @@ final readonly class HistoryFixture implements Fixture
         $claims = array_map(fn (array $claim): array => array_map(fn (string|SeedReference $value): string => $value instanceof SeedReference ? $value->resolve($world->seeds) : $value, $claim), $claims);
         $replyTo = $world->read(fn () => RoomMessage::query()->where('room_id', $world->subject()->roomId())
             ->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')->value('id'));
-        $id = $this->replies->queue($world, 'Poslat odpověď zákazníkovi?', $body, InitiatedBy::Reply, is_string($replyTo) ? $replyTo : null, 'fixtures.history', $claims);
+        $id = $this->replies->queue($world, 'Poslat odpověď zákazníkovi?', $body, InitiatedBy::Reply, is_string($replyTo) ? $replyTo : null, 'fixtures.history');
         Rounds::untilIdle(self::MAX_ROUNDS, fn () => $this->delivery->deliver($world), 'Zpráva z `fixtures.history` po %d kolech pořád čeká.');
         if ($world->read(fn () => RoomMessage::query()->findOrFail($id)->status) !== OutboundStatus::Sent) {
             throw new RuntimeException('Zpráva Báry z `fixtures.history` neodešla.');
+        }
+        if ($claims !== []) {
+            $world->read(fn () => RoomMessage::query()->findOrFail($id)->forceFill(['claims' => $claims])->save());
         }
     }
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\ClaimChecks\MessageRecords;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
@@ -14,6 +15,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\EarlierClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complaint\ComplaintTopic;
@@ -47,6 +49,7 @@ final class TurnToolRegistriesServiceProvider extends ServiceProvider
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->bind(MessageRecords::class, EarlierClaims::class);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, PaymentTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
     }

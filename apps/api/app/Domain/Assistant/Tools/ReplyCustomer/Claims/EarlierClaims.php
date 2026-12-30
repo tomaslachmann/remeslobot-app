@@ -1,9 +1,8 @@
 <?php
 
-namespace App\Domain\Assistant\ClaimChecks\Facts;
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RecordOnJob;
+use App\Domain\Assistant\ClaimChecks\MessageRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\Rooms\RoomMessage;
 
@@ -14,15 +13,10 @@ use App\Domain\Rooms\RoomMessage;
  *
  * Druhy, které zakázku záznamu neznají, a zprávy bez tvrzení (šablony, starší řádky) nic nenesou.
  */
-final readonly class EarlierClaims
+final readonly class EarlierClaims implements MessageRecords
 {
     public function __construct(private ClaimKinds $kinds) {}
 
-    /**
-     * Čte ve firmě volajícího.
-     *
-     * @return list<array{kind: string, id: string, job?: string}>
-     */
     public function of(RoomMessage $message): array
     {
         $records = [];
@@ -38,6 +32,6 @@ final readonly class EarlierClaims
             $records[] = ['kind' => $kind->name(), 'id' => $id, ...(is_string($title) ? ['job' => $title] : [])];
         }
 
-        return $records;
+        return $records === [] ? [] : ['claims' => $records];
     }
 }

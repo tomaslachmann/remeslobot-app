@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\ClaimChecks;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\Facts\EarlierClaims;
 use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
@@ -49,7 +48,7 @@ use Closure;
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results, private ToolMemory $memory, private EarlierClaims $earlierClaims) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results, private ToolMemory $memory, private MessageRecords $records) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -148,7 +147,7 @@ final readonly class CheckFacts
      * které odešly nebo možná odešly ({@see RoomMessage::mayHaveLeft()}; opravit jde jen takovou, zakladatel 14. 11. 2026).
      * Kontrola z nich pozná, že text mění dřív sdělený údaj, i když se za opravu nevydává; nic nedokládají. Obal
      * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte.
-     * V `claims` nese, kterých záznamů se týkala ({@see EarlierClaims}). S `$contactPersonId` jen zprávy, které dostala
+     * V `claims` nese, kterých záznamů se týkala ({@see MessageRecords}). S `$contactPersonId` jen zprávy, které dostala
      * tahle kontaktní osoba, bez ní jen zprávy člověku místnosti ({@see Addressee::besideRoom()}, #137).
      *
      * @return list<array<string, mixed>>
@@ -159,11 +158,7 @@ final readonly class CheckFacts
             $turn,
             $roomId,
             fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft(),
-            function (RoomMessage $message, Timezone $timezone): array {
-                $claims = $this->earlierClaims->of($message);
-
-                return ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone), ...($claims === [] ? [] : ['claims' => $claims])];
-            },
+            fn (RoomMessage $message, Timezone $timezone): array => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone), ...$this->records->of($message)],
             fn (array $messages): array => self::sentTo($messages, $contactPersonId),
         );
     }

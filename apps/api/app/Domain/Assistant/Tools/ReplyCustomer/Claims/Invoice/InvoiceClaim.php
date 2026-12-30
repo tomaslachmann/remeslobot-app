@@ -9,7 +9,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AboutRecordedJob;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
@@ -52,7 +51,7 @@ use Illuminate\Support\Str;
  * dobropis), neodejde (#2448, zakladatel 25. 12. 2026: „Stejně jako u nabídky (Doporučeno)“). Doklad je neměnný, proto se
  * u tvrzení pamatuje jen zbytek ({@see stated()}).
  */
-final readonly class InvoiceClaim implements AboutRecordedJob, ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceClaim implements AboutRecordedJob, ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, InInvoiceFactsArea, KnownToCustomer
 {
     public const string NAME = 'invoice';
 
@@ -168,7 +167,12 @@ final readonly class InvoiceClaim implements AboutRecordedJob, ConfirmUntilGrant
     {
         $id = $claim[$this->idKey()] ?? null;
 
-        return is_string($id) ? Document::query()->whereKey(strtolower($id))->first()?->job_id : null;
+        return is_string($id) ? $this->jobIds([strtolower($id)])[strtolower($id)] ?? null : null;
+    }
+
+    public function jobIds(array $ids): array
+    {
+        return Document::query()->whereKey($ids)->get(['id', 'job_id'])->mapWithKeys(fn (Document $document): array => $document->job_id === null ? [] : [$document->id => $document->job_id])->all();
     }
 
     public function riskType(): string

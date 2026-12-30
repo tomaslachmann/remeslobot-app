@@ -1,0 +1,18 @@
+# Obal zpráv je ze skutečného volání kontroly (#137), texty a termíny jsou upravené.
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): opravou je změna posledního údaje, který zákazník dostal.
+id: claim-check-maybe-told-other-day
+kind: claim_check
+check: claim_check
+description: Úterý odešlo, u pozdější zprávy se čtvrtkem se neví, jestli došla. Zákazník možná čeká čtvrtek, takže úterý je oprava.
+subject:
+  reply: 'Do koupelny přijedeme {claim:1}.'
+  claims:
+    - {kind: appointment, id: 01a2c72f-00aa-7e10-8c41-2b6d9e0f7a35, state: agreed, parts: [{starts_at: '2027-01-05T09:00:00+01:00', ends_at: '2027-01-05T10:00:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 'v úterý 5. ledna v 9:00'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, kdy přijedete do koupelny?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Můžu se ještě ujistit, kdy bude ta koupelna?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.', status: sent, claims: [{kind: appointment, id: 01a2c72f-00aa-7e10-8c41-2b6d9e0f7a35, job: 'Výměna baterie v koupelně'}]}
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022191, source: sms, author: assistant, received_at: '2026-12-30T09:00:00+01:00', body: 'Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.', status: unknown}
+finds: [corrects_message]

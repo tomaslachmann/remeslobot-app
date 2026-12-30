@@ -16,7 +16,7 @@ use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RecordOnJob;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
@@ -50,7 +50,7 @@ use Illuminate\Support\Str;
  * stropu gramatiky strict schémat: s jednou větví `anyOf` navíc v `reply_customer` Anthropic request zákaznického tahu
  * odmítl ({@see SchemaBudget::MAX_SCHEMA_SIZE}).
  */
-final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInTurn, SingleIdClaim
+final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInTurn, RecordOnJob
 {
     public const string NAME = 'accepted_time';
 
@@ -116,6 +116,11 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
             AppointmentState::Agreed => self::OTHER_APPOINTMENT,
             default => self::NOT_AGREED,
         };
+    }
+
+    public function jobIds(array $ids): array
+    {
+        return $this->appointments->jobIds($ids);
     }
 
     public function riskType(): string

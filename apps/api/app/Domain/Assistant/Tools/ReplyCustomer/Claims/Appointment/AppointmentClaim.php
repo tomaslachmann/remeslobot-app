@@ -9,7 +9,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RecordOnJob;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
  * části (moje volba k #628). Třída rizika jako u volného času (`slot`): zakladatel 7. 11. 2026: „Bez ceny
  * a termínu sama (Recommended)“. Domluvený termín je známý údaj ({@see known()}, #1990): o odpovědi třída nerozhoduje.
  */
-final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
+final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, RecordOnJob
 {
     public const string NAME = 'appointment';
 
@@ -121,6 +121,11 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
             AppointmentState::AwaitingCustomer => sprintf(self::AWAITING_CUSTOMER, $appointment->id),
             default => null,
         };
+    }
+
+    public function jobIds(array $ids): array
+    {
+        return Appointment::query()->whereKey($ids)->get(['id', 'job_id'])->mapWithKeys(fn (Appointment $appointment): array => [$appointment->id => $appointment->job_id])->all();
     }
 
     public function riskType(): string

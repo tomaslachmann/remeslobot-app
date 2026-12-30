@@ -220,6 +220,9 @@ it('kontrola dostane u termínu zakázku a případy claim-check-* mají tvar je
     $keys = fn (array $subject): array => [array_keys($subject), array_keys($subject['claims'][0]), array_keys($subject['customer_said'][0]), array_keys($subject['customer_said'][0]['quarantine']), array_keys($subject['assistant_said'][0])];
 
     expect($input['claims'][0]['job'])->toBe('Výměna baterie v koupelně')
+        // Zpráva z historie nese tvrzení jako v provozu: týkala se termínu kuchyně.
+        ->and($input['assistant_said'][0]['claims'][0]['job'])->toBe('Nové rozvody v kuchyni')
+        ->and(array_keys($case['assistant_said'][0]['claims'][0]))->toBe(array_keys($input['assistant_said'][0]['claims'][0]))
         ->and($keys($case))->toBe($keys($input))
         ->and($case['reply'])->toBe($input['reply'])
         ->and(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['check_findings'])->toBe(['„Do koupelny“: '.ReplyTurns::FINDING_REASON]);

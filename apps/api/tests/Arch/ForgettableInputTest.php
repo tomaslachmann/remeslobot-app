@@ -196,8 +196,8 @@ const TEXT_WITHOUT_PERSON = [
         // Opis položek z fotky do ceníku: název, u kterého model nepotvrdí, že je obecný, čtení zahodí dřív, než ho uloží
         // (`PricePhotoReader`). Stojí to na úsudku modelu, ne na kontrole v kódu: údaj, který model přehlédne, tu zůstane.
         'PriceList\RecordPricePhoto' => ['reading'],
-        // Smyšlený zákazník ukázky.
-        'Rooms\RecordDemoRoom' => ['body'],
+        // Smyšlený zákazník ukázky a eval případů.
+        'Rooms\RecordDemoRoom' => ['body'], 'Evals\Kinds\Turn\Fixtures\History\RecordSeedClaims' => ['claims'],
     ],
 ];
 

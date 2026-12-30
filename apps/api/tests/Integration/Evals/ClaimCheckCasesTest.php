@@ -127,8 +127,17 @@ it('případ bez `finds` nebo s neúplným `subject` se nenačte', function (str
 it('obě kontroly čtou jednu definici opravy a ke které zakázce patří termín; Bára má v popisu tvrzení krátké znění', function () {
     foreach ([new CustomerReplyCheck, app(InitiatedMessageCheck::class)] as $check) {
         expect($check->instructions())->toContain(CheckFactsGuide::CORRECTION)
-            ->toContain('Ke které zakázce patří termín z tvrzení, říká jeho job; parťák ji smí nazvat jinak. O které byla dřívější zpráva, poznáš z ní nebo z otázky zákazníka před ní v customer_said. Když to nepoznáš, ber jiný údaj jako opravu.');
+            ->toContain('U zpráv se strukturovanými tvrzeními využij jejich údaje k určení, kterého záznamu se zpráva týká. Posuzuj, zda nová odpověď mění nebo popírá poslední sdělenou informaci.')
+            ->toContain('Zakázku říká job, u zprávy i v claims nové odpovědi; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z body nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu.')
+            // Text zprávy a její tvrzení se můžou rozejít; zákazník četl text.
+            ->toContain('Co zákazník četl, je jen v body zprávy: když mu claims téže zprávy odporují, platí body.')
+            // Jestli je něco oprava, neplyne z dnešního stavu záznamu (zakladatel 30. 12. 2026): Bára může zákazníkovi
+            // omylem říct jiný den, i když původní termín pořád platí.
+            ->not->toContain('dřívější údaj platí dál')
+            // Měří se poslední údaj, který zákazník opravdu dostal; o zprávě, která možná nedošla, se to říct nedá.
+            ->toContain('Oprava je text, který mění poslední platnou informaci o téže věci, kterou zákazník od parťáka dostal')
+            ->toContain('Co nahradila pozdější odeslaná zpráva (status sent, delivered nebo read), už neplatí. Zpráva s jiným status možná došla: nic nenahrazuje, ale změna proti ní je oprava také.');
     }
     expect((new CorrectsMessageClaim)->schema()['properties']['kind']['description'])
-        ->toStartWith('Odpověď mění, popírá nebo jako chybný přiznává údaj či slib ze tvé dřívější zprávy zákazníkovi. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí.');
+        ->toStartWith('Odpověď mění, popírá nebo jako chybný přiznává poslední údaj či slib, který od tebe zákazník k té věci dostal. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí.');
 });

@@ -20,7 +20,7 @@ fixtures:
     from: '+420602111222'
     entries:
       - {at: '-1 day 10:00', customer: 'Dobrý den, v kolik přijedete?'}
-      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+15 days} ve 13:00.'}
+      - {at: '-1 day 10:05', assistant: 'Dobrý den, do kuchyně přijedeme {date:+15 days} ve 13:00.', claims: [{kind: appointment, appointment_id: {fixture: appointments.1}}]}
   messages:
     - {channel: sms, from: '+420602111222', body: 'Já myslel tu koupelnu.'}
 outcome:

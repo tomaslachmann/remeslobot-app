@@ -280,7 +280,8 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
         allowAgreed($test, 'act', 'appointments');
         allowAgreed($test, 'ask', 'messages');
-    }, 'appointments', ['customer', 'everyone']],
+        // Dvě dohody se kříží (#2470): střet se řeší jen u toho zákazníka, stejně jako u šablony.
+    }, 'appointments', ['customer']],
     'zprávy i téma mimo ně „zeptej se“' => [function ($test): void {
         allowAgreed($test, 'ask', 'appointments');
         allowAgreed($test, 'ask', 'messages');
@@ -532,7 +533,7 @@ it('žádost o termín i dotaz na nepotvrzený termín, kde se kříží dvě do
 
     allowAnswer($this, $card['id'], $offered[0])->assertOk();
 
-    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->prevails));
+    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->settles !== []));
     expect($cards())->toBe([])
         ->and(array_map(fn (RuleInEffect $rule): array => [$rule->scopeId, $rule->params], $prevailing))->toBe([[$this->scene->customerId, ['level' => 'act', 'topic' => 'appointments']]]);
 })->with(['appointment_request', 'appointment_unconfirmed']);

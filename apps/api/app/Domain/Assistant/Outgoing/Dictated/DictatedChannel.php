@@ -13,7 +13,7 @@ use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 

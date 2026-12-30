@@ -77,7 +77,7 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
             $held = self::held($jobId, $startsAt);
             $claim = ['kind' => AppointmentClaim::NAME, 'appointment_id' => $held?->id];
             $phrase = $held === null ? null
-                : $this->kinds->onSide(AppointmentClaim::NAME, tradesman: false)?->phrase($claim, new ScriptContent([], [], [], [], [], RoomCustomer::of($roomId)));
+                : $this->kinds->find(AppointmentClaim::NAME)?->phrase($claim, new ScriptContent([], [], [], [], [], RoomCustomer::of($roomId)));
             $rendered = new ClaimText($draft, [$phrase], self::KEY, self::WORDING, escapes: true);
 
             return $phrase !== null && $rendered->violation() === null && $rendered->rendered() === $text ? null : ReplyClaims::CHANGED;

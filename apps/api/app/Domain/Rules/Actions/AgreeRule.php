@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\Kinds\AgreementRelation;
@@ -44,8 +45,9 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
      * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
-     * @param  bool  $prevails  přednost ve střetu s jinou dohodou (`Precision`): dává ji jen řemeslník volbou na kartě,
-     *                          která ze střetu vznikla; model ji nastavit nemůže
+     * @param  list<string>  $settles  ID platných verzí, se kterými se tahle dohoda kříží a u kterých řemeslník na kartě řekl
+     *                                 „jednej sama“: v tom střetu platí ta z dvojice, která povoluje ({@see Crossings}, #2470).
+     *                                 Skládá je kód z odpovědi na kartu, model je nastavit nemůže
      */
     public function __construct(
         public string $kind,
@@ -57,7 +59,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $originRef = null,
         public ?string $supersedes = null,
         public ?array $ends = null,
-        public bool $prevails = false,
+        public array $settles = [],
     ) {}
 
     public static function personalInput(): array

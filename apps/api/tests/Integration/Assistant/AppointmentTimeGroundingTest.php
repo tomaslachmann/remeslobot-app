@@ -6,17 +6,13 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Outgoing\OutgoingText;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
@@ -108,14 +104,6 @@ function groundingTurn(mixed $test, string $text, string $tool, array $input, Re
     Turns::drainEvents();
 
     return $model;
-}
-
-/** Opora `tradesman_said` o záznam `$entryId` v rozhovoru scény, jak ji dostane kontrola. @return array<string, mixed>|null */
-function groundingSupport(mixed $test, string $entryId): ?array
-{
-    return UserContext::run($test->scene->workerId, fn () => CompanyContext::run($test->scene->company->id, fn () => app(ClaimKinds::class)
-        ->onSide(TradesmanSaidClaim::NAME, tradesman: true)
-        ?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entryId], new ScriptContent([], [], [], [], []))));
 }
 
 /** Zapíše do rozhovoru scény záznam `$kind` s textem `$text` a vrátí jeho id. */
@@ -233,11 +221,11 @@ it('otázkou je jen poslední zpráva Báry těsně před jeho zprávou: starš�
     $latest = groundingEntry($this, 'text_assistant', 'Mám jí napsat, že se omlouváš?');
     $answer = groundingEntry($this, 'text_user', 'Ano.');
 
-    expect(groundingSupport($this, $maybe)['question'] ?? null)->toBe('Mám ten zítřejší termín zrušit?')
+    expect(TradesmanTurns::statement($this->scene, $maybe)['question'] ?? null)->toBe('Mám ten zítřejší termín zrušit?')
         // Starší otázka Báry se nepočítá: mezi ní a jeho „Ano.“ napsal ještě něco on.
-        ->and(groundingSupport($this, $yes))->not->toHaveKey('question')
-        ->and(groundingSupport($this, $answer)['question'] ?? null)->toBe('Mám jí napsat, že se omlouváš?')
+        ->and(TradesmanTurns::statement($this->scene, $yes))->not->toHaveKey('question')
+        ->and(TradesmanTurns::statement($this->scene, $answer)['question'] ?? null)->toBe('Mám jí napsat, že se omlouváš?')
         // Zpráva Báry sama otázkou na nic neodpovídá a oporou není.
-        ->and(groundingSupport($this, $older))->toBeNull()
-        ->and(groundingSupport($this, $latest))->toBeNull();
+        ->and(TradesmanTurns::statement($this->scene, $older))->toBeNull()
+        ->and(TradesmanTurns::statement($this->scene, $latest))->toBeNull();
 });

@@ -5,6 +5,7 @@ import { editableOf } from '@/conversation/proposals/lines/cardLines';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { appointmentFace } from './appointment/appointmentFace';
 import { commandFacesOf } from './commandFace';
 import { documentFace } from './document/documentFace';
@@ -32,7 +33,7 @@ const commandFaces = commandFacesOf([
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
 
-/** Schválení, které odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */
+/** Souhlas, který odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */
 const signedApproval = ({ label, answer, send }: ProposalChoice): ProposalApproval => ({
   label,
   ...(answer ? { answer } : {}),
@@ -45,6 +46,16 @@ const labelOf = (decision: unknown, { approve, decline }: { readonly approve: st
     ['approve', approve],
     ['decline', decline],
   ]).get(decision);
+
+/** Je to souhlas? Podpis zařízení chce každý, i „Ptej se dál“. */
+const approves = ({ decision }: ProposalAnswer) => decision === 'approve';
+
+/**
+ * Popisky karty dohody, která se kříží s jinou (#2470): souhlas nese volbu `crossing`. Volba, kterou aplikace nezná
+ * (novější server), popisek nemá a neukáže se.
+ */
+const crossingLabelOf = ({ decision, crossing }: ProposalAnswer, assistant: Assistant) =>
+  decision === 'decline' ? texts.crossing.decline : approves({ decision }) && crossing === 'act' ? texts.crossing.act(assistant) : approves({ decision }) && crossing === 'ask' ? texts.crossing.ask : undefined;
 
 /**
  * Slova zákazníka nad návrhem (#801), stejná jako na kartě předání. Oko je od návrhu odliší podkladem
@@ -67,6 +78,7 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Karta termínu od řemeslníka (nabídka, přesun, zrušení: řetěz `chain`) ukáže komu, čas a znění zprávy (#1600).
  * Přesun víc termínů (`move_appointments`, #1611) je ukáže jako seznam s vlastní větou; výčet ze serveru by ho nad kartou opakoval.
  * Zpráva zákazníkovi ukáže kanál a adresu, kam by teď odešla (`recipient`, #788; při schválení se spočítá znovu); tam, kam nepůjde, server nic nepošle a řádek chybí.
+ * Karta dohody, která se kříží s jinou, má místo „Schválit“ volby „Jednej sama“ a „Ptej se dál“ (#2470).
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
@@ -75,10 +87,11 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, 
   const sentence = ownSentence ?? text ?? fallback;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
+  const crossed = options.some((answer) => 'crossing' in answer);
   const { approval, replies } = choicesFrom(
     options,
-    ({ decision }) => labelOf(decision, labels),
-    ({ decision }) => decision === 'approve',
+    (answer) => (crossed ? crossingLabelOf(answer, assistant) : labelOf(answer.decision, labels)),
+    (answer) => approves(answer) && answer.crossing !== 'ask',
   );
 
   return {
@@ -95,6 +108,6 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, 
     },
     ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }) } } : {}),
     ...(toCustomer ? { toCustomer } : {}),
-    replies,
+    replies: signed ? replies.map((reply) => (reply.answer && approves(reply.answer) ? signedApproval(reply) : reply)) : replies,
   };
 };

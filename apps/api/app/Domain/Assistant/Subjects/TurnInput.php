@@ -14,7 +14,7 @@ use Closure;
  * model ho dostane jen v obalu `{source, received_at, body}` (návrh §1.2, vrstva 6). Zpráva, která
  * šla karanténou (#105), nese v obalu i to, co z ní karanténa vzala, s příznakem `status`
  * a `injection_suspected` ({@see Extraction::toArray()}); text dostane tah vždy (zakladatel 15. 11. 2026).
- * Vstup, na který smí odkazovat tvrzení (zpráva řemeslníka v rozhovoru, `tradesman_said`, #181), nese v obalu `id`.
+ * Vstup, na který smí model odkázat (zpráva řemeslníka v rozhovoru jako důkaz nabídky dohody, #433), nese v obalu `id`.
  * Vstup, který není zpráva (podnět myslícího tahu, #1146), dostane od svého zdroje vlastní obal ({@see self::$ownEnvelope}):
  * zdroj dá tvar, pásmo firmy dává jako u zprávy jen {@see TurnInputs::envelopes()}.
  *
@@ -48,7 +48,7 @@ final readonly class TurnInput
         public ?string $from = null,
         /** Co ze zprávy vzala karanténa; `null` u vstupu, který karanténou nešel. */
         public ?Extraction $quarantine = null,
-        /** Smí na vstup odkazovat tvrzení? Pak obal nese `id` (#181). */
+        /** Smí na vstup model odkázat? Pak obal nese `id` (#433). */
         public bool $citable = false,
         /**
          * Obal vstupu, který není zpráva, s časy v pásmu, které dostane; `null` = obal zprávy.

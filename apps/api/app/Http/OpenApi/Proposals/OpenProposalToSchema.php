@@ -150,7 +150,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             ],
             'asks_because' => [
                 'type' => 'string',
-                'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`. Chybí, když se žádné nekříží.',
+                'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s `crossing` (`act` = „Jednej sama“, `ask` = „Ptej se dál“) a s dohodou, se kterou se kříží (`crosses`). Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží.',
             ],
             'morning_at' => [
                 'type' => 'string',

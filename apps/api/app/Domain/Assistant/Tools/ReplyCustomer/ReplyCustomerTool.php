@@ -143,7 +143,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
             'claims' => [
                 'type' => 'array',
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
-                'items' => ['anyOf' => $this->kinds->customerSchemas()],
+                'items' => ['anyOf' => $this->kinds->schemas()],
             ],
             ChannelWish::FIELD => $this->wish->schema(self::CHANNEL, nullable: true),
             WaitingReplyStands::FIELD => WaitingReplyStands::schema(),

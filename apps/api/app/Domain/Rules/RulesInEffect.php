@@ -5,6 +5,7 @@ namespace App\Domain\Rules;
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Internal\RuleDraft;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -22,26 +23,48 @@ use UnexpectedValueException;
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  *
- * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool, prevails: bool}
+ * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool, settles: string}
  */
 final readonly class RulesInEffect
 {
+    /** @param  VersionRow|null  $assumed  dohoda, která ještě zapsaná není ({@see self::assuming()}) */
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
-        /** Dohoda, která ještě zapsaná není ({@see self::assuming()}). */
-        private ?RuleDraft $assumed = null,
+        private ?object $assumed = null,
     ) {}
 
     /**
-     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule`. Dohody, které by nahradila nebo ukončila, stojí na témž
-     * rozsahu a novější je tam přebíjí, takže je není třeba vynechat. Nic se nezapíše; ptá se ten, kdo dohodu teprve nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
+     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule` ({@see self::assumed()}), bez těch, které by nahradila nebo
+     * ukončila. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo dohodu teprve
+     * nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
      *
      * @throws Rejection dohodu by nešlo zapsat
      */
     public function assuming(AgreeRule $rule): self
     {
-        return new self($this->kinds, $this->scopes, RuleDraft::from($rule, CompanyContext::active()));
+        $draft = RuleDraft::from($rule, CompanyContext::active());
+
+        return new self($this->kinds, $this->scopes, (object) [
+            'id' => (string) Str::uuid7(),
+            'rule_id' => (string) Str::uuid7(),
+            'kind' => $draft->kind->name(),
+            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
+            'scope_type' => $draft->scopeType,
+            'scope_id' => $draft->scopeId,
+            'canonical_sentence' => $draft->sentence,
+            'origin' => $draft->origin->value,
+            'origin_ref' => $draft->originRef,
+            'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
+            'signed' => RuleDraft::needsSignature($draft->kind, $draft->params),
+            'settles' => json_encode($draft->settles, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    /** Dohoda, se kterou se počítá navíc ({@see self::assuming()}); jinak `null`. */
+    public function assumed(): ?RuleInEffect
+    {
+        return $this->assumed === null ? null : $this->agreement($this->assumed);
     }
 
     /**
@@ -147,30 +170,32 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Přidá předpokládanou dohodu a vynechá ty, které by její zápis nahradil nebo ukončil.
+     *
      * @param  list<VersionRow>  $rows
      * @return list<VersionRow>
      */
     private function withAssumed(array $rows): array
     {
-        $draft = $this->assumed;
-        if ($draft === null) {
+        $assumed = $this->assumed;
+        if ($assumed === null) {
             return $rows;
         }
+        $kind = $this->kinds->get($assumed->kind);
+        $stays = array_filter($rows, fn (object $row): bool => $row->kind !== $assumed->kind || $row->scope_type !== $assumed->scope_type || $row->scope_id !== $assumed->scope_id
+            || AgreementRelation::between($kind, self::paramsOf($assumed), self::paramsOf($row)) === null);
 
-        return [...$rows, (object) [
-            'id' => (string) Str::uuid7(),
-            'rule_id' => (string) Str::uuid7(),
-            'kind' => $draft->kind->name(),
-            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
-            'scope_type' => $draft->scopeType,
-            'scope_id' => $draft->scopeId,
-            'canonical_sentence' => $draft->sentence,
-            'origin' => $draft->origin->value,
-            'origin_ref' => $draft->originRef,
-            'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
-            'signed' => false,
-            'prevails' => $draft->prevails,
-        ]];
+        return [...array_values($stays), $assumed];
+    }
+
+    /**
+     * @param  VersionRow  $row
+     * @return array<string, mixed>
+     */
+    private static function paramsOf(object $row): array
+    {
+        /** @var array<string, mixed> */
+        return json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -217,12 +242,13 @@ final readonly class RulesInEffect
     /** @param  VersionRow  $row */
     private function agreement(object $row): RuleInEffect
     {
-        /** @var array<string, mixed> $params */
-        $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
         $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
             ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
 
-        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed, $row->prevails);
+        /** @var list<string> $settles */
+        $settles = json_decode($row->settles, true, flags: JSON_THROW_ON_ERROR);
+
+        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, self::paramsOf($row), $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed, $settles);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect
@@ -257,7 +283,7 @@ final readonly class RulesInEffect
         /** @var list<VersionRow> */
         return DB::select(<<<SQL
             select v.id, v.rule_id, v.kind, v.params, v.scope_type, v.scope_id, v.canonical_sentence, v.origin, v.origin_ref,
-                   v.signed_key_fingerprint is not null as signed, v.prevails,
+                   v.signed_key_fingerprint is not null as signed, v.settles,
                    to_char(lower(v.valid_during) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as valid_from
             from rule_versions v
             join rules r on r.company_id = v.company_id and r.id = v.rule_id

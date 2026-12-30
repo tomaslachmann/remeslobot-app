@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Evals\Kinds\Turn\Fixtures\Signing;
+namespace App\Domain\Evals\Signing;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Podpis řemeslníka ze seedu běžnou cestou (ADR 0038): jednorázové zařízení s klíčem P-256, které se po práci odhlásí.
+ * Podpis řemeslníka ze seedu (evaly i ukázková firma) běžnou cestou (ADR 0038): jednorázové zařízení s klíčem P-256, které se po práci odhlásí.
  * Ověření podpisu se nepředstírá, takže seed nezapíše nic, co by aplikace bez podpisu odmítla.
  */
 final readonly class SeedSigner

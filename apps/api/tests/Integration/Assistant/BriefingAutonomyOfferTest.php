@@ -45,7 +45,7 @@ use Tests\Support\Rules;
  * | souhlas s kartou bez podpisu / s podpisem zařízení | `signature_required`, karta čeká / dohoda `autonomy` s původem `proposal` a odkazem na kartu |
  * | oblast termínů (podpis nechce) | karta dohody bez podpisu, po „ano“ dohoda |
  * | 4 schválení; 5 schválení a zamítnutí mezi nimi; nejnovější je zamítnutí | řádek ve složce není, nabídku s těmi kartami kód nepustí, karta nevznikne |
- * | důkaz z jiné oblasti; méně než 5 adres z řady; „ve všem“; návrat na „zeptej se“; „sama bez oznámení“ | nic se nenavrhne, výsledek řekne, co doložit jde |
+ * | důkaz z jiné oblasti; méně než 5 adres z řady; „ve všem“; návrat na „zeptej se“ | nic se nenavrhne, výsledek řekne, co doložit jde |
  * | karty jiné firmy | řada firmy je nevidí, jako důkaz neplatí |
  * | řemeslník kartu zamítne | měsíc se nabídka téže oblasti na rozsahu nezopakuje (odmítnutí je v `declined_offers`), jiná oblast ano; po měsíci s novou řadou znovu |
  * | tah spadne po položení karty a běží znovu | karta je jedna |
@@ -149,7 +149,12 @@ function autonomyKnown(array $refs): array
 it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta dohody s podpisem; dohoda vznikne až podepsaným souhlasem', function () {
     $approved = AreaStepCards::decided($this->scene->company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'));
 
-    [$rows, , $result] = autonomyBriefing($this->scene->company, autonomyFromRow('money'));
+    [$rows, , $result] = autonomyBriefing($this->scene->company, function (Prompt $prompt): array {
+        // Pokyn porady musí radit úroveň, kterou druh dohody přijme; jinak by nabídka vždycky skončila chybou.
+        expect(implode("\n", array_column($prompt->stablePrefix, 'text')))->toContain('v params úroveň '.AutonomyKind::ACT.' (jinou z řady schválení nenabízej)');
+
+        return autonomyFromRow('money')($prompt);
+    });
     $cards = autonomyCards($this->scene->company);
     $payload = json_decode($cards[0]->payload ?? '{}', true);
 

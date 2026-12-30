@@ -5,7 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnResults;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -48,8 +48,8 @@ it('vrátí výsledky příkazů úspěšných volání nástroje v tahu; chybn�
 
     expect(RecordingDecision::output('call_invalid')->isError)->toBeTrue()
         ->and(RecordingDecision::output('call_hold')->isError)->toBeFalse()
-        ->and(array_map(fn (Result $result) => $result->data['appointment_id'] ?? null, $results->of($turn, HoldAppointmentTool::NAME)))->toBe([$appointment->id])
-        ->and($results->of($turn, HoldAppointmentTool::NAME, app(TurnJournal::class)->steps($turn)))->toEqual($results->of($turn, HoldAppointmentTool::NAME))
+        ->and(array_map(fn (Result $result) => $result->data['appointment_id'] ?? null, $results->of($turn, CreateAppointmentTool::NAME)))->toBe([$appointment->id])
+        ->and($results->of($turn, CreateAppointmentTool::NAME, app(TurnJournal::class)->steps($turn)))->toEqual($results->of($turn, CreateAppointmentTool::NAME))
         ->and($results->of($turn, OpenEnquiryTool::NAME))->toBe([]);
 });
 
@@ -58,12 +58,12 @@ it('krok volání, jehož záznam příkazu už není (vlastní retence, výmaz)
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
     $turn = Turns::first($scene->company);
     $invocation = RecordingDecision::output('call_hold')->actionInvocationId;
-    expect(app(TurnResults::class)->of($turn, HoldAppointmentTool::NAME))->toHaveCount(1);
+    expect(app(TurnResults::class)->of($turn, CreateAppointmentTool::NAME))->toHaveCount(1);
 
     // Odkaz kroku na záznam příkazu je bez cizího klíče (záznam má vlastní retenci a výmaz, kostra kroku zůstane):
     // krok teď ukazuje na záznam, který už není.
     DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('action_invocation_id', $invocation)->update(['action_invocation_id' => (string) Str::uuid()]);
 
-    expect(app(TurnJournal::class)->steps($turn)->invocations(HoldAppointmentTool::NAME))->toHaveCount(1)
-        ->and(app(TurnResults::class)->of($turn, HoldAppointmentTool::NAME))->toBe([]);
+    expect(app(TurnJournal::class)->steps($turn)->invocations(CreateAppointmentTool::NAME))->toHaveCount(1)
+        ->and(app(TurnResults::class)->of($turn, CreateAppointmentTool::NAME))->toBe([]);
 });

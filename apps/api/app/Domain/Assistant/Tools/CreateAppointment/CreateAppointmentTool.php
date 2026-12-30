@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\HoldAppointment;
+namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
@@ -45,7 +45,7 @@ use Closure;
 use LogicException;
 
 /**
- * Podržení termínu `hold_appointment(kind, parts, job_id, title)` v rozhovoru se zákazníkem
+ * Podržení termínu `create_appointment(kind, parts, job_id, title)` v rozhovoru se zákazníkem
  * (#345, rozhodnutí manažera G1, G2 a G5): jeden nástroj pro každý druh termínu z registru druhů,
  * jádro se podle druhu nevětví. Zaměření i práci lze podržet podle kontextu a kalendáře (#444).
  *
@@ -73,8 +73,8 @@ use LogicException;
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky.
  * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
- * Podržení je vždy nová samostatná návštěva a žádný dosavadní termín nemění (#137): výsledek to modelu řekne. Druhá
- * návštěva je v pořádku, nic se neodmítá; změna domluveného termínu je `move_agreed_time`.
+ * Je to vždy nová samostatná návštěva a žádný dosavadní termín se nemění (#137): výsledek to modelu řekne. Druhá návštěva
+ * je v pořádku, nic se neodmítá; čas návštěvy, kterou zákazník už má, mění `change_appointment_time`.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
  * i s cestou řemeslníka ({@see ReachableTimes}, #143), a model je zákazníkovi nabídne; žádná nová pravidla (#345).
@@ -86,9 +86,9 @@ use LogicException;
  * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
  * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
  */
-final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
+final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
 {
-    public const string NAME = 'hold_appointment';
+    public const string NAME = 'create_appointment';
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
     public const string REACHED = 'appointment_awaiting_tradesman';
@@ -121,7 +121,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá; jinak null.'],
         ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi novou návštěvu (zaměření nebo práci) ve volném čase z list_free_slots, který si sám vybral nebo přesně řekl. Změna domluveného termínu je move_agreed_time. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, 'Založí zákazníkovi novou návštěvu (zaměření nebo práci) ve volném čase z list_free_slots, který si vybral nebo přesně řekl. Čas návštěvy, kterou už má, změň přes change_appointment_time. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvená.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

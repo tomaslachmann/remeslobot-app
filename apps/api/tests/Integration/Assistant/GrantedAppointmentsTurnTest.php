@@ -21,7 +21,7 @@ use Tests\Support\Risk\GrantedAreas;
  * termínů v rozsahu zákazníka parťák sám podrží (rovnou domluvené), navrhne jiný čas za řemeslníka
  * a uvolní nabídku a řemeslník o tom dostane zprávu (proveď a oznam). Bez povolení a u úkonu bez
  * oblasti se ptá: vznikne návrh ke schválení a termín zůstane, jak byl.
- * Podržení má skutečný nástroj `hold_appointment` (#345) a testy v `HoldAppointmentToolTest`.
+ * Podržení má skutečný nástroj `create_appointment` (#345) a testy v `CreateAppointmentToolTest`.
  */
 
 uses(CleanDatabase::class);
@@ -55,7 +55,7 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     GrantedAreas::install($grant, onlyFor: $scene->customerId);
     [$tool, $input, $id] = $setup($scene);
     $acts = $grant && $granted !== null;
-    BlindFake::knows($input['appointment_id'], 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
+    BlindFake::knows($input['appointment_id'], 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo create_appointment, test ten krok vynechává');
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.'), ...($acts ? [ReplyTurns::forcedFails()] : [])]);
 

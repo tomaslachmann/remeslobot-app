@@ -5,7 +5,7 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
@@ -26,7 +26,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CompanyActions;
 
 /**
- * Harness pro testy nástroje podržení `hold_appointment` přes tah zákazníka (#345): vstup
+ * Harness pro testy nástroje podržení `create_appointment` přes tah zákazníka (#345): vstup
  * nástroje, tah s voláním, výstup volání a fakta z něj a co v datech zůstalo.
  */
 final class HoldTurns
@@ -63,7 +63,7 @@ final class HoldTurns
         return (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     }
 
-    /** Tah zákazníka, ve kterém model zavolá `hold_appointment` se vstupem `$input`; vrátí výstup volání. */
+    /** Tah zákazníka, ve kterém model zavolá `create_appointment` se vstupem `$input`; vrátí výstup volání. */
     public static function turn(Appointments $scene, array $input): ToolOutcome
     {
         FakeModel::swap([self::call($input), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
@@ -72,10 +72,10 @@ final class HoldTurns
         return RecordingDecision::output('call_hold');
     }
 
-    /** Odpověď modelu s voláním `hold_appointment`. */
+    /** Odpověď modelu s voláním `create_appointment`. */
     public static function call(array $input, string $id = 'call_hold'): Reply
     {
-        return Reply::withToolCall(HoldAppointmentTool::NAME, $input, id: $id);
+        return Reply::withToolCall(CreateAppointmentTool::NAME, $input, id: $id);
     }
 
     /**

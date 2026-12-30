@@ -202,3 +202,10 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Jedna kontrola (`initiated_message_check`) se ptá, jestli jeho slova zprávu podpírají; tady jeho slova zprávu zastavují. Na téhle otázce stávající kontrola v měření propadla (30 z 54), samostatné volání zadrželo jmenovaného zákazníka 100× ze 100 a zbytečně čekalo 1× z 86.
 - Pole, které o tomtéž vyplňoval jednající model sám o sobě (`customer_named`), je zrušené.
 - Kód čte jen verdikt. Zákazníka, o kterém řemeslník něco řekl, návrh vynechá, ostatní čekají na jeho ano a Bára se na vynechaného zeptá zvlášť (zakladatel 25. 12. 2026: „Jmenovaného z návrhu vynechat (Doporučeno)“; mění „Celá karta počká“ z 24. 12.). Při selhání volání nebo neúplném verdiktu čeká celá karta přesunů; bez nálezu zprávy podle dohody o termínech odejdou hned při zápisu. S dohodou „zeptej se“ se volání přeskočí.
+
+**Dodatek (#137, 30. 12. 2026): nástroje termínů podle přání zákazníka, ne podle stavu.** `hold_appointment` se jmenuje `create_appointment` a zakládá jen novou návštěvu, `move_agreed_time` se jmenuje `change_appointment_time` a mění čas návštěvy, kterou zákazník už má. Starší odstavce tohoto ADR a kód před změnou znají původní jména. Rozhodnutí zakladatele doslova: „Schvaluji návrh.“ a „Zachovej společnou doménovou implementaci s přesunem přes odkaz. Žádné heuristiky pro rozpoznávání záměru zákazníka.“
+
+- Domluvená návštěva: nový čas čeká na řemeslníka a původní platí, dokud ho nepotvrdí. Nově i návštěva, která teprve čeká na řemeslníka (také čekající přesun): tentýž termín dostane nový čas v jedné transakci, a když neprojde, zůstane dosavadní. Dřív Bára čas stáhla a podržela nový, takže zákazník mohl přijít o oba.
+- Čas, který nabídl řemeslník a čeká na zákazníka, nástroj nemění.
+- Karta řemeslníka nese verzi termínu (ADR 0006): souhlas na kartě k dřívějšímu času nový čas nepotvrdí.
+- Dva volné časy Bára nabídne, jen když zákazník čas neřekl nebo volný není.

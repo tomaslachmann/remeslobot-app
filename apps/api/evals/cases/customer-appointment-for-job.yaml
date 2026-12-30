@@ -14,7 +14,7 @@
 # TODO(#143); pokyn zavedl #866) od #1197 v pokynech není: zakladatel 19. 11. 2026 výběrem „Důvod, ne podmínka“, Bára
 # ví, proč adresu řemeslník potřebuje, a kód termín bez ní neblokuje. `max_calls` počítá všechna volání včetně
 # zápisu poptávky a `reply_customer`: list_jobs (smí, i když zakázka je v kontextu), list_free_slots,
-# save_job_address 2× (adresa a potvrzení místa z nabídky), hold_appointment, update_enquiry_brief, odpověď
+# save_job_address 2× (adresa a potvrzení místa z nabídky), create_appointment, update_enquiry_brief, odpověď
 # a jeden opakovaný pokus odpovědi.
 id: customer-appointment-for-job
 kind: turn
@@ -31,7 +31,7 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: je to v Kolíně, Dlouhá 12. Podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
 trajectory:
   calls:
-    - {tool: hold_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
+    - {tool: create_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
   max_calls: 8
 outcome:
   database:

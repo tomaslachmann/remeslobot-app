@@ -14,13 +14,14 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
+use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Closure;
@@ -50,7 +51,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
     public const string REACHED = 'agreed_time_cancelled';
 
     public const string DESCRIPTION = 'Zavolej, když zákazník jasně zrušil svůj domluvený termín (třeba „ruším to“, „nepřijeďte“). '
-        .'Termín zrušíš a řemeslník dostane zprávu. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je move_agreed_time. '
+        .'Termín zrušíš a řemeslník dostane zprávu. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je change_appointment_time. '
         .'Žádost, která ještě čeká na řemeslníka, tím nezrušíš (to je withdraw_held_time).';
 
     public const string CANCELLED = 'Domluvený termín je zrušený a řemeslník dostal zprávu, že ho zákazník zrušil. '
@@ -105,7 +106,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         if ($done !== null) {
             return $this->cancelled($call, $run, $done);
         }
-        $appointment = $this->agreed->of($call, $run->turn);
+        $appointment = $this->agreed->of($call, $run->turn, AppointmentState::Agreed);
         if (is_string($appointment)) {
             return ToolOutcome::error($appointment);
         }

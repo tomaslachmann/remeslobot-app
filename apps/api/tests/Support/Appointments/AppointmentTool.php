@@ -32,7 +32,7 @@ use Closure;
 use Illuminate\Database\LostConnectionException;
 
 /**
- * Nástroje termínů registrované jen v testu (#344; podržení má skutečný nástroj `hold_appointment`, #345, ostatní přinese #345 dál): provedou akci termínu
+ * Nástroje termínů registrované jen v testu (#344; podržení má skutečný nástroj `create_appointment`, #345, ostatní přinese #345 dál): provedou akci termínu
  * z argumentu modelu přes `Actions::run` za aktéra tahu. Zákazníka volání tvrdí podle cílového
  * agregátu z argumentu modelu (termín, zakázka), jako nástroj, který agregát načte; rozsah ale
  * dává režim tahu a jiného zákazníka brána odmítne. Návrh je odložený testovací příkaz k místnosti.

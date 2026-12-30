@@ -154,7 +154,7 @@ it('kroky deníku k subjektu a dřívější rozhodnutí bez vnitřku příkazů
     foreach ([$turn, $other] as $turnId) {
         app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(
             StepKind::Discarded,
-            result: ['tool' => 'hold_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken', 'message_id' => (string) Str::uuid7()],
+            result: ['tool' => 'create_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken', 'message_id' => (string) Str::uuid7()],
             turnId: $turnId,
         ), "test:{$turnId}");
     }
@@ -169,7 +169,7 @@ it('kroky deníku k subjektu a dřívější rozhodnutí bez vnitřku příkazů
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 
     expect($dossier['what_you_did'])->toHaveCount(1)
-        ->and($dossier['what_you_did'][0])->toMatchArray(['kind' => 'discarded', 'tool' => 'hold_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken'])
+        ->and($dossier['what_you_did'][0])->toMatchArray(['kind' => 'discarded', 'tool' => 'create_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken'])
         ->and($dossier['what_you_did'][0])->not->toHaveKey('message_id')
         ->and($dossier['what_you_decided'])->toHaveCount(1)
         ->and($dossier['what_you_decided'][0])->toMatchArray(['kind' => 'revisit', 'reason' => 'waiting_for_customer', 'note' => 'Čeká na fotky.', 'look_again_at' => '2026-12-01T09:00:00+01:00']);

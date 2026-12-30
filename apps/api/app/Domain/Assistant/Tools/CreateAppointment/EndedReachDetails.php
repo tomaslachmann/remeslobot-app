@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\HoldAppointment;
+namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointment;

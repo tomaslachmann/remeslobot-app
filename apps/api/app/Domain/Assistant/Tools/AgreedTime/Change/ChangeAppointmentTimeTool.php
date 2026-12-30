@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\AgreedTime\Move;
+namespace App\Domain\Assistant\Tools\AgreedTime\Change;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Outcome;
@@ -10,7 +10,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\RescheduleForCustomer;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
@@ -20,15 +22,16 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -41,33 +44,37 @@ use Closure;
 use LogicException;
 
 /**
- * Zákazník v rozhovoru chce domluvený termín jinam („ve středu nemůžu“): `move_agreed_time(starts_at, job_id, parts)` (#1605,
- * zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“, popis volby: „u přesunu nabídne dva volné časy a nový čas potvrdí
- * řemeslník; původní termín platí do potvrzení“). Dva volné časy nabídne, jen když zákazník nový čas sám neřekl nebo volný
- * není (zakladatel 30. 12. 2026, #137): najde je čtením volna (`list_free_slots`) a řekne tvrzením `free_window`. Novou
- * návštěvu vedle domluvené drží {@see HoldAppointmentTool}. Termín najde
- * {@see AgreedTimeOfTurn}, přesun založí akce {@see RescheduleForCustomer} (týž přesun jako přes odkaz, čas z kalendáře
- * s lhůtou {@see HoldDeadline}). Nový termín čeká na řemeslníka a původní platí; řemeslník dostane tutéž kartu jako
- * u podržení (UC-1, {@see RequestContent}): potvrdí, jiný čas, nebo odmítne. Po potvrzení přesun původní nahradí a zákazník
- * dostane potvrzení šablonou (`CustomerConfirmations`); po odmítnutí původní platí a zákazník dostane „ozve se vám sám“.
+ * Zákazník v rozhovoru chce jiný čas návštěvy, kterou už má: `change_appointment_time(starts_at, job_id, parts)` (#1605, #137;
+ * zakladatel 30. 12. 2026 schválil jeden nástroj pro domluvenou i čekající návštěvu). Bára nerozlišuje stav, čas
+ * mění akce {@see RescheduleForCustomer} zápisem společným s odkazem zákazníka:
+ * - domluvená návštěva: nový čas čeká na řemeslníka a původní platí, dokud ho nepotvrdí;
+ * - návštěva, která čeká na řemeslníka: tentýž termín dostane nový čas; když neprojde, drží dál ten dosavadní;
+ * - domluvená s přesunem, který čeká na řemeslníka: změní se čas přesunu ({@see self::target()}), původní platí.
+ * Čas, který nabídl řemeslník a čeká na zákazníka, nástroj nemění. Volný čas najde Bára přes `list_free_slots` a řekne
+ * tvrzením `free_window`. Novou návštěvu zakládá {@see CreateAppointmentTool}. Termín najde {@see AgreedTimeOfTurn}, lhůtu
+ * dá {@see HoldDeadline}. Řemeslník dostane tutéž kartu jako u nové návštěvy ({@see RequestContent}) s verzí termínu;
+ * kartu k dřívějšímu času stáhne {@see StaleQuestions} a odpověď na ni skončí konfliktem verze (ADR 0006).
  *
- * Kontrola odpovědi dostane tentýž podklad jako po podržení ({@see HoldAppointmentTool::REACHED}, {@see HeldReachDetails}):
+ * Kontrola odpovědi dostane tentýž podklad jako po podržení ({@see CreateAppointmentTool::REACHED}, {@see HeldReachDetails}):
  * nový čas je zákazníkovi podržený a čeká na potvrzení řemeslníka. Že původní platí, řekne Bára tvrzením `appointment`.
- * Řemeslník dostane vždy i jedinou větu o přesunu ({@see self::NOTICE}) s časem původního termínu z dat termínu ve formátu
+ * K přesunu domluvené návštěvy dostane řemeslník i jedinou větu ({@see self::NOTICE}) s časem původního termínu ve formátu
  * oznámení ({@see NoticedAppointments}), přes {@see TurnNotice} nad původním termínem pod klíčem volání: s povolením oblasti ji
- * „proveď a oznam“ vezme pod týmž klíčem a druhá nevznikne (review #1779, S1). Obnovené volání vezme hotový přesun
+ * „proveď a oznam“ vezme pod týmž klíčem a druhá nevznikne (review #1779, S1). Změna čekajícího času
+ * má jen novou kartu, větu události ({@see AppointmentRequested::noticeText()}) použije jen „proveď a oznam“. Obnovené volání vezme hotový přesun
  * ({@see Actions::completed()}); karta i věta mají klíč odvozený z klíče volání.
  *
  * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
  * a zvýšit ho jde jen po živém volání (#104). Vstup ověří nástroj sám ({@see AgreedTimeOfTurn}, `IsoTimeRange`).
  */
-final readonly class MoveAgreedTimeTool implements ReachDetails
+final readonly class ChangeAppointmentTimeTool implements ReachDetails
 {
-    public const string NAME = 'move_agreed_time';
+    public const string NAME = 'change_appointment_time';
 
-    public const string DESCRIPTION = 'Zavolej, když zákazník chce svůj domluvený termín přesunout na volný čas z list_free_slots, který si sám vybral nebo přesně řekl. '
-        .'Když čas neřekl nebo jeho čas volný není, nabídni mu nejdřív dva volné časy. '
-        .'Nový čas čeká na potvrzení řemeslníka a původní termín platí, dokud ho řemeslník nepotvrdí. Když zákazník termín ruší úplně, je to cancel_agreed_time.';
+    public const string DESCRIPTION = 'Změní čas návštěvy, kterou už zákazník má, domluvené i čekající na řemeslníka. '
+        .'Nový čas musí být volný podle list_free_slots; když ho zákazník neřekl nebo volný není, nabídni mu jiné. '
+        .'Výsledek řekne, který čas teď platí.';
+
+    public const string STARTS_AT = 'Dosavadní začátek návštěvy, kterou zákazník mění, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00 (z get_job_details nebo z rozhovoru).';
 
     public const string PARTS = 'Části nového času po sobě; zaměření má jednu.';
 
@@ -75,11 +82,14 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         .'Původní termín (replaces_appointment_id) platí, dokud řemeslník přesun nepotvrdí; když ho potvrdí, dostane zákazník zprávu. '
         .'Napiš zákazníkovi svými slovy, že nový čas ověříš a původní termín zatím platí. Nový čas mu jako domluvený neříkej.';
 
-    public const string PENDING = 'Přesun tohoto termínu už čeká na potvrzení (appointment_id %s); druhý nezaložíš a nic se nezměnilo, původní termín platí. '
-        .'Když ten přesun čeká na řemeslníka a zákazník chce místo něj jiný čas, odvolej ho přes withdraw_held_time a pak zavolej tenhle nástroj znovu. '
-        .'Když je to čas od řemeslníka, který čeká na zákazníka, přijme ho confirm_offered_time.';
+    public const string CHANGED = 'Návštěva má nový čas a čeká na potvrzení řemeslníka, který dostal novou kartu. Dřívější čas už podržený není. '
+        .'Když řemeslník nový čas potvrdí, dostane zákazník zprávu. Napiš zákazníkovi svými slovy, že nový čas ověříš. Jako domluvený mu ho neříkej.';
 
-    public const string REFUSED = 'Nový čas nejde: %s Nic se nezměnilo a původní termín platí. Nabídni zákazníkovi jiný volný čas z list_free_slots.';
+    public const string PENDING = 'Přesun tohoto termínu už čeká na potvrzení (appointment_id %s) a nic se nezměnilo, původní termín platí. '
+        .'Když je to čas od řemeslníka, který čeká na zákazníka, přijme ho confirm_offered_time; když zákazník chce jiný, předej to řemeslníkovi přes ask_tradesman. '
+        .'Když čeká na řemeslníka, zavolej tenhle nástroj znovu.';
+
+    public const string REFUSED = 'Nový čas nejde: %s Nic se nezměnilo a dosavadní čas zůstává. Nabídni zákazníkovi jiný volný čas z list_free_slots.';
 
     /** Věta řemeslníkovi: kdo (jméno ze záznamů, jinak „Zákazník“) a čas původního termínu jako v ostatních oznámeních. */
     public const string NOTICE = '%s chce přesunout domluvený termín %s. Původní termín platí, dokud přesun nepotvrdíš.';
@@ -105,7 +115,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
     {
         $time = ['type' => 'string', 'description' => 'ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00.'];
         $schema = StrictSchema::object([
-            'starts_at' => ['type' => 'string', 'description' => AgreedTimeOfTurn::STARTS_AT],
+            'starts_at' => ['type' => 'string', 'description' => self::STARTS_AT],
             'job_id' => ['type' => ['string', 'null'], 'description' => AgreedTimeOfTurn::JOB_ID],
             'parts' => ['type' => 'array', 'description' => self::PARTS, 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
         ]);
@@ -135,7 +145,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
 
     public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        return $event === HoldAppointmentTool::REACHED ? HeldReachDetails::of($turn, $results()) : [];
+        return $event === CreateAppointmentTool::REACHED ? HeldReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -144,7 +154,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         if ($done !== null) {
             return $this->moved($call, $run, $done);
         }
-        $appointment = $this->agreed->of($call, $run->turn);
+        $appointment = $this->agreed->of($call, $run->turn, AppointmentState::Agreed, AppointmentState::AwaitingTradesman);
         if (is_string($appointment)) {
             return ToolOutcome::error($appointment);
         }
@@ -152,12 +162,20 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         if ($parts === null) {
             return ToolOutcome::error(self::INVALID_TIME);
         }
+        $appointment = $this->target($run, $appointment);
         $result = $this->actions->run($run->actor(), new RescheduleForCustomer($appointment->id, $parts, $appointment->version), $run->idempotencyKey);
 
         return $result->ok() ? $this->moved($call, $run, $result) : $this->refused($result);
     }
 
-    /** Proč přesun neprošel: čekající přesun téhož termínu, nebo čas, který nejde; původní termín platí. */
+    /** Který termín dostane nový čas: přesun návštěvy `$appointment`, který čeká na řemeslníka, jinak ona sama. */
+    private function target(ToolRun $run, Appointment $appointment): Appointment
+    {
+        return CompanyContext::run($run->turn->companyId, fn (): ?Appointment => Appointment::pendingRescheduleOf($appointment->id)
+            ->where('state', AppointmentState::AwaitingTradesman->value)->first()) ?? $appointment;
+    }
+
+    /** Proč změna neprošla: nabídka řemeslníka k téže návštěvě, nebo čas, který nejde; dosavadní čas zůstává. */
     private function refused(Result $result): ToolOutcome
     {
         $code = $result->outcome === Outcome::Rejected ? $result->rejectionCode('') : '';
@@ -169,31 +187,33 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
     }
 
     /**
-     * Přesun, který prošel (i obnovený): karta žádosti řemeslníkovi nad novým termínem pod klíčem odvozeným z volání, jako
-     * u podržení jediná karta k rozhodnutí o termínu (#1181), věta řemeslníkovi o přesunu a fakta pro model.
+     * Změna, která prošla (i obnovená): karta žádosti řemeslníkovi nad termínem s novým časem pod klíčem odvozeným z volání,
+     * jako u nové návštěvy jediná karta k rozhodnutí o termínu (#1181), a fakta pro model. Větu řemeslníkovi má jen nově založený přesun.
      */
     private function moved(ToolCall $call, ToolRun $run, Result $result): ToolOutcome
     {
         $id = $result->data['appointment_id'] ?? null;
-        $original = $result->data['replaces_appointment_id'] ?? null;
-        if (! is_string($id) || ! is_string($original)) {
-            throw new LogicException('Přesun termínu nevrátil nový ani původní termín.');
+        if (! is_string($id)) {
+            throw new LogicException('Změna času nevrátila termín.');
         }
-        $timezone = CompanyContext::run($run->turn->companyId, fn () => Company::current()->timezone);
+        [$timezone, $original] = CompanyContext::run($run->turn->companyId, fn (): array => [Company::current()->timezone, Appointment::query()->findOrFail($id)->replaces_appointment_id]);
         $facts = json_encode([
             'appointment_id' => $id,
             'replaces_appointment_id' => $original,
             'state' => $result->data['state'] ?? null,
             ...$this->modes->toolTimesOf($run->turn->mode)->sentParts(IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? [], $timezone),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $text = self::MOVED."\n".$facts;
+        $text = ($original === null ? self::CHANGED : self::MOVED)."\n".$facts;
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $id, 'version' => $result->data['version'] ?? null];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
         if (! $asked->isError) {
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
         }
-        $notice = $this->noticeText($run, $original);
-        $this->notice->tell($call, $run, $notice, 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $original));
+        $moved = $result->data['replaces_appointment_id'] ?? null;
+        $notice = is_string($moved) ? $this->noticeText($run, $moved) : (new AppointmentRequested)->noticeText(['replaces_appointment_id' => $original, 'initial' => false], null);
+        if (is_string($moved)) {
+            $this->notice->tell($call, $run, $notice, 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $moved));
+        }
 
         return new ToolOutcome(
             $asked->isError ? "{$text}\n{$asked->text}" : $text,
@@ -201,7 +221,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
             $result->invocationId,
             $asked->proposalId,
             notice: new ToolNotice($notice),
-            reachedTradesman: $asked->isError ? null : HoldAppointmentTool::REACHED,
+            reachedTradesman: $asked->isError ? null : CreateAppointmentTool::REACHED,
         );
     }
 

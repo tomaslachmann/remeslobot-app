@@ -14,7 +14,7 @@ final class WithdrawHeldTimeTexts
 {
     public const string DESCRIPTION = 'Zavolej, když zákazník jasně odvolal svůj termín, který čeká na potvrzení řemeslníka (třeba ho podržel a teď ho nechce). '
         .'Termín uvolníš, karta termínu se řemeslníkovi stáhne a řemeslník dostane zprávu. '
-        .'Když zákazník jen váhá nebo odvolání není jasné, nevolej ho. Domluvený termín tím nezrušíš.';
+        .'Když zákazník jen váhá nebo odvolání není jasné, nevolej ho; jiný čas je change_appointment_time. Domluvený termín tím nezrušíš.';
 
     public const string STARTS_AT = 'Začátek čekajícího termínu, který zákazník odvolal, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00.';
 
@@ -29,7 +29,7 @@ final class WithdrawHeldTimeTexts
         .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že mu termín už nedržíš.';
 
     public const string AGREED = 'Tenhle čas je domluvený termín zákazníka (appointment_id %s), ne čekající žádost. Nic se neuvolnilo: domluvený termín tímhle nezrušíš. '
-        .'Když ho zákazník chce zrušit, zruš ho přes cancel_agreed_time; když ho chce jen přesunout, je to move_agreed_time.';
+        .'Když ho zákazník chce zrušit, zruš ho přes cancel_agreed_time; když ho chce jen přesunout, je to change_appointment_time.';
 
     public const string OFFERED = 'Tenhle čas zákazníkovi nabídl řemeslník (appointment_id %s) a čeká na odpověď zákazníka; tímhle nástrojem ho neodvoláš a nic se neuvolnilo. '
         .'Když ho zákazník nechce, řekni mu, že to předáš, a dej to řemeslníkovi vědět přes ask_tradesman.';

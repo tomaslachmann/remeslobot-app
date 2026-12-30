@@ -20,7 +20,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
- * Nástroj podržení `hold_appointment` po pádu a při souběhu (#345, review #401, B1 a L6). Obnovené
+ * Nástroj podržení `create_appointment` po pádu a při souběhu (#345, review #401, B1 a L6). Obnovené
  * volání (stejný klíč) kontroly před akcemi neopakuje: podržení, které už proběhlo, by narazilo
  * samo na sebe (vlastní domluvený čas) nebo na lhůtu, která se mezitím posunula. Vrátí původní
  * výsledek a doplní, co řemeslníkovi chybí (otázku nebo zprávu). Poptávka, ke které podržení

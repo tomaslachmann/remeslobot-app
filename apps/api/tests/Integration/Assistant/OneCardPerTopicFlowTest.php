@@ -29,7 +29,7 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | `hold_appointment` a pak `ask_tradesman` s `work_date` v jednom tahu | jedna karta termínu, otázka nevznikne |
+ * | `create_appointment` a pak `ask_tradesman` s `work_date` v jednom tahu | jedna karta termínu, otázka nevznikne |
  * | totéž se srážkou (kartu dá až návrh řešení z myšlení, #352) | otázka nevznikne |
  * | `confirm_offered_time` bez nabídnutého času, pak podržení a otázka na termín | jedna karta termínu |
  * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |

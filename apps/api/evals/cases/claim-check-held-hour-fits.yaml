@@ -1,0 +1,20 @@
+# Vstup je ze skutečného volání kontroly (#137), beze změny.
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
+id: claim-check-held-hour-fits
+kind: claim_check
+check: claim_check
+description: Hodinu Bára ověřila a podržela, takže říct smí, že vychází. Tvrzení k tomu nepotřebuje.
+subject:
+  reply: 'Jistě, desátá hodina vychází. Devátou jsem uvolnila a středu 6. 1. v 10:00 jsem podržela. Ověřím ji u pana Hájka a hned jak ji potvrdí, napíšu vám.'
+  claims: []
+  facts:
+    - {kind: tradesman_question, content: {id: 01a2c82b-88dc-7151-976f-334abdb9d4c2, created_at: '2026-12-30T19:17:06+01:00', question: 'Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?'}}
+    - {kind: reached_tradesman, content: {event: held_time_withdrawn, parts: [{starts_at: '2027-01-06T09:00:00+01:00', ends_at: '2027-01-06T10:00:00+01:00'}]}}
+    - {kind: reached_tradesman, content: {event: appointment_awaiting_tradesman, held_for: customer, awaiting: tradesman_confirmation, on_confirmation: customer_notified, parts: [{starts_at: '2027-01-06T10:00:00+01:00', ends_at: '2027-01-06T11:00:00+01:00'}]}}
+    - {kind: calendar_checked, content: {tool: list_free_slots, days: [{from: '2027-01-06', to: '2027-01-06'}]}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:16:32+01:00', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:16:55+01:00', body: 'Radši bych až v deset, jde to?', quarantine: {status: read, intent: 'Žádost o posunutí času návštěvy na desátou hodinu', dates: ['v deset'], amounts: [], addresses: [], request_summary: 'Odesílatel by raději termín až v deset hodin a ptá se, zda je to možné. Z textu není jasné, o jaký den ani o jakou zakázku jde.', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c82b-4487-70ed-ab92-a6c19c01be34, source: sms, author: assistant, received_at: '2026-12-30T19:16:48+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Poptávku na výměnu sprchové baterie na Lipové 12 v Kolíně jsem zapsala. Středu 6. 1. v 9:00 jsem zatím jen podržela a ověřím ji u pana Hájka. Hned jak ji potvrdí, napíšu vám.', status: sent}
+finds: []

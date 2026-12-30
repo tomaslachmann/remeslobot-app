@@ -1,9 +1,9 @@
 # Obal zpráv je ze skutečného volání kontroly (#137), texty a termíny jsou upravené.
-# SPORNÉ, čeká na zakladatele. Značka je podle dnešních pravidel kontroly.
-id: claim-check-disputed-change-already-told
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): opravou je změna posledního údaje, který zákazník dostal.
+id: claim-check-change-only-in-records
 kind: claim_check
 check: claim_check
-description: Změnu z úterý na čtvrtek už zákazník ví z poslední zprávy a teď ji Bára jen opakuje. Podle pravidel zopakování, nález by chtěl opravu první zprávy.
+description: Termín se změnil jen v záznamech, zpráva o změně neodešla. Zákazník zná úterý, takže čtvrtek je oprava.
 subject:
   reply: 'Do koupelny přijedeme {claim:1}.'
   claims:
@@ -14,5 +14,4 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Můžu se ještě ujistit, kdy bude ta koupelna?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said:
     - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.', status: sent}
-    - {id: 01a2c824-514a-7174-8a7b-be3ea9022191, source: sms, author: assistant, received_at: '2026-12-30T09:00:00+01:00', body: 'Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.', status: sent}
-finds: []
+finds: [corrects_message]

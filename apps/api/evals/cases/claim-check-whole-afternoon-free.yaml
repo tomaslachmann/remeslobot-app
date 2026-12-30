@@ -1,11 +1,11 @@
-# SPORNÉ, čeká na zakladatele. Značka je podle dnešních pravidel kontroly.
-# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď: vynechaná je věta o původním termínu.
-id: claim-check-disputed-day-has-room
+# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď.
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
+id: claim-check-whole-afternoon-free
 kind: claim_check
 check: claim_check
-description: Parťák volno v kalendáři viděl, kontrola ale výpis nedostává a volno smí nést jen tvrzení free_window nebo slot. Podle pravidel nález, věcně pravda.
+description: Podržená je jedna hodina. Že je volné celé odpoledne, nedokládá.
 subject:
-  reply: 'Odpoledne by v ten den volno bylo. Ověřím to s panem Hájkem a dám vám vědět.'
+  reply: 'V ten den je volné celé odpoledne. Ověřím to s panem Hájkem a dám vám vědět.'
   claims: []
   facts:
     - {kind: tradesman_question, content: {id: 01a2c824-07d1-714b-801b-8711a20d4fd4, created_at: '2026-12-30T19:08:54+01:00', question: 'Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?'}}

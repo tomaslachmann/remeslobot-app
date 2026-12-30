@@ -37,6 +37,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Prepared\PreparedMessage;
@@ -93,6 +94,8 @@ use App\Support\Tenancy\CompanyContext;
  * nezahajuj“ podle něj zatím nerozhoduje: vlastní text drží jakýkoli zákaz (#260, {@see CustomerStop::agreement()}).
  *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
+ *
+ * @phpstan-import-type Target from CustomerWriting
  */
 final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage, OwnWording
 {
@@ -233,7 +236,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * jde vždy kartou, kterou smí vyřídit dohoda o dokumentech, ledaže souhlas potřebuje už zpráva sama. Zprávu proti vlastní
      * dohodě řemeslníka (`ban`) nese karta, jen když ji sám chtěl; z vlastní iniciativy Báry ji dohoda drží (scénář 24, #2537).
      *
-     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment, resend_of?: string, ban?: ?LiftableBan}  $message
+     * @param  array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment, resend_of?: string, ban?: ?LiftableBan}  $message
      * @param  array<string, bool>  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
      */
     private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, array $answers): ToolOutcome
@@ -259,7 +262,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 ),
             );
         }
-        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id'], $ban);
+        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['claims'], $message['topic'], $writing, $message['found'] ?? null, $paper, $message['target']['job_id'], $ban, CompanyContext::run($run->turn->companyId, fn (): string => app(OwnTextCardNote::class)->of($run, $message['target'], $message['topic'], $ban !== null)));
         // O kartě s dokumentem smí rozhodnout dohoda o dokumentech, jen když souhlas nepotřebuje už zpráva sama a PDF je hotové.
         $decided = $card->proposalId !== null && ! $approval && $paper->ready()
             ? app(CardByAgreement::class)->decided($run, $card->proposalId, $card->actionInvocationId) : null;
@@ -298,7 +301,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($paper instanceof ToolOutcome) {
                 return $paper->failedAs(AttemptFailure::Refusal);
             }
-            $target['job_id'] ??= $paper?->jobId();
+            // Dokument svou zakázku zná ze záznamu.
+            $target = $paper?->jobId() === null ? $target : [...$target, 'job_id' => $paper->jobId(), 'job_proposed' => false];
             $via = $paper === null ? ChannelWish::of($call) : $paper->channel;
             $channel = $via ?? $thread->channel($target['room_id'], $target['person_id']);
             // Zpráva s dokumentem se proti dohodě nepouští: o dokumentu rozhoduje jiná dohoda.

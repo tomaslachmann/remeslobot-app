@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
@@ -411,10 +412,10 @@ it('zpráva s nálezem kontroly proti vlastnímu zákazu: karta řekne nález i 
 });
 
 // Scénář 14: zákaz platí jen pro jednu zakázku a zpráva neříká, které se týká; dohoda o celé zákaznici nemluví.
-it('zákaz jen na zakázce zákaznice zprávu bez zakázky drží dál bez karty', function () {
-    ($this->ban)('job', Jobs::create($this->scene->company, $this->novakova['person']));
+it('zákaz jen na zakázce zákaznice zprávu bez zakázky drží dál bez karty a Bára se má zeptat, které se týká', function () {
+    ($this->ban)('job', $job = Jobs::create($this->scene->company, $this->novakova['person'], 'Koupelna'));
 
-    expect(instructedAsk($this->scene))->toBe([TradesmanWriting::NEVER, true])
+    expect(instructedAsk($this->scene))->toBe([sprintf(CustomerBans::WHICH_JOB, INSTRUCTED_BAN, "„Koupelna“ (job_id: {$job})"), true])
         ->and(instructedCards($this->scene))->toBe([]);
 });
 

@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
@@ -77,13 +78,24 @@ final readonly class WatcherWriting implements CustomerWriting
         return $this->guards->already($run->turn);
     }
 
-    /** Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu. */
+    /** Argumenty cíle (`room_id`, `person_id`, `name`) Hlídač nebere: cíl je subjekt tahu; zakázku z odpovědi řemeslníka ano ({@see MessageJob}). */
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
         $focus = $this->drafts->reachableFocus($run);
         $room = $focus['room_id'] ?? null;
 
-        return $room === null ? ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER) : ['room_id' => $room, 'person_id' => $focus['person_id'] ?? null, 'job_id' => $focus['job_id'] ?? null];
+        if ($room === null) {
+            return ToolOutcome::error(WriteCustomerTool::NO_CUSTOMER);
+        }
+        $person = $focus['person_id'] ?? null;
+        $job = app(MessageJob::class)->of($call, $person);
+        if ($job instanceof ToolOutcome) {
+            return $job;
+        }
+        // Zakázka, nad kterou Bára myslí, neříká, o které zpráva je: i tu jen navrhuje.
+        $job ??= $focus['job_id'] ?? null;
+
+        return ['room_id' => $room, 'person_id' => $person, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string
@@ -115,7 +127,7 @@ final readonly class WatcherWriting implements CustomerWriting
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
-        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic, $target['job_id']) !== null;
+        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic, $target['job_id'], $target['job_proposed']) !== null;
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */

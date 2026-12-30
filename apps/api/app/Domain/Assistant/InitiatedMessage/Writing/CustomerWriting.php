@@ -17,7 +17,7 @@ use App\Support\Registry\Named;
  * nevětví: komu zpráva jde, s jakým původem, co ji zastaví, kolik zpráv tah unese, jestli jím tah končí, co pak
  * řemeslník dostane i věty pro model k režimu říká modul. Text, kontrola tvrzení a doručení jsou pro všechny režimy stejné.
  *
- * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string}
+ * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string, job_proposed: bool}
  */
 interface CustomerWriting extends Named
 {

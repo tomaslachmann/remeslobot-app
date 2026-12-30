@@ -117,7 +117,8 @@ final readonly class RuleTargets
      * Cíle úkonu s deklarovanými entitami `$declared`, pro které se rozhoduje. Úkon bez entity se týká jen firmy.
      *
      * - Entita, která patří do rozsahů jiné entity úkonu (zákazník a jeho zakázka), vlastní cíl nemá: o ní rozhoduje cíl
-     *   té užší, kde je konkrétnější dohoda vidět.
+     *   té užší, kde je konkrétnější dohoda vidět. Entita, u které se neví, čeho užšího se úkon týká, ho má i vedle té užší:
+     *   ta je jen navržená, takže smí zpřísnit, ale dohody člověka nepřebije.
      * - Cíl, u kterého se neví, čeho užšího uvnitř se úkon týká ({@see Certainty::Within}), přidá možné cíle: rozsahy,
      *   na kterých platí některá z dohod `$scopesWithAgreement` a které se ho podle svého modulu mohou týkat
      *   ({@see MayBeConcerned}). Dotazů je tolik, kolik je deklarovaných entit a typů, ne kolik je možných cílů.
@@ -129,7 +130,7 @@ final readonly class RuleTargets
     public function ofAct(array $declared, array $scopesWithAgreement): array
     {
         $resolved = $this->resolve($declared);
-        $targets = array_values(array_filter($resolved, fn (RuleTarget $target): bool => ! array_any(
+        $targets = array_values(array_filter($resolved, fn (RuleTarget $target): bool => $target->target->certainty === Certainty::Within || ! array_any(
             $resolved,
             fn (RuleTarget $other): bool => $other !== $target && ! $other->target->entity->is($target->target->entity) && $other->covers($target->target->entity->type, $target->target->entity->id),
         )));

@@ -6,6 +6,7 @@ use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
+use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -36,6 +37,12 @@ final readonly class CustomerBans
     public const string REFUSED = 'Zákazník sám požádal, abys mu nepsala, a změnit to může jen on, řemeslník ne. Nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
+
+    /**
+     * Zákaz jen na zakázce, která se zprávy týkat může (scénář 14, #2537): `%1$s` je věta dohody, `%2$s` otevřené zakázky
+     * ({@see MessageJob::choices()}).
+     */
+    public const string WHICH_JOB = 'Nic neodešlo: u jedné ze zakázek tohohle zákazníka platí dohoda „%1$s“, podle které o ní sama nepíšeš, a z volání se nepozná, které zakázky se zpráva týká. Zeptej se řemeslníka, které zakázky se týká (%2$s), a pak ji pošli znovu s job_id té zakázky; řemeslník ji pak uvidí se zněním a potvrdí.';
 
     public const string ASKS = 'U téhle zprávy chce být řemeslník podle dohody napřed dotázán, nic neodešlo. Řekni mu to a zeptej se, jestli ji máš poslat.';
 
@@ -111,6 +118,9 @@ final readonly class CustomerBans
     /** Text pro model k zákazu `$stop` u vlastního textu příjemci `$recipient`. */
     private static function textBan(CustomerStop $stop, ?string $recipient): string
     {
+        if ($stop->possible) {
+            return sprintf(self::WHICH_JOB, $stop->sentence, app(MessageJob::class)->choices($recipient));
+        }
         $owner = $stop->personId === null || $recipient === null || $stop->personId === $recipient ? null : Person::query()->with('identifiers')->find($stop->personId);
         if ($owner === null) {
             return self::ban($stop)['text'];

@@ -185,7 +185,7 @@ it('celá cesta: karta řekne střet, „u tohoto zákazníka se příště nept
     crossedWrite($this, $this->job, 'Dobrý den, první zpráva.');
     $cards = crossedCards($this);
     expect($cards)->toHaveCount(1)
-        ->and($cards[0]['payload']['text'])->toBe('Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?')
+        ->and($cards[0]['payload']['text'])->toBe('Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Zakázka: Podlaha v obýváku.')
         ->and($cards[0]['asks_because'])->toBe(CROSSED_BECAUSE)
         ->and(crossedOffered($cards[0]))->toBe([CROSSED_CUSTOMER])
         ->and(crossedSent($this, $this->room))->toBe([]);

@@ -71,7 +71,8 @@ use Tests\Support\Rules;
  * | karta z myšlení nad zakázkou schválená na ráno, v noci zákaz na té zakázce | ráno se stáhne `agreement_forbids` |
  * | karta z myšlení nad zakázkou, zákaz na té zakázce ještě před schválením | schválení nic nezařadí |
  * | čekající karta z myšlení nad zakázkou, zákaz na té zakázce | karta už neukáže, kudy zpráva půjde |
- * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona i vlastní text z myšlení nad ní | odejde i při převzetí, i schválená z karty |
+ * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona z myšlení nad ní | odejde i při převzetí, i schválená z karty |
+ * | totéž, vlastní text | karta: zakázku Bára jen navrhuje; po schválení odejde (`WatcherOwnTextJobScopeTest`) |
  * | totéž, ale vlastní text bez záznamu z myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
  * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
  * | karta s vlastním textem z myšlení nad místností | po schválení odejde bez zakázky |
@@ -263,7 +264,9 @@ it('zákaz na člověku a povolení na zakázce: zpráva z myšlení nad ní ode
     Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => false]);
 
     jobScopeThought($scene, $tool, $appointment);
-    if ($card) {
+    // Zakázku vlastního textu Bára jen navrhuje: povolení na ní ho nepustí, dokud ji řemeslník nepotvrdí (#2537).
+    if ($card || $tool === WriteCustomerTool::NAME) {
+        expect(jobScopeMessages($scene))->toBe([]);
         jobScopeApprove($scene);
     }
     Outbound::dispatch('2026-11-09 10:10');
@@ -436,6 +439,7 @@ it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zpr
         Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
         Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => false]);
     });
+    jobScopeApprove($scene);
     expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe([$job]);
     if ($moved) {
         jobScopeMoveJob($scene, $job);

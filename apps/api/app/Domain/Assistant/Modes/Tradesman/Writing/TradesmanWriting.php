@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
@@ -128,6 +129,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ...CustomerRecipient::fields(),
             self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
             PaperAttachment::FIELD => ['type' => 'string', 'description' => PaperAttachment::DESCRIPTION],
+            MessageJob::FIELD => ['type' => 'string', 'description' => MessageJob::DESCRIPTION],
             MessageTimes::FIELD => MessageTimes::schema(),
         ];
     }
@@ -165,11 +167,15 @@ final readonly class TradesmanWriting implements CustomerWriting
                 ? ToolOutcome::error(self::ROOM_NOBODY)
                 : PersonTargets::unresolved(WriteCustomerTool::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
+        $job = app(MessageJob::class)->of($call, $person->id);
+        if ($job instanceof ToolOutcome) {
+            return $job;
+        }
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null
             ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person]))
-            : ['room_id' => app(ContactThread::class)->roomFor($person->id) ?? $room, 'person_id' => $person->id, 'job_id' => null];
+            : ['room_id' => app(ContactThread::class)->roomFor($person->id) ?? $room, 'person_id' => $person->id, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string
@@ -224,7 +230,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || $this->stops->withdrawnUnseen($run, $room, $target['person_id'])
-            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic, $target['job_id']) !== null;
+            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic, $target['job_id'], $target['job_proposed']) !== null;
     }
 
     /**

@@ -35,7 +35,7 @@ use Tests\Support\Rules;
  * | 13: bez zákazu | odejde hned; oznámení ano, protože přísnější z křížících se dohod je Novákova „dej vědět“ | `allow`, `alert` (DRŽÍ) | 2 (#2537) |
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
  * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
- * | 23: zákaz na zakázce, povolení na člověku | o té zakázce nic neodejde, o jiné ano | `deny` / `allow` (DRŽÍ) | 2 (#2537) |
+ * | 23: zákaz na zakázce, povolení na člověku | o té zakázce nic neodejde, o jiné ano | `deny` / vlastní text karta, která řekne obě zakázky (zakázku Bára jen navrhuje); zpráva o záznamu `allow` | 2 (#2537) |
  * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
  */
 
@@ -96,7 +96,7 @@ it('střet zákazu firmy na vlastní zprávy s Novákovým „ve všem jednej sa
     $asked = [crossingSent($this->company, $this->room), QuoteFollowUps::cards($this->company)];
     QuoteFollowUps::approve($this->company);
 
-    expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]])
+    expect($asked)->toBe([[], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Ptám se, protože jsme si řekli: „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Zakázka: Podlaha v obýváku.']]])
         ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT]);
 })->group('agreements-kept');
 
@@ -112,7 +112,7 @@ it('střet zákazu na zakázce s Novákovým „nabídky připomínej sama“ u 
         ->and(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1);
 })->group('agreements-kept');
 
-it('scénář 23: zákaz na zakázce a povolení na člověku: o té zakázce nic neodejde, o jiné jeho zakázce ano', function () {
+it('scénář 23: zákaz na zakázce a povolení na člověku: o té zakázce nic neodejde, zprávu o jiné, kterou Bára jen navrhla, potvrdí řemeslník', function () {
     $other = Jobs::create($this->company, $this->novak, 'Schody');
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
     Rules::id(Rules::agree($this->company, 'never_initiate', 'job', $this->job, Rules::COMPOSED, ['forbids' => true]));
@@ -120,10 +120,16 @@ it('scénář 23: zákaz na zakázce a povolení na člověku: o té zakázce ni
     crossingOwnText($this->company, $this->job, stopped: true);
     $aboutBanned = crossingSent($this->company, $this->room);
     crossingOwnText($this->company, $other);
+    $asked = array_values(array_filter(QuoteFollowUps::cards($this->company), fn (array $card): bool => $card[0] === 'approval'));
 
     expect($aboutBanned)->toBe([])
-        ->and(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT])
-        ->and(array_filter(QuoteFollowUps::cards($this->company), fn (array $card): bool => $card[0] === 'approval'))->toBe([]);
+        ->and(crossingSent($this->company, $this->room))->toBe([])
+        ->and($asked)->toHaveCount(1)
+        ->and($asked[0][1])->toEndWith(' jsme si řekli: „Sama nezahajuj zprávy.“ Píšu o zakázce Schody.');
+
+    QuoteFollowUps::approve($this->company);
+
+    expect(crossingSent($this->company, $this->room))->toBe([CROSSING_TEXT]);
 })->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): o oznámení dnes rozhoduje přísnější z křížících se úrovní, po převodu `notify`; výsledky stejné.
@@ -140,7 +146,7 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
 })->with([
     'Novákovi nabídky „sama“ a „dávej vědět“' => ['alert', [CROSSING_TEXT], [['notice', sprintf(TemplateNotice::SENT[0], CROSSING_TEXT)]]],
     'Novákovi nabídky „sama“ a „nedávej vědět“' => ['log', [CROSSING_TEXT], []],
-    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]],
+    'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat? Ptám se, protože jsme si řekli: „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Zakázka: Podlaha v obýváku.']]],
 ])->group('agreements-kept');
 
 // DRŽÍ i po etapě 2 (#2537): zákaz drží i výslovně povolenou užší oblast. Že to řemeslníkovi nikdo neřekne, je chyba #2548.

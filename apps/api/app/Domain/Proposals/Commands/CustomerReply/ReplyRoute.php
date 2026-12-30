@@ -91,7 +91,7 @@ final readonly class ReplyRoute
     /**
      * Úkon zprávy z karty, jak ho zařadí fronta, se souhlasem `$consent`; `null` u zprávy, o které dohody nerozhodují, a
      * u karty bez platného původu. `$topic` je téma, které na kartě označila Bára; schválená zpráva ho nenese, její další
-     * zpráva ano.
+     * zpráva ano. Se souhlasem je potvrzená i zakázka, kterou karta řekla; další zprávu by Bára zas jen navrhla.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
@@ -102,7 +102,7 @@ final readonly class ReplyRoute
         $jobId = $this->jobId($input, $proposal->turn_id);
         $held = $content->heldAsAssistant();
 
-        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent);
+        return $origin === null ? null : app(MessageActs::class)->queued($roomId, $this->messageOrigins->of($origin), $held, CustomerStop::released($held, $content->allowedWhenSilent()), $references['template'] ?? null, $references['topic'] ?? $topic, self::replyTo($input), $jobId === null ? null : Job::ref($jobId), $consent, confirmed: $consent !== null);
     }
 
     /**

@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -132,7 +133,7 @@ final readonly class UndeliveredResend
             $topic = $message->topic ?? $topic;
             $unreachable = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL);
             // Znovu poslaná zpráva mluví o téže zakázce jako původní, i z myšlení nad jinou; to drží i dohody zakázky tahu (#137).
-            $about = [...$target, 'job_id' => $message->job_id ?? $target['job_id']];
+            $about = $message->job_id === null ? $target : [...$target, 'job_id' => $message->job_id, 'job_proposed' => ! MessageActs::confirmed($message)];
             $waiting = app(WaitingOwnText::class);
             $stop = $unreachable !== null ? $refusal($unreachable) : $waiting->refusal($writing, $call, $run, $about, $topic)
                 ?? ($target['job_id'] === null ? null : $waiting->refusal($writing, $call, $run, $target, $topic));

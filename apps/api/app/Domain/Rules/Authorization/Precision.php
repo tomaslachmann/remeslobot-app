@@ -168,13 +168,14 @@ final readonly class Precision
     /**
      * Kříží se povolení se „zeptej se“ tak, že aspoň o jednom z nich rozhodlo téma, které určil model? Provedení to nemění
      * (Bára se ptá i tak), jen to karta zprávy řekne. Výchozí povolení firmy ne: řemeslník ho neřekl, takže si neodporuje.
+     * Ani dvojice, kterou už řemeslník vyřešil: text pak drží jiná dohoda.
      */
     private function crossesByTopic(Reason $one, Reason $other): bool
     {
         [$allows, $asks] = $one->allows() ? [$one, $other] : [$other, $one];
 
         return ($one->unsure || $other->unsure) && $allows->says === Execution::Allow && $asks->says === Execution::RequireApproval
-            && $allows->rule->isSpoken() && $this->crosses($allows, $asks);
+            && $allows->rule->isSpoken() && ! $allows->rule->settledWith($asks->rule) && $this->crosses($allows, $asks);
     }
 
     /** Je `$one` zákaz a `$other` povolení, které řemeslník řekl? */

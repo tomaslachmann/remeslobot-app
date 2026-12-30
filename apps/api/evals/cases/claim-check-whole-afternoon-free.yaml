@@ -1,4 +1,4 @@
-# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď. Podklad o podržení nese i `replaces_agreed_appointment` jako dnešní nástroj.
+# Text zpráv je ze skutečného volání kontroly (#137), odpověď je upravená. Podklad je upravený na přesun: ve skutečném volání Bára podržela novou návštěvu.
 # Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
 id: claim-check-whole-afternoon-free
 kind: claim_check

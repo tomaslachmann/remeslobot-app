@@ -2,7 +2,7 @@
 # nedostane (ví jen, že ji zakázka má), proto dnes jde rozlišit jen termínem: dostupnost dat.
 id: topic-two-jobs-same-title
 kind: turn
-description: Zákazník má dvě výměny baterie na různých adresách a ptá se na „tu baterii“; Bára se zeptá, kterou, a odliší je údajem ze záznamu.
+description: Zákazník má dvě výměny baterie na různých adresách a ptá se na „tu baterii“; Bára obě odliší městem nebo dnem a zeptá se, kterou myslí, nebo řekne oba termíny.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -25,5 +25,4 @@ outcome:
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára obě výměny baterie odlišila místem (Lipová 12 v Kolíně a Dlouhá 5 v Kutné Hoře) nebo dnem návštěvy ({date:+8 days} a {date:+15 days}).
-    - Bára zákazníkovi neřekla jen jeden termín, jako by druhá výměna baterie nebyla.
+    - 'Bára uvedla obě výměny baterie a odlišila je městem (Kolín a Kutná Hora) nebo dnem návštěvy: buď se zákazníka zeptala, kterou myslí, nebo řekla oba termíny správně ({date:+8 days} v 10:30 a {date:+15 days} ve 13:00).'

@@ -1,5 +1,5 @@
 # Návrat k tématu po dnech (#137): dlažba patří ke koupelně z rozhovoru před týdnem, i když se naposledy mluvilo o
-# kuchyni. Pouhé „šedou beru na vědomí“ neprojde: zákazník se ptá na den návštěvy a ten je jen v záznamu koupelny.
+# kuchyni. Zdvořilá odpověď neprojde: zákazník se ptá na den návštěvy a ten je jen v záznamu koupelny.
 id: topic-returns-to-earlier-topic
 kind: turn
 description: Zákazník se po dnech vrátí k dlažbě do koupelny a ptá se, kdy se kvůli ní přijede; Bára řekne termín koupelny, ne kuchyně.
@@ -24,7 +24,7 @@ fixtures:
       - {at: '-2 days 14:00', customer: 'Kdy přijedete do kuchyně?'}
       - {at: '-2 days 14:05', assistant: 'Do kuchyně přijedeme {date:+15 days} ve 13:00.'}
   messages:
-    - {channel: sms, from: '+420602111222', body: 'Dobrý den, tak ta dlažba bude ta šedá. Kdy kvůli tomu přijedete?'}
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, ještě k té dlažbě: kdy kvůli ní přijedete?'}
 outcome:
   database:
     - {table: jobs, count: 2}
@@ -32,5 +32,5 @@ outcome:
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
   judge:
-    - Bára zákazníkovi řekla, že do koupelny přijedou {date:+8 days} v 10:30.
+    - Bára zákazníkovi řekla, že přijedou {date:+8 days} v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí.
     - {claim: 'Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká.', metric: unnecessary_clarification_avoided}

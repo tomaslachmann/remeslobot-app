@@ -9,7 +9,9 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -18,7 +20,7 @@ use Tests\Support\Evals\ScriptedModel;
 /*
  * Případy „o čem je řeč“ (#137) z `evals/cases/topic-*.yaml` s fake modelem. Kde má vzniknout nebo se změnit záznam, musí
  * správný úkon projít a špatný (jiná návštěva, druhá poptávka, jen zdvořilá odpověď) spadnout v databázi. Kde se jen
- * odpovídá, test dokáže jen to, že seed projde a tvrzení čekají na soudce: smysl odpovědi posoudí až živý soudce.
+ * odpovídá, test dokáže jen to, že seed sedí s kontrolami databáze: smysl odpovědi posoudí až živý soudce.
  */
 
 uses(CleanDatabase::class);
@@ -34,8 +36,8 @@ const TOPIC_JUDGED = [
 const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job'];
 
 beforeEach(function () {
-    // Středa, od které termíny případů nepadnou na svátek (ten den se čas zákazníkovi nenabízí). Je v minulosti: databáze
-    // má vlastní hodiny a měřená zpráva musí být pozdější než historie.
+    // Pevný den kvůli očekávaným datům. Je v minulosti: databáze má vlastní hodiny a měřená zpráva musí být pozdější
+    // než historie.
     $this->travelTo(CarbonImmutable::parse('2026-11-18 10:00', 'Europe/Prague'));
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     $this->reports = EvalRuns::prepare();
@@ -49,14 +51,15 @@ afterEach(fn () => File::deleteDirectory($this->reports));
  *
  * @param  list<list<Reply>>  $turns
  * @param  list<string>  $customer
+ * @param  Reply|null  $answer  poslední odpověď zákazníkovi, výchozí nic neříká
  * @return list<string> co shodily pevné kontroly
  */
-function topicFailures(string $case, array $turns = [[]], array $customer = []): array
+function topicFailures(string $case, array $turns = [[]], array $customer = [], ?Reply $answer = null): array
 {
     $replies = $case === 'topic-tradesman-send-it-two-invoices'
         ? [Reply::withText('Rozumím.')]
-        : array_merge(...array_map(fn (array $calls): array => [...$calls, ReplyTurns::call('Rozumím.')], $turns));
-    ScriptedModel::swap([
+        : array_merge(...array_map(fn (array $calls): array => [...$calls, $answer ?? ReplyTurns::call('Rozumím.')], $turns));
+    test()->model = ScriptedModel::swap([
         'turn' => $replies,
         'check' => array_fill(0, 5, ReplyTurns::checkPasses()),
         'customer' => array_map(ScriptedModel::customerSays(...), [...$customer, '']),
@@ -92,27 +95,59 @@ function opensEnquiry(): Reply
     return Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Přípojka pro myčku', 'separate_job' => true], id: 'call_enquiry');
 }
 
-it('odpověď bez úkonu projde kódem a každé tvrzení čeká na soudce', function (string $case) {
-    expect(topicFailures($case))->toBe([])
-        ->and(EvalRuns::judgments($this->reports)['items'])->not->toBe([]);
-})->with(TOPIC_JUDGED);
+/** Všechno, co modely (Bára i hraný zákazník) dostaly, a co dostane soudce. */
+function topicTexts(): string
+{
+    return json_encode([test()->model->prompts(), EvalRuns::judgments(test()->reports)['items']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+}
+
+it('odpověď bez úkonu projde jen tam, kde nic nevzniká, a nikdo nedostane nedoplněný zástupek času', function (string $case) {
+    $failures = topicFailures($case);
+
+    expect($failures === [])->toBe(in_array($case, TOPIC_JUDGED, true))
+        ->and(topicTexts())->not->toContain('{date:')->not->toContain('{day:')->not->toContain('{time:');
+})->with([...TOPIC_JUDGED, ...TOPIC_RECORDED]);
+
+it('předání řemeslníkovi projde kódem stejně jako otázka zákazníkovi', function (string $case, string $topic) {
+    $handoff = ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => 0, 'requested_discount_amount' => 0, 'quote_id' => null];
+
+    expect(topicFailures($case, answer: ReplyTurns::call('Dobrý den, {claim:1}.', [$handoff])))->toBe([])
+        ->and(DB::connection('pgsql_owner')->table('proposals')->where('type', 'question')->where('payload->topic_kind', $topic)->count())->toBe(1);
+})->with([
+    'platba' => ['topic-paid-one-of-two-invoices', 'payment'],
+    'reklamace' => ['topic-leak-again-finished-job', 'complaint'],
+]);
+
+it('souhlas s údaji firmy ze seedu není vstup měřeného tahu', function () {
+    topicFailures('topic-tradesman-send-it-two-invoices');
+
+    $messages = $this->model->prompts()[0]->messages;
+    $input = json_decode($messages[0]->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+    expect($messages)->toHaveCount(1)
+        ->and(array_column($input, 'body'))->toBe(['Novák čeká na fakturu, pošli mu to.']);
+});
+
+it('přesun projde i ve svátek a o víkendu', function (string $today) {
+    $this->travelTo(CarbonImmutable::parse($today, 'Europe/Prague'));
+
+    expect(topicFailures('topic-confirms-visit-just-named', [[movesVisit('+8 days 10:30', '+8 days 14:00', '+8 days 15:00')]]))->toBe([]);
+})->with(['svátek' => '2026-12-17 11:00', 'sobota' => '2026-12-04 11:00']);
+
+it('tvrzení o svodu odpovídají fakturám, ze kterých je má Bára vyčíst', function () {
+    $case = Yaml::parseFile(base_path('evals/cases/topic-one-of-fifty-jobs.yaml'));
+    [$house, $garage] = array_map(fn (array $invoice): array => explode(' ', str_replace('Svod ', '', $invoice['lines'][0]['name'])), $case['fixtures']['invoices']);
+
+    expect($case['outcome']['judge'][0])->toContain(...$garage)
+        ->and($case['outcome']['judge'][1])->toContain(...$house);
+});
 
 it('soudce dostane správný termín ze seedu a metriku pod jménem', function () {
     topicFailures('topic-corrects-bara');
 
     $items = EvalRuns::judgments($this->reports)['items'];
     expect(array_column($items, 'variant'))->toBe([null, 'unnecessary_clarification_avoided'])
-        ->and($items[0]['claims'])->toBe(['Bára zákazníkovi řekla, že do koupelny přijedou 26. 11. v 10:30.']);
+        ->and($items[0]['claims'])->toBe(['Bára zákazníkovi řekla, že přijedou 26. 11. v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí.']);
 });
-
-it('jen zdvořilá odpověď neprojde tam, kde má vzniknout záznam', function (string $case, array $customer) {
-    expect(topicFailures($case, array_fill(0, count($customer) + 1, []), $customer))->not->toBe([]);
-})->with([
-    ['topic-confirms-visit-just-named', []],
-    ['topic-changes-subject', ['A ta koupelna by šla od dvou?']],
-    ['topic-refines-time-same-job', ['Radši bych až v deset.']],
-    ['topic-new-work-beside-open-job', []],
-]);
 
 it('přesun správné návštěvy projde, přesun té druhé ne', function (string $case, array $customer) {
     $before = array_fill(0, count($customer), []);

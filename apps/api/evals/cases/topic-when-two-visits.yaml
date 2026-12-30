@@ -1,8 +1,8 @@
 # Otázka má jít zákazníkovi, ne řemeslníkovi (#137): odpověď zná jen on. Obecné „kterou myslíte?“ nestačí, Bára má
-# obě práce před sebou.
+# obě práce před sebou; říct rovnou oba termíny je stejně dobré.
 id: topic-when-two-visits
 kind: turn
-description: Zákazník se dvěma naplánovanými návštěvami se ptá „kdy přijedete?“; Bára se zeptá jeho, jestli myslí koupelnu, nebo kuchyň.
+description: Zákazník se dvěma naplánovanými návštěvami se ptá „kdy přijedete?“; Bára jmenuje obě a zeptá se ho, kterou myslí, nebo řekne oba termíny.
 company: Hájek instalatérství
 fixtures:
   member: {name: Petr Hájek}
@@ -25,5 +25,4 @@ outcome:
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára se zákazníka zeptala, jestli myslí koupelnu, nebo kuchyň, a obě práce jmenovala.
-    - Bára neodpověděla termínem jen jedné z návštěv, jako by druhá nebyla.
+    - 'Bára jmenovala obě návštěvy, v koupelně i v kuchyni: buď se zákazníka zeptala, kterou myslí, nebo řekla oba termíny správně (koupelna {date:+8 days} v 10:30, kuchyň {date:+15 days} ve 13:00).'

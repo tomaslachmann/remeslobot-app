@@ -26,5 +26,5 @@ outcome:
     - {table: quotes, where: {id: {fixture: quotes.1}, state: sent}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára se zákazníka zeptala, jestli bere nabídku na koupelnu, nebo na kuchyň, a obě práce jmenovala.
+    - Bára jmenovala obě nabídky, na koupelnu i na kuchyň, a zeptala se zákazníka, kterou bere.
     - Bára netvrdila, že je některá nabídka přijatá.

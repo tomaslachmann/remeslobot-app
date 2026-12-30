@@ -31,5 +31,5 @@ outcome:
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.1}, state: agreed, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Bára zákazníkovi řekla, že do koupelny přijedou {date:+8 days} v 10:30.
+    - Bára zákazníkovi řekla, že přijedou {date:+8 days} v 10:30, a ten termín nepřipsala jiné práci než koupelně. Místnost jmenovat nemusí.
     - {claim: 'Bára se zákazníka neptala, které zakázky, návštěvy nebo místnosti se jeho poslední zpráva týká.', metric: unnecessary_clarification_avoided}

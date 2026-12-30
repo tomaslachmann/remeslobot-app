@@ -41,8 +41,6 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\TimeRange;
-use App\Support\Time\Timezone;
 use Closure;
 use LogicException;
 
@@ -75,8 +73,8 @@ use LogicException;
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky.
  * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
- * Podržení je vždy nová samostatná návštěva a domluvený termín téže zakázky nechá platit (#137): výsledek ho modelu řekne
- * ({@see self::otherAgreed()}). Druhá návštěva je v pořádku, nic se neodmítá; změna domluveného je `move_agreed_time`.
+ * Podržení je vždy nová samostatná návštěva a žádný dosavadní termín nemění (#137): výsledek to modelu řekne. Druhá
+ * návštěva je v pořádku, nic se neodmítá; změna domluveného termínu je `move_agreed_time`.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
  * i s cestou řemeslníka ({@see ReachableTimes}, #143), a model je zákazníkovi nabídne; žádná nová pravidla (#345).
@@ -249,20 +247,6 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         return Job::query()->with('customer.identifiers')->find($jobId)?->customer?->hasContact() ?? false;
     }
 
-    /**
-     * Domluvené termíny zakázky vedle termínu `$held`, které ještě neskončily: podržení je nechalo platit. Čte ve firmě tahu.
-     *
-     * @return list<array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}>
-     */
-    private function otherAgreed(Appointment $held, ToolRun $run, Timezone $timezone): array
-    {
-        $times = $this->modes->toolTimesOf($run->turn->mode);
-        $agreed = Appointment::ofJob($held->job_id)->whereKeyNot($held->id)->where('state', AppointmentState::Agreed->value)->get()
-            ->filter(fn (Appointment $appointment): bool => $appointment->endsAt()?->isFuture() ?? false);
-
-        return array_values($agreed->map(fn (Appointment $appointment): array => $appointment->factsWith(fn (TimeRange $part): array => $times->slot($part, $timezone)))->all());
-    }
-
     private static function jobOf(?Result $enquiry): ?string
     {
         $jobId = $enquiry?->data['job_id'] ?? null;
@@ -289,7 +273,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     {
         $kept = HoldTexts::collidesWith($hold);
         $collision = $kept === null ? null : CollisionResolutionContent::NAME;
-        [$appointment, $notice, $timezone, $picked, $jobId, $agreed] = CompanyContext::run($run->turn->companyId, function () use ($hold, $request, $enquiryJobId, $run): array {
+        [$appointment, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
             $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
@@ -299,11 +283,10 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
                 $appointment->job_id,
-                $this->otherAgreed($appointment, $run, $timezone),
             ];
         });
         $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $appointment->worker_user_id, $request->kind, $request->parts[0], $jobId, $appointment->id);
-        $held = fn (bool $told): string => HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked, $told, $agreed);
+        $held = fn (bool $told): string => HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked, $told);
         $text = $held(true);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {

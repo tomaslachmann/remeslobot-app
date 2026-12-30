@@ -3,6 +3,9 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -17,6 +20,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
@@ -28,6 +32,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | řemeslník řekne větu o jedné zakázce | karta jmenuje zakázku, po schválení dohoda platí jen na ní a Šuplík ji ukáže se zakázkou |
  * | „jednej sama“ jen na zakázce, zákazník si řekne o termín a zakázku ví jen model | termín se podrží a čeká na řemeslníka, neskončí `above_ceiling` |
+ * | „jednej sama“ na jediné otevřené zakázce, volání ji nenese | čeká na řemeslníka |
  * | táž zakázka, dohoda „jednej sama“ i u zákazníka | termín je domluvený |
  * | „zeptej se“ na jiné zakázce téhož zákazníka | termín čeká na řemeslníka: zakázku ví jen model |
  * | „jednej sama“ na zakázce proti zákazu u zákazníka, stejná oblast | karta střet neřekne, zakázka je přesnější |
@@ -99,6 +104,19 @@ it('podržení termínu, u kterého zakázku ví jen model: povolení jen na ní
     '„jednej sama“ u zákazníka i na zakázce' => [[['person', 'act'], ['job', 'act']], AppointmentState::Agreed],
     '„jednej sama“ u zákazníka, „zeptej se“ na jiné zakázce' => [[['person', 'act'], ['other', 'ask']], AppointmentState::AwaitingTradesman],
 ]);
+
+// Zakázku tu vybral kód, brána ale rozhodovala dřív, než ji znal: bez povolení u zákazníka zůstává podržení žádostí.
+it('podržení bez zakázky u zákazníka s jedinou otevřenou, na které platí „jednej sama“: čeká na řemeslníka, neskončí odmítnutím', function () {
+    Appointments::ok(CompanyActions::run($this->company, new OverrideJobStatus($this->other, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
+    Rules::id(Rules::agree($this->company, 'autonomy', 'job', $this->scene->jobId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+
+    Turns::registerTestModules();
+    $result = HoldTurns::turn($this->scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null));
+    HoldTurns::consumers();
+
+    expect($result->isError)->toBeFalse()
+        ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($this->scene)))->toBe([AppointmentState::AwaitingTradesman]);
+});
 
 it('samostatnost na zakázce proti zákazu u zákazníka: ve stejné oblasti rozhodne zakázka beze slova, v širší karta střet řekne', function (array $params, bool $crossing) {
     Rules::id(Rules::agree($this->company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));

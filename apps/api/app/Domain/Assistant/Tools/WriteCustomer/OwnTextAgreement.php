@@ -14,6 +14,7 @@ use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Authorization\Reason;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -85,7 +86,7 @@ final readonly class OwnTextAgreement
 
         return match (true) {
             $bans === [] => null,
-            $bans[0]->target->possible => new LiftableBan($bans),
+            array_all($bans, fn (Reason $ban): bool => $ban->target->possible) => new LiftableBan($bans),
             default => $refusal === null ? null : new LiftableBan($bans, $refusal),
         };
     }

@@ -47,14 +47,13 @@ final readonly class Decision
     }
 
     /**
-     * Zákazy, které úkon drží, každá dohoda jednou a jistá před tou, která se ho týkat jen může.
+     * Zákazy, které úkon drží, každá dohoda jednou.
      *
      * @return list<Reason>
      */
     public function bans(): array
     {
-        $bans = array_filter($this->reasons, fn (Reason $reason): bool => $reason->decides() === Execution::Deny);
-        usort($bans, fn (Reason $one, Reason $other): int => $one->target->possible <=> $other->target->possible);
+        $bans = array_values(array_filter($this->reasons, fn (Reason $reason): bool => $reason->decides() === Execution::Deny));
 
         return array_values(array_filter($bans, fn (Reason $ban, int $at): bool => ! array_any(array_slice($bans, 0, $at), fn (Reason $earlier): bool => $earlier->rule->versionId === $ban->rule->versionId), ARRAY_FILTER_USE_BOTH));
     }

@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\CardNote\OwnTextCardNote;
 use App\Domain\Calendar\AppointmentState;
@@ -124,6 +125,21 @@ it('scénář 14: zákazy na víc zakázkách řekne jedna karta všechny a „a
     [$card] = ($this->approvals)();
 
     expect($card->payload['text'])->toContain(' U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“')->toContain(' U zakázky Kuchyň jsme si řekli: „Sama nezahajuj zprávy.“')->toEndWith(OwnTextCardNote::UNCERTAIN[1])
+        ->and(($this->approve)($card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(($this->bodies)())->toBe([OWN_JOB_SCOPE_TEXT]);
+});
+
+it('zákaz u zákazníka a na jedné z jeho zakázek: karta řekne oba, každý po svém', function () {
+    DB::connection('pgsql_owner')->table('persons')->where('id', $this->novakova['person'])->update(['gender' => 'female']);
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'person', $this->novakova['person'], Rules::COMPOSED, ['forbids' => true]));
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'job', $this->bathroom, Rules::COMPOSED, ['forbids' => true]));
+
+    $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky.', [($this->write)(null), Reply::withText('Připravila jsem ti ji.')]);
+    WriteCustomerScene::drain();
+    [$card] = ($this->approvals)();
+
+    expect($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Podle naší dohody „Sama nezahajuj zprávy.“ jí sama nepíšu. Mám poslat jen tuhle jednu zprávu? U zakázky Koupelna jsme si řekli: „Sama nezahajuj zprávy.“ Nevím jistě, jestli se zpráva týká právě jí.')
+        ->and(ReplyTurns::results($model)[0][0])->toContain(sprintf(CustomerCard::BAN, '„Sama nezahajuj zprávy.“'))
         ->and(($this->approve)($card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(($this->bodies)())->toBe([OWN_JOB_SCOPE_TEXT]);
 });

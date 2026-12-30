@@ -54,7 +54,15 @@ final class MarkdownSummary
             );
         }
 
-        array_push($lines, '', ...CaseMeasurements::markdown(array_column($report->cases(), 'measurements', 'id')));
+        array_push($lines, '', '### Měření (průměr na běh)', '', '| Případ | Volání nástrojů | Volání modelu | Tokeny vstup | Tokeny výstup | Latence modelu s | Metriky (splněno/posouzeno) |', '|---|---|---|---|---|---|---|');
+        foreach ($report->cases() as $case) {
+            $measured = $case['measurements'];
+            $metrics = array_map(fn (string $name, array $metric): string => "{$name} {$metric['held']}/{$metric['judged']}", array_keys($measured['metrics']), $measured['metrics']);
+            $lines[] = '| '.implode(' | ', [
+                $case['id'], self::number($measured['tools_used']), self::number($measured['model_calls']), self::number($measured['tokens_in'], 0), self::number($measured['tokens_out'], 0),
+                self::number($measured['latency_ms'] === null ? null : $measured['latency_ms'] / 1000), $metrics === [] ? '–' : implode(', ', $metrics),
+            ]).' |';
+        }
 
         return implode("\n", $lines)."\n";
     }
@@ -112,6 +120,11 @@ final class MarkdownSummary
     private static function percent(?float $ratio): string
     {
         return $ratio === null ? '–' : round($ratio * 100, 1).' %';
+    }
+
+    private static function number(?float $value, int $decimals = 1): string
+    {
+        return $value === null ? '–' : number_format($value, $decimals, ',', ' ');
     }
 
     private static function cost(?int $microUsd): string

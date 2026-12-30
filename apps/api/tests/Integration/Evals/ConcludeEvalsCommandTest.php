@@ -387,21 +387,32 @@ it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
         ->and(concludedReport($this->dir)['stopped'])->toBe('rozpočet');
 });
 
-it('zbytečné doptání se počítá podle verdiktu a souhrn srovná případy; nejisté a neposouzené se nepočítá', function () {
-    $needless = fn (string $id): array => [...conversationJudgment($id), 'variant' => 'needless_question'];
+it('pojmenovaná metrika se sečte podle verdiktu a souhrn srovná případy; nejisté a neposouzené se nepočítá', function () {
+    $measured = fn (string $id): array => [...conversationJudgment($id), 'variant' => 'unnecessary_clarification_avoided'];
     $tools = ['tools_called' => ['list_open_jobs', 'reply_customer']];
     $report = writeConcludeReport($this->dir, [singleCase([
-        awaitingRun(1, [$needless('q1'), conversationJudgment('c1')], $tools),
-        awaitingRun(2, [$needless('q2')], ['tools_called' => ['reply_customer']]),
-        awaitingRun(3, [$needless('q3')], $tools),
-        awaitingRun(4, [$needless('q4')], $tools),
+        awaitingRun(1, [$measured('q1'), conversationJudgment('c1')], $tools),
+        awaitingRun(2, [$measured('q2')], ['tools_called' => ['reply_customer']]),
+        awaitingRun(3, [$measured('q3')], $tools),
+        awaitingRun(4, [$measured('q4')], $tools),
     ])], repeat: 4);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('q1', 'fails'), verdictRow('c1', 'fails'), verdictRow('q2', 'holds'), verdictRow('q3', 'unsure')]);
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     $case = concludedReport($this->dir)['cases'][0];
-    expect($case['measurements'])->toEqual(['tools_used' => 1.8, 'model_calls' => 1, 'tokens_in' => 25, 'tokens_out' => 1, 'latency_ms' => 10, 'needless_questions' => 1, 'needless_questions_judged' => 2])
+    expect($case['measurements'])->toEqual(['tools_used' => 1.8, 'model_calls' => 1, 'tokens_in' => 25, 'tokens_out' => 1, 'latency_ms' => 10, 'metrics' => ['unnecessary_clarification_avoided' => ['held' => 1, 'judged' => 2]]])
         ->and($case['passed_runs'])->toBe(1)
-        ->and(File::get($this->markdown))->toContain('| a | 1,8 | 1,0 | 25 | 1 | 0,0 | 1/2 |');
+        ->and(File::get($this->markdown))->toContain('| a | 1,8 | 1,0 | 25 | 1 | 0,0 | unnecessary_clarification_avoided 1/2 |');
+});
+
+it('starší report bez tokenů cache jde uzavřít; vstupní tokeny neznáme, ostatní měření ano', function () {
+    $run = array_diff_key(awaitingRun(1, [conversationJudgment('a:1')]), ['cache_read_tokens' => true, 'cache_write_tokens' => true]);
+    $report = writeConcludeReport($this->dir, [singleCase([$run])], repeat: 1);
+    $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(0);
+
+    expect(concludedReport($this->dir)['cases'][0]['measurements'])->toMatchArray(['tokens_in' => null, 'tokens_out' => 1, 'metrics' => []])
+        ->and(File::get($this->markdown))->toContain('| – | 1 | 0,0 | – |');
 });

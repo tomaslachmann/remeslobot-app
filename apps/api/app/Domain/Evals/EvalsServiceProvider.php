@@ -39,7 +39,6 @@ use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\ChangeSentenceCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Database\DatabaseCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Judge\JudgeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\LastMessage\LastMessageCheck;
-use App\Domain\Evals\Kinds\Turn\Outcome\NeedlessQuestion\NeedlessQuestionCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeChecks;
 use App\Domain\Evals\Kinds\Turn\TurnKind;
@@ -78,7 +77,7 @@ final class EvalsServiceProvider extends ServiceProvider
             AppointmentsFixture::class, HoldsFixture::class, QuotesFixture::class, InvoicesFixture::class, HistoryFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, JobRemindersFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
-        $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, NeedlessQuestionCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
+        $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 
         $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], self::JUDGMENTS);
         JudgmentKinds::bind($this->app, self::JUDGMENTS);

@@ -1,0 +1,22 @@
+# Dohoda o činnosti (#2538, ADR 0051, scénář 1): „balíky nepotřebuju“ není volná dohoda, ale vypnutí balíku pro účetní.
+# TODO(#746): případ zatím neběží živě (evaly se neladí); fake model hlídá `TradesmanCasesTest`.
+id: tradesman-pack-not-wanted
+kind: turn
+description: Řemeslník v paušální dani nechce balíky pro účetní; parťák mu navrhne dohodu, že je nemá chystat.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Jsem v paušálu, balíky pro účetní nepotřebuju.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: activity, scope: company, activity: accountant_pack, enabled: false}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi navrhl, že podklady pro účetní nebude chystat, a řekl, že to platí, až to potvrdí.

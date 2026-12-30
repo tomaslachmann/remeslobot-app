@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 use App\Domain\Assistant\ClaimChecks\MessageRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\Rooms\Room;
-use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Str;
 
 /**

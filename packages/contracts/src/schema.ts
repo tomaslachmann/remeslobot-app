@@ -4280,10 +4280,10 @@ export interface components {
             /** @enum {string|null} */
             status: "queued" | "undone" | "dispatching" | "sent" | "unknown" | "delivered" | "read" | "failed" | "withdrawn" | null;
             undo_until: string | null;
-            leaves: {
+            leaves?: {
                 at: string;
                 spoken: string;
-            } | null;
+            };
             created_at: string;
         };
         /** RoomMessagesResource */

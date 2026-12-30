@@ -111,8 +111,16 @@ it('odpověď, kterou karta nenabízí a není to text, nechá „Už vyřízeno
   expect(textsOf(screen)).toContain('Už vyřízeno.');
 });
 
-it('odpověď s klíčem navíc (ranní volba) nesedne na obecnější volbu, kterou karta nabízí', async () => {
-  const screen = await vanished(approval, [decision(approval.id, { decision: 'approve', morning: true }, 'conversation')]);
+it('odloženou zprávu, kterou vyřídil větou, řekne stopa s časem jako po ťuknutí (T8)', async () => {
+  const at = '2026-11-09T07:00:00Z';
+  const card = { ...approval, answer_options: [{ decision: 'approve', send_at: at }, { decision: 'approve', send_at: 'now' }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: true, too_late: false } };
+  const screen = await vanished(card, [decision(card.id, { decision: 'approve', send_at: at }, 'conversation')]);
+
+  expect(textsOf(screen)).toContain('Dobře. Odejde v pondělí v 8:00, do té doby to můžeš vrátit.');
+});
+
+it('odpověď s klíčem navíc (čas odeslání) nesedne na obecnější volbu, kterou karta nabízí', async () => {
+  const screen = await vanished(approval, [decision(approval.id, { decision: 'approve', send_at: 'now' }, 'conversation')]);
 
   expect(textsOf(screen)).toContain('Už vyřízeno.');
   expect(textsOf(screen)).not.toContain('Tvoje odpověď: Schválit');

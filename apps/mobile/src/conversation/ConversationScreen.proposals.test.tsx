@@ -542,15 +542,25 @@ it('termín nabídne jen rozsah z výpisu a při potvrzování zamkne i rozbalen
   await settle();
 });
 
-it('noční karta s „Ráno v …“ ukáže každý rozsah jednou a povolení pošle bez odkladu na ráno', async () => {
-  const night = [{ decision: 'approve' }, { decision: 'approve', morning: true }, { decision: 'decline' }, customer, { ...customer, morning: true }, everyone, { ...everyone, morning: true }];
-  const { screen, server } = await conversation(() => [{ ...approval, answer_options: night }]);
+it('noční karta: povolení patří k hlavnímu tlačítku (odkladu) a každý rozsah je jednou', async () => {
+  const later = { send_at: '2026-11-10T07:00:00Z' };
+  const now = { send_at: 'now' };
+  const night = [{ decision: 'approve', ...later }, { decision: 'approve', ...now }, { decision: 'decline' }, { ...customer, ...later }, { ...customer, ...now }, { ...everyone, ...later }, { ...everyone, ...now }];
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: night, send_time: { later: { at: later.send_at, spoken: 'ráno v 8:00' }, night: true, too_late: false } }]);
   await press(screen, 'Příště se neptat');
   for (const label of ['U tohoto zákazníka se příště neptat', 'Příště se neptat u nikoho']) {
     expect(byType(screen, 'Pressable').filter((node) => node.props.accessibilityLabel === label)).toHaveLength(1);
   }
   await press(screen, 'Příště se neptat u nikoho');
-  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: everyone }]);
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: { ...everyone, ...later } }]);
+});
+
+it('po odkladu zůstane v rozhovoru věta s časem místo „Tvoje odpověď“ (T8)', async () => {
+  const at = '2026-11-09T07:00:00Z';
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: [{ decision: 'approve', send_at: 'now' }, { decision: 'approve', send_at: at }, { decision: 'decline' }], send_time: { later: { at, spoken: 'v pondělí v 8:00' }, night: false, too_late: false } }]);
+  await press(screen, 'Poslat v pondělí v 8:00');
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: { decision: 'approve', send_at: at } }]);
+  expect(textsOf(screen)).toContain('Dobře. Odejde v pondělí v 8:00, do té doby to můžeš vrátit.');
 });
 
 it('bez signálu šipka i rozbalené volby řeknou čtečce, proč nejdou', async () => {

@@ -1,7 +1,7 @@
 import type { ComponentRef, Ref } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApprovalButton, type Approval } from '@/ui/controls/button/ApprovalButton';
-import { arrivalGlow, colors, outlineWidths, spacing } from '@/ui/theme';
+import { arrivalGlow, colors, outlineWidths, spacing, textColorStyle, typography } from '@/ui/theme';
 import { SuggestedReplies, type SuggestedReply } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { useArrival } from './arrival/useArrival';
 import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKinds';
@@ -20,6 +20,8 @@ type Props = KindProps & {
   /** Widget právě přišel: karta jednou vyjede a zazáří (bez „Omezit pohyb“). */
   arriving?: boolean;
   approval?: Approval;
+  /** Věta mezi rámem a tlačítky, která se týká volby („Je noc. …“). */
+  choicesNote?: string | undefined;
   /** Odpovědi pod schválením („Ještě ne.“). */
   replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean; readonly hint?: string | undefined };
   /** Čtečka může přejít na rám: je pak jeden prvek, který přečte celý. */
@@ -34,7 +36,7 @@ type Props = KindProps & {
  * druhy dokladů ani se podle druhu nevětví.
  */
 export function Widget(props: Props) {
-  const { arriving = false, approval, replies, anchor, attachment } = props;
+  const { arriving = false, approval, choicesNote, replies, anchor, attachment } = props;
   const arrival = useArrival(arriving);
 
   return (
@@ -59,6 +61,7 @@ export function Widget(props: Props) {
           </View>
         )}
       </Animated.View>
+      {choicesNote ? <Text style={styles.choicesNote}>{choicesNote}</Text> : null}
       {approval ? <ApprovalButton {...approval} /> : null}
       {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} hint={replies.hint} /> : null}
     </View>
@@ -88,6 +91,7 @@ function WidgetGlow({ kind, opacity }: { kind: WidgetKindName; opacity: Animated
 
 const styles = StyleSheet.create({
   widget: { gap: spacing.sm },
+  choicesNote: { ...typography.footnote, ...textColorStyle(colors.text.inkSoft) },
   // Okraj přes rám, ne kolem něj: připojení k odpovědi kartou nepohne.
   attached: { borderWidth: outlineWidths.pressed, borderColor: colors.line.strong },
 });

@@ -187,7 +187,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, forgotten, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send, answer }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send, answer, outcome: afterwards }: ProposalChoice, { outcomeOf = () => afterwards ?? proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };

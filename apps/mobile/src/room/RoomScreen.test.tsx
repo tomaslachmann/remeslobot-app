@@ -272,6 +272,7 @@ it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má
         outgoing('failed', 'tradesman', 'V sobotu jsem tam v 8.'),
         outgoing('withdrawn', 'assistant', 'Posílám nabídku.'),
         outgoing('queued', 'tradesman', 'Zítra se ozvu.'),
+        { ...outgoing('queued', 'assistant', 'Přijedu v úterý.'), leaves: { at: '2026-11-09T07:00:00.000000Z', spoken: 'v pondělí v 8:00' } },
         outgoing('unknown', 'assistant', 'Potvrzuju sobotu.'),
         message('tradesman', 'sms', 'Odešlo.', [4, 13, 0]),
       ],
@@ -283,10 +284,11 @@ it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má
     'Ty osobně, SMS, dnes 12:00, Nedoručeno: V sobotu jsem tam v 8.',
     'Bára, AI za tebe, SMS, dnes 12:00, Neodešlo: Posílám nabídku.',
     'Ty osobně, SMS, dnes 12:00, Čeká na odeslání: Zítra se ozvu.',
+    'Bára, AI za tebe, SMS, dnes 12:00, Odejde v pondělí v 8:00: Přijedu v úterý.',
     'Bára, AI za tebe, SMS, dnes 12:00, Nevím, jestli došla: Potvrzuju sobotu.',
     'Ty osobně, SMS, dnes 13:00: Odešlo.',
   ]);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Nedoručeno', 'Neodešlo', 'Čeká na odeslání', 'Nevím, jestli došla']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Nedoručeno', 'Neodešlo', 'Čeká na odeslání', 'Odejde v pondělí v 8:00', 'Nevím, jestli došla']));
 });
 
 it('avatar v hlavičce ukáže iniciálu z API', async () => {

@@ -30,6 +30,9 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
 {
     public const string NAME = 'execute_and_notify';
 
+    /** Rada pro Báru, když oznámení podle dohody nevznikne (#2537); vedle výsledku, dohoda zákazníkovi nic nedokládá. TODO(#746): text pro model bez evalu. */
+    public const string UNTOLD = 'Jen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.';
+
     public function __construct(
         private TurnTools $tools,
         private TurnNotice $notice,
@@ -59,7 +62,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         // Dohoda o komunikaci říká, že o úkonu oznámení nechce (ADR 0051): úkon proběhl, deník ho má. Výsledek pro model
         // pak neříká, že řemeslník dostal zprávu ({@see ToolNotice::$unannounced}).
         if (! $this->agreement->alerts($run->actor(), $tool, $call, CallTargets::of($tool, $call, $run->turn, $verdict->ceiling->personId))) {
-            return $outcome->notice?->unannounced === null ? $outcome : $outcome->saying($outcome->notice->unannounced);
+            return $outcome->notice?->unannounced === null ? $outcome : $outcome->saying($outcome->notice->unannounced)->advising(self::UNTOLD);
         }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).

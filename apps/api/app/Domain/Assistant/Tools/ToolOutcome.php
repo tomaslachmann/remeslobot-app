@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Result;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Outcome\OutcomeMemory;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Outcome\ToolHandover;
@@ -24,6 +25,9 @@ final class ToolOutcome
 
     /** Druh chyby pro počítání pokusů odchozího textu. */
     public private(set) ?AttemptFailure $failure = null;
+
+    /** Rada jádra pro Báru k výsledku: model ji dostane za ním, ale výsledkem není, takže nic nedokládá ({@see ToolResult::CORE}). */
+    public private(set) ?string $advice = null;
 
     /** Podklady pro paměť nástrojů a vybavení vzpomínek. */
     public private(set) OutcomeMemory $memory;
@@ -143,6 +147,15 @@ final class ToolOutcome
     {
         $copy = clone $this;
         $copy->text = $text;
+
+        return $copy;
+    }
+
+    /** Totéž s radou `$advice` pro Báru vedle výsledku. */
+    public function advising(string $advice): self
+    {
+        $copy = clone $this;
+        $copy->advice = $advice;
 
         return $copy;
     }

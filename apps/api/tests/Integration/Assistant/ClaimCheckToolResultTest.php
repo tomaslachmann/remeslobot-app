@@ -2,7 +2,9 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
@@ -15,6 +17,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -28,6 +31,7 @@ use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Opora z tahu (#745, #137, zakladatel 30. 12. 2026: „Úspěšně provedený nástroj je zdrojem pravdy o svém výsledku“):
@@ -105,7 +109,7 @@ it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od da
     [[$used, $result]] = ReplyTurns::checkedResults($model);
     expect($used)->toBe($tool)
         ->and(HoldTurns::facts($result)['parts'])->toBe([['starts_at' => '2026-11-11T14:00:00+01:00', 'ends_at' => '2026-11-11T15:00:00+01:00']])
-        ->and(HoldTurns::facts($result)['replaces_appointment_id'] ?? null)->toBe($move ? $agreed : null);
+        ->and(HoldTurns::facts($result)['original_appointment']['id'] ?? null)->toBe($move ? $agreed : null);
 })->with(['přesun' => true, 'další návštěva' => false]);
 
 it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění karty, i když text nemá (#1179)', function () {
@@ -207,18 +211,39 @@ it('dvě volání v tahu: kontrola dostane oba výsledky v pořadí, jak nastaly
     expect(array_column(ReplyTurns::checkedResults($model), 0))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
 });
 
-it('nástroj, který nic neprovedl, podklad nedá: poptávka už byla, nebo se jen četlo', function (string $tool, array $input) {
+it('nástroj, který jen čte, výsledek jako podklad nedá', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
 
-    $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Kdy se vám to hodí?');
+    $model = toolTurn($scene->company, HoldTurns::room($scene), FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11'], 'Kdy se vám to hodí?');
 
     expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
         ->and(ReplyTurns::checkedResults($model))->toBe([]);
-})->with([
-    'zakázka už je' => [OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false]],
-    'volné časy' => [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11']],
-]);
+});
+
+it('že věc už platí, výsledek dokládá, i když se nic nezapsalo: stejný čas znovu', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null)['parts']], 'Ten čas platí.');
+
+    expect(ReplyTurns::checkedResults($model)[0][1])->toStartWith(ChangeAppointmentTimeTool::ALREADY_AGREED);
+});
+
+it('dohoda řemeslníka se do podkladu nedostane: Bára radu vidí, kontrola ne', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    Rules::id(Rules::agree($scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    Rules::id(Rules::agree($scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'appointments']));
+
+    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Hotovo.');
+
+    $given = array_merge(...array_map(fn ($message): array => $message->content, $model->prompts()[1]->messages));
+    expect(implode("\n", array_map(fn ($block): string => $block instanceof ToolResult ? $block->text() : '', $given)))->toContain(ExecuteAndNotifyDecision::UNTOLD)
+        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('podle dohody');
+});
 
 it('co se stalo v dřívějším tahu, oporu nedá', function () {
     $a = Companies::create('Hájek instalatérství');
@@ -253,7 +278,7 @@ it('kontrola: instrukce říká, co výsledek nástroje dokládá a co ne', func
     expect(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain(
         'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
         // Jedno pravidlo pro všechny nástroje (zakladatel 30. 12. 2026).
-        'Podklad tool_result je výsledek nástroje, který v tomhle tahu něco provedl (content.tool, content.result), od nejstaršího; pozdější může dřívější změnit.',
+        'Podklad tool_result je výsledek nástroje, který parťák v tomhle tahu zavolal, aby něco provedl (content.tool, content.result), od nejstaršího; pozdější může dřívější změnit.',
         'Co výsledek přímo říká, i s časem a stavem, smí parťák zákazníkovi říct vlastními slovy a žádné tvrzení v claims k tomu nepotřebuje.',
         'Věty, které ve výsledku parťákovi radí, co má říct nebo udělat, nic nedokládají.',
         'Co v tahu nenastalo, oporu nemá: bez výsledku nástroje a bez tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',

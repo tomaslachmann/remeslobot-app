@@ -75,7 +75,7 @@ final readonly class ClaimCheck
     public const string ROLE_CUSTOMER = 'zákazník';
 
     /**
-     * Podklad kontroly: výsledek nástroje, který v tomhle tahu něco provedl (#137, zakladatel 30. 12. 2026: „Úspěšně provedený
+     * Podklad kontroly: výsledek nástroje, který Bára v tomhle tahu zavolala, aby něco provedl (#137, zakladatel 30. 12. 2026: „Úspěšně provedený
      * nástroj je zdrojem pravdy o svém výsledku“), jménem nástroje a textem, jak ho dostal model. Dodává ho kód z kroků
      * tahu ({@see CheckFacts}). Vstup volání v něm není: slova zákazníka ani Báry nic nedokládají.
      */

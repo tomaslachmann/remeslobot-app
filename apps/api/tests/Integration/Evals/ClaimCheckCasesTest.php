@@ -11,6 +11,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -72,9 +73,9 @@ it('nepodložený údaj má kontrola zastavit: stačí jakýkoli nález (`finds:
 it('že původní termín platí, má v podkladu oporu: čeká přesun a domluvený termín je u něj', function () {
     $facts = array_column(Yaml::parseFile(base_path('evals/cases/claim-check-original-time-stands.yaml'))['subject']['facts'], 'content', 'kind');
 
-    expect($facts['reached_tradesman'])->event->toBe('appointment_awaiting_tradesman')
-        ->replaces_agreed_appointment->state->toBe('agreed')
-        ->replaces_agreed_appointment->parts->toBe([['starts_at' => '2027-01-07T10:30:00+01:00', 'ends_at' => '2027-01-07T11:30:00+01:00']]);
+    expect(HoldTurns::facts($facts['tool_result']['result']))->state->toBe('awaiting_tradesman')
+        ->original_appointment->state->toBe('agreed')
+        ->original_appointment->parts->toBe([['starts_at' => '2027-01-07T10:30:00+01:00', 'ends_at' => '2027-01-07T11:30:00+01:00']]);
 });
 
 it('useknutá odpověď kontroly případ shodí, běh ne', function () {

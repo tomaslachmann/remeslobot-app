@@ -135,18 +135,6 @@ final readonly class TurnSteps
     }
 
     /**
-     * Volání nástrojů, která v tahu něco provedla (akci, nebo založila návrh); krok čtecího nástroje odkaz na nic takového nemá.
-     *
-     * @return list<string> id volání
-     */
-    public function performedCalls(): array
-    {
-        $performed = array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => ! $step->is_error && ($step->action_invocation_id !== null || $step->proposal_id !== null));
-
-        return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->tool_call_id, $performed));
-    }
-
-    /**
      * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou, s `$kind` jen chybou toho druhu (#1716; krok
      * bez druhu je nález, {@see AttemptFailure::of()}). Volání, ke kterému se nástroj nedostal (brána ho odmítla), pokus
      * nespotřebuje; počítá se do rady ({@see countedCalls()}) a tah zastaví až pojistka kol (`TurnRounds`).

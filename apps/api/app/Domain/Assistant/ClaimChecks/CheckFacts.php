@@ -2,10 +2,10 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Actions\Action;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -36,8 +36,8 @@ use Closure;
 
 /**
  * Podklady kontroly ({@see ClaimCheck}): co ví kód a model neposílá. Otázky řemeslníkovi, které tah
- * doopravdy položil nebo na které odkázal (rozhodnutí manažera k #626), výsledky nástrojů, které
- * v tahu něco provedly (#745, #137), a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
+ * doopravdy položil nebo na které odkázal (rozhodnutí manažera k #626), co v tahu udělaly
+ * nástroje, které něco provádějí ({@see performed()}, #745, #137), a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
  * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
@@ -61,7 +61,7 @@ final readonly class CheckFacts
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
-        return [...$questions, ...$this->performed($turn, $steps), ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_TRADESMAN, ...$speaksFor]]])];
+        return [...$questions, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_TRADESMAN, ...$speaksFor]]])];
     }
 
     /**
@@ -226,19 +226,16 @@ final readonly class CheckFacts
     }
 
     /**
-     * Výsledky volání, která v tahu něco provedla, od nejstaršího ({@see TurnSteps::performedCalls()}). Jen od nástrojů
-     * zákaznického rozhovoru: jejich výsledek je psaný pro něj, zápisy z rozhovoru s řemeslníkem jsou interní.
+     * Co v tahu vrátily nástroje, které provádějí úkon (třída rizika nástroje je akce, jako ve `FollowUpSource`), od
+     * nejstaršího volání. Jen pro odpověď v rozhovoru se zákazníkem: výsledky těch nástrojů jsou psané pro něj, výsledky
+     * z rozhovoru s řemeslníkem jsou interní. Proto to nejsou podklady tahu ({@see of()}), dodá je nástroj odpovědi.
      *
      * @return list<array{kind: string, content: array{tool: string, result: string}}>
      */
-    private function performed(AssistantTurn $turn, TurnSteps $steps): array
+    public function performed(AssistantTurn $turn): array
     {
-        $performed = $steps->performedCalls();
-        if ($performed === []) {
-            return [];
-        }
-        $tools = array_map(fn (TurnTool $tool) => $tool->name(), $this->tools->forMode(AssistantMode::Customer));
-        $calls = array_filter($this->evidencing($this->restore->turn($turn)), fn (array $pair): bool => in_array($pair[0]->id, $performed, true) && in_array($pair[0]->name, $tools, true));
+        $performing = array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => is_a($tool->riskType(), Action::class, true)));
+        $calls = array_filter($this->evidencing($this->restore->turn($turn)), fn (array $pair): bool => in_array($pair[0]->name, $performing, true));
 
         return array_values(array_map(fn (array $pair): array => ['kind' => ClaimCheck::TOOL_RESULT, 'content' => ['tool' => $pair[0]->name, 'result' => $pair[1]->content]], $calls));
     }

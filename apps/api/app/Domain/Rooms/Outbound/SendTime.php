@@ -7,6 +7,8 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\TemplateAreas\NotForCustomers;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Consent;
@@ -24,6 +26,8 @@ use LogicException;
  * | člen s odkladem | začátek doby zpráv |
  * | dohoda místo člena, nebo nikdo (Bára sama) | v době zpráv hned, jinak její začátek |
  *
+ * Doba zpráv je o psaní zákazníkům: e-mail účetní, který pustila dohoda, na ni nečeká ({@see NotForCustomers}).
+ *
  * Kdo zprávu pustil, nese její úkon (`room_messages.act`, {@see MessageActs}); odpověď zákazníkovi v něm souhlas nemá.
  * Zpráva Báry samé čeká, i když ji člen pošle znovu („Poslat znovu?“, „Poslat i tak“): karta mu u ní odklad nenabízí,
  * takže jeho „Poslat“ není výslovné „hned“. Volbu času na kartě přinese #2550.
@@ -33,7 +37,7 @@ use LogicException;
  */
 final readonly class SendTime
 {
-    public function __construct(private QuietHours $quietHours, private MessageWindows $windows, private MessageOrigins $origins) {}
+    public function __construct(private QuietHours $quietHours, private MessageWindows $windows, private MessageOrigins $origins, private TemplateAreas $areas) {}
 
     /**
      * Do kdy zařazovaná zpráva nebo nový pokus počká, nejdéle do konce platnosti `$validUntil`; `null` = odejde hned.
@@ -63,10 +67,17 @@ final readonly class SendTime
         if (! $always && $message->held_until === null) {
             return $now;
         }
-        $company = Company::current();
 
-        return $this->quietHours->opensAt($company, $now, $this->windows->get((string) $message->send_window)->of($company))
-            ?? ($always ? null : $message->held_until);
+        return $this->windowOpensAt(Company::current(), (string) $message->send_window, $now) ?? ($always ? null : $message->held_until);
+    }
+
+    /**
+     * Kdy by v `$now` odešla zpráva s oknem `$window`, která na dobu zpráv čeká: `$now`, nebo nejbližší začátek té doby;
+     * `null` = nikdy, řemeslník ji vypnul. Ptá se na to i ten, kdo zprávu teprve chystá.
+     */
+    public function windowOpensAt(Company $company, string $window, CarbonImmutable $now): ?CarbonImmutable
+    {
+        return $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company));
     }
 
     /**
@@ -76,6 +87,7 @@ final readonly class SendTime
      */
     private function waitsAlways(InitiatedBy $initiatedBy, ?array $act): bool
     {
-        return $this->origins->of($initiatedBy)->heldByQuietHours() || ($act['consent'] ?? null) === Consent::Agreement->value;
+        return $this->origins->of($initiatedBy)->heldByQuietHours()
+            || (($act['consent'] ?? null) === Consent::Agreement->value && ! $this->areas->find((string) $act['area']) instanceof NotForCustomers);
     }
 }

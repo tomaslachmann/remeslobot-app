@@ -169,6 +169,24 @@ it('řemeslník dobu zpráv po odložení vypne: co odložil on, odejde v čase,
         ->and(Outbound::message($this->company, $message->id))->status->toBe($end)->status_reason->toBe($reason);
 })->with(['odložil řemeslník' => ['approved', OutboundStatus::Sent, null], 'Bára sama' => ['alone', OutboundStatus::Withdrawn, 'initiation_closed']]);
 
+// Review #2573 L2: přepočet nesmí omladit zprávu, která už dávno měla odejít.
+it('změna doby zpráv zprávě, která už měla odejít, neobnoví stáří: e-mail starší než den se dál zeptá', function (string $changedAt, string $due, OutboundStatus $end) {
+    $company = Companies::create('Hájek podlahy');
+    Outbound::at('2026-12-01 20:00');
+    $message = Outbound::queued($company, Outbound::send($company, Outbound::customer($company, 'email')['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    // Dispečer od středy 8:00 stál.
+    Outbound::at($changedAt);
+    expect(Outbound::window($company, sendTimeWeek([6 => InitiationWindow::DAYTIME]))->ok())->toBeTrue();
+    $after = Outbound::message($company, $message->id);
+    Outbound::dispatch('2026-12-03 10:00');
+
+    expect(Outbound::zulu($after->held_until))->toBe($due)
+        ->and(Outbound::message($company, $message->id)->status)->toBe($end);
+})->with([
+    'změna, když už měla odejít' => ['2026-12-03 09:50', '2026-12-02 07:00', OutboundStatus::Withdrawn],
+    'změna, dokud čekala' => ['2026-12-02 07:00', '2026-12-02 07:00', OutboundStatus::Withdrawn],
+]);
+
 it('převzetí po konci doby zpráv: co mělo odejít v ní, počká na další den; job, který přijde dřív, zprávu nepošle', function (string $who) {
     $message = $who === 'alone' ? ($this->alone)('2026-12-01 21:00') : ($this->approved)('2026-12-01 23:00', later: true);
     Outbound::at('2026-12-02 07:30');

@@ -7,7 +7,6 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
-use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Time\NoHolidays;
@@ -26,8 +25,7 @@ final readonly class MorningSend
     public const string TOO_LATE = 'Ráno by zpráva přišla pozdě. Pošli ji hned.';
 
     public function __construct(
-        private QuietHours $quietHours,
-        private MessageWindows $windows,
+        private SendTime $sendTime,
         private RoomTimeline $timeline,
     ) {}
 
@@ -44,7 +42,7 @@ final readonly class MorningSend
             // Jedno čtení hodin (#756 A5): noc i ráno ze stejného okamžiku i mimo výpis.
             $now = $this->now();
 
-            return $this->isNight($company, $now) ? $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company)) : null;
+            return $this->isNight($company, $now) ? $this->sendTime->windowOpensAt($company, $window, $now) : null;
         });
     }
 
@@ -83,7 +81,7 @@ final readonly class MorningSend
         }
         $company = self::company($companyId);
         $now = $this->now();
-        $opensAt = $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company));
+        $opensAt = $this->sendTime->windowOpensAt($company, $window, $now);
 
         return $opensAt !== null && $opensAt > $now ? $opensAt : null;
     }
@@ -107,7 +105,7 @@ final readonly class MorningSend
     public function ensureOpen(string $companyId, string $window, ?CarbonImmutable $validUntil = null): void
     {
         $company = self::company($companyId);
-        $opensAt = $this->quietHours->opensAt($company, $this->now(), $this->windows->get($window)->of($company)) ?? throw QuietHours::initiationClosed();
+        $opensAt = $this->sendTime->windowOpensAt($company, $window, $this->now()) ?? throw QuietHours::initiationClosed();
         if (self::tooLate($opensAt, $validUntil)) {
             throw new Rejection('invalid_answer', self::TOO_LATE);
         }

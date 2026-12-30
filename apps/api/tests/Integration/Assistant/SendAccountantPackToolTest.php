@@ -10,10 +10,12 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\Exports\Messages\PackSentTemplate;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -139,6 +141,31 @@ it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu 
         ->and(($this->cards)()[0]->answer)->toMatchArray(['decision' => 'approve', 'by_agreement' => true])
         ->and(($this->emails)())->toBe(['jana@ucto.cz']);
 });
+
+// Doba zpráv je o psaní zákazníkům; účetní zákazník není (review #2573 S2).
+it('s dohodou odejde e-mail účetní hned i mimo dobu zpráv zákazníkům, i když ji řemeslník vypnul', function (string $at, ?array $week) {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('act');
+    if ($week !== null) {
+        expect(Outbound::window($this->company, $week)->ok())->toBeTrue();
+    }
+    TimeTravel::to($this, $at);
+    Outbound::at($at);
+    TradesmanTurns::ask($this->scene, 'Pošli účetní podklady za říjen.', [Reply::withToolCall(SendAccountantPackTool::NAME, ['month' => '2026-10'], id: 'call_pack'), Reply::withText('Hotovo.')]);
+    Turns::drainEvents();
+    $held = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('template', PackSentTemplate::NAME)->sole()->held_until);
+    Outbound::dispatch(Outbound::at($at)->addMinutes(2)->format('Y-m-d H:i'));
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Answered])
+        ->and($held)->toBeNull()
+        ->and(array_map(fn ($email) => $email->to, app(FakeEmailSender::class)->sent()))->toBe(['jana@ucto.cz']);
+})->with([
+    'sobota 10:00' => ['2026-11-07 10:00', null],
+    'úterý 20:00' => ['2026-11-03 20:00', null],
+    'úterý 23:00' => ['2026-11-03 23:00', null],
+    'vypnutá doba zpráv' => ['2026-11-03 15:00', []],
+]);
 
 it('co dohoda nepovolí, na to se Bára zeptá', function (Closure $agreements) {
     $accountant = AccountantPacks::accountant($this->company);

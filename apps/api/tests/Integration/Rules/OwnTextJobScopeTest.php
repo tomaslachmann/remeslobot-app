@@ -190,6 +190,11 @@ it('zprávu se zakázkou, se kterou jsou dohody mírnější než bez ní, potvr
         Rules::id(Rules::agree($test->scene->company, 'never_initiate', 'person', $test->novakova['person'], Rules::COMPOSED, ['forbids' => true]));
         Rules::id(Rules::agree($test->scene->company, 'never_initiate', 'job', $test->kitchen, Rules::COMPOSED, ['forbids' => false]));
     }, 'Sama nezahajuj zprávy.'],
+    // Ani povolení, u kterého řemeslník řekl „jednej sama“ i proti té dohodě, zakázku od modelu nepotvrdí (#2470).
+    '„zeptej se“ u zákaznice, „ve všem jednej sama“ o Kuchyni s vyřešeným střetem' => [function (object $test): void {
+        $ask = Rules::id(Rules::agree($test->scene->company, 'autonomy', 'person', $test->novakova['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+        Rules::written($test->scene->company, 'autonomy', 'job', $test->kitchen, ['level' => 'act'], settles: [$ask]);
+    }, 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.'],
     '„zeptej se“ firmy, „jednej sama“ o Kuchyni' => [function (object $test): void {
         Rules::id(Rules::agree($test->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $test->default));
         Rules::id(Rules::agree($test->scene->company, 'autonomy', 'job', $test->kitchen, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));

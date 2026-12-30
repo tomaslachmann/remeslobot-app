@@ -31,7 +31,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow`, když ji řekl záznam; vlastní zprávu o zakázce, kterou jen navrhla Bára, schválí řemeslník na kartě, která řekne obě zakázky (zakladatel 30. 12. 2026: „Zeptat se“) |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |
 | 25 | Totéž, zákaz si vyžádal zákazník | `deny`, pustit nejde |
-| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: provede se jednou (`one_activity`); dohoda trvá |
+| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: balík se jednou připraví, `Authorization` se na aktivitu neptá; dohoda trvá. Odeslání čeká na kartě, i když platí „posílej sama“ (zakladatel 30. 12. 2026: „Ne, připraví a zeptá se (Recommended)“) |
 | 27 | Úsporný režim, scénáře 1 až 6 | stejné výsledky, model se nevolá |
 | 28 | Úsporný režim, volná dohoda | neplatí; karta dohody to řekla předem |
 | 29 | Hovor: zákazník chce termín, termíny `act` | nástroj backendu → E `allow`, I `alert` |

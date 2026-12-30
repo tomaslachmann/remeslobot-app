@@ -8408,6 +8408,7 @@
                     "decline_access",
                     "grant_access",
                     "resolve_phone_contact",
+                    "place_contact_messages",
                     "set_overage_cap",
                     "send_quote",
                     "withdraw_quote",
@@ -14436,6 +14437,65 @@
                                         "required": [
                                             "kind",
                                             "phone"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "contact_job"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "question": {
+                                                "type": "string"
+                                            },
+                                            "message_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "contact_person_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "jobs": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "job_id": {
+                                                            "type": "string",
+                                                            "format": "uuid"
+                                                        },
+                                                        "customer_id": {
+                                                            "type": "string",
+                                                            "format": "uuid"
+                                                        },
+                                                        "label": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "job_id",
+                                                        "customer_id",
+                                                        "label"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "text",
+                                            "question",
+                                            "message_id",
+                                            "contact_person_id",
+                                            "jobs"
                                         ],
                                         "additionalProperties": false
                                     }

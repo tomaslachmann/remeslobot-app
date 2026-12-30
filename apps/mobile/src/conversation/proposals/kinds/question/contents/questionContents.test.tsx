@@ -127,6 +127,24 @@ it('zpráva z čísla v kontaktech: věta s číslem, co se s ní stane, a dvě 
   expect(onChoose.mock.calls[0]?.[1].answer).toEqual({ option: 'private' });
 });
 
+it('zpráva kontaktní osoby: věta ze serveru a názvy zakázek jako rovnocenné odpovědi, vlastní slova ne', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const sentence = 'Jana Nováková píše: „Kdy přijedete?“ Je kontaktní osobou u zakázek „Koupelna Novák“ a „Podlaha Dvořák“. Které zakázky se to týká?';
+  const jobs = ['Koupelna Novák', 'Podlaha Dvořák'].map((label) => ({ job_id: id, customer_id: id, label }));
+  const contact: OpenProposal = {
+    ...question({ kind: 'contact_job', text: sentence, question: 'Které zakázky se to týká?', message_id: id, contact_person_id: id, jobs }, ['Koupelna Novák', 'Podlaha Dvořák', 'O nic z toho nejde']),
+    free_text_field: null,
+  };
+
+  const card = await showCard(contact, { onChoose });
+
+  expect(textsOf(card)).toEqual([sentence, 'Koupelna Novák', 'Podlaha Dvořák', 'O nic z toho nejde']);
+  expect(faceOf(contact)?.approval).toBeUndefined();
+  await tap(buttonNamed(card, 'Podlaha Dvořák'));
+  expect(onChoose.mock.calls[0]?.[1].answer).toEqual({ option: 'Podlaha Dvořák' });
+});
+
 it('řešení srážky od Báry: věta ze serveru a důvod, pod nimi Souhlasím a Nesouhlasím', async () => {
   const sentence = 'Čas ve středu 11. listopadu od 9:00 do 10:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde. Nováková byla první.';
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();

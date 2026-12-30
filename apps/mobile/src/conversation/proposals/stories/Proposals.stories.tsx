@@ -95,6 +95,26 @@ const phoneContact: ProposalOf<'question'> = {
   free_text_field: null,
 };
 
+/** Zpráva kontaktní osoby souběžných zakázek dvou zákazníků (#137). */
+const contactJob: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-contact-job',
+  type: 'question',
+  payload: {
+    kind: 'contact_job',
+    text: 'Jana Nováková píše: „Kdy přijedete?“ Je kontaktní osobou u zakázek „Koupelna Novák“ a „Podlaha Dvořák“. Které zakázky se to týká?',
+    question: 'Jana Nováková píše. Je kontaktní osobou u zakázek „Koupelna Novák“ a „Podlaha Dvořák“. Které zakázky se to týká?',
+    message_id: 'm-contact',
+    contact_person_id: 'c-contact',
+    jobs: [
+      { job_id: 'j-1', customer_id: 'c-1', label: 'Koupelna Novák' },
+      { job_id: 'j-2', customer_id: 'c-2', label: 'Podlaha Dvořák' },
+    ],
+  },
+  answer_options: [{ option: 'Koupelna Novák' }, { option: 'Podlaha Dvořák' }, { option: 'O nic z toho nejde' }],
+  free_text_field: null,
+};
+
 /** Odpověď zákazníkovi ke schválení (7j, vektor `proposal-answer.json`). */
 const customerReply: ProposalOf<'approval'> = {
   ...base,
@@ -212,6 +232,7 @@ export const QuestionKinds: Story = {
       </StorySection>
       <StorySection title="Zpráva z čísla v kontaktech · je to zákazník?" layout="column">
         <Shown proposal={phoneContact} />
+        <Shown proposal={contactJob} />
       </StorySection>
       <StorySection title="Řešení srážky · zatím jen věta a volby" layout="column">
         <Shown proposal={collisionResolution} />

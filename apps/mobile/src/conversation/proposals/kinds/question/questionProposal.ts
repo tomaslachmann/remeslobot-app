@@ -6,6 +6,7 @@ import { appointmentRequestContent } from './contents/appointmentRequest/appoint
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
 import { collisionResolutionContent } from './contents/collisionResolution/collisionResolutionContent';
+import { contactJobContent } from './contents/contactJob/contactJobContent';
 import { customerNoteContent } from './contents/customerNote/customerNoteContent';
 import { handoffContent } from './contents/handoff/handoffContent';
 import { initiatedLimitContent } from './contents/initiatedLimit/initiatedLimitContent';
@@ -86,6 +87,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   learning: learningContent,
   access_offer: accessOfferContent,
   phone_contact: phoneContactContent,
+  contact_job: contactJobContent,
 };
 
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;

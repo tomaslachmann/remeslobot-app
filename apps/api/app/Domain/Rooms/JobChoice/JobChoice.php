@@ -60,7 +60,7 @@ final readonly class JobChoice implements Consumer
             return;
         }
         $jobs = $this->routes->jobsToAsk((string) $first->author_person_id);
-        $raised = $jobs === [] ? null : $this->actions->run(Actor::system($event->companyId), $this->question->card($first, $jobs), "contact_job:{$event->id}");
+        $raised = $jobs === [] ? null : $this->actions->run(Actor::system($event->companyId), $this->question->card($first, $jobs), "contact_job:{$first->id}");
         if ($raised === null || (! $raised->ok() && RaiseProposal::pendingId($raised) === null)) {
             $this->release($event, $first->room_id);
         }

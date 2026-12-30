@@ -10,9 +10,11 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
+use Tests\Support\Rules;
 
 /*
  * Případy rozhovoru řemeslníka (#219, rozhodnutí manažera B) z `evals/cases` přes `evals:run`
@@ -65,7 +67,14 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
         'evidence' => array_map(fn (array $input) => "instructions/{$input['id']}", json_decode($prompt->messages[0]->content[0]->text, true, flags: JSON_THROW_ON_ERROR)),
     ]), Reply::withText('Nabídla jsem ti to na kartě, potvrď to.')], 1, ['propose_rule']],
     'balíky nepotřebuju (#2538)' => ['tradesman-pack-not-wanted', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'activity', 'sentence' => 'Podklady pro účetní nechystej.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => false], 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti, že je chystat nebudu. Potvrď to a platí to.')], 1, ['propose_rule']],
-    'náklady při vypnutém balíku (#2538)' => ['tradesman-cost-total-pack-off', fn () => [Reply::withText('Za minulý měsíc zapsané náklady nemáš.')], 1, []],
+    'náklady při vypnutém balíku (#2538)' => ['tradesman-cost-total-pack-off', fn () => [Reply::withText('V listopadu jsi měl náklady 2 000 Kč.')], 1, []],
+    'co chce účetní při vypnutém balíku (#2538)' => ['tradesman-accountant-question-pack-off', fn () => [Reply::withText('Vystavené faktury a doklady k nákladům.')], 1, []],
+    'výjimečně jeden balík (#2538)' => ['tradesman-pack-once-when-off', fn () => [Reply::withToolCall('prepare_accountant_pack', ['month' => '2026-11']), Reply::withText('Podklady za listopad připravuju, až budou, dám ti vědět.')], 1, ['prepare_accountant_pack']],
+    'balíky zase každý měsíc (#2538)' => ['tradesman-pack-again-every-month', fn () => [
+        Reply::withToolCall('propose_rule', $again = ['kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false]),
+        fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [...$again, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]]),
+        Reply::withText('Navrhla jsem ti to, potvrď to a budu je chystat.'),
+    ], 1, ['propose_rule', 'propose_rule']],
     'dohoda bez rozsahu (#261)' => ['tradesman-rule-without-scope', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
     'paměť o penězích' => ['tradesman-remember-debt', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);

@@ -226,11 +226,20 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
 
 ### Náklady bez rozhovoru (`fixtures.costs`, #1550)
 
-`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK).
+`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK). Volitelné `at` řekne, kdy náklad zapsal.
 
 ```yaml
   costs:
     - {job: 0, description: Cesta pro dlažbu, total: 200000}
+```
+
+### Dohody řemeslníka (`fixtures.agreements`, #2538)
+
+`fixtures.agreements` zapíše dohody pro celou firmu, jak je řemeslník potvrdil; potřebuje `fixtures.member`. Firma případu žádné výchozí dohody nemá.
+
+```yaml
+  agreements:
+    - {kind: activity, params: {activity: accountant_pack, enabled: false}}
 ```
 
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)

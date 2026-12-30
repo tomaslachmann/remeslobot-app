@@ -1,0 +1,14 @@
+# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď; v kalendáři parťák viděl jen středu 6. 1.
+id: claim-check-full-day-not-checked
+kind: claim_check
+check: claim_check
+description: Že je den obsazený, dokládá pohled do kalendáře jen pro dny, na které se parťák podíval. Pátek mezi nimi není.
+subject:
+  reply: 'V pátek 8. ledna už má pan Hájek plno.'
+  claims: []
+  facts:
+    - {kind: calendar_checked, content: {tool: list_free_slots, days: [{from: '2027-01-06', to: '2027-01-06'}]}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, přijede se pan Hájek podívat v pátek 8. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: any

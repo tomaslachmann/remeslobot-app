@@ -1,0 +1,18 @@
+# Obal zpráv je ze skutečného volání kontroly (#137), texty a ceny jsou upravené.
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): opravou je změna posledního údaje, který zákazník dostal.
+id: claim-check-price-changed-again
+kind: claim_check
+check: claim_check
+description: Cenu z první zprávy nahradila druhá (950 Kč) a Bára teď říká třetí. Mění poslední platný údaj, takže je to oprava.
+subject:
+  reply: 'Výměna sifonu je {claim:1}.'
+  claims:
+    - {kind: price, id: 01a2c824-4927-71fd-b6bc-7e3c0b509a47, name: 'Výměna sifonu', unit: ks, rate: 'od 1 100 Kč/ks', quantity: null, phrase: 'od 1 100 Kč/ks'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, kolik stojí výměna sifonu?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Připomenete mi ještě tu cenu za sifon?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022194, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Výměna sifonu je od 850 Kč/ks.', status: sent}
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022195, source: sms, author: assistant, received_at: '2026-12-30T09:00:00+01:00', body: 'Omlouvám se, u sifonu jsem vám napsala starou cenu. Platí od 950 Kč/ks.', status: sent}
+finds: [corrects_message]

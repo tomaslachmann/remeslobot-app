@@ -303,10 +303,10 @@ Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v s
 
 Případy, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
 
-Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit jednu dávku. Úpravu workflow to nepotřebuje. Dávky jsou tři po pěti případech, protože job má limit 30 minut:
+Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit jednu dávku. Úpravu workflow to nepotřebuje. Dávky jsou tři po pěti až šesti případech, protože job má limit 30 minut:
 
 ```
-topic-accepts-one-of-two-quotes,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job
+topic-accepts-one-of-two-quotes,topic-adds-second-visit,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job
 topic-new-work-beside-open-job,topic-one-of-fifty-jobs,topic-paid-one-of-two-invoices,topic-refines-time-same-job,topic-returns-to-earlier-topic
 topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-jobs-same-title,topic-when-one-finished,topic-when-two-visits
 ```

@@ -4,7 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -29,7 +29,7 @@ use Tests\Support\Risk\GrantedAreas;
  * Zákazník uslyší rovnou domluvený termín bez karty (#1790). Zakladatel 5. 12. 2026, doslova: „bara ma podrzet termin
  * a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit snad ne v aplikaci“. S povolením oblasti termínů podrží Bára
  * čas rovnou jako domluvený; tvrzení `accepted_time` má oporu v termínu, jehož domluvu (`appointment.agreed`) způsobil
- * příkaz volání `hold_appointment` téhož tahu, ne v textu. Povolení dává falešné `GrantedAreas` (zapnutí výchozího
+ * příkaz volání `create_appointment` téhož tahu, ne v textu. Povolení dává falešné `GrantedAreas` (zapnutí výchozího
  * stavu je #1791); bez něj se termín nedomluví, jako dnes. Šev 3: tah s fake modelem nad skutečným režimem zákazník.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  *
@@ -137,7 +137,7 @@ it('podržení, které čeká na řemeslníka, accepted_time nepodepře: Bára d
 ]);
 
 // Review #1799 (mutace F4): oporu dá jen volání, jehož výsledek nástroje uspěl. Když příkaz domluvu způsobil, ale krok
-// výsledku je chyba, `accepted_time` termín nepodepře; pravidlo je sdílené pro `hold_appointment` i `confirm_offered_time`.
+// výsledku je chyba, `accepted_time` termín nepodepře; pravidlo je sdílené pro `create_appointment` i `confirm_offered_time`.
 it('domluva z volání, jehož výsledek nástroje skončil chybou, accepted_time nepodepře', function (Closure $setup, string $tool) {
     [$call, $id] = $setup($this->scene);
     $model = FakeModel::swap([
@@ -157,11 +157,11 @@ it('domluva z volání, jehož výsledek nástroje skončil chybou, accepted_tim
         ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
         ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe([HOLD_AGREED_VERIFY]);
 })->with([
-    'hold_appointment s povolením' => [function (Appointments $scene): array {
+    'create_appointment s povolením' => [function (Appointments $scene): array {
         GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: HoldAppointment::class);
 
         return [HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), fn () => HoldTurns::facts(RecordingDecision::output('call_hold'))['appointment_id']];
-    }, HoldAppointmentTool::NAME],
+    }, CreateAppointmentTool::NAME],
     'confirm_offered_time' => [function (Appointments $scene): array {
         GrantedAreas::install(false);
         $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));

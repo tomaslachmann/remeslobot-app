@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\StepLog\DirectWrites\HeldAppointment;
 
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\StepLog\DirectWrites\PeriodStep;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Steps\StepChange;
 
@@ -19,7 +19,7 @@ final class HeldAppointmentStep extends PeriodStep
 {
     public function name(): string
     {
-        return HoldAppointmentTool::NAME;
+        return CreateAppointmentTool::NAME;
     }
 
     /** @param  array<string, mixed>  $data */

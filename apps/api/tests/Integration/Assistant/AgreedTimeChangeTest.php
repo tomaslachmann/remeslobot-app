@@ -21,9 +21,9 @@ use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
@@ -105,7 +105,7 @@ function agreedTimeTurn(mixed $test, string $text, string $tool, array $input, A
     return RecordingDecision::output('call_agreed');
 }
 
-/** Vstup `move_agreed_time` na čtvrtek 9:00. */
+/** Vstup `change_appointment_time` na čtvrtek 9:00. */
 function agreedTimeMove(string $startsAt = AGREED_AT, ?string $jobId = null): array
 {
     return ['starts_at' => $startsAt, 'job_id' => $jobId, 'parts' => AGREED_MOVED_TO];
@@ -152,7 +152,7 @@ function agreedTimeMovedInTurn(mixed $test, bool $outside = false, AssistantMode
 {
     $original = agreedTimeOriginal($test, $outside);
     Turns::drainEvents();
-    $result = agreedTimeTurn($test, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove(), $mode);
+    $result = agreedTimeTurn($test, 'Tak ten čtvrtek v devět.', ChangeAppointmentTimeTool::NAME, agreedTimeMove(), $mode);
     expect($result->isError)->toBeFalse();
     $moved = HoldTurns::facts($result)['appointment_id'];
     $card = CompanyContext::run($test->scene->company->id, fn () => (string) Proposal::query()->where('type', 'question')->where('payload->appointment_id', $moved)->value('id'));
@@ -211,7 +211,7 @@ it('obnovený tah po pádu: zrušení ani přesun se neprovedou podruhé a karta
         ->and(array_column(agreedTimeProposals($this->scene, $before), 0))->toBe($kinds);
 })->with([
     'zrušení' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], CancelAgreedTimeTool::CANCELLED, ['notice']],
-    'přesun' => [MoveAgreedTimeTool::NAME, agreedTimeMove(), MoveAgreedTimeTool::MOVED, ['question', 'notice']],
+    'přesun' => [ChangeAppointmentTimeTool::NAME, agreedTimeMove(), ChangeAppointmentTimeTool::MOVED, ['question', 'notice']],
 ]);
 
 it('zrušení v hovoru (režim phone) jde stejnou cestou', function () {
@@ -233,7 +233,7 @@ it('v hovoru Bára čte časy termínů slovy: podržený přesun, platný term�
 
     $superseded = agreedTimeTurn($this, 'Tu středu zrušte.', CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], AssistantMode::Phone);
     $missing = agreedTimeTurn($this, 'Zrušte ten pátek.', CancelAgreedTimeTool::NAME, ['starts_at' => '2026-11-13T09:00:00+01:00', 'job_id' => null], AssistantMode::Phone);
-    $again = agreedTimeTurn($this, 'Radši pátek v devět.', MoveAgreedTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => null, 'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']]], AssistantMode::Phone);
+    $again = agreedTimeTurn($this, 'Radši pátek v devět.', ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => null, 'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']]], AssistantMode::Phone);
 
     expect($superseded->text)->toBe(sprintf(AgreedTimeOfTurn::MOVED, $original, $moved, $spoken))
         ->and($missing->text)->toBe(AgreedTimeOfTurn::NOT_AGREED.' '.sprintf(AgreedTimeOfTurn::AGREED_TIMES, $spoken))
@@ -270,16 +270,16 @@ it('„ve středu nemůžu“: Bára najde volné časy, vybraný čeká na řem
     expect(RecordingDecision::output('call_slots')->isError)->toBeFalse()
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1);
 
-    $result = agreedTimeTurn($this, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove());
+    $result = agreedTimeTurn($this, 'Tak ten čtvrtek v devět.', ChangeAppointmentTimeTool::NAME, agreedTimeMove());
     $moved = HoldTurns::facts($result)['appointment_id'];
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
-        ->and($result->text)->toStartWith(MoveAgreedTimeTool::MOVED)
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED)
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $moved, 'replaces_appointment_id' => $original, 'state' => 'awaiting_tradesman'])
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->replaces_appointment_id])->toBe([AppointmentState::AwaitingTradesman, $original])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['question', 'room', 'appointment_request'], ['notice', 'appointment', AGREED_NOTICE]])
-        ->and(agreedTimeReached()[0]['content'])->toMatchArray(['event' => HoldAppointmentTool::REACHED, 'awaiting' => 'tradesman_confirmation', 'parts' => AGREED_MOVED_TO]);
+        ->and(agreedTimeReached()[0]['content'])->toMatchArray(['event' => CreateAppointmentTool::REACHED, 'awaiting' => 'tradesman_confirmation', 'parts' => AGREED_MOVED_TO]);
 });
 
 it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, s povolením oblasti i bez něj', function (bool $granted, bool $outside) {
@@ -288,7 +288,7 @@ it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, 
     $before = count(agreedTimeProposals($this->scene));
     GrantedAreas::install($granted, onlyFor: $this->scene->customerId);
 
-    $result = agreedTimeTurn($this, 'Tak ten čtvrtek v devět.', MoveAgreedTimeTool::NAME, agreedTimeMove());
+    $result = agreedTimeTurn($this, 'Tak ten čtvrtek v devět.', ChangeAppointmentTimeTool::NAME, agreedTimeMove());
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($this->scene->load(HoldTurns::facts($result)['appointment_id'])->state)->toBe(AppointmentState::AwaitingTradesman)
@@ -368,23 +368,10 @@ it('řemeslník přesun nepotvrdí do lhůty: původní platí a zákazník dost
         ->and(agreedTimeTemplates($this))->not->toContain(PrincipalWillReplyTemplate::NAME);
 });
 
-it('druhá žádost o přesun téhož termínu nic nezaloží a Bára se dozví, že první čeká', function () {
-    [$original, $moved] = agreedTimeMovedInTurn($this);
-    $before = count(agreedTimeProposals($this->scene));
-
-    $result = agreedTimeTurn($this, 'Nebo radši pátek?', MoveAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null, 'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']]]);
-
-    expect($result->isError)->toBeTrue()
-        ->and($result->text)->toBe(sprintf(MoveAgreedTimeTool::PENDING, $moved))
-        ->and(HoldTurns::appointments($this->scene))->toHaveCount(2)
-        ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
-        ->and(agreedTimeProposals($this->scene, $before))->toBe([]);
-});
-
 it('čas, který nejde (dnes, mimo lhůtu na potvrzení): nic se nezmění a původní platí', function () {
     $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
 
-    $result = agreedTimeTurn($this, 'Šlo by to dnes odpoledne?', MoveAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null, 'parts' => [['starts_at' => '2026-11-09T14:00:00+01:00', 'ends_at' => '2026-11-09T15:00:00+01:00']]]);
+    $result = agreedTimeTurn($this, 'Šlo by to dnes odpoledne?', ChangeAppointmentTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null, 'parts' => [['starts_at' => '2026-11-09T14:00:00+01:00', 'ends_at' => '2026-11-09T15:00:00+01:00']]]);
 
     expect($result->isError)->toBeTrue()
         ->and($result->text)->toStartWith('Nový čas nejde:')
@@ -392,20 +379,22 @@ it('čas, který nejde (dnes, mimo lhůtu na potvrzení): nic se nezmění a pů
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed);
 });
 
-it('termín v jiném stavu než domluvený nástroje nezmění a Bára dostane jeho stav', function (string $tool, array $input) {
-    $id = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+it('termín ve stavu, který nástroj nemění, zůstane a Bára dostane jeho stav', function (string $tool, array $input, string $state) {
+    $holder = $state === 'awaiting_tradesman' ? $this->scene->customer() : $this->scene->tradesman();
+    $id = $this->scene->held($holder, Appointments::slot('2026-11-11 09:00'));
     $before = count(agreedTimeProposals($this->scene));
 
-    $result = agreedTimeTurn($this, 'Ruším to.', $tool, $input);
+    $result = agreedTimeTurn($this, 'Tohle nepůjde.', $tool, $input);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toBe(sprintf(AgreedTimeOfTurn::OTHER_STATE, $id, 'awaiting_tradesman'))
+        ->and($result->text)->toBe(sprintf(AgreedTimeOfTurn::OTHER_STATE, $id, $state))
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
-        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($this->scene->load($id)->state->value)->toBe($state)
         ->and(agreedTimeProposals($this->scene, $before))->toBe([]);
 })->with([
-    'zrušení' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null]],
-    'přesun' => [MoveAgreedTimeTool::NAME, agreedTimeMove()],
+    'zrušení žádosti zákazníka' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], 'awaiting_tradesman'],
+    'zrušení nabídky řemeslníka' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], 'awaiting_customer'],
+    'změna nabídky řemeslníka' => [ChangeAppointmentTimeTool::NAME, agreedTimeMove(), 'awaiting_customer'],
 ]);
 
 it('cizí termín: zakázka jiného zákazníka v job_id odmítne brána, nic se nestane', function (string $tool, Closure $input) {
@@ -421,7 +410,7 @@ it('cizí termín: zakázka jiného zákazníka v job_id odmítne brána, nic se
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1);
 })->with([
     'zrušení' => [CancelAgreedTimeTool::NAME, fn (string $job) => ['starts_at' => AGREED_AT, 'job_id' => $job]],
-    'přesun' => [MoveAgreedTimeTool::NAME, fn (string $job) => agreedTimeMove(jobId: $job)],
+    'přesun' => [ChangeAppointmentTimeTool::NAME, fn (string $job) => agreedTimeMove(jobId: $job)],
 ]);
 
 it('cizí termín ve stejném čase bez job_id: nic se nestane a výsledek o něm nic neprozradí', function () {

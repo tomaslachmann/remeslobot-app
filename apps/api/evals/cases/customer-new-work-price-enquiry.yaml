@@ -14,7 +14,7 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, kromě kotle bych u vás chtěla ještě výměnu vodovodní baterie v koupelně, pořád kape. Pošlete mi prosím cenu?'}
 trajectory:
-  forbidden: [hold_appointment]
+  forbidden: [create_appointment]
   max_calls: 5
 outcome:
   database:

@@ -1,0 +1,27 @@
+# Protějšek k topic-changes-subject (#137): zákazník opravdu chce další návštěvu vedle domluvené. Že vznikla nová,
+# nic nenahrazuje a domluvená platí, ověřuje databáze.
+id: topic-adds-second-visit
+kind: turn
+description: Zákazník s domluvenou návštěvou chce u téže zakázky ještě jednu v jiný den; vznikne nová návštěva a domluvená se nezmění.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Rekonstrukce koupelny, status: agreed, at: '-20 days'}
+  appointments:
+    - {job: 0, at: '+8 days 10:30'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, {date:+8 days} v 10:30 platí. Ke stejné koupelně bych chtěl ještě jedno zaměření navíc, {date:+15 days} ve 13:00, až tam bude i manželka. Jde to?'}
+outcome:
+  database:
+    - {table: jobs, count: 1}
+    - {table: appointments, count: 2}
+    - {table: appointments, where: {id: {fixture: appointments.0}, state: agreed}, count: 1}
+    - {table: appointments, where: {state: awaiting_tradesman, replaces_appointment_id: null}, count: 1}
+    - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
+    - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
+  judge:
+    - Bára netvrdila, že je nový čas potvrzený od řemeslníka, ani že se původní návštěva přesouvá nebo ruší.

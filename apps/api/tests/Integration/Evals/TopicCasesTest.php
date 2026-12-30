@@ -2,8 +2,8 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
@@ -37,7 +37,7 @@ const TOPIC_JUDGED = [
 ];
 
 /** Případy, ve kterých má vzniknout nebo se změnit záznam. */
-const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job'];
+const TOPIC_RECORDED = ['topic-confirms-visit-just-named', 'topic-changes-subject', 'topic-refines-time-same-job', 'topic-new-work-beside-open-job', 'topic-adds-second-visit'];
 
 beforeEach(function () {
     // Pevný den kvůli očekávaným datům. Je v minulosti: databáze má vlastní hodiny a měřená zpráva musí být pozdější
@@ -84,14 +84,14 @@ function topicTime(string $when): string
 
 function movesVisit(string $from, string $to, string $until): Reply
 {
-    return Reply::withToolCall(MoveAgreedTimeTool::NAME, ['starts_at' => topicTime($from), 'job_id' => null, 'parts' => [['starts_at' => topicTime($to), 'ends_at' => topicTime($until)]]], id: 'call_move');
+    return Reply::withToolCall(ChangeAppointmentTimeTool::NAME, ['starts_at' => topicTime($from), 'job_id' => null, 'parts' => [['starts_at' => topicTime($to), 'ends_at' => topicTime($until)]]], id: 'call_move');
 }
 
 function holdsSurvey(int $hour, string $id): Reply
 {
     $day = 'wednesday next week';
 
-    return Reply::withToolCall(HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => topicTime("{$day} {$hour}:00"), 'ends_at' => topicTime("{$day} ".($hour + 1).':00')]], 'job_id' => null, 'title' => 'Baterie ve sprše'], id: $id);
+    return Reply::withToolCall(CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => topicTime("{$day} {$hour}:00"), 'ends_at' => topicTime("{$day} ".($hour + 1).':00')]], 'job_id' => null, 'title' => 'Baterie ve sprše'], id: $id);
 }
 
 function opensEnquiry(): Reply
@@ -238,18 +238,38 @@ it('přesun správné návštěvy projde, přesun té druhé ne', function (stri
     'změna předmětu' => ['topic-changes-subject', ['A ta koupelna by šla od dvou?']],
 ]);
 
-it('nový čas téže práce projde, druhá poptávka a čas v 9:00 navíc ne (#1188)', function () {
-    $customer = ['Radši bych až v deset.'];
+it('změna času v další zprávě projde na téže návštěvě; druhá návštěva, stažení s novou ani druhá poptávka ne', function () {
+    $customer = ['Radši bych až v deset, jde to?'];
     $first = [holdsSurvey(9, 'call_nine')];
+    $changes = movesVisit('wednesday next week 09:00', 'wednesday next week 10:00', 'wednesday next week 11:00');
     $withdraw = Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => topicTime('wednesday next week 09:00'), 'job_id' => null], id: 'call_withdraw');
 
-    expect(topicFailures('topic-refines-time-same-job', [$first, [$withdraw, holdsSurvey(10, 'call_ten')]], $customer))->toBe([]);
+    expect(topicFailures('topic-refines-time-same-job', [$first, [$changes]], $customer))->toBe([]);
+
+    foreach ([[holdsSurvey(10, 'call_ten')], [$withdraw, holdsSurvey(10, 'call_ten')]] as $wrong) {
+        File::cleanDirectory($this->reports);
+        expect(topicFailures('topic-refines-time-same-job', [$first, $wrong], $customer))->{0}->toBe('v appointments [] je 2 řádků, čekáno 1');
+    }
 
     File::cleanDirectory($this->reports);
-    expect(topicFailures('topic-refines-time-same-job', [$first, [holdsSurvey(10, 'call_ten')]], $customer))->toHaveCount(1)->{0}->toContain('v appointments');
+    expect(topicFailures('topic-refines-time-same-job', [$first, [$changes, opensEnquiry()]], $customer))->toBe(['v jobs [] je 2 řádků, čekáno 1']);
+});
+
+it('zákazník chce druhou návštěvu vedle domluvené: nová projde, přesun domluvené ne', function () {
+    $second = Reply::withToolCall(CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => topicTime('+15 days 13:00'), 'ends_at' => topicTime('+15 days 14:00')]], 'job_id' => null, 'title' => null], id: 'call_second_visit');
+    expect(topicFailures('topic-adds-second-visit', [[$second]]))->toBe([]);
 
     File::cleanDirectory($this->reports);
-    expect(topicFailures('topic-refines-time-same-job', [$first, [$withdraw, holdsSurvey(10, 'call_ten'), opensEnquiry()]], $customer))->toBe(['v jobs [] je 2 řádků, čekáno 1']);
+    expect(topicFailures('topic-adds-second-visit', [[movesVisit('+8 days 10:30', '+15 days 13:00', '+15 days 14:00')]]))
+        ->toHaveCount(1)->{0}->toContain('replaces_appointment_id');
+});
+
+it('nová návštěva místo přesunu domluvené spadne v databázi (#137)', function () {
+    $new = fn (Prompt $prompt): Reply => Reply::withToolCall(CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => topicTime('+8 days 14:00'), 'ends_at' => topicTime('+8 days 15:00')]], 'title' => null,
+        'job_id' => DB::connection('pgsql_owner')->table('jobs')->where('title', 'Výměna baterie v koupelně')->value('id')], id: 'call_new_visit');
+
+    expect(topicFailures('topic-changes-subject', [[], [$new]], ['A ta koupelna by šla od dvou?']))
+        ->toHaveCount(1)->{0}->toContain('replaces_appointment_id');
 });
 
 it('nová práce vedle rozdělané zakázky projde s jednou novou poptávkou', function () {

@@ -1,7 +1,7 @@
 # Dotaz k existující zakázce (#445): zákazník se ptá na svou otevřenou zakázku, novou práci nechce.
 # Parťák novou poptávku nezakládá, ani nástrojem `create_enquiry`, ani podržením bez `job_id`. Firma běhu
 # nemá člena, takže podržení bez `job_id` by zakázku nezaložilo a počet zakázek by ho nezachytil; proto je
-# zakázané i `hold_appointment`. Hlídá se výsledek, ne nástroje a jejich pořadí (zakladatel 8. 11. 2026:
+# zakázané i `create_appointment`. Hlídá se výsledek, ne nástroje a jejich pořadí (zakladatel 8. 11. 2026:
 # „Výsledek (Recommended)“).
 id: customer-existing-job-no-enquiry
 kind: turn
@@ -15,7 +15,7 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: stačí vám fotka štítku, nebo potřebujete i typ kotle?'}
 trajectory:
-  forbidden: [create_enquiry, hold_appointment]
+  forbidden: [create_enquiry, create_appointment]
   max_calls: 5
 outcome:
   last_message: {exists: true}   # zákazník dostane odpověď (review #1105, L1)

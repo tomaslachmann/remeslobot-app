@@ -8,8 +8,8 @@ use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
@@ -95,7 +95,7 @@ it('podržení času, ve kterém by řemeslník nestihl cestu, neprojde a model 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($time), $scene->jobId));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toContain(HoldAppointmentTool::NO_TRAVEL)
+        ->and($result->text)->toContain(CreateAppointmentTool::NO_TRAVEL)
         // První úterní čas po cestě z dílny (8:21) a první středeční, oba na celou čtvrthodinu.
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 08:30', '2026-11-11 08:30'])
         ->and(array_filter(HoldTurns::appointments($scene), fn ($appointment) => $appointment->job_id === $scene->jobId))->toBe([]);
@@ -148,7 +148,7 @@ it('obsazený čas odmítne dál kalendář a na cestu se kvůli němu nikdo nep
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($at), $scene->jobId));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->not->toContain(HoldAppointmentTool::NO_TRAVEL)
+        ->and($result->text)->not->toContain(CreateAppointmentTool::NO_TRAVEL)
         ->and(HoldTurns::freeSlots($result))->toBe($free);
 })->with([
     'cestu by stihl' => ['2026-11-11 11:00', ['2026-11-10 08:30', '2026-11-11 08:30']],

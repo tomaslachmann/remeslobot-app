@@ -28,7 +28,7 @@ use Tests\Support\Proposals;
 /*
  * „Odmítnout“ u podrženého termínu (#1073; zakladatel 14. 11. 2026: „Šablona „ozve se vám sám“ (Recommended)“,
  * „stejná šablona bez modelu jako po zamítnutí karty, v noci počká na ráno“). Přes šev: tah zákazníka
- * s `hold_appointment` a fake modelem, odpověď řemeslníka na kartě, konzumenti událostí. „Teď“ je pondělí
+ * s `create_appointment` a fake modelem, odpověď řemeslníka na kartě, konzumenti událostí. „Teď“ je pondělí
  * 9. 11. 2026 10:00.
  */
 

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\HoldAppointment;
+namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\ToolTimes\ToolTimes;
@@ -75,28 +75,26 @@ final readonly class HoldTexts
 
     private const string PICKED_JOB_REFUSED = ' Zakázku určil kód: job_id bylo null a zákazník má jedinou otevřenou zakázku (job_id, job_title), podržení patří k ní. Když zákazník chce jinou práci, založ ji přes create_enquiry se separate_job: true a termín podrž s jejím job_id.';
 
-    /** Zakázka už domluvenou návštěvu má a podržení ji nechalo platit (#137). TODO(#746): měří `topic-changes-subject`. */
-    private const string AGREED_STAYS = ' Je to další návštěva: domluvený termín téže zakázky (agreed_appointments) platí dál a tohle ho nenahrazuje.';
+    /** Podržení nikdy nic nepřesouvá, platí v každém stavu (#137). TODO(#746): měří `topic-changes-subject`. */
+    private const string NEW_VISIT = ' Vznikla nová samostatná návštěva a žádný dosavadní termín se nemění.';
 
     /** Zpráva řemeslníkovi, když nástroj k termínu založil novou poptávku (L5 z review #401). */
     private const array ENQUIRY_NOTICE = [' K termínu jsem založila novou poptávku.', ' K termínu jsem založil novou poptávku.'];
 
     /**
      * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
-     * `$told` říká, jestli řemeslník o domluveném termínu dostal zprávu, `$agreed` jsou domluvené termíny téže zakázky,
-     * které podržení nechalo platit.
+     * `$told` říká, jestli řemeslník o domluveném termínu dostal zprávu.
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
      * @param  list<TimeRange>  $parts  části podrženého termínu
      * @param  ?array{id: string, title: string}  $pickedJob
-     * @param  list<array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}>  $agreed
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null, bool $told = true, array $agreed = []): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null, bool $told = true): string
     {
         $state = self::state($hold);
         $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), self::TOLD[$told])
             .(self::collides($hold) ? self::COLLISION_TEXT : '')
-            .($agreed === [] ? '' : self::AGREED_STAYS);
+            .self::NEW_VISIT;
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 
@@ -106,7 +104,6 @@ final readonly class HoldTexts
             'state' => $state,
             ...(is_string($expires) ? $times->moment('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
             'new_enquiry_job_id' => $enquiryJobId,
-            ...($agreed === [] ? [] : ['agreed_appointments' => $agreed]),
         ], $pickedJob);
     }
 

@@ -36,7 +36,7 @@ enum Proposer: string
      * nového termínu), zůstává z modulu strany; tohle mění jen zapsaný původ.
      *
      * Pojistka pro budoucí cestu: dnes ji v produkci nikdo nepoužije. Parťák za uživatele termín s povolením nepodrží
-     * ani nenavrhne (`hold_appointment` je jen v režimu zákazník a telefon, karty termínů z režimu řemeslník provede
+     * ani nenavrhne (`create_appointment` je jen v režimu zákazník a telefon, karty termínů z režimu řemeslník provede
      * řemeslník pod stropem schváleného příkazu bez povolení); parťák v rozhovoru se zákazníkem se zapisuje jako
      * `assistant` už ze své strany.
      */

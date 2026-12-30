@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\HoldAppointment;
+namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\ToolRun;

@@ -16,10 +16,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -32,6 +32,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
+use Closure;
 use LogicException;
 
 /**
@@ -109,9 +110,9 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
     }
 
     /** Čas staženého termínu pro kontrolu odpovědi: den a hodina, které Bára zákazníkovi smí říct, že už nedrží. */
-    public function reachDetails(AssistantTurn $turn, Result $result): array
+    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        return EndedReachDetails::of($turn, $result);
+        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

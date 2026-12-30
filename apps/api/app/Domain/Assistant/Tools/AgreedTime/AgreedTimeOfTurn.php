@@ -17,8 +17,8 @@ use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Domluvený termín zákazníka místnosti tahu, který zákazník v rozhovoru ruší nebo chce přesunout (#1605): jediné místo,
- * kde ho nástroje `cancel_agreed_time` a `move_agreed_time` najdou podle `starts_at` a `job_id` z volání. Který termín
+ * Termín zákazníka místnosti tahu, který zákazník v rozhovoru ruší nebo mu mění čas (#1605, #137): jediné místo,
+ * kde ho nástroje `cancel_agreed_time` a `change_appointment_time` najdou podle `starts_at` a `job_id` z volání. Který termín
  * zákazník myslí, posoudí model (ADR 0041); kód hledá jen mezi termíny zákazníka místnosti ({@see CustomerAppointments}),
  * `job_id` jen u jeho otevřené zakázky ({@see CustomerJobs::openId()}). Cizí zakázku v `job_id` odmítne už brána
  * (`OTHER_CUSTOMER`, nástroj hlásí zákazníka zakázky přes `JobPerson`); cizí termín ve stejném čase tu není vidět a výsledek
@@ -32,17 +32,17 @@ final readonly class AgreedTimeOfTurn
 {
     public const string STARTS_AT = 'Začátek domluveného termínu, o kterém zákazník mluví, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00 (z get_job_details nebo z rozhovoru).';
 
-    public const string JOB_ID = 'ID otevřené zakázky zákazníka, u které termín je (z open_jobs v kontextu). Nutné, jen když má zákazník v tom čase víc domluvených termínů; jinak null.';
+    public const string JOB_ID = 'ID otevřené zakázky zákazníka, u které termín je (z open_jobs v kontextu). Nutné, jen když má zákazník v tom čase víc termínů; jinak null.';
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nezměnilo; oprav ho a zavolej nástroj znovu.';
 
     public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se nezměnilo; pošli job_id z open_jobs v kontextu, nebo null.';
 
-    public const string NOT_AGREED = 'S tímhle začátkem nemá zákazník žádný domluvený termín. Nic se nezměnilo.';
+    public const string NOT_AGREED = 'S tímhle začátkem nemá zákazník žádný termín, který tenhle nástroj mění. Nic se nezměnilo.';
 
-    public const string AGREED_TIMES = 'Domluvené termíny zákazníka začínají: %s. Když zákazník myslel některý z nich, zavolej nástroj znovu s jeho začátkem.';
+    public const string AGREED_TIMES = 'Takové termíny zákazníka začínají: %s. Když zákazník myslel některý z nich, zavolej nástroj znovu s jeho začátkem.';
 
-    public const string OTHER_STATE = 'Termín zákazníka v tom čase (appointment_id %s) není domluvený, je ve stavu %s; tímhle nástrojem ho nezměníš a nic se nezměnilo. '
+    public const string OTHER_STATE = 'Termín zákazníka v tom čase (appointment_id %s) je ve stavu %s; tímhle nástrojem ho nezměníš a nic se nezměnilo. '
         .'Žádost zákazníka, která čeká na řemeslníka, odvolá withdraw_held_time; čas, který zákazníkovi nabídl řemeslník, buď přijme confirm_offered_time, nebo to předej řemeslníkovi přes ask_tradesman.';
 
     public const string CANCELLED = 'Termín zákazníka v tom čase (appointment_id %s) už je zrušený; znovu ho nezrušíš ani nepřesuneš a nic se nezměnilo. '
@@ -51,13 +51,13 @@ final readonly class AgreedTimeOfTurn
     public const string MOVED = 'Termín zákazníka v tom čase (appointment_id %s) už neplatí, protože se přesunul: platí termín appointment_id %s se začátkem %s. Nic se nezměnilo. '
         .'Řekni zákazníkovi po pravdě, co platí; když chce zrušit nebo přesunout ten nový, zavolej nástroj znovu s jeho začátkem.';
 
-    public const string AMBIGUOUS = 'V tomhle čase má zákazník víc domluvených termínů. Nic se nezměnilo a sama nevybereš, který to je: '
+    public const string AMBIGUOUS = 'V tomhle čase má zákazník víc termínů. Nic se nezměnilo a sama nevybereš, který to je: '
         .'pošli job_id zakázky, o které mluví; když to z rozhovoru poznat nejde, řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
 
     public function __construct(private CustomerAppointments $appointments, private CustomerJobs $jobs, private TurnModes $modes) {}
 
-    /** Domluvený termín zákazníka místnosti z volání, nebo text pro model, proč žádný není. */
-    public function of(ToolCall $call, AssistantTurn $turn): Appointment|string
+    /** Termín zákazníka místnosti z volání v jednom ze stavů `$states`, které nástroj mění, nebo text pro model, proč žádný není. */
+    public function of(ToolCall $call, AssistantTurn $turn, AppointmentState ...$states): Appointment|string
     {
         $start = IsoTimeRange::instant($call->input['starts_at'] ?? null);
         if ($start === null) {
@@ -72,17 +72,21 @@ final readonly class AgreedTimeOfTurn
                 return self::NOT_OPEN_JOB;
             }
         }
-        $agreed = $this->appointments->allStartingAt($turn, $start, AppointmentState::Agreed, $job);
+        $found = array_merge(...array_map(fn (AppointmentState $state): array => $this->appointments->allStartingAt($turn, $start, $state, $job), array_values($states)));
 
-        return match (count($agreed)) {
-            0 => $this->missing($turn, $start, $job),
-            1 => $agreed[0],
+        return match (count($found)) {
+            0 => $this->missing($turn, $start, $job, array_values($states)),
+            1 => $found[0],
             default => self::AMBIGUOUS,
         };
     }
 
-    /** Po pravdě, co zákazník v tom čase má: termín v jiném stavu, zrušený termín, nebo začátky svých domluvených termínů. */
-    private function missing(AssistantTurn $turn, CarbonImmutable $start, ?string $job): string
+    /**
+     * Po pravdě, co zákazník v tom čase má: termín v jiném stavu, zrušený termín, nebo začátky svých termínů ve stavech `$states`.
+     *
+     * @param  list<AppointmentState>  $states
+     */
+    private function missing(AssistantTurn $turn, CarbonImmutable $start, ?string $job, array $states): string
     {
         foreach ([AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer] as $state) {
             $found = $this->appointments->allStartingAt($turn, $start, $state, $job);
@@ -100,7 +104,9 @@ final readonly class AgreedTimeOfTurn
                 ? sprintf(self::CANCELLED, $cancelled[0]->id)
                 : sprintf(self::MOVED, $cancelled[0]->id, $current->id, CompanyContext::run($turn->companyId, fn () => $times->momentInText($current->startsAt(), $timezone)));
         }
-        $starts = array_map(fn (CarbonImmutable $starts) => $times->momentInText($starts, $timezone), array_values($this->appointments->startsInState($turn, AppointmentState::Agreed)));
+        $own = array_merge(...array_map(fn (AppointmentState $state): array => $this->appointments->startsInState($turn, $state), $states));
+        asort($own);
+        $starts = array_map(fn (CarbonImmutable $starts) => $times->momentInText($starts, $timezone), array_values($own));
 
         return $starts === [] ? self::NOT_AGREED : self::NOT_AGREED.' '.sprintf(self::AGREED_TIMES, implode(', ', $starts));
     }

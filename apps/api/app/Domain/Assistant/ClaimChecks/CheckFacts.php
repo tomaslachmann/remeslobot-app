@@ -57,8 +57,7 @@ final readonly class CheckFacts
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
         $steps = $this->journal->steps($turn);
-        // Jeden výsledek volání = jeden podklad, aby nová návštěva nezmizela za přesunem z téhož tahu; stejné podklady jen jednou.
-        $reached = array_unique(array_map(fn (array $call) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $call['event'], ...$this->details($turn, $call['tool'], $call['invocation'])]], $steps->reachedTradesman()), SORT_REGULAR);
+        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event, $turn, $steps)]], $steps->reachedTradesman());
         $source = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
@@ -221,17 +220,16 @@ final readonly class CheckFacts
     }
 
     /**
-     * Fakta k události u řemeslníka od nástroje `$toolName`, který ji způsobil, z výsledku příkazu toho volání (záznam
-     * příkazu, ne slova modelu); událost bez nich má jen jméno.
+     * Fakta k události u řemeslníka od nástroje, který ji zná, z výsledků příkazů jeho úspěšných volání v tahu
+     * (záznam příkazu, ne slova modelu); událost bez nich má jen jméno.
      *
      * @return array<string, mixed>
      */
-    private function details(AssistantTurn $turn, string $toolName, ?string $invocationId): array
+    private function details(string $event, AssistantTurn $turn, TurnSteps $steps): array
     {
-        $tool = $this->tools->get($toolName);
-        $result = $tool instanceof ReachDetails && $invocationId !== null ? $this->results->at($turn, $invocationId) : null;
+        $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
 
-        return $tool instanceof ReachDetails && $result !== null ? $tool->reachDetails($turn, $result) : [];
+        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $this->results->of($turn, $tool->name(), $steps)), $detailing)));
     }
 
     /**

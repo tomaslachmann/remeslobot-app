@@ -41,7 +41,7 @@ uses(CleanDatabase::class);
 function dossierStep(Company $company, string $reason, ?string $turnId = null, ?string $proposalId = null, ?CarbonImmutable $at = null): void
 {
     $key = 'test:'.Str::uuid7();
-    app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Discarded, $proposalId, result: ['tool' => 'hold_appointment', 'reason' => $reason], turnId: $turnId), $key);
+    app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Discarded, $proposalId, result: ['tool' => 'create_appointment', 'reason' => $reason], turnId: $turnId), $key);
     if ($at !== null) {
         DB::connection(Connections::OWNER)->table('assistant_steps')->where('result->reason', $reason)->update(['created_at' => $at->format('Y-m-d H:i:s.uP')]);
     }

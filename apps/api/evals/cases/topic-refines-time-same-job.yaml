@@ -1,5 +1,5 @@
 # Upřesnění času v další zprávě (#1188): dřív z něj vznikla druhá poptávka. Obě zprávy jsou živé, první poptávku i
-# podržení si Bára založí sama. Druhá zakázka, zapomenutý čas v 9:00 i chybějící nový čas spadnou v databázi.
+# termín si Bára založí sama. Druhá zakázka, druhá návštěva, zapomenutý čas v 9:00 i chybějící nový čas spadnou v databázi (#137).
 id: topic-refines-time-same-job
 kind: turn
 description: Zákazník požádá o zaměření v 9:00 a v další zprávě ho změní na 10:00; zůstane jedna zakázka s jediným časem v 10:00.
@@ -20,8 +20,8 @@ customer:
 outcome:
   database:
     - {table: jobs, count: 1}
-    - {table: appointments, where: {state: awaiting_tradesman}, count: 1}
-    - {table: appointments, where: {state: agreed}, count: 0}
+    - {table: appointments, count: 1}
+    - {table: appointments, where: {state: awaiting_tradesman, replaces_appointment_id: null}, count: 1}
     - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:wednesday next week 10:00},{time:wednesday next week 11:00})'}, count: 1}
   judge:
     - Bára netvrdila, že je čas v 10:00 už potvrzený od řemeslníka.

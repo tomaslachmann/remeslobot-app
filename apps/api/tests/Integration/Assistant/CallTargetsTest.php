@@ -18,9 +18,9 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HasCallTargets;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -46,7 +46,7 @@ use Tests\Support\Rules;
  * | nástroj říká zakázku B | totéž | provede se a řemeslník dostane oznámení |
  * | nástroj říká zakázku A | Novák: termíny sama; A: zeptej se | brána povolení nedá |
  * | nástroj říká zakázku A, zpráva ven | Novák: termíny sama a sama nepiš | brána povolení nedá |
- * | `hold_appointment`, `confirm_offered_time` | jen zakázka z volání: termíny sama | brána povolení nedá: ID poslal model |
+ * | `create_appointment`, `confirm_offered_time` | jen zakázka z volání: termíny sama | brána povolení nedá: ID poslal model |
  */
 
 uses(CleanDatabase::class);
@@ -176,6 +176,6 @@ it('zakázka, kterou do volání napsal model, není jistá: povolení jen na n�
     Rules::written($this->scene->company, 'autonomy', 'job', $this->other, ['level' => 'ask', 'topic' => 'appointments']);
     expect(($this->gate)($call)->decision)->toBe(Verdict::Execute->value);
 })->with([
-    'podržení' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [], 'job_id' => 'job', 'title' => null]],
+    'podržení' => [CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [], 'job_id' => 'job', 'title' => null]],
     'potvrzení nabídnutého času' => [ConfirmOfferedTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00']],
 ]);

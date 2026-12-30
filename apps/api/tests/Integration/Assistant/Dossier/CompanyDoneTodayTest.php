@@ -54,13 +54,13 @@ it('dnešní kroky sečte podle druhu a toho, čeho se týkaly, od nejčastějš
     doneStep($company, StepKind::Did, 'send_message', ['tool' => 'reply_customer', 'outcome' => 'ok']);
     doneStep($company, StepKind::Did, 'send_message');
     doneStep($company, StepKind::Proposed, 'send_message');
-    doneStep($company, StepKind::Discarded, result: ['tool' => 'hold_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken']);
-    doneStep($company, StepKind::Discarded, result: ['tool' => 'hold_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken']);
+    doneStep($company, StepKind::Discarded, result: ['tool' => 'create_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken']);
+    doneStep($company, StepKind::Discarded, result: ['tool' => 'create_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken']);
     doneStep($company, StepKind::Did);
 
     expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['open_items']['done_today'])->toBe([
         ['kind' => 'did', 'what' => 'send_message', 'count' => 3],
-        ['kind' => 'discarded', 'what' => 'hold_appointment', 'count' => 2],
+        ['kind' => 'discarded', 'what' => 'create_appointment', 'count' => 2],
         ['kind' => 'did', 'count' => 1],
         ['kind' => 'proposed', 'what' => 'send_message', 'count' => 1],
     ]);

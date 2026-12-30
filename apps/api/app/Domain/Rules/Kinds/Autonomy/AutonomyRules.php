@@ -11,6 +11,7 @@ use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Initiator;
 use App\Domain\Rules\Authorization\Topic;
@@ -45,7 +46,8 @@ final readonly class AutonomyRules implements AreaGrants
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
      * Obojí je rozhodnutí o zprávě v té oblasti ({@see Authorization}),
      * takže přesnější dohoda platí stejně jako v bráně. Zákaz na zakázce, o které cíl nemluví, tu není. `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
-     * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
+     * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). Střet povolení se zákazem, o kterém řemeslník nerozhodl,
+     * není ani jedno: Bára se ptá (#2548). „Zeptej se“ tu není: úkon bez povolení dá
      * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
      * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.
      *
@@ -54,9 +56,8 @@ final readonly class AutonomyRules implements AreaGrants
     public function forModel(RuleTarget $target): array
     {
         $company = $this->targets->company();
-        $entities = $target->target->entity->is($company->target->entity) ? [] : [$target->target];
         $areas = $this->areas->names();
-        $decisions = $areas === [] ? [] : $this->authorization->decideAll(array_map(fn (string $area): Act => new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], $entities, $this->areas->autonomySigned($area)), $areas));
+        $decisions = $this->decisions($target);
         [$allowed, $forbidden] = [[], []];
         foreach ($areas as $at => $area) {
             $allows = $decisions[$at]->allowed() && in_array($area, $this->types->declared(), true) ? $decisions[$at]->reason(Execution::Allow) : null;
@@ -85,7 +86,7 @@ final readonly class AutonomyRules implements AreaGrants
 
     /**
      * Všechny oblasti v pořadí registru s úrovní pro cíl `$target`, s tím, jestli dnes něco povolí (`allows`: úroveň jednat
-     * sama v oblasti, kterou deklaruje aspoň jeden typ úkonu), a s ID verze dohody, ze které úroveň je: přihrádka Dohody
+     * sama v oblasti, kterou deklaruje aspoň jeden typ úkonu, a nekříží se s jinou dohodou, {@see Decision::crossing()}), a s ID verze dohody, ze které úroveň je: přihrádka Dohody
      * podle toho pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Oblast bez dohody je v přehledu
      * také, s úrovní „zeptá se“ a bez ID (rozhodl zakladatel 9. 12. 2026). Dohoda, kterou přehled nepoužil (třeba oblast,
      * kterou server nezná), mezi ID není. Pro zákazníka „mluvím jen já“ nebo mimo firmu nic, jako u brány. Ve firmě
@@ -100,21 +101,35 @@ final readonly class AutonomyRules implements AreaGrants
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
         $declared = $this->types->declared();
+        $decisions = $this->decisions($target);
         $overview = [];
-        foreach ($this->areas->names() as $area) {
+        foreach ($this->areas->names() as $at => $area) {
             $rule = $this->deciding($layers, $area);
             $level = self::levelFrom($rule);
             $onlyFor = $rule?->onlyFor($this->scopes, $this->targets->company());
             $overview[] = [
                 'area' => $area,
                 'level' => $level,
-                'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true),
+                'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true) && $decisions[$at]->crossing() === null,
                 'version_id' => $rule?->versionId,
                 ...($onlyFor === null ? [] : ['only_for' => $onlyFor]),
             ];
         }
 
         return $overview;
+    }
+
+    /**
+     * Rozhodnutí o zprávě v každé oblasti registru, v jeho pořadí, pro cíl `$target`: přehledy tak říkají totéž, co brána.
+     *
+     * @return list<Decision>
+     */
+    private function decisions(RuleTarget $target): array
+    {
+        $entities = $target->target->entity->is($this->targets->company()->target->entity) ? [] : [$target->target];
+        $acts = array_map(fn (string $area): Act => new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], $entities, $this->areas->autonomySigned($area)), $this->areas->names());
+
+        return $acts === [] ? [] : $this->authorization->decideAll($acts);
     }
 
     public function offered(string $area, ?EntityRef $entity, ?string $topic = null): array

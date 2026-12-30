@@ -71,6 +71,7 @@ final class Rules
      * Dohodu, která chce podpis (povolení peněz), podepíše vlastní řemeslník s klíčem ({@see self::agreeSigned()}).
      *
      * @param  array<mixed>  $params
+     * @param  list<string>  $settles  verze, u jejichž střetu s ní řemeslník řekl „Jednej sama“
      */
     public static function agree(
         Company $company,
@@ -82,8 +83,9 @@ final class Rules
         ?string $supersedes = null,
         ?Actor $actor = null,
         string $origin = 'sentence',
+        array $settles = [],
     ): Result {
-        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes);
+        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes, settles: $settles);
 
         if (self::signs($rule)) {
             return $actor === null

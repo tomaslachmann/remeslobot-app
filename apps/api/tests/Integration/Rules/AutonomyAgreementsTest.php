@@ -225,6 +225,16 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)]))->toBeTrue();
 });
 
+it('přehled pro Šuplík: povolení, které se kříží se zákazem, dnes nic nepovolí, dokud řemeslník neřekne „Jednej sama“', function (bool $settled) {
+    $remind = Rules::id(Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups']));
+    Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money'], settles: $settled ? [$remind] : []));
+
+    $overview = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(app(RuleTargets::class)->company()));
+
+    expect(array_values(array_filter($overview, fn (array $item): bool => $item['area'] === 'quote_follow_ups')))
+        ->toBe([['area' => 'quote_follow_ups', 'level' => 'act', 'allows' => $settled, 'version_id' => $remind]]);
+})->with(['střet bez rozhodnutí' => [false], '„Jednej sama“' => [true]]);
+
 it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
     autonomyAgreed($this->scene, 'act', 'appointments');
     autonomyAgreed($this->scene, 'act', 'money');

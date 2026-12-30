@@ -6,6 +6,8 @@ use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\Activity\ActivityKind;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Support\Tenancy\CompanyContext;
@@ -76,7 +78,9 @@ it('49: dohody o dvou činnostech platí vedle sebe, o téže jen poslední', fu
     Rules::activity($company, false, TestActivity::NAME);
 
     expect([activityEnabled($company), activityEnabled($company, TestActivity::NAME)])->toBe([true, false])
-        ->and(Rules::version($company, $pack)->valid_until)->toBeNull();
+        ->and(Rules::version($company, $pack)->valid_until)->toBeNull()
+        ->and(app(ActivityKind::class)->relation(['activity' => 'accountant_pack', 'enabled' => false], ['topic' => 'accountant_pack', 'enabled' => true]))->toBe(AgreementRelation::Replaces)
+        ->and(app(ActivityKind::class)->relation(['activity' => 'accountant_pack', 'enabled' => false], ['topic' => TestActivity::NAME, 'enabled' => true]))->toBeNull();
 });
 
 it('jiný tvar, neznámou činnost ani jiný rozsah nepustí', function (array $params, string $scope, string $code) {

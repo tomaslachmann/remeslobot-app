@@ -71,6 +71,7 @@ use Tests\Support\Rules;
  * | platí zákaz bez oblasti; „o penězích piš“ | karta bez ukončení, platí obě |
  * | nahrazení zákazu téže oblasti | karta řekne, co nahrazuje; po „ano“ platí jen nový |
  * | nahrazení zákazu jiné oblasti nebo odporující dohody (karta i zápis) | odmítnuté `supersede_unrelated` |
+ * | „balíky pro účetní nepotřebuju“ | karta nahradí výchozí „chystej“; po „ano“ platí „nechystej“ |
  * | každá kombinace zákazu a zrušení s oblastí | kanonická věta doslova |
  * | nabídka z pozorování (`evidence`) u vynuceného druhu | karta nevznikne, Bára dostane proč |
  * | schéma nástroje | `params` s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy |
@@ -475,6 +476,18 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
         expect($description)->not->toContain("{$undeclared} =");
     }
+});
+
+it('„Balíky pro účetní nepotřebuju“: karta nahradí výchozí „chystej“ a po „ano“ platí „nechystej“ (#2538)', function () {
+    $on = Rules::activity($this->scene->company, true);
+
+    ($this->replace)('Jsem v paušálu, balíky pro účetní nepotřebuju.', ['kind' => 'activity', 'sentence' => 'Balíky nechystej.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => false]]);
+    $card = ($this->cards)()[0];
+    ($this->approve)();
+
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Podklady pro účetní nechystej.“ Nahradí dohodu „Podklady pro účetní chystej každý měsíc.“ Platí pro: celá firma.')
+        ->and($card['payload']['command']['input']['supersedes'])->toBe($on)
+        ->and(Rules::allInEffect($this->scene->company, 'activity'))->toBe([['company', 'Podklady pro účetní nechystej.', 'agreement']]);
 });
 
 it('dva druhy se stejným parametrem schéma nesloží', function () {

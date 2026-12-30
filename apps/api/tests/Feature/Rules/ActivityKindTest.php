@@ -97,7 +97,7 @@ it('jiný tvar, neznámou činnost ani jiný rozsah nepustí', function (array $
     'jen pro zákazníky' => [['activity' => 'accountant_pack', 'enabled' => true], 'role', 'scope_not_allowed'],
 ]);
 
-it('36: karta „posílej sama“ u vypnuté činnosti řekne, že to zatím nic nezmění', function (bool $enabled, string $level, ?string $area, bool $warned) {
+it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (bool $enabled, string $level, ?string $area, bool $warned) {
     $company = Companies::create('Hájek podlahy');
     Rules::activity($company, $enabled);
     $input = ['kind' => 'autonomy', 'scope_type' => 'company', 'params' => ['level' => $level, ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
@@ -105,7 +105,7 @@ it('36: karta „posílej sama“ u vypnuté činnosti řekne, že to zatím nic
     $text = CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
 
     expect($text)->toBeString()
-        ->and(str_contains((string) $text, 'Zatím to nic nezmění, platí totiž: „'.PACK_OFF.'“'))->toBe($warned);
+        ->and(str_contains((string) $text, 'Sama od sebe je ale chystat nebudu, platí totiž: „'.PACK_OFF.'“'))->toBe($warned);
 })->with([
     'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', true],
     'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', false],

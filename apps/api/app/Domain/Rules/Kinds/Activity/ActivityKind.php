@@ -7,6 +7,7 @@ use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
@@ -52,7 +53,7 @@ final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence,
         $activity = self::activityOf($params);
         $enabled = $params[self::ENABLED] ?? null;
         if (count($params) !== 2 || ! is_bool($enabled) || $activity === null || $this->activities->find($activity) === null) {
-            throw new Rejection('invalid_rule_params', 'Dohoda o činnosti potřebuje `activity` ('.implode(', ', $this->names()).') a `enabled` (ano/ne).');
+            throw new Rejection('invalid_rule_params', 'Dohoda o činnosti potřebuje `activity` ('.implode(', ', $this->activities->names()).') a `enabled` (ano/ne).');
         }
 
         return ['topic' => $activity, self::ENABLED => $enabled];
@@ -62,7 +63,7 @@ final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence,
     public function paramsSchema(): array
     {
         return [
-            self::ACTIVITY => ['type' => 'string', 'enum' => $this->names(), 'description' => 'activity: kterou věc máš, nebo nemáš dělat sama od sebe.'],
+            self::ACTIVITY => ['type' => 'string', 'enum' => $this->activities->names(), 'description' => 'activity: kterou věc máš, nebo nemáš dělat sama od sebe.'],
             self::ENABLED => ['type' => 'boolean', 'description' => 'activity: true = děláš ji sama od sebe; false = vůbec ne, dokud si o ni řemeslník neřekne.'],
         ];
     }
@@ -108,12 +109,15 @@ final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence,
         return self::activityOf($new) === self::activityOf($old) ? AgreementRelation::Replaces : null;
     }
 
-    /** Každá volitelná činnost je u nové firmy zapnutá (ADR 0051; zakladatel 27. 12. 2026: „Ano, dopsat a založit tikety (Recommended)“). */
+    /**
+     * Každá volitelná činnost je u nové firmy zapnutá (ADR 0051; zakladatel 27. 12. 2026: „Ano, dopsat a založit tikety (Recommended)“).
+     * Oblast nese v uloženém tvaru, aby v ní `demo:seed` poznal dohodu, kterou firma už má ({@see AreaAgreements::topicOf()}).
+     */
     public function defaults(): array
     {
         return array_map(
-            fn (string $activity): array => ['scope_type' => CompanyScopeType::NAME, 'params' => [self::ACTIVITY => $activity, self::ENABLED => true]],
-            $this->names(),
+            fn (string $activity): array => ['scope_type' => CompanyScopeType::NAME, 'params' => ['topic' => $activity, self::ENABLED => true]],
+            $this->activities->names(),
         );
     }
 
@@ -137,11 +141,5 @@ final readonly class ActivityKind implements DefaultsInCode, ParamsFromSentence,
         $activity = $params['topic'] ?? $params[self::ACTIVITY] ?? null;
 
         return is_string($activity) ? $activity : null;
-    }
-
-    /** @return list<string> */
-    private function names(): array
-    {
-        return array_map(fn (OptionalActivity $activity): string => $activity->name(), $this->activities->all());
     }
 }

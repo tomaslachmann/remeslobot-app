@@ -62,7 +62,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     ];
 
     /** Povolení v oblasti, jejíž činnost je vypnutá; `%s` je věta, která ji vypíná. */
-    private const string SWITCHED_OFF = 'Zatím to nic nezmění, platí totiž: „%s“';
+    private const string SWITCHED_OFF = 'Sama od sebe je ale chystat nebudu, platí totiž: „%s“';
 
     public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
 

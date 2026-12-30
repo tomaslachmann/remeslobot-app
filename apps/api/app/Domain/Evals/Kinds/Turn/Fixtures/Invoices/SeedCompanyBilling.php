@@ -6,10 +6,13 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Company\Actions\AddBankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
+use App\Domain\Evals\Kinds\Turn\Fixtures\AnsweredInputs;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Waiting\ProposalSeeds;
+use App\Domain\Evals\Kinds\Turn\World\Subjects\Conversation\ConversationWorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Signing\SeedSigner;
 use App\Domain\Proposals\DeviceSignature;
@@ -22,7 +25,7 @@ use RuntimeException;
 
 /**
  * Údaje firmy běhu, bez kterých aplikace fakturu nevystaví: vymyšlené IČO, sídlo a bankovní účet. IČO smí zapsat jen
- * podepsaný souhlas s kartou, proto jdou stejnou cestou jako v aplikaci.
+ * podepsaný souhlas s kartou, proto jdou stejnou cestou jako v aplikaci. Vyřízená karta zůstane jen v historii rozhovoru řemeslníka.
  */
 final readonly class SeedCompanyBilling
 {
@@ -37,6 +40,7 @@ final readonly class SeedCompanyBilling
         private ProposalSeeds $cards,
         private BackgroundWork $background,
         private SeedSigner $signer,
+        private AnsweredInputs $answered,
     ) {}
 
     /** @throws Rejection */
@@ -70,6 +74,7 @@ final readonly class SeedCompanyBilling
         $signed = new DeviceSignature($hash, $sign(ProposalSignature::message($world->companyId, $id, $hash, $answer)));
         self::ok($this->proposals->answer(Actor::tradesman($world->companyId, $member), $id, $answer, 'eval:'.Str::uuid7(), $signed));
         $this->background->consume();
+        $this->answered->close($world, new ConversationWorldSubject($member), AssistantMode::Tradesman);
         if ($this->company($world)->ico !== self::ICO) {
             throw new RuntimeException('Údaje firmy pro `fixtures.invoices` se po souhlasu s kartou nezapsaly.');
         }

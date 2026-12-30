@@ -2,9 +2,11 @@
 
 namespace App\Domain\Evals\Kinds\Turn\Fixtures\History;
 
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Background\OutboundDelivery;
 use App\Domain\Evals\Kinds\Turn\Background\Rounds;
+use App\Domain\Evals\Kinds\Turn\Fixtures\AnsweredInputs;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\ApprovedReplies;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\SeedTime;
@@ -78,14 +80,14 @@ final readonly class HistoryFixture implements Fixture
                     ? $world->receive($channel, $from, $entry['body'])
                     : $this->say($world, $entry['body'])));
             }
-            $this->answered->close($world);
+            $this->answered->close($world, $world->subject(), AssistantMode::Customer);
         };
     }
 
     /** Bára odpoví na poslední zprávu zákazníka a zpráva odejde. */
     private function say(TurnWorld $world, string $body): void
     {
-        $this->answered->close($world);
+        $this->answered->close($world, $world->subject(), AssistantMode::Customer);
         $replyTo = $world->read(fn () => RoomMessage::query()->where('room_id', $world->subject()->roomId())
             ->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')->value('id'));
         $id = $this->replies->queue($world, 'Poslat odpověď zákazníkovi?', $body, InitiatedBy::Reply, is_string($replyTo) ? $replyTo : null, 'fixtures.history');

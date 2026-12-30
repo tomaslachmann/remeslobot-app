@@ -114,7 +114,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']], 'tradesman_notified' => true])
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Released, EndReason::Withdrawn])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->find($card->id)->status))->toBe(ProposalStatus::Withdrawn)
         ->and(heldTimeShapes($new))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']])
@@ -122,7 +122,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($result->proposalId)->toBe($new[0]->id)
         ->and(Turns::handoffs($this->scene->company))->toBe([])
         ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.'])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, $result->text]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, HoldTurns::facts($result)]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
 it('poptávka bez termínu: tah se staženým termínem jí kartu poptávky nezaloží, řemeslník dostane jen větu o termínu', function () {
@@ -244,7 +244,7 @@ it('stažený přesun: uvolní se jen přesun a Bára se dozví, že původní d
 
     expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS)
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $moved, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']],
+            'appointment_id' => $moved, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'tradesman_notified' => true,
             'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
         ])
         ->and($this->scene->load($moved)->end_reason)->toBe(EndReason::Withdrawn)
@@ -390,5 +390,5 @@ it('dvě stažení v jednom tahu: kontrola odpovědi dostane výsledek obou', fu
 
     Turns::run($this->scene->company, $this->room);
 
-    expect(ReplyTurns::checkedResults($model))->toBe([[WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw')->text], [WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw_thursday')->text]]);
+    expect(ReplyTurns::checkedResults($model))->toBe([[WithdrawHeldTimeTool::NAME, HoldTurns::facts(RecordingDecision::output('call_withdraw'))], [WithdrawHeldTimeTool::NAME, HoldTurns::facts(RecordingDecision::output('call_withdraw_thursday'))]]);
 });

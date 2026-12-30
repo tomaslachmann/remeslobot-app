@@ -164,12 +164,12 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']], 'tradesman_notified' => true])
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->end_reason])->toBe([AppointmentState::Released, EndReason::OriginalCancelled])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['notice', 'appointment', 'Zákazník zrušil domluvený termín.']])
         ->and(Turns::handoffs($this->scene->company))->toBe([])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[CancelAgreedTimeTool::NAME, $result->text]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[CancelAgreedTimeTool::NAME, HoldTurns::facts($result)]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true])->with(['v aplikaci' => false, 'mimo aplikaci (#1598)' => true]);
 
 it('druhé „ruším to“ v dalším tahu: Bára se dozví, že termín už je zrušený, a nic nevznikne', function () {
@@ -274,7 +274,7 @@ it('„ve středu nemůžu“: Bára najde volné časy, vybraný čeká na řem
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->replaces_appointment_id])->toBe([AppointmentState::AwaitingTradesman, $original])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['question', 'room', 'appointment_request'], ['notice', 'appointment', AGREED_NOTICE]])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[ChangeAppointmentTimeTool::NAME, $result->text]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[ChangeAppointmentTimeTool::NAME, HoldTurns::facts($result)]]);
 });
 
 it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, s povolením oblasti i bez něj', function (bool $granted, bool $outside) {

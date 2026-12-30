@@ -1,7 +1,5 @@
 <?php
 
-use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -53,7 +51,7 @@ function gateNoticeHold(Appointments $scene): TradesmanPhone
     return gateNoticeHoldResult($scene)[0];
 }
 
-/** @return array{TradesmanPhone, ToolOutcome} telefon řemeslníka a výsledek podržení */
+/** @return array{TradesmanPhone, string} telefon řemeslníka a výsledek podržení, jak ho dostal model */
 function gateNoticeHoldResult(Appointments $scene): array
 {
     Proposals::registerTestModules();
@@ -63,7 +61,7 @@ function gateNoticeHoldResult(Appointments $scene): array
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
 
-    return [$phone, $result];
+    return [$phone, $result->text];
 }
 
 // DRŽÍ i po etapě 2 (#2537): úkon z brány se oznamuje i při „sama“ (zakladatel 27. 12. 2026). Vstupy jsou dohody po
@@ -105,10 +103,9 @@ it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, c
         // Tah scény končí předáním řemeslníkovi (model v něm zákazníkovi neodpoví); zabzučí jen to, oznámení o termínu ne.
         ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.'])
         // Review kolo 1, S2: Bára se nedozví, že řemeslník dostal zprávu, když žádná nevznikla.
-        ->and($result->text)->toStartWith('Termín je domluvený. Zákazníkovi napiš, že je domluveno;')
-        // Rada pro Báru je vedle výsledku, ne v něm (#137): výsledek dostává i kontrola odpovědi.
-        ->and($result->text)->not->toContain('dohod')
-        ->and($result->advice)->toBe(ExecuteAndNotifyDecision::UNTOLD);
+        ->and($result)->toStartWith('Termín je domluvený. Zákazníkovi napiš, že je domluveno;')
+        // Rada pro Báru je na vlastním řádku, ne ve větě o výsledku ani v údajích (#137).
+        ->and(explode("\n", $result))->toHaveCount(3)->{1}->toBe('Jen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.');
 })->with([
     '„o termínech mi nedávej vědět“' => ['log', 'appointments'],
     '„ničím mě neruš“' => ['quiet', null],
@@ -122,7 +119,7 @@ it('dohoda o komunikaci v jiné oblasti se úkonu o termínu netýká: oznámen�
 
     expect(HoldTurns::otherProposals($this->scene))->toHaveCount(1)
         ->and($phone->buzzed())->toHaveCount(1)
-        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;');
+        ->and($result)->toStartWith('Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;');
 });
 
 it('nezúžená „nedávej vědět“ jen u zákazníka ztiší úkon z brány u něj', function () {

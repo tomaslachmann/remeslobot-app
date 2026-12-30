@@ -202,6 +202,7 @@ final readonly class WithdrawHeldTimeTool implements TurnTool
             'appointment_id' => $id,
             'state' => $result->data['state'] ?? null,
             'parts' => $this->facts->of($run->turn, $id)['parts'],
+            'tradesman_notified' => true,
             ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS;

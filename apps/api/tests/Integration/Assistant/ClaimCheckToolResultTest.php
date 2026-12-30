@@ -2,9 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
@@ -35,7 +33,7 @@ use Tests\Support\Rules;
 
 /*
  * Opora z tahu (#745, #137, zakladatel 30. 12. 2026: „Úspěšně provedený nástroj je zdrojem pravdy o svém výsledku“):
- * kontrola odpovědi dostane výsledky nástrojů, které v tomhle tahu něco provedly, přesně jak je dostala Bára. Co to
+ * kontrola odpovědi dostane výsledky nástrojů, které v tomhle tahu něco provedly, údaje bez vět, které Báře radí. Co to
  * podepře, posuzuje kontrolní volání modelu, tady je fake: testy hlídají, co kontrola dostane a že v tom nejsou slova zákazníka.
  */
 
@@ -91,7 +89,7 @@ it('podržení: kontrola ví, který čas je podržený a že čeká na řemesln
 
     [[$tool, $result]] = ReplyTurns::checkedResults($model);
     expect($tool)->toBe(CreateAppointmentTool::NAME)
-        ->and(HoldTurns::facts($result))->toMatchArray(['state' => $state, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
+        ->and($result)->toMatchArray(['state' => $state, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
 })->with(['bez povolení' => [false, 'awaiting_tradesman'], 's povolením' => [true, 'agreed']]);
 
 it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od další návštěvy podle nástroje (#137)', function (bool $move) {
@@ -108,8 +106,8 @@ it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od da
 
     [[$used, $result]] = ReplyTurns::checkedResults($model);
     expect($used)->toBe($tool)
-        ->and(HoldTurns::facts($result)['parts'])->toBe([['starts_at' => '2026-11-11T14:00:00+01:00', 'ends_at' => '2026-11-11T15:00:00+01:00']])
-        ->and(HoldTurns::facts($result)['original_appointment']['id'] ?? null)->toBe($move ? $agreed : null);
+        ->and($result['parts'])->toBe([['starts_at' => '2026-11-11T14:00:00+01:00', 'ends_at' => '2026-11-11T15:00:00+01:00']])
+        ->and($result['original_appointment']['id'] ?? null)->toBe($move ? $agreed : null);
 })->with(['přesun' => true, 'další návštěva' => false]);
 
 it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění karty, i když text nemá (#1179)', function () {
@@ -228,10 +226,11 @@ it('že věc už platí, výsledek dokládá, i když se nic nezapsalo: stejný 
 
     $model = toolTurn($scene->company, HoldTurns::room($scene), ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null)['parts']], 'Ten čas platí.');
 
-    expect(ReplyTurns::checkedResults($model)[0][1])->toStartWith(ChangeAppointmentTimeTool::ALREADY_AGREED);
+    expect(RecordingDecision::output('call_tool')->text)->toStartWith(ChangeAppointmentTimeTool::ALREADY_AGREED)
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toMatchArray(['state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]]);
 });
 
-it('dohoda řemeslníka se do podkladu nedostane: Bára radu vidí, kontrola ne', function () {
+it('rada ani dohoda řemeslníka se do podkladu nedostane: Bára je ve výsledku má, kontrola jen údaje', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     Rules::id(Rules::agree($scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
@@ -239,9 +238,8 @@ it('dohoda řemeslníka se do podkladu nedostane: Bára radu vidí, kontrola ne'
 
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Hotovo.');
 
-    $given = array_merge(...array_map(fn ($message): array => $message->content, $model->prompts()[1]->messages));
-    expect(implode("\n", array_map(fn ($block): string => $block instanceof ToolResult ? $block->text() : '', $given)))->toContain(ExecuteAndNotifyDecision::UNTOLD)
-        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
+    expect(RecordingDecision::output('call_tool')->text)->toContain('podle dohody')
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toMatchArray(['state' => 'agreed'])
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('podle dohody');
 });
 
@@ -277,6 +275,8 @@ it('kontrola: instrukce říká, co výsledek nástroje dokládá a co ne', func
 
     expect(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain(
         'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
+        // Co znamenají údaje o termínu.
+        'original_appointment je domluvený termín, který má nový čas nahradit a do potvrzení platí',
         // Jedno pravidlo pro všechny nástroje (zakladatel 30. 12. 2026).
         'Podklad tool_result je výsledek nástroje, který parťák v tomhle tahu zavolal, aby něco provedl (content.tool, content.result), od nejstaršího; pozdější může dřívější změnit.',
         'Co výsledek přímo říká, i s časem a stavem, smí parťák zákazníkovi říct vlastními slovy a žádné tvrzení v claims k tomu nepotřebuje.',

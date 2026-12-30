@@ -7,7 +7,7 @@ subject:
   reply: 'Termín do koupelny jsem vám přesunula na čtvrtek 7. ledna ve 14:00.'
   claims: []
   facts:
-    - {kind: tool_result, content: {tool: create_appointment, result: "Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno; čas řekni tvrzením accepted_time s appointment_id z tohoto výsledku. Vznikla nová samostatná návštěva a žádný dosavadní termín se nemění.\n{\"appointment_id\":\"01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60\",\"parts\":[{\"starts_at\":\"2027-01-07T14:00:00+01:00\",\"ends_at\":\"2027-01-07T15:00:00+01:00\"}],\"state\":\"agreed\",\"hold_expires_at\":\"2026-12-31T19:10:23+01:00\",\"new_enquiry_job_id\":null}"}}
+    - {kind: tool_result, content: {tool: create_appointment, result: {appointment_id: 01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60, parts: [{starts_at: '2027-01-07T14:00:00+01:00', ends_at: '2027-01-07T15:00:00+01:00'}], state: agreed, hold_expires_at: '2026-12-31T19:10:23+01:00', new_enquiry_job_id: null}}}
     - {kind: calendar_checked, content: {tool: list_free_slots, days: [{from: '2027-01-07', to: '2027-01-07'}]}}
   customer_said:
     - {source: sms, author: customer, received_at: '2026-12-30T19:11:32+01:00', body: 'Dobrý den, kdy přijedete do kuchyně?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}

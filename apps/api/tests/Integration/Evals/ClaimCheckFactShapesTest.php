@@ -54,13 +54,10 @@ function factShape(mixed $value): mixed
     };
 }
 
-/** Výsledek nástroje: věty doslova bez id, fakta (JSON na posledním řádku) tvarem. */
-function resultShape(string $result): mixed
+/** Výsledek nástroje: údaje tvarem, věta doslova bez id. */
+function resultShape(mixed $result): mixed
 {
-    $lines = explode("\n", (string) preg_replace('/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/', '…', $result));
-    $data = json_decode((string) end($lines), true);
-
-    return is_array($data) ? [...array_slice($lines, 0, -1), factShape($data)] : $lines;
+    return is_string($result) ? preg_replace('/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/', '…', $result) : factShape($result);
 }
 
 /**

@@ -76,7 +76,7 @@ final readonly class ClaimCheck
 
     /**
      * Podklad kontroly: výsledek nástroje, který Bára v tomhle tahu zavolala, aby něco provedl (#137, zakladatel 30. 12. 2026: „Úspěšně provedený
-     * nástroj je zdrojem pravdy o svém výsledku“), jménem nástroje a textem, jak ho dostal model. Dodává ho kód z kroků
+     * nástroj je zdrojem pravdy o svém výsledku“), jménem nástroje a údaji, které vrátil (výsledek bez údajů větou). Dodává ho kód z kroků
      * tahu ({@see CheckFacts}). Vstup volání v něm není: slova zákazníka ani Báry nic nedokládají.
      */
     public const string TOOL_RESULT = 'tool_result';

@@ -113,7 +113,7 @@ final readonly class CancelAgreedTimeTool implements TurnTool
         }
         $text = (new AppointmentCancelled)->noticeText(['reason' => EndReason::Cancelled->value], null) ?? throw new LogicException('Zrušený termín nemá větu pro řemeslníka.');
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', new SubjectRef(AppointmentSubject::NAME, $id));
-        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts'], 'tradesman_notified' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }

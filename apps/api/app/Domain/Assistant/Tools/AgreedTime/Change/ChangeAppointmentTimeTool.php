@@ -19,7 +19,6 @@ use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\AgreedTime\VisitOfTurn;
 use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
@@ -60,9 +59,8 @@ use LogicException;
  *
  * Že nový čas čeká na potvrzení a původní platí, dokládá kontrole odpovědi výsledek nástroje.
  * K přesunu domluvené návštěvy dostane řemeslník i jedinou větu ({@see self::NOTICE}) s časem původního termínu ve formátu
- * oznámení ({@see NoticedAppointments}), přes {@see TurnNotice} nad původním termínem pod klíčem volání: s povolením oblasti ji
- * „proveď a oznam“ vezme pod týmž klíčem a druhá nevznikne (review #1779, S1). Změna čekajícího času
- * má jen novou kartu. Obnovené volání vezme hotový přesun
+ * oznámení ({@see NoticedAppointments}), přes {@see TurnNotice} nad původním termínem pod klíčem volání. Změna čekajícího času
+ * má jen novou kartu. Jiné oznámení nevznikne: akce je bez oblasti, takže ji „proveď a oznam“ nikdy neprovádí. Obnovené volání vezme hotový přesun
  * ({@see Actions::completed()}); karta i věta mají klíč odvozený z klíče volání.
  *
  * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
@@ -215,7 +213,7 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
             ...($awaiting && $original !== null ? ['original_appointment' => $this->facts->of($run->turn, $original)] : []),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(($awaiting ? self::ALREADY_HELD : self::ALREADY_AGREED)."\n".$json, notice: ToolNotice::byAgreement());
+        return new ToolOutcome(($awaiting ? self::ALREADY_HELD : self::ALREADY_AGREED)."\n".$json);
     }
 
     /** Proč změna neprošla: termín se mezitím změnil, nabídka řemeslníka k téže návštěvě, nebo čas, který nejde; dosavadní čas zůstává. */
@@ -276,9 +274,8 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
         }
         $moved = $result->data['replaces_appointment_id'] ?? null;
-        $notice = is_string($moved) ? $this->noticeText($run, $moved) : null;
-        if ($notice !== null) {
-            $this->notice->tell($call, $run, $notice, 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $moved));
+        if (is_string($moved)) {
+            $this->notice->tell($call, $run, $this->noticeText($run, $moved), 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $moved));
         }
 
         return new ToolOutcome(
@@ -286,8 +283,6 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
             false,
             $result->invocationId,
             $asked->proposalId,
-            // Změna na místě má jen kartu, větu k ní „proveď a oznam“ nepřidá.
-            notice: $notice === null ? ToolNotice::byAgreement() : new ToolNotice($notice),
         );
     }
 

@@ -222,7 +222,7 @@ final class ReplyTurns
     /**
      * Výsledky nástrojů, které první kontrola odpovědi dostala jako podklad, v pořadí tahu (#137).
      *
-     * @return list<array{string, string}> jméno nástroje a text výsledku
+     * @return list<array{string, string|array<string, mixed>}> jméno nástroje a údaje výsledku (bez údajů jeho text)
      */
     public static function checkedResults(FakeModel $model): array
     {

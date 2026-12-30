@@ -85,7 +85,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $approvedBy = null,
         /** Za koho zpráva mluví: parťák, nebo řemeslník, který píše sám (#180). */
         public AuthorKind $author = AuthorKind::Assistant,
-        /** Řemeslník odeslání odložil („Ráno v …“, #465): zpráva počká na začátek doby zpráv ({@see SendTime}). */
+        /** Řemeslník odeslání odložil (#465): zpráva počká na začátek doby zpráv ({@see SendTime}). */
         public bool $waitsForWindow = false,
         /** Člen firmy, který zprávu napsal sám; výloha ho podepíše (#1211). */
         public ?string $authorUserId = null,

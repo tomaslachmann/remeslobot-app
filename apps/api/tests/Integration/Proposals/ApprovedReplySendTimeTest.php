@@ -284,6 +284,24 @@ it('odklad ťuknutý později drží slib z tlačítka, a když ho nedrží, neo
     'ťuknuto po konci dalšího dne' => ['2026-11-04 19:00', null, false],
 ]);
 
+it('čekající zpráva řekne v historii místnosti, kdy odejde (T9); po odeslání už ne', function () {
+    $card = sendTimeCard($this, '2026-11-06 23:00');
+    sendTimeAnswer($this, $card, SendAt::later($card['company'], $card['proposal']))->assertOk();
+    $queued = sendTimeApproved($card);
+    $shown = function () use ($card, $queued): array {
+        $history = $this->withToken($card['token'])->getJson("/api/companies/{$card['company']->id}/rooms/{$card['room']}/messages")->assertOk();
+        ApiContract::matches($history, 'GET', '/companies/{company}/rooms/{room}/messages');
+
+        return array_find((array) $history->json('messages'), fn (array $message): bool => $message['id'] === $queued->id) ?? [];
+    };
+
+    $waiting = $shown();
+    Outbound::dispatch('2026-11-09 08:00');
+
+    expect($waiting['leaves'] ?? null)->toBe(['at' => '2026-11-09T07:00:00.000000Z', 'spoken' => 'v pondělí v 8:00'])
+        ->and($shown())->not->toHaveKey('leaves');
+});
+
 it('odložená odpověď čeká do začátku okna a pak odejde jednou beze změny', function () {
     $card = sendTimeCard($this, '2026-11-03 23:30');
 

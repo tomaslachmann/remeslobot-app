@@ -88,7 +88,8 @@ final readonly class CardAllowances
     }
 
     /**
-     * Nechaly by dohody Báru provést úkon karty po odpovědi `$answer` bez ptaní?
+     * Nechaly by dohody Báru provést úkon karty po odpovědi `$answer` bez ptaní? Úkon bez oblasti dohodou povolit nejde,
+     * takže u něj se Bára ptá z jiného důvodu.
      *
      * @param  array<string, mixed>  $answer
      */
@@ -96,7 +97,7 @@ final readonly class CardAllowances
     {
         $acts = self::acts($proposal, $answer) ?? [];
 
-        return $acts !== [] && self::standing($acts)->allowed;
+        return $acts !== [] && array_all($acts, fn (Act $act): bool => $act->area !== null) && self::standing($acts)->allowed;
     }
 
     /**

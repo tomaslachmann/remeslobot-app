@@ -3,9 +3,9 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Documents\Actions\RecordManualPayment;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -84,7 +84,7 @@ function requestedReminderApproved(object $test, Proposal $card, bool $morning):
     return $messages[0];
 }
 
-it('schválená ve 22:10 odejde hned i po třech zprávách, které dnes Bára poslala sama; s „Ráno v …“ až ráno', function (bool $morning) {
+it('schválená ve 22:10 odejde hned i po třech zprávách, které dnes Bára poslala sama; odložená až ráno', function (bool $morning) {
     Outbound::at('2026-11-24 10:00');
     foreach (range(1, 3) as $ignored) {
         Outbound::send($this->company, $this->room, new ReminderTemplate, InitiatedBy::Assistant);
@@ -94,7 +94,7 @@ it('schválená ve 22:10 odejde hned i po třech zprávách, které dnes Bára p
         Outbound::dispatch("2026-11-24 {$time}");
     }
     $card = requestedReminderCard($this, '2026-11-24 22:00', '2026-11-24 22:10');
-    $offered = CompanyContext::run($this->company->id, fn () => app(CustomerReplyCommand::class)->morning($card->payload['command']['input'], $card));
+    $offered = array_column(SendAt::offered($this->company, $card), SendTimeOffer::ANSWER);
 
     $message = requestedReminderApproved($this, $card, $morning);
     Outbound::dispatch('2026-11-24 22:15');
@@ -102,7 +102,7 @@ it('schválená ve 22:10 odejde hned i po třech zprávách, které dnes Bára p
     Outbound::dispatch('2026-11-25 09:00');
     InvoiceReminders::consume();
 
-    expect($offered)->not->toBeNull()
+    expect($offered)->toBe(['2026-11-25T07:00:00Z', 'now'])
         ->and($night)->status->toBe($morning ? OutboundStatus::Queued : OutboundStatus::Sent)
         ->initiated_by->toBe(InitiatedBy::Tradesman)->author_kind->toBe(AuthorKind::Assistant)
         ->and(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent)

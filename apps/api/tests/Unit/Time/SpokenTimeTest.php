@@ -22,6 +22,22 @@ it('okamžik do věty má předložku podle dne', function (string $at, string $
     'neděle' => ['2026-11-15 19:00', 'v neděli 15. listopadu v 19:00'],
 ]);
 
+it('blízký okamžik řekne jako tlačítko: ráno, zítra, dnem v týdnu, od týdne datem', function (string $now, string $at, bool $night, string $phrase) {
+    $prague = fn (string $local): CarbonImmutable => CarbonImmutable::parse($local, 'Europe/Prague')->utc();
+
+    expect(SpokenTime::soon($prague($at), $prague($now), Timezone::fromName('Europe/Prague'), $night))->toBe($phrase);
+})->with([
+    'večer na zítřek' => ['2026-11-10 19:30', '2026-11-11 08:00', false, 'zítra v 8:00'],
+    'v noci na ráno' => ['2026-11-10 23:00', '2026-11-11 08:00', true, 'ráno v 8:00'],
+    'po půlnoci téhož dne' => ['2026-11-11 00:30', '2026-11-11 08:00', true, 'ráno v 8:00'],
+    'v noci na zítřejší odpoledne' => ['2026-11-10 23:00', '2026-11-11 14:00', true, 'zítra ve 14:00'],
+    'dopoledne na dnešní odpoledne' => ['2026-11-11 10:00', '2026-11-11 14:00', false, 'dnes ve 14:00'],
+    'v pátek v noci na pondělí' => ['2026-11-13 23:00', '2026-11-16 08:00', true, 'v pondělí v 8:00'],
+    'v neděli v noci na pondělí' => ['2026-11-15 23:00', '2026-11-16 08:00', true, 'ráno v 8:00'],
+    'šest dní' => ['2026-11-10 10:00', '2026-11-16 08:00', false, 'v pondělí v 8:00'],
+    'týden' => ['2026-11-10 10:00', '2026-11-17 08:00', false, 'v úterý 17. listopadu v 8:00'],
+]);
+
 it('před hodinou se říká „ve“, kde to člověk řekne, ve větě i u dne s datem', function (int $hour, string $preposition) {
     $at = CarbonImmutable::parse('2026-11-11', 'Europe/Prague')->setTime($hour, 0);
 

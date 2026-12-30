@@ -226,7 +226,7 @@ final readonly class CustomerOutbox
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
-     * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
+     * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy (odklad, {@see Tradesman\TradesmanMessages::morning()})
      * @param  string|null  $jobId  zakázka, o které zpráva mluví (#137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
      * @param  bool  $sentNow  člen na kartě řekl „hned“, zpráva na dobu zpráv nečeká (#2550)
      */
@@ -249,7 +249,7 @@ final readonly class CustomerOutbox
     /**
      * Uložený výsledek zprávy poslané pod klíčem `$idempotencyKey`, nebo `null`, když žádná nebyla
      * (#771): zařazená zpráva, nebo původní odmítnutí, stejný klíč dá vždy stejný výsledek.
-     * Porovnává se to, co opravdu záleží na požadavku: text, volba „Ráno v …“ (`$waitsForWindow`)
+     * Porovnává se to, co opravdu záleží na požadavku: text, odklad (`$waitsForWindow`)
      * a kanál jen když ho řemeslník vybral (`$via`), výchozí se odvozuje z poslední příchozí zprávy. Uložená místnost je ta, která
      * byla aktuální při prvním pokusu, takže stačí, aby s `$roomId` byla teď jedna
      * ({@see RoomRedirect::merged()}). Záznam odmítnutí hranice text ani kanál nemá (osobní údaje

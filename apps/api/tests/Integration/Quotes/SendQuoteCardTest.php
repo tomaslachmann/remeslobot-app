@@ -106,7 +106,7 @@ it('karta nic neodešle; souhlas s podpisem verzi odešle a podpis se ověřuje 
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Nabídka '.str_replace(' s platností', ' je odeslaná s platností', $this->said).'. Odkaz na ni odchází zákazníkovi SMS.')
         // Souhlas i odeslání ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
-        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
+        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve', 'send_at' => 'now'])));
 });
 
 it('souhlas bez podpisu nebo s neplatným podpisem nabídku neodešle', function (?string $signature) {
@@ -144,6 +144,17 @@ it('koncept smazaný mezi kartou a souhlasem: nic neodejde a Bára dostane důvo
         ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Nabídka neexistuje.');
 });
+
+it('Č17: nabídka platí jen dnes, takže ve 23:00 jde odeslat jen hned a karta ví proč; platí-li dál, nabídne i odklad', function (int $days, bool $later) {
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) Companies::find($this->company->id)->today()->plusDays($days), $this->quote]));
+    Outbound::at('2026-11-23 23:00');
+    $card = Proposals::load($this->company, ($this->card)());
+
+    $offer = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->answerOptions($card));
+
+    expect($offer->sendTime?->tooLate)->toBe(! $later)
+        ->and(array_column($offer->choices, 'send_at'))->toBe($later ? ['2026-11-24T07:00:00Z', 'now'] : ['now']);
+})->with(['poslední den platnosti' => [0, false], 'platí i zítra' => [1, true]]);
 
 it('souhlas po konci platnosti nabídku neodešle a řemeslník dostane důvod', function () {
     $proposal = ($this->card)();

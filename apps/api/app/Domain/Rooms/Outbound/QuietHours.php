@@ -87,7 +87,7 @@ final readonly class QuietHours
     }
 
     /**
-     * Do kdy zařazovaná zpráva, kterou tiché hodiny drží (zpráva parťáka nebo „Ráno v …“, #465), počká na okno
+     * Do kdy zařazovaná zpráva, kterou tiché hodiny drží (zpráva parťáka nebo odklad, #465), počká na okno
      * `$window` od `$now`; `null`, když je okno otevřené a zpráva odejde hned. Jediné místo pro zařazení i nový
      * pokus po souhlasu.
      *

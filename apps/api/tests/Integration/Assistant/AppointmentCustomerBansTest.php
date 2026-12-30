@@ -18,9 +18,9 @@ use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\EndedTimeNotice\EndedTimeNoticeReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -44,6 +44,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -380,10 +381,10 @@ function bansEvening(): void
     Outbound::at('2026-11-09 23:00');
 }
 
-/** Řemeslník schválí kartu `$card` s „Ráno v …“; vrátí zprávu, která čeká na ráno. */
+/** Řemeslník schválí kartu `$card` s odkladem; vrátí zprávu, která čeká na ráno. */
 function bansMorning(mixed $test, Proposal $card): RoomMessage
 {
-    Proposals::answer($test->scene->company, $test->scene->workerId, $card->id, ['decision' => 'approve', OffersMorning::ANSWER => true]);
+    Proposals::answer($test->scene->company, $test->scene->workerId, $card->id, SendAt::later($test->scene->company, $card->id));
     HoldTurns::consumers();
     Turns::drainEvents();
     [$held] = Outbound::outgoing($test->scene->company, $card->subject_id);
@@ -446,21 +447,21 @@ it('zpráva o zrušeném termínu platí do jeho začátku: „ano“ po něm ji
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
 
-it('„Ráno v …“ se nabídne jen u termínu, který ráno ještě nezačal; jinak ji odmítne i odpověď a „Poslat“ projde', function (string $starts, ?string $morning) {
+it('odklad se nabídne jen u termínu, který ráno ještě nezačal; jinak ho odmítne i odpověď a „Poslat hned“ projde', function (string $starts, ?string $morning) {
     $this->agreedId = $this->scene->agreed(Appointments::slot("2026-11-10 {$starts}"));
     BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
     bansEvening();
     $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
-    $offered = CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->morning($notice->payload['command']['input'], $notice));
+    $offered = array_column(SendAt::offered($this->scene->company, $notice), SendTimeOffer::ANSWER);
     $answer = fn (array $answer) => Proposals::answer($this->scene->company, $this->scene->workerId, $notice->id, ['decision' => 'approve', ...$answer]);
-    $result = $answer([OffersMorning::ANSWER => true]);
+    $result = $answer([SendTimeOffer::ANSWER => '2026-11-10T07:00:00Z']);
 
-    expect($offered?->toIso8601ZuluString())->toBe($morning)
+    expect($offered)->toBe($morning === null ? ['now'] : [$morning, 'now'])
         ->and($result->ok())->toBe($morning !== null)
-        ->and($result->rejectionCode(''))->toBe($morning === null ? 'invalid_answer' : '');
+        ->and($result->rejectionCode(''))->toBe($morning === null ? 'send_time_changed' : '');
     if ($morning === null) {
         expect(Proposals::load($this->scene->company, $notice->id)->outcome)->toBeNull()
-            ->and($answer([])->ok())->toBeTrue();
+            ->and($answer([SendTimeOffer::ANSWER => SendTimeOffer::NOW])->ok())->toBeTrue();
     }
 })->with([
     'v 7:00 ne' => ['07:00', null],

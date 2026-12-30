@@ -69,7 +69,7 @@ use Tests\Support\Proposals\SendAt;
  * | podpis v pátek 19:30 | faktura vystavená, zpráva odejde hned, „Odkaz na ni odchází zákazníkovi SMS.“ |
  * | odklad v úterý 23:00 / v pátek 23:30 | faktura vystavená hned s datem vystavení dne podpisu; zpráva počká na začátek okna zpráv firmy (středa / pondělí 8:00); věta „Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.“ (zakladatel 9. 12. 2026) |
  * | podpis přesně ve 22:00:00, v noci změny času, u firmy v jiném pásmu | noc i ráno v čase firmy (review #1865 L5) |
- * | firma okno zpráv vypnula, podpis v noci | ráno není: zpráva odejde hned jako dřív (rozhodnutý okraj orchestrátora 9. 12. 2026, `MorningSend::holdsFollowUp()`) |
+ * | firma okno zpráv vypnula, podpis v noci | odklad není na co: karta nabízí jen „Poslat hned“ (#2550) |
  * | zpráva čekající na ráno se vrátí, stáhne nebo neodejde | věta řekne, že odkaz neodešel, ne „odchází“ (review #1865 S1) |
  * | zpráva čekající na ráno ráno odejde (`held_until` zůstane) | věta „Odkaz na ni odchází zákazníkovi SMS.“, ne „odejde … v …“ |
  */

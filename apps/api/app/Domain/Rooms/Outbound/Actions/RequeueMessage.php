@@ -50,7 +50,7 @@ use LogicException;
  * ({@see UndoWindow}, #752); tiché hodiny a strop platí dál. Akci smí provést jen odložený příkaz
  * schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama, `not_approved`).
  *
- * S volbou „Ráno v …“ (`waitsForWindow`, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
+ * S odkladem (`waitsForWindow`, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
  * ({@see QueueMessage}) a do té doby jde vrátit; firma s vypnutým oknem ho odmítne `initiation_closed`.
  *
  * Zákazník mezitím napsal (#199, zakladatel 3. 11. 2026: „zalezi co napsal“): u zprávy `unknown` nový pokus
@@ -65,7 +65,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
-     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
+     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy (odklad)
      */
     public function __construct(public string $messageId, public string $proposalId, public bool $waitsForWindow = false, public bool $sentNow = false) {}
 

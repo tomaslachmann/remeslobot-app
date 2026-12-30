@@ -19,11 +19,11 @@ use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Names\FillPersonNameForms;
 use App\Domain\People\Names\PersonNameAsk;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\Channels\Sms\SmsTransport;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -51,6 +51,7 @@ use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Persona\FixedPersonas;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -117,7 +118,7 @@ function instructedAsk(Appointments $scene, string $id = 'call_write'): array
 function instructedAnswer(Appointments $scene, string $decision, bool $morning = false): Proposal
 {
     $card = array_last(WriteCustomerScene::cards($scene));
-    Proposals::answer($scene->company, $scene->workerId, $card['id'], ['decision' => $decision, ...($morning ? [OffersMorning::ANSWER => true] : [])]);
+    Proposals::answer($scene->company, $scene->workerId, $card['id'], $morning ? SendAt::later($scene->company, $card['id']) : ['decision' => $decision]);
     WriteCustomerScene::drain();
 
     return Proposals::load($scene->company, $card['id']);
@@ -279,12 +280,12 @@ it('druhý zákaz, který přibude před schválením, „ano“ na starou kartu
     Outbound::at('2026-11-09 23:00');
     expect($ban($this)->ok())->toBeTrue();
     [$card] = WriteCustomerScene::cards($this->scene);
-    $answer = ['decision' => 'approve', OffersMorning::ANSWER => true];
+    $answer = [SendTimeOffer::ANSWER => '2026-11-10T07:00:00Z', 'decision' => 'approve'];
     $refused = Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], $answer);
     WriteCustomerScene::drain();
     $nothing = instructedSent($this->scene);
     $options = CompanyContext::run($this->scene->company->id, fn (): AnswerOptions => app(ApprovalType::class)->answerOptions(Proposal::query()->findOrFail($card['id'])));
-    $informed = array_find($options->choices, fn (array $option): bool => ($option[OffersMorning::ANSWER] ?? false) === true);
+    $informed = array_find($options->choices, fn (array $option): bool => ($option[SendTimeOffer::ANSWER] ?? null) === '2026-11-10T07:00:00Z');
     expect(Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], $informed)->ok())->toBeTrue();
     WriteCustomerScene::drain();
     Outbound::dispatch('2026-11-10 08:05');
@@ -314,7 +315,8 @@ it('zákaz zadaný mezi „ano“ a zařazením zprávy platí taky: rozhoduje, 
     ($this->ban)('person', $this->novakova['person']);
     Outbound::at('2026-11-09 23:00');
     instructedAsk($this->scene);
-    Proposals::answer($this->scene->company, $this->scene->workerId, WriteCustomerScene::cards($this->scene)[0]['id'], ['decision' => 'approve', OffersMorning::ANSWER => true]);
+    [$card] = WriteCustomerScene::cards($this->scene);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], SendAt::later($this->scene->company, $card['id']));
     Outbound::at('2026-11-09 23:01');
     Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
     Outbound::at('2026-11-09 23:02');

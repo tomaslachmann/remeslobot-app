@@ -24,6 +24,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -56,7 +57,7 @@ it('podepsaná zpráva karty nese jen ID, otisk a rozhodnutí a výmaz ji nechá
     $customer = Jobs::load($company, (string) DocumentDrafts::load($company, $document)->job_id)->customer_person_id;
     $inputs = fn (): array => approvedMessages($company, $type);
 
-    $sentence = new AnswerCardBySentence($proposal, ['decision' => 'approve'], 'Jo, pošli to Novákovi', 'Novák volal, pošli to');
+    $sentence = new AnswerCardBySentence($proposal, SendAt::now($company, $proposal), 'Jo, pošli to Novákovi', 'Novák volal, pošli to');
     $refused = CompanyActions::run($company, $sentence, actor: Actor::assistantFor($company->id, Proposals::tradesman($company)));
     expect($refused->rejectionCode(''))->toBe('signature_required')->and($inputs())->toBe([]);
 
@@ -67,7 +68,7 @@ it('podepsaná zpráva karty nese jen ID, otisk a rozhodnutí a výmaz ji nechá
             'company_id' => $company->id,
             'proposal_id' => $proposal,
             'payload_hash' => Proposals::load($company, $proposal)->payload_hash,
-            'answer' => ['decision' => 'approve'],
+            'answer' => ['decision' => 'approve', 'send_at' => 'now'],
         ]);
 
     expect(CompanyActions::run($company, new ErasePerson($customer), actor: Actor::tradesman($company->id, Proposals::tradesman($company)))->ok())->toBeTrue()

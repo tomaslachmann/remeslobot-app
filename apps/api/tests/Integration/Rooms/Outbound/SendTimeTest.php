@@ -1,16 +1,21 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Consent;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -227,6 +232,23 @@ it('kartu místo řemeslníka vyřídila dohoda: zpráva čeká na dobu zpráv j
     'dohoda sobota 10:00' => [Consent::Agreement, '2026-11-28 10:00', '2026-11-30 08:00'],
     'člen úterý 20:00' => [Consent::Member, '2026-12-01 20:00', null],
     'člen svou výjimkou úterý 23:00' => [Consent::MemberException, '2026-12-01 23:00', null],
+]);
+
+it('„hned“ z karty platí jen od člena: Bářina zpráva s ním odejde i v noci, zpráva podle dohody a bez souhlasu čeká vždy', function (InitiatedBy $by, ?Consent $consent, ?string $held) {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);
+    Outbound::at('2026-12-01 23:00');
+
+    $message = Outbound::queued($this->company, CompanyContext::run($this->company->id, fn (): Result => app(CustomerOutbox::class)->send(Actor::system($this->company->id), $this->room, Outbound::rendered(ReminderTemplate::NAME)->initiated(), $by, $consent, (string) Str::uuid7(), sentNow: true)));
+    Outbound::dispatch('2026-12-01 23:02');
+
+    expect(Outbound::zulu($message->held_until))->toBe($held)
+        ->and(($this->status)($message))->toBe($held === null ? OutboundStatus::Sent : OutboundStatus::Queued);
+})->with([
+    'Bára, člen řekl hned' => [InitiatedBy::Assistant, Consent::Member, null],
+    'Bára, člen svou výjimkou' => [InitiatedBy::Assistant, Consent::MemberException, null],
+    'Bára podle dohody' => [InitiatedBy::Assistant, Consent::Agreement, '2026-12-02 07:00'],
+    'Bára sama' => [InitiatedBy::Assistant, null, '2026-12-02 07:00'],
+    'na pokyn, pustila dohoda' => [InitiatedBy::Tradesman, Consent::Agreement, '2026-12-02 07:00'],
 ]);
 
 it('dohoda pustila zprávu těsně před koncem doby zpráv: převzetí po ní už ji podrží', function () {

@@ -20,7 +20,7 @@ final readonly class UndoDeadline
     /**
      * Konec okna na vrácení zprávy `$message`. Má ho jen zpráva, která čeká ve frontě, a to kanálem
      * s oknem na vrácení ({@see Channel::undoable()}: mail a SMS), nebo držená tichými hodinami
-     * i výlohou (třeba „Ráno v …“, #465); jinak `null`.
+     * i výlohou (třeba odklad, #465); jinak `null`.
      */
     public function of(RoomMessage $message): ?CarbonImmutable
     {

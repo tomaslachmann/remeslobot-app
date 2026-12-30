@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
 /**
- * Tvrzení o záznamu, který svou zakázku zná (termín, faktura). Kontrola podle ní pozná, čeho se týkala dřívější zpráva
+ * Tvrzení o záznamu, který svou zakázku zná (termín, nabídka, faktura). Kontrola podle ní pozná, čeho se týkala dřívější zpráva
  * ({@see EarlierClaims}, #137). O dohodách zakázky nic neříká, to je až {@see AboutRecordedJob}.
  */
 interface RecordOnJob extends SingleIdClaim

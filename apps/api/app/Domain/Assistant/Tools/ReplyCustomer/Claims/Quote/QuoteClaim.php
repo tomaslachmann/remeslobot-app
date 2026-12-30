@@ -9,7 +9,7 @@ use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RecordOnJob;
 use App\Domain\Company\Company;
 use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Quotes\Quote;
@@ -47,7 +47,7 @@ use Illuminate\Support\Str;
  * a schválení starší karty ani opakování nedoručené zprávy starou cenu nepošle ({@see lostSupport()}). Schválené nabídky
  * se to netýká: platí přijatá verze a úprava nad ní už odejít nemůže.
  */
-final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, KnownToCustomer, SingleIdClaim
+final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, KnownToCustomer, RecordOnJob
 {
     public const string NAME = 'quote';
 
@@ -142,6 +142,11 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupp
     public function riskType(): string
     {
         return self::class;
+    }
+
+    public function jobIds(array $ids): array
+    {
+        return Quote::query()->whereKey($ids)->get(['id', 'job_id'])->mapWithKeys(fn (Quote $quote): array => [$quote->id => $quote->job_id])->all();
     }
 
     /** Bez opory nikdy nekončí: rada {@see retryAdvice()} má přednost. */

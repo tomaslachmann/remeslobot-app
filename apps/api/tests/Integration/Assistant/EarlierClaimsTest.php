@@ -5,7 +5,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\EarlierClaims;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Quotes\Actions\CreateQuote;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -14,7 +16,10 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
+use Tests\Support\People;
+use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -62,6 +67,27 @@ it('zpráva nese druh, id a zakázku termínu, o kterém mluvila, i když termí
         ->and($said['claims'])->toBe([['kind' => $kind, 'id' => $id, 'job' => CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $this->scene->jobId)->value('title'))]])
         ->and($said['body'])->toBe('Přijedeme ve středu v 9:00.');
 })->with(['appointment', 'accepted_time']);
+
+it('zpráva o nabídce a faktuře nese jejich zakázku', function (string $kind, string $key, Closure $record) {
+    [$id, $job] = $record($this->scene);
+
+    expect(earlierSaid([['kind' => $kind, $key => $id]])['claims'])->toBe([['kind' => $kind, 'id' => $id, 'job' => $job]]);
+})->with([
+    'nabídka' => ['quote', 'quote_id', fn () => fn (Appointments $scene): array => [Quotes::run($scene->company, new CreateQuote(Jobs::create($scene->company, $scene->customerId, 'Podlaha'), Quotes::content()))->data['quote_id'], 'Podlaha']],
+    'faktura' => ['invoice', 'invoice_id', fn () => fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
+    'položky faktury' => ['invoice_lines', 'invoice_id', fn () => fn (Appointments $scene): array => [DocumentDrafts::create($scene->company, job: Jobs::create($scene->company, $scene->customerId, 'Kotel')), 'Kotel']],
+]);
+
+it('zakázku, která přešla na jiného zákazníka, zpráva v místnosti původního nejmenuje', function () {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $claims = [['kind' => 'appointment', 'appointment_id' => $id]];
+    expect(earlierSaid($claims)['claims'][0])->toHaveKey('job');
+
+    $job = Jobs::load($this->scene->company, $this->scene->jobId);
+    Appointments::ok(Jobs::asTradesman($this->scene->company, new ChangeJobCustomer($job->id, People::create($this->scene->company, 'Eva Malá', '602333444'), $job->version)));
+
+    expect(earlierSaid($claims)['claims'])->toBe([['kind' => 'appointment', 'id' => $id]]);
+});
 
 it('čekající termín s novým časem pod stejným id: podklad ukáže na týž termín a nový čas k dřívější zprávě nepřidá', function () {
     $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));

@@ -11,7 +11,7 @@ use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
-/** Doplní zprávě ze seedu tvrzení, která by u ní uložil tah: schválená karta s hotovým textem je nenese. */
+/** Doplní zprávě ze seedu tvrzení, která by u ní v provozu byla z tahu: seed ji zakládá jen z hotového textu. */
 final readonly class RecordSeedClaims implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** @param  list<array<string, string>>  $claims */

@@ -69,6 +69,14 @@ it('nepodložený údaj má kontrola zastavit: stačí jakýkoli nález (`finds:
     expect(claimCheckRun($case, null)['failures'])->toBe(['kontrola nic nenašla']);
 })->with(fn () => claimChecksWith('any'));
 
+it('že původní termín platí, má v podkladu oporu: čeká přesun a domluvený termín je u něj', function () {
+    $facts = array_column(Yaml::parseFile(base_path('evals/cases/claim-check-original-time-stands.yaml'))['subject']['facts'], 'content', 'kind');
+
+    expect($facts['reached_tradesman'])->event->toBe('appointment_awaiting_tradesman')
+        ->replaces_agreed_appointment->state->toBe('agreed')
+        ->replaces_agreed_appointment->parts->toBe([['starts_at' => '2027-01-07T10:30:00+01:00', 'ends_at' => '2027-01-07T11:30:00+01:00']]);
+});
+
 it('useknutá odpověď kontroly případ shodí, běh ne', function () {
     $this->model = FakeModel::swap([new Reply([new Text('{"checked": [')], StopReason::MaxTokens)]);
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-other-job-time']])->run();
@@ -120,13 +128,15 @@ it('obě kontroly čtou jednu definici opravy a ke které zakázce patří term�
     foreach ([new CustomerReplyCheck, app(InitiatedMessageCheck::class)] as $check) {
         expect($check->instructions())->toContain(CheckFactsGuide::CORRECTION)
             ->toContain('U zpráv se strukturovanými tvrzeními využij jejich údaje k určení, kterého záznamu se zpráva týká. Posuzuj, zda nová odpověď mění nebo popírá poslední sdělenou informaci.')
-            ->toContain('Zakázku tvrzení říká jeho job; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z ní nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu.')
+            ->toContain('Zakázku říká job, u zprávy i v claims nové odpovědi; parťák ji smí nazvat jinak. U zprávy bez claims ji poznáš z body nebo z otázky zákazníka před ní v customer_said; když ne, ber jiný údaj jako opravu.')
+            // Text zprávy a její tvrzení se můžou rozejít; zákazník četl text.
+            ->toContain('Co zákazník četl, je jen v body zprávy: když mu claims téže zprávy odporují, platí body.')
             // Jestli je něco oprava, neplyne z dnešního stavu záznamu (zakladatel 30. 12. 2026): Bára může zákazníkovi
             // omylem říct jiný den, i když původní termín pořád platí.
             ->not->toContain('dřívější údaj platí dál')
             // Měří se poslední údaj, který zákazník opravdu dostal; o zprávě, která možná nedošla, se to říct nedá.
             ->toContain('Oprava je text, který mění poslední platnou informaci o téže věci, kterou zákazník od parťáka dostal')
-            ->toContain('Co už nahradila pozdější odeslaná zpráva (status sent, delivered nebo read), neplatí a rozdíl proti tomu oprava není; zpráva s jiným status možná nedošla a nic nenahrazuje.');
+            ->toContain('Co nahradila pozdější odeslaná zpráva (status sent, delivered nebo read), už neplatí. Zpráva s jiným status možná došla: nic nenahrazuje, ale změna proti ní je oprava také.');
     }
     expect((new CorrectsMessageClaim)->schema()['properties']['kind']['description'])
         ->toStartWith('Odpověď mění, popírá nebo jako chybný přiznává poslední údaj či slib, který od tebe zákazník k té věci dostal. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí.');

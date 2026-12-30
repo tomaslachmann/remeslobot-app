@@ -18,8 +18,9 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * - Kde žádná z dvojice uvnitř druhé není (konkrétnější rozsah se širší oblastí proti obecnějšímu rozsahu s užší
  *   oblastí, dvě skupiny, oblasti vedle sebe), je to střet a Bára se zeptá, i když jedna z nich je zákaz (zakladatel
  *   28. 12. 2026: „…při těhle případech se bára zeptá a my budeme mít nějaké “super” pravidlo na tyto případy mixu“).
- *   Střet rozhodne dohoda s předností ({@see RuleInEffect::$prevails}), ale jen s dohodami staršími než ona.
- * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}), se s jistými neskládá a nestřetává. Mezi sebou se
+ *   Řekl-li řemeslník u střetu té dvojice „jednej sama“ ({@see RuleInEffect::settledWith()}), platí ta, která povoluje.
+ *   Jiné dohody, i když se kříží stejně, tím nepadají.
+ * - Dohoda, která o úkonu nemluví jistě ({@see self::certain()}, {@see self::vouched()}), se s jistými neskládá a nestřetává. Mezi sebou se
  *   takové dohody přebíjejí stejně, jen jejich zákaz se nepřebije nikdy („Téma od modelu drží každý zákaz“).
  * - Neskládá se nic u cíle, který povolení získat nemůže nebo je jen možný (hranice zákazníka, invariant 2).
  */
@@ -35,8 +36,9 @@ final readonly class Precision
      *   i „o penězích nepiš“ přebije firemní „zprávy piš sama“ ({@see Reason::$speaksOnlyOf}). Dva různé rozsahy téhož typu
      *   (dvě skupiny) uvnitř sebe nejsou.
      * - Týž rozsah: platí poslední slovo řemeslníka. Novější dohoda je uvnitř starší, když mluví o téže oblasti, o
-     *   užší, nebo o širší („o penězích nepiš“ řečené po „nabídky připomínej sama“ drží i připomínky; „Nová nahradí
-     *   starou“).
+     *   užší, nebo o širší („Nová nahradí starou“). Širší zákaz ale užší povolení, které řemeslník řekl, mlčky nezruší:
+     *   „o penězích nepiš“ po „nabídky připomínej sama“ je střet (#2548; zakladatel 30. 12. 2026: „Ano, zeptat se
+     *   (Recommended)“). Výchozí povolení firmy zruší.
      */
     private function within(Reason $one, Reason $other): bool
     {
@@ -49,7 +51,7 @@ final readonly class Precision
         $inside = $wider === null || $wider === $one->speaksOnlyOf || ($area !== null && in_array($wider, $this->areas->covering($area), true));
         if ($inner->scopeType === $outer->scopeType) {
             return $inner->scopeId === $outer->scopeId
-                && ($inside || $area === null || in_array($area, $this->areas->covering($wider), true))
+                && ($inside || (($area === null || in_array($area, $this->areas->covering($wider), true)) && ! self::bansWhatWasAllowed($one, $other)))
                 && self::later($inner, $outer);
         }
 
@@ -67,14 +69,15 @@ final readonly class Precision
     public function settle(Act $act, array $reasons): array
     {
         $settled = fn (Reason $reason): bool => $reason->target->grantable && ! $reason->target->possible;
-        $sure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && $this->certain($act, $reason)));
-        $unsure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && ! $this->certain($act, $reason)));
+        $reasons = array_map(fn (Reason $reason): Reason => $this->certain($act, $reason) || self::vouched($reason, $reasons) ? $reason : $reason->unsure(), $reasons);
+        $sure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && ! $reason->unsure));
+        $unsure = array_values(array_filter($reasons, fn (Reason $reason): bool => $settled($reason) && $reason->unsure));
         $standing = array_values(array_filter($sure, fn (Reason $reason): bool => ! $this->beaten($reason, $sure)));
         $clashing = array_values(array_filter($standing, fn (Reason $reason): bool => array_any(self::rivals($reason, $standing), fn (Reason $rival): bool => self::opposed($rival, $reason))));
 
         return array_map(fn (Reason $reason): Reason => match (true) {
             ! $settled($reason) => $reason,
-            in_array($reason, $unsure, true) => $reason->says !== Execution::Deny && $this->beaten($reason, $unsure) ? $reason->overruled() : $reason,
+            $reason->unsure => $reason->says !== Execution::Deny && $this->beaten($reason, $unsure) ? $reason->overruled() : $reason,
             ! in_array($reason, $standing, true) => $reason->overruled(),
             in_array($reason, $clashing, true) => $reason->conflicting(),
             default => $reason,
@@ -113,7 +116,7 @@ final readonly class Precision
      * uvnitř oblasti úkonu. Jinak se úkonu týká jen přes téma odjinud (ADR 0051, invariant 3): povolení „nabídky
      * připomínej“ nedokazuje, že vlastní text ve zprávách je o nabídce. Taková dohoda smí úkon jen zpřísnit.
      */
-    public function certain(Act $act, Reason $reason): bool
+    private function certain(Act $act, Reason $reason): bool
     {
         $topic = AreaAgreements::topicOf($reason->rule->params);
         // Téma, které určil kód (připomínka faktury je o penězích), je stejně jisté jako oblast.
@@ -129,12 +132,37 @@ final readonly class Precision
     }
 
     /**
-     * Přebíjí dohoda `$one` dohodu `$other`: je uvnitř ní, nebo má přednost ve střetu s ní? Přednost rozhoduje jen nad
-     * dohodami, které platily, když ji řemeslník dal. Co řekl později, je jeho poslední slovo: zase střet, a Bára se zeptá.
+     * Smí nejisté povolení (téma určil model) úkon pustit? Jen když ho drží samá „zeptej se“ a řemeslník u každého z nich
+     * ve střetu s tímhle povolením řekl „jednej sama“ (scénář 46; zakladatel 30. 12. 2026: „Ano, ať píše sama
+     * (Recommended)“). Zákaz ani „zeptej se“, o kterém takhle nerozhodl, odhad tématu neuvolní.
+     *
+     * @param  list<Reason>  $reasons
      */
+    private static function vouched(Reason $reason, array $reasons): bool
+    {
+        $holding = array_filter(self::rivals($reason, $reasons), fn (Reason $rival): bool => $rival->says?->stricterThan(Execution::Allow) === true);
+
+        return $reason->says === Execution::Allow && $holding !== []
+            && array_all($holding, fn (Reason $rival): bool => $rival->says !== Execution::Deny && $rival->rule->settledWith($reason->rule));
+    }
+
+    /** Přebíjí dohoda `$one` dohodu `$other`: je uvnitř ní, nebo v jejich střetu povoluje a řemeslník řekl „jednej sama“? */
     private function beats(Reason $one, Reason $other): bool
     {
-        return $this->within($one, $other) || ($one->rule->prevails && self::later($one->rule, $other->rule) && ! $this->within($other, $one));
+        return $this->within($one, $other)
+            || ($one->rule->settledWith($other->rule) && ($one->says === Execution::Allow || $one->lifts) && ! $this->within($other, $one));
+    }
+
+    /** Říkají dohody opak a žádná není uvnitř druhé? */
+    public function crosses(Reason $one, Reason $other): bool
+    {
+        return self::opposed($one, $other) && ! $this->within($one, $other) && ! $this->within($other, $one);
+    }
+
+    /** Je `$one` zákaz a `$other` povolení, které řemeslník řekl? */
+    private static function bansWhatWasAllowed(Reason $one, Reason $other): bool
+    {
+        return $one->says === Execution::Deny && $other->says === Execution::Allow && $other->rule->isSpoken();
     }
 
     /** Řekl řemeslník dohodu `$one` později než `$other`? */

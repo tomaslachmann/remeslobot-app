@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Rules\Actions\AgreeRule;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -36,7 +37,7 @@ use Tests\Support\Rules;
  * | 13, Novák „sama“ | odejde bez oznámení (obě křížící se dohody jsou „sama“) | stejně: obě převedené dohody nesou `notify` `log` (DRŽÍ) | 2 (#2537) |
  * | 13, bez Novákovy dohody | karta: v penězích platí firemní „zeptej se“ | `require_approval` (DRŽÍ) | 2 (#2537) |
  * | 23: zákaz na zakázce, povolení na člověku | o té zakázce nic neodejde, o jiné ano | `deny` / `allow` (DRŽÍ) | 2 (#2537) |
- * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodejde ani na kartu: zákaz drží i povolenou užší oblast, a nikdo to neřekne (#2548) | odeslání stejně (DRŽÍ); karta nové dohody řekne, co ukončuje | 2 (#2537) |
+ * | 34: „u peněz se ptej“, „nabídky připomínej sama“, „o penězích nepiš“ | připomenutí neodešlo ani na kartu a nikdo to neřekl (#2548) | střet: karta zákazu se zeptá, a dokud řemeslník neřekne „jednej sama“, připomenutí jde na kartu | 2 (#2537, #2470) |
  */
 
 uses(CleanDatabase::class);
@@ -143,18 +144,20 @@ it('scénář 13: bez zákazu na zakázce rozhodne v penězích Novákova dohoda
     'Novák bez vlastní dohody: firemní „u peněz se ptej“' => [null, [], [['approval', 'Komu: Jan Novák, +420 777 123 456. Napsala bych takhle. Můžu to poslat?']]],
 ])->group('agreements-kept');
 
-// DRŽÍ i po etapě 2 (#2537): zákaz drží i výslovně povolenou užší oblast. Že to řemeslníkovi nikdo neřekne, je chyba #2548.
-it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“ a nakonec „o penězích nepiš“: připomenutí neodejde ani na kartu', function (bool $banned, int $sent) {
+// Zakladatel 30. 12. 2026 (#2548): „Ano, zeptat se (Recommended)“. Dřív zákaz povolenou užší oblast mlčky přebil.
+it('scénář 34: „u peněz se ptej“, potom „nabídky připomínej sama“ a nakonec „o penězích nepiš“: o připomenutí rozhodne odpověď na střet', function (?bool $acts, int $sent, array $cards) {
     Outbound::at('2026-11-23 10:05');
     QuoteFollowUps::agree($this->company, [], ['quote_follow_ups' => 'act']);
     Rules::agreeInitiatedNotify($this->company, 'log', 'quote_follow_ups');
-    if ($banned) {
+    if ($acts !== null) {
+        $remind = (string) Rules::inEffect($this->company, 'autonomy')?->versionId;
         Outbound::at('2026-11-23 10:10');
-        Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+        $ban = new AgreeRule('never_initiate', 'company', null, Rules::COMPOSED, 'sentence', ['forbids' => true, 'topic' => 'money'], settles: $acts ? [$remind] : []);
+        Rules::id(CompanyActions::run($this->company, $ban, actor: Rules::tradesman($this->company)));
     }
 
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
 
     expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($sent)
-        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
-})->with(['po druhé větě' => [false, 1], 'po třetí větě' => [true, 0]])->group('agreements-kept');
+        ->and(array_column(QuoteFollowUps::cards($this->company), 0))->toBe($cards);
+})->with(['po druhé větě' => [null, 1, []], 'po třetí větě s „Jednej sama“' => [true, 1, []], 'po třetí větě s „Ptej se dál“' => [false, 0, ['approval']]]);

@@ -52,9 +52,11 @@ interface AreaGrants
 
     /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama“), s odkazem na kartu `$proposalId`; dohodu
-     * o téže oblasti na stejném rozsahu nahradí. S `$prevails` má přednost ve střetu, kvůli kterému karta vznikla.
+     * o téže oblasti na stejném rozsahu nahradí. `$settles` je verze, kvůli jejímuž
+     * střetu s povolením karta vznikla: řemeslník tu říká „jednej sama“ ({@see RuleInEffect::settledWith()}). Co takhle řekl
+     * u nahrazované dohody, platí dál, slova se nemění.
      */
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, bool $prevails = false): AgreeRule;
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): AgreeRule;
 
     /**
      * Pustily by dohody každý z úkonů `$acts` bez ptaní, kdyby platila i `$agreement`? Ne u dohody, kterou musí podepsat

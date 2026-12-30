@@ -62,4 +62,38 @@ final class ScopedMemo
         /** @var T */
         return self::$values[$key];
     }
+
+    /**
+     * Hodnoty pro každé z `$ids` jako {@see self::remember()}, jen se `$compute` ptá jednou na všechna, která běh ještě
+     * nezná. ID, ke kterému `$compute` nic nevrátí, ve výsledku chybí (a podruhé se na něj neptá).
+     *
+     * @template T
+     *
+     * @param  non-empty-list<string>  $ids
+     * @param  Closure(non-empty-list<string>): array<string, T>  $compute
+     * @return array<string, T>
+     *
+     * @param-immediately-invoked-callable $compute
+     */
+    public static function rememberEach(string $key, array $ids, Closure $compute): array
+    {
+        $missing = array_values(array_filter($ids, fn (string $id): bool => ! array_key_exists("{$key}:{$id}", self::$values ?? [])));
+        $computed = $missing === [] ? [] : $compute($missing);
+        if (self::$values === null) {
+            return $computed;
+        }
+        foreach ($missing as $id) {
+            self::$values["{$key}:{$id}"] = $computed[$id] ?? null;
+        }
+        $found = [];
+        foreach ($ids as $id) {
+            /** @var T|null $value */
+            $value = self::$values["{$key}:{$id}"];
+            if ($value !== null) {
+                $found[$id] = $value;
+            }
+        }
+
+        return $found;
+    }
 }

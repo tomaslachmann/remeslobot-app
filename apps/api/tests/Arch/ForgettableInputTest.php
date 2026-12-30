@@ -161,7 +161,7 @@ const TEXT_WITHOUT_PERSON = [
         // ID termínu s novým začátkem, u přeskočeného stálá věta z kódu; jména zákazníků v nich nejsou (#1611).
         'Proposals\RecordAppointmentMoves' => ['moved', 'skipped'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef', 'resendOf'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
-        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'crosses'],
+        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'settles'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
     // Zpráva schválené karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Slova řemeslníka v ní být

@@ -164,7 +164,7 @@ function crossedPrevailing(mixed $test): array
 {
     return CompanyContext::run($test->company->id, fn (): array => array_values(array_map(
         fn (RuleInEffect $rule): array => [$rule->scopeType, $rule->scopeId, $rule->params],
-        array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule): bool => $rule->prevails),
+        array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule): bool => $rule->settles !== []),
     )));
 }
 
@@ -321,7 +321,7 @@ it('zastaralá karta, jejíž střet mezitím zmizel: povolený úkon se jen pot
         crossedLater($this);
         crossedAgree($this, 'autonomy', 'company', null, ['level' => 'ask', 'area' => 'messages']);
     }
-    $rules = fn (): array => CompanyContext::run($this->company->id, fn (): array => array_map(fn (RuleInEffect $rule): array => [$rule->scopeType, $rule->params, $rule->prevails], app(RulesInEffect::class)->onScope('autonomy', 'person', $this->novak)));
+    $rules = fn (): array => CompanyContext::run($this->company->id, fn (): array => array_map(fn (RuleInEffect $rule): array => [$rule->scopeType, $rule->params, $rule->settles !== []], app(RulesInEffect::class)->onScope('autonomy', 'person', $this->novak)));
     $before = $rules();
     expect(crossedCards($this)[0])->not->toHaveKey('asks_because');
 
@@ -456,10 +456,10 @@ it('Bára přednost nastavit nemůže: nástroj ji nenabízí a příkaz karty s
     $command = app(AgreeRuleCommand::class);
     $validate = fn (array $extra): mixed => CompanyContext::run($this->company->id, fn () => $command->validate([...$input, ...$extra], $subject));
 
-    expect($schema)->not->toContain('prevail');
+    expect($schema)->not->toContain('settle');
     $validate([]);
-    expect(fn () => $validate(['prevails' => true]))->toThrow(Rejection::class)
-        ->and(fn () => $validate(['params' => [...$input['params'], 'prevails' => true]]))->toThrow(Rejection::class);
+    expect(fn () => $validate(['settles' => [(string) Str::uuid7()]]))->toThrow(Rejection::class)
+        ->and(fn () => $validate(['params' => [...$input['params'], 'settles' => [(string) Str::uuid7()]]]))->toThrow(Rejection::class);
 });
 
 it('jiná firma: přednost z volby ani dohody se jí netýkají', function () {
@@ -474,6 +474,6 @@ it('jiná firma: přednost z volby ani dohody se jí netýkají', function () {
     crossedApprove($this, $theirs, CROSSED_CUSTOMER)->assertNotFound();
     crossedApprove($this, crossedCard($this), CROSSED_CUSTOMER)->assertOk();
 
-    expect(CompanyContext::run($foreign->id, fn (): array => array_map(fn (RuleInEffect $rule): bool => $rule->prevails, app(RulesInEffect::class)->everything())))->toBe([false])
+    expect(CompanyContext::run($foreign->id, fn (): array => array_map(fn (RuleInEffect $rule): bool => $rule->settles !== [], app(RulesInEffect::class)->everything())))->toBe([false])
         ->and(CompanyContext::run($foreign->id, fn (): ?ProposalStatus => Proposal::query()->find($theirs)?->status))->toBe(ProposalStatus::Pending);
 });

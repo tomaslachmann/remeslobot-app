@@ -74,7 +74,7 @@ it('týž vztah dvou dohod rozhodne stejně, ať jsou stejného druhu, nebo růz
     expect($decided['stejný druh'])->toBe($decided['různé druhy']);
 });
 
-it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zeptá; dohoda s předností střet rozhodne', function (string $kind, array $params) {
+it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zeptá; „jednej sama“ v tom střetu ho rozhodne', function (string $kind, array $params) {
     Rules::written($this->company, $kind, 'company', $this->company->id, $params);
     Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act', 'topic' => 'money']);
     $decision = Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak));
@@ -84,18 +84,18 @@ it('kde žádná dohoda není rozsahem i oblastí uvnitř druhé, Bára se zept�
 
     $company = Companies::create('Druhá firma');
     $person = People::create($company, 'Jan Novák', '+420601000001');
-    Rules::written($company, $kind, 'company', $company->id, $params);
-    Rules::written($company, 'autonomy', 'person', $person, ['level' => 'act', 'topic' => 'money'], prevails: true);
+    $other = Rules::written($company, $kind, 'company', $company->id, $params);
+    Rules::written($company, 'autonomy', 'person', $person, ['level' => 'act', 'topic' => 'money'], settles: [$other]);
     $decision = Rules::decide($company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $person));
 
     expect($decision->execution)->toBe(Execution::Allow)
         ->and(array_map(fn (Reason $reason): array => [$reason->rule->scopeType, $reason->overruled, $reason->conflicts], $decision->reasons))->toEqualCanonicalizing([['person', false, false], ['company', true, false]]);
 })->with(['proti zákazu' => ['never_initiate', ['forbids' => true, 'topic' => 'quote_follow_ups']], 'proti „zeptej se“' => ['autonomy', ['level' => 'ask', 'topic' => 'quote_follow_ups']]]);
 
-it('dohoda s předností nepřebije starší dohodu, která je uvnitř ní: o užší věci platí ta užší', function () {
+it('„jednej sama“ nepřebije dohodu, která je uvnitř ní: o užší věci platí ta užší', function () {
     $job = Jobs::create($this->company, $this->novak, 'Koupelna');
-    Rules::written($this->company, 'never_initiate', 'job', $job, ['forbids' => true, 'topic' => 'quote_follow_ups']);
-    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act', 'topic' => 'quote_follow_ups'], prevails: true);
+    $narrower = Rules::written($this->company, 'never_initiate', 'job', $job, ['forbids' => true, 'topic' => 'quote_follow_ups']);
+    Rules::written($this->company, 'autonomy', 'person', $this->novak, ['level' => 'act', 'topic' => 'quote_follow_ups'], settles: [$narrower]);
 
     expect(Rules::decide($this->company, Rules::initiatedMessage('quote_follow_ups', 'quote_follow_ups', true, $this->novak, jobId: $job))->execution)->toBe(Execution::Deny);
 });

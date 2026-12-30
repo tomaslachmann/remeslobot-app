@@ -12,6 +12,7 @@ use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\SendWhen;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -397,7 +398,7 @@ it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vr
         public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
         {
             $queue = app(OutboundQueue::class);
-            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->consent, $message->persona, $this->firstMorning), $idempotencyKey);
+            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->consent, $message->persona, $this->firstMorning ? SendWhen::WindowOpens : SendWhen::ByRules), $idempotencyKey);
 
             return $queue->send($actor, $message, $idempotencyKey);
         }

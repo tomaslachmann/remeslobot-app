@@ -21,6 +21,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -240,7 +241,7 @@ describe('karta Poslat znovu', function () {
         People::run($this->company, new AddPersonIdentifier($this->customer, 'email', 'jan.novak@example.cz'));
         // Zpráva vystavení: touž cestou pod klíčem vystavení, jako ji pošle karta „Vystavit a poslat“.
         $document = DocumentDrafts::load($this->company, $this->invoice);
-        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $document, 'sms', IssuedMessageKey::of($document), false);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
         ($this->approve)(($this->card)(['channel' => 'email']));
         Outbound::dispatch('2026-11-26 10:05');
 

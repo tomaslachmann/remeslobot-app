@@ -1,19 +1,27 @@
 <?php
 
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\VisitOfTurn;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ChosenTime\ChosenTime;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -22,6 +30,7 @@ use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TravelScene;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
@@ -146,7 +155,8 @@ it('nový čas je obsazený, předem i těsně před zápisem: zákazník o dosa
     }
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toStartWith('Nový čas nejde:')->toContain('dosavadní čas zůstává')
+        ->and($result->text)->toStartWith('Čas se nezměnil:')->toContain('Dosavadní čas zůstává.'.ChangeAppointmentTimeTool::OTHER_TIMES)
+        ->and(HoldTurns::freeSlots($result))->not->toBe([])->not->toContain('2026-11-11 10:00')
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->version])->toBe([AppointmentState::AwaitingTradesman, 1])
         ->and(changeStart($this, $id))->toBe('2026-11-11 09:00')
         ->and(array_map(fn (Proposal $card) => $card->status, changeCards($this, $id)))->toBe([ProposalStatus::Pending])
@@ -231,7 +241,7 @@ it('opakované volání: obnovený tah změnu nezdvojí a další volání se st
 
     $again = changeTurn($this, changeInput('2026-11-11 10:00'));
     expect($again->isError)->toBeTrue()
-        ->and($again->text)->toBe(AgreedTimeOfTurn::NOT_AGREED.' '.sprintf(AgreedTimeOfTurn::AGREED_TIMES, '2026-11-11T10:00:00+01:00'))
+        ->and($again->text)->toBe(VisitOfTurn::NOT_AGREED.' '.sprintf(VisitOfTurn::AGREED_TIMES, '2026-11-11T10:00:00+01:00'))
         ->and($this->scene->load($id)->version)->toBe(2);
 });
 
@@ -242,7 +252,7 @@ it('cizí čekající termín ve stejném čase: nic se nestane a výsledek o n�
     $result = changeTurn($this, changeInput('2026-11-11 10:00'));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toBe(AgreedTimeOfTurn::NOT_AGREED)->not->toContain($id)
+        ->and($result->text)->toBe(VisitOfTurn::NOT_AGREED)->not->toContain($id)
         ->and($other->load($id)->version)->toBe(1);
 });
 
@@ -251,7 +261,7 @@ it('dvě čekající návštěvy u dvou zakázek ve stejném čase: rozhodne až
     $kitchen = new Appointments($this->scene->company, $this->scene->workerId, $this->scene->customerId, Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň'));
     $second = $kitchen->held($kitchen->customer(), Appointments::slot('2026-11-11 09:00'));
 
-    expect(changeTurn($this, changeInput('2026-11-12 09:00'))->text)->toBe(AgreedTimeOfTurn::AMBIGUOUS);
+    expect(changeTurn($this, changeInput('2026-11-12 09:00'))->text)->toBe(VisitOfTurn::AMBIGUOUS);
 
     BlindFake::knows($kitchen->jobId, 'zakázka z open_jobs v kontextu');
     expect(changeTurn($this, changeInput('2026-11-12 09:00', jobId: $kitchen->jobId))->isError)->toBeFalse()
@@ -269,4 +279,112 @@ it('v hovoru (režim phone) jde změna čekajícího času stejnou cestou', func
         ->and(HoldTurns::facts($result)['parts'][0]['spoken'])->toBe('ve středu jedenáctého listopadu v deset hodin')
         ->and(HoldTurns::facts($result)['previous_parts'][0]['spoken'])->toBe('ve středu jedenáctého listopadu v devět hodin')
         ->and(changeStart($this, $id))->toBe('2026-11-11 10:00');
+});
+
+it('vícedenní práce s přesunem jen druhého dne je jedna návštěva: další změna i bez job_id změní čas přesunu', function () {
+    [$wednesday, $thursday, $friday] = array_map(fn (string $day) => Appointments::slot("2026-11-{$day} 09:00", 120), ['11', '12', '13']);
+    $original = Appointments::id($this->scene->hold($this->scene->tradesman(), [$wednesday, $thursday], AppointmentKind::Work));
+    Appointments::ok($this->scene->confirm($this->scene->customer(), $original));
+    $input = fn (array $parts) => [...changeInput('2026-11-11 09:00'), 'parts' => HoldTurns::input($parts, null)['parts']];
+    $move = HoldTurns::facts(changeTurn($this, $input([$wednesday, $friday])))['appointment_id'];
+
+    $result = changeTurn($this, $input([$wednesday, Appointments::slot('2026-11-13 11:00', 120)]));
+
+    $starts = fn (string $id) => CompanyContext::run($this->scene->company->id, fn () => array_map(fn ($part) => $part->start->setTimezone(Appointments::TIMEZONE)->format('j. H:i'), $this->scene->load($id)->parts()));
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED)
+        ->and(HoldTurns::appointments($this->scene))->toHaveCount(2)
+        ->and($starts($move))->toBe(['11. 09:00', '13. 11:00'])
+        ->and($starts($original))->toBe(['11. 09:00', '12. 09:00']);
+});
+
+it('stejný čas znovu: žádný zápis, táž karta i lhůta a výsledek řekne, že čas už takhle podržený je', function (bool $reschedule, bool $granted) {
+    if ($reschedule) {
+        $original = $this->scene->agreed(Appointments::slot('2026-11-12 09:00'));
+        $id = HoldTurns::facts(changeTurn($this, changeInput('2026-11-11 09:00', '2026-11-12 09:00')))['appointment_id'];
+    } else {
+        $id = changeHeld($this);
+    }
+    GrantedAreas::install($granted, onlyFor: $this->scene->customerId);
+    $before = [$this->scene->load($id)->getAttributes(), changeCards($this, $id)[0]->getAttributes(), HoldTurns::otherProposals($this->scene)];
+    $this->travelTo(Appointments::at('2026-11-09 11:00'));
+
+    $result = changeTurn($this, changeInput('2026-11-11 09:00'));
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ALREADY_HELD)
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $id, 'state' => 'awaiting_tradesman',
+            'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
+            ...($reschedule ? ['original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]] : []),
+        ])
+        ->and(changeCards($this, $id))->toHaveCount(1)
+        ->and([$this->scene->load($id)->getAttributes(), changeCards($this, $id)[0]->getAttributes(), HoldTurns::otherProposals($this->scene)])->toEqual($before);
+})->with(['nová návštěva' => false, 'přesun' => true])->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('domluvený čas znovu: přesun nevznikne a Bára ví, že čas platí', function () {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $result = changeTurn($this, changeInput('2026-11-11 09:00'));
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ALREADY_AGREED)
+        ->and($result->reachedTradesman)->toBeNull()
+        ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
+        ->and(changeCards($this, $id))->toBe([]);
+});
+
+it('čas, na který by řemeslník nestihl cestu: nic se nezmění a Bára dostane časy, které stihne', function (bool $agreed) {
+    $scene = $this->scene;
+    TravelScene::site($scene, 'place-prague', TravelScene::PRAGUE);
+    TravelScene::workshop($scene);
+    TravelScene::pilsen($scene, '2026-11-12 11:00');
+    $id = $agreed ? $scene->agreed(Appointments::slot('2026-11-11 09:00')) : $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    // Do Plzně na 11:00 by to z 9:01 nestihl.
+    $result = changeTurn($this, changeInput('2026-11-12 09:01'));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toStartWith(sprintf(ChangeAppointmentTimeTool::REFUSED, ChosenTime::NO_TRAVEL).ChangeAppointmentTimeTool::OTHER_TIMES)
+        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 08:30', '2026-11-11 10:00'])
+        ->and([changeStart($this, $id), $scene->load($id)->version])->toBe(['2026-11-11 09:00', $agreed ? 2 : 1])
+        ->and(changeCards($this, $id))->toBe([])
+        ->and(changeTurn($this, changeInput('2026-11-12 09:00'))->isError)->toBeFalse();
+})->with(['domluvená návštěva' => true, 'čekající návštěva' => false]);
+
+it('návštěva změněná mezi čtením a zápisem: nic se nezmění a Bára má zavolat znovu, bez interních názvů', function () {
+    $id = changeHeld($this);
+    // Jiné spojení termín změní hned po každém čtení nástroje; zamčené čtení akce ne.
+    $changes = 0;
+    Appointment::retrieved(function (Appointment $appointment) use (&$changes) {
+        $frames = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+        $byTool = array_filter($frames, fn (array $frame) => ($frame['class'] ?? null) === ChangeAppointmentTimeTool::class && $frame['function'] === 'run');
+        $locked = array_filter($frames, fn (array $frame) => ($frame['class'] ?? null) === LockedAggregate::class);
+        if ($byTool !== [] && $locked === []) {
+            $changes++;
+            DB::connection(Connections::OWNER)->table('appointments')->where('id', $appointment->id)->increment('version');
+        }
+    });
+
+    $result = changeTurn($this, changeInput('2026-11-11 10:00'));
+
+    expect($changes)->toBeGreaterThan(0)
+        ->and([$result->text, $result->isError])->toBe([ChangeAppointmentTimeTool::CONFLICT, true])
+        ->and(changeStart($this, $id))->toBe('2026-11-11 09:00')
+        ->and(array_map(fn (Proposal $card) => $card->status, changeCards($this, $id)))->toBe([ProposalStatus::Pending]);
+});
+
+it('otázka na termín z téhož tahu se po změně času stáhne: čeká jen karta termínu', function () {
+    $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    Rooms::sms($this->scene->company, CHANGE_PHONE, 'Radši v deset, jde to?');
+    FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Šlo by to v 10:00?', 'topic_kind' => DecisionTopic::WORK_DATE], id: 'call_ask'),
+        Reply::withToolCall(ChangeAppointmentTimeTool::NAME, changeInput('2026-11-11 10:00'), id: 'call_change'),
+        Reply::withText('Hotovo.'), ReplyTurns::forcedFails(),
+    ]);
+    Turns::run($this->scene->company, $this->room);
+    HoldTurns::consumers();
+
+    $cards = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'question')->get()->map(fn (Proposal $card) => [$card->payload['kind'], $card->status->value])->all());
+    expect($cards)->toEqualCanonicalizing([['text', 'withdrawn'], ['appointment_request', 'pending']]);
 });

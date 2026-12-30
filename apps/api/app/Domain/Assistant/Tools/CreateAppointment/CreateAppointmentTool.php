@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -13,7 +12,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
-use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -21,6 +19,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
+use App\Domain\Assistant\Tools\ChosenTime\ChosenTime;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
@@ -92,12 +91,6 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
     public const string REACHED = 'appointment_awaiting_tradesman';
-
-    /** Proč se nepodrží volný čas, do kterého se nevejde cesta; odkud řemeslník jede, zákazník neví. */
-    public const string NO_TRAVEL = 'V kalendáři je volno, ale řemeslník by v ten čas nestihl cestu k zákazníkovi nebo od něj. Zákazníkovi řekni jen, že ten čas nevychází.';
-
-    /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
-    private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
 
     public function __construct(
         private TurnQuestion $question,
@@ -176,9 +169,8 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
         }
         $jobId = $scene->enquiry->jobId;
         // Obsazený čas odmítne akce a řekne proč. Nová poptávka místo realizace ještě nemá, cesta se u ní neověřuje.
-        if ($jobId !== null && $this->timeRefusal($run, $scene, $request) === null
-            && ! app(ReachableTimes::class)->fits($run->turn->companyId, $scene->workerUserId, $request->parts, $jobId)) {
-            return $this->refused($run, self::NO_TRAVEL, 'time_not_free', $scene, $request);
+        if ($jobId !== null && app(ChosenTime::class)->missesTravel($run, $scene->workerUserId, $request->kind, $request->parts, $jobId)) {
+            return $this->refused($run, ChosenTime::NO_TRAVEL, ChosenTime::NO_TRAVEL_CODE, $scene, $request);
         }
         if ($jobId === null) {
             // Poptávku, kterou volání už založilo, kontrola před ní neopakuje (B1).
@@ -205,25 +197,13 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
         if ($request->title === null) {
             return ToolOutcome::error(HoldRequest::NO_TITLE);
         }
-        $rejection = $this->timeRefusal($run, $scene, $request);
+        $rejection = app(ChosenTime::class)->refusal($run, $scene->workerUserId, $request->kind, $request->parts);
         if ($rejection !== null) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }
         $enquiry = $scene->enquiry->open($run, $request->title, $this->enquiryKey($run->idempotencyKey));
 
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
-    }
-
-    /** Proč akce podržení čas odmítne (kalendář, lhůta), nebo `null`. */
-    private function timeRefusal(ToolRun $run, HoldScene $scene, HoldRequest $request): ?Rejection
-    {
-        try {
-            CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts));
-
-            return null;
-        } catch (Rejection $rejection) {
-            return $rejection;
-        }
     }
 
     /**
@@ -256,7 +236,7 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
 
     private function refused(ToolRun $run, string $reason, string $code, HoldScene $scene, HoldRequest $request, ?Result $hold = null, ?string $enquiryJobId = null): ToolOutcome
     {
-        $slots = in_array($code, self::TIME_REFUSALS, true) ? app(ReachableTimes::class)->insteadOf($run->turn->companyId, $scene->workerUserId, $request->kind, $request->parts[0], $scene->enquiry->jobId ?? $enquiryJobId) : [];
+        $slots = app(ChosenTime::class)->instead($run, $code, $scene->workerUserId, $request->kind, $request->parts[0], $scene->enquiry->jobId ?? $enquiryJobId);
         [$timezone, $picked] = CompanyContext::run($run->turn->companyId, fn () => [Company::current()->timezone, self::pickedJob($request, $scene->enquiry->jobId, $enquiryJobId)]);
 
         return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId, $this->modes->toolTimesOf($run->turn->mode), $picked), true, $hold?->invocationId);

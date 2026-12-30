@@ -17,7 +17,7 @@ use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Termín zákazníka místnosti tahu, který zákazník v rozhovoru ruší nebo mu mění čas (#1605, #137): jediné místo,
+ * Návštěva zákazníka místnosti tahu, kterou zákazník v rozhovoru ruší nebo jí mění čas (#1605, #137): jediné místo,
  * kde ho nástroje `cancel_agreed_time` a `change_appointment_time` najdou podle `starts_at` a `job_id` z volání. Který termín
  * zákazník myslí, posoudí model (ADR 0041); kód hledá jen mezi termíny zákazníka místnosti ({@see CustomerAppointments}),
  * `job_id` jen u jeho otevřené zakázky ({@see CustomerJobs::openId()}). Cizí zakázku v `job_id` odmítne už brána
@@ -26,9 +26,12 @@ use Carbon\CarbonImmutable;
  * stav termínu zákazníka v tom čase, který domluvený není, nebo že ho zákazník už zrušil (druhé „ruším to“ v dalším tahu
  * dostane pravdu, ne „žádný termín“; review #1779, L2), nebo že se přesunul a na kdy (review #1779, L3). Texty jsou pro model.
  *
+ * Domluvený termín a jeho čekající přesun jsou jedna návštěva: hledá-li nástroj i čekající termíny, dostane přesun, protože
+ * jen u něj jde čas změnit, ať zákazník mluví o původním, nebo o novém čase.
+ *
  * TODO(#746): texty pro model bez evalu.
  */
-final readonly class AgreedTimeOfTurn
+final readonly class VisitOfTurn
 {
     public const string STARTS_AT = 'Začátek domluveného termínu, o kterém zákazník mluví, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00 (z get_job_details nebo z rozhovoru).';
 
@@ -43,7 +46,7 @@ final readonly class AgreedTimeOfTurn
     public const string AGREED_TIMES = 'Takové termíny zákazníka začínají: %s. Když zákazník myslel některý z nich, zavolej nástroj znovu s jeho začátkem.';
 
     public const string OTHER_STATE = 'Termín zákazníka v tom čase (appointment_id %s) je ve stavu %s; tímhle nástrojem ho nezměníš a nic se nezměnilo. '
-        .'Žádost zákazníka, která čeká na řemeslníka, odvolá withdraw_held_time; čas, který zákazníkovi nabídl řemeslník, buď přijme confirm_offered_time, nebo to předej řemeslníkovi přes ask_tradesman.';
+        .'Když máš nástroj withdraw_held_time, odvolá žádost zákazníka, která čeká na řemeslníka; když máš confirm_offered_time, přijme čas, který zákazníkovi nabídl řemeslník. Jinak to předej řemeslníkovi přes ask_tradesman.';
 
     public const string CANCELLED = 'Termín zákazníka v tom čase (appointment_id %s) už je zrušený; znovu ho nezrušíš ani nepřesuneš a nic se nezměnilo. '
         .'Řekni zákazníkovi po pravdě, že je zrušený; když chce nový termín, najdi mu volný čas přes list_free_slots.';
@@ -56,7 +59,7 @@ final readonly class AgreedTimeOfTurn
 
     public function __construct(private CustomerAppointments $appointments, private CustomerJobs $jobs, private TurnModes $modes) {}
 
-    /** Termín zákazníka místnosti z volání v jednom ze stavů `$states`, které nástroj mění, nebo text pro model, proč žádný není. */
+    /** Termín návštěvy z volání v jednom ze stavů `$states`, které nástroj mění, nebo text pro model, proč žádný není. */
     public function of(ToolCall $call, AssistantTurn $turn, AppointmentState ...$states): Appointment|string
     {
         $start = IsoTimeRange::instant($call->input['starts_at'] ?? null);
@@ -74,11 +77,32 @@ final readonly class AgreedTimeOfTurn
         }
         $found = array_merge(...array_map(fn (AppointmentState $state): array => $this->appointments->allStartingAt($turn, $start, $state, $job), array_values($states)));
 
-        return match (count($found)) {
+        $visits = array_values(CompanyContext::run($turn->companyId, fn (): array => self::visits($found, $states)));
+
+        return match (count($visits)) {
             0 => $this->missing($turn, $start, $job, array_values($states)),
-            1 => $found[0],
+            1 => $visits[0],
             default => self::AMBIGUOUS,
         };
+    }
+
+    /**
+     * Termíny `$found` po návštěvách: místo domluveného termínu jeho čekající přesun, je-li v jednom ze stavů `$states`.
+     * Přesun jen některého dne začíná ve stejný okamžik jako původní termín, ale druhá návštěva to není.
+     *
+     * @param  list<Appointment>  $found
+     * @param  array<AppointmentState>  $states
+     * @return array<string, Appointment>
+     */
+    private static function visits(array $found, array $states): array
+    {
+        $visits = [];
+        foreach ($found as $appointment) {
+            $visit = Appointment::pendingRescheduleOf($appointment->id)->whereIn('state', array_column($states, 'value'))->first() ?? $appointment;
+            $visits[$visit->id] = $visit;
+        }
+
+        return $visits;
     }
 
     /**

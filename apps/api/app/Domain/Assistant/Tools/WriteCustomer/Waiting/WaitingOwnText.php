@@ -75,7 +75,7 @@ final readonly class WaitingOwnText
      */
     public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic, ?LiftableBan $ban = null): ?ToolOutcome
     {
-        $refusal = $ban === null ? $writing->refusal($call, $run, $target, $topic) : null;
+        $refusal = $ban?->refusal === null ? $writing->refusal($call, $run, $target, $topic) : null;
 
         return $refusal === null
             ? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id'])

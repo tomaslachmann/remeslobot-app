@@ -6,7 +6,6 @@ use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
-use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -37,12 +36,6 @@ final readonly class CustomerBans
     public const string REFUSED = 'Zákazník sám požádal, abys mu nepsala, a změnit to může jen on, řemeslník ne. Nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
-
-    /**
-     * Zákaz jen na zakázce, která se zprávy týkat může (scénář 14, #2537): `%1$s` je věta dohody, `%2$s` otevřené zakázky
-     * ({@see MessageJob::choices()}).
-     */
-    public const string WHICH_JOB = 'Nic neodešlo: u jedné ze zakázek tohohle zákazníka platí dohoda „%1$s“, podle které o ní sama nepíšeš, a z volání se nepozná, které zakázky se zpráva týká. Zeptej se řemeslníka, které zakázky se týká (%2$s), a pak ji pošli znovu s job_id té zakázky; řemeslník ji pak uvidí se zněním a potvrdí.';
 
     public const string ASKS = 'U téhle zprávy chce být řemeslník podle dohody napřed dotázán, nic neodešlo. Řekni mu to a zeptej se, jestli ji máš poslat.';
 
@@ -88,19 +81,19 @@ final readonly class CustomerBans
 
     /**
      * Totéž pro vlastní text příjemci `$recipient` v místnosti `$room` (#137): drží ho i lidé z {@see StopPeople::ofText()},
-     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je.
+     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je. Zákaz jen na zakázce, u které se neví,
+     * jestli se jí zpráva týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::uncertainBan()}).
      */
     public function ofText(string $room, ?string $recipient, ?string $jobId): ?string
     {
         $stop = $this->textStop($room, $recipient, $jobId);
 
-        return $stop === null ? null : self::textBan($stop, $recipient);
+        return $stop === null || $stop->possible ? null : self::textBan($stop, $recipient);
     }
 
     /**
      * Dohoda „nikdy nezahajuj“, kterou smí řemeslník pro jednu vlastní zprávu pustit (scénář 24), nebo `null`. Zákaz kontaktu
-     * a „mluvím jen já“ mají přednost a karta je nepustí. Ani zákaz jen na zakázce, u které se neví, jestli se jí zpráva
-     * týká (scénář 14): dohoda o celém zákazníkovi nemluví.
+     * a „mluvím jen já“ mají přednost a karta je nepustí.
      */
     public function liftable(string $room, ?string $recipient, ?string $jobId): ?LiftableBan
     {
@@ -118,9 +111,6 @@ final readonly class CustomerBans
     /** Text pro model k zákazu `$stop` u vlastního textu příjemci `$recipient`. */
     private static function textBan(CustomerStop $stop, ?string $recipient): string
     {
-        if ($stop->possible) {
-            return sprintf(self::WHICH_JOB, $stop->sentence, app(MessageJob::class)->choices($recipient));
-        }
         $owner = $stop->personId === null || $recipient === null || $stop->personId === $recipient ? null : Person::query()->with('identifiers')->find($stop->personId);
         if ($owner === null) {
             return self::ban($stop)['text'];

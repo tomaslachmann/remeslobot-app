@@ -10,7 +10,6 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -22,7 +21,6 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
-use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -57,12 +55,6 @@ final readonly class TemplateGuards
 
     /** TODO(#746): nový text pro model bez evalu. */
     public const string AGREEMENT = 'S řemeslníkem máš dohodu „%s“, takže tomuhle zákazníkovi tuhle zprávu sama nezahajuješ (agreement_forbids): nic neodešlo. Řemeslníkovi se ozvi oznámením, nebo mlč.';
-
-    /**
-     * Zákaz jen na zakázce, která se vlastního textu týkat může (scénář 14, #2537): `%1$s` je věta dohody, `%2$s` otevřené
-     * zakázky ({@see MessageJob::choices()}). TODO(#746): nový text pro model bez evalu.
-     */
-    public const string WHICH_JOB = 'U jedné ze zakázek tohohle zákazníka máš s řemeslníkem dohodu „%1$s“, podle které o ní sama nepíšeš, a tahle zpráva neříká, které zakázky se týká (agreement_forbids): nic neodešlo. Zeptej se řemeslníka (ask_for_decision), které zakázky se zpráva týká (%2$s); po jeho odpovědi ji pošli znovu s job_id té zakázky. Nebo mlč.';
 
     public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
@@ -116,6 +108,7 @@ final readonly class TemplateGuards
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      * `$jobId` je zakázka, o které zpráva mluví (ze záznamu, jinak z ohniska tahu), nebo `null`: drží ji i dohoda na
      * jejím rozsahu (#260 b2). Zpráva tu zakázku nese dál (#137), takže zařazení i převzetí rozhodnou podle téhož cíle.
+     * Zákaz jen na zakázce, u které se neví, jestli se jí text týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::uncertainBan()}).
      */
     public function initiating(AssistantTurn $turn, string $room, ?string $template, ?string $jobId, ?string $topic = null): ?string
     {
@@ -124,10 +117,8 @@ final readonly class TemplateGuards
             return self::REFUSED;
         }
         $agreement = CustomerStop::agreement($room, $origin, $template, $jobId === null ? null : Job::ref($jobId), topic: $topic);
-        if ($agreement !== null) {
-            return $agreement->possible
-                ? sprintf(self::WHICH_JOB, $agreement->sentence, app(MessageJob::class)->choices(RoomCustomer::of($room)))
-                : sprintf(self::AGREEMENT, $agreement->sentence);
+        if ($agreement !== null && ! $agreement->possible) {
+            return sprintf(self::AGREEMENT, $agreement->sentence);
         }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;

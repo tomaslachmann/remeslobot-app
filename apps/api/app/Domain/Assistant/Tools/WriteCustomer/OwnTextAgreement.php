@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\WriteCustomer;
 
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Job;
@@ -63,6 +64,19 @@ final readonly class OwnTextAgreement
             $decision->holding() !== null => self::ASKS,
             default => self::UNAGREED,
         };
+    }
+
+    /**
+     * Zákaz jen na některé z otevřených zakázek, když zpráva `$target` svou zakázku neříká (scénář 14; zakladatel 30. 12. 2026:
+     * „jednu kartu s jednorázovým souhlasem“); `null`, když takový není nebo platí i zákaz, který se zprávy týká jistě.
+     *
+     * @param  Target  $target
+     */
+    public function uncertainBan(ToolRun $run, array $target, ?string $topic): ?LiftableBan
+    {
+        $ban = $target['job_id'] === null ? $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, null, false)->denial() : null;
+
+        return $ban?->target->possible === true ? new LiftableBan($ban->rule->sentence) : null;
     }
 
     /**

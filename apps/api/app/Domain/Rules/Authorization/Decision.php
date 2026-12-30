@@ -39,10 +39,11 @@ final readonly class Decision
         return array_find($this->reasons, fn (Reason $reason): bool => $reason->decides()?->stricterThan(Execution::Allow) === true);
     }
 
-    /** Dohoda, která úkon zakázala (první v pořadí), když je rozhodnutí zákaz; jinak `null`. */
+    /** Dohoda, která úkon zakázala (první v pořadí, jistá před tou, která se ho týkat jen může), když je rozhodnutí zákaz; jinak `null`. */
     public function denial(): ?Reason
     {
-        return $this->execution === Execution::Deny ? $this->reason(Execution::Deny) : null;
+        return $this->execution !== Execution::Deny ? null
+            : array_find($this->reasons, fn (Reason $reason): bool => $reason->says === Execution::Deny && ! $reason->overruled && ! $reason->target->possible) ?? $this->reason(Execution::Deny);
     }
 
     /**

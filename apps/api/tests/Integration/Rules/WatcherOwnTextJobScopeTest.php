@@ -39,7 +39,8 @@ use Tests\Support\Rules;
  *
  * | Myšlení | Dohody | Co se stane |
  * |---|---|---|
- * | nad místností, zpráva bez zakázky (14) | na Koupelně nepiš | nic neodejde; Bára se zeptá kartou, které zakázky se týká, a po odpovědi jde zpráva s tou zakázkou na kartu |
+ * | nad místností, zpráva bez zakázky (14) | na Koupelně nepiš | jedna karta výjimky: zakázka, dohoda a že to není jisté; po „ano“ odejde jen tahle zpráva |
+ * | totéž a navíc zákaz u zákazníka nebo „mluvím jen já“ | | nic neodejde ani na kartě |
  * | nad Kuchyní | na Koupelně nepiš / „zeptej se“ | karta řekne obě zakázky, po schválení odejde o Kuchyni |
  * | nad Koupelnou | na Koupelně nepiš | nic neodejde ani na kartě |
  * | nad místností (15) | na Koupelně „zeptej se“ | karta se zněním a důvodem |
@@ -94,26 +95,50 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-it('scénář 14: na zakázku se Bára z myšlení zeptá kartou a po odpovědi jde zpráva s ní řemeslníkovi k potvrzení', function () {
+// Zakladatel 30. 12. 2026: „Scénář 14 schvaluji jako jednu kartu s jednorázovým souhlasem“.
+it('scénář 14: zprávu z myšlení nad místností dá zákaz na jedné z otevřených zakázek na kartu výjimky a po „ano“ odejde', function () {
     ($this->forbid)();
 
-    $model = ($this->think)(null, ($this->write)(), Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Chci Novákovi napsat o fotky. Které zakázky se to týká?', 'options' => ['Koupelna', 'Kuchyň']], id: 'call_ask'));
+    ($this->think)(null, ($this->write)());
+    $sent = ($this->messages)();
+    $cards = ($this->cards)('approval');
+
+    expect($sent)->toBe([])
+        ->and($cards)->toHaveCount(1)
+        ->and(($this->cards)('question'))->toBe([])
+        ->and($cards[0]->payload['text'])->toEndWith('Mám poslat jen tuhle jednu zprávu?'.sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '„Sama nezahajuj zprávy.“').OwnTextCardNote::UNCERTAIN[0]);
+
+    expect(($this->answer)($cards[0], ['decision' => 'approve'])->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, null]]);
+});
+
+it('výjimka se nenabídne, když zprávu z myšlení drží i něco jistého: zákaz u zákazníka nebo „mluvím jen já“', function (Closure $also, string $refusal) {
+    ($this->forbid)();
+    $also($this);
+
+    $model = ($this->think)(null, ($this->write)());
+
+    expect(ReplyTurns::results($model)[0])->toBe([$refusal, true])
+        ->and(($this->messages)())->toBe([])
+        ->and(($this->cards)('approval'))->toBe([]);
+})->with([
+    'zákaz u zákazníka' => [fn (object $test) => Rules::id(Rules::agree($test->company, 'never_initiate', 'person', $test->scene->customerId, Rules::COMPOSED, ['forbids' => true])), sprintf(TemplateGuards::AGREEMENT, 'Sama nezahajuj zprávy.')],
+    '„mluvím jen já“' => [fn (object $test) => Outbound::silent($test->company, $test->scene->customerId), TemplateGuards::SILENT],
+]);
+
+it('po odpovědi řemeslníka na otázku Báry předá jeho slova o jiné zakázce, než která má zákaz, až s jeho „ano“', function () {
+    ($this->forbid)();
+    ($this->think)(null, Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám si říct o fotky kuchyně?', 'options' => ['Ano', 'Ne']], id: 'call_ask'));
     Turns::drainEvents();
-    [$text, $error] = ReplyTurns::results($model)[0];
-    [$question] = ($this->cards)('question');
-    ($this->answer)($question, ['option' => 'Kuchyň']);
+    ($this->answer)(($this->cards)('question')[0], ['option' => 'Ano']);
     FakeModel::swap([($this->write)(['job_id' => $this->kitchen]), ReplyTurns::silent()]);
     Turns::run($this->company, $this->room, AssistantMode::Watcher);
     $sent = ($this->messages)();
     [$card] = ($this->cards)('approval');
 
-    expect($error)->toBeTrue()
-        ->and($text)->toStartWith(substr(TemplateGuards::WHICH_JOB, 0, 60))
-        ->and($text)->toContain("„Koupelna“ (job_id: {$this->bathroom})")->toContain("„Kuchyň“ (job_id: {$this->kitchen})")
-        ->and($sent)->toBe([])
-        ->and($card->payload['text'])->toEndWith(sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '„Sama nezahajuj zprávy.“').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň'));
-
-    expect(($this->answer)($card, ['decision' => 'approve'])->outcome)->toBe(SettlementOutcome::Approved)
+    expect($sent)->toBe([])
+        ->and($card->payload['text'])->toEndWith(sprintf(OwnTextCardNote::ELSEWHERE, 'Koupelna', '„Sama nezahajuj zprávy.“').sprintf(OwnTextCardNote::ABOUT, 'Kuchyň'))
+        ->and(($this->answer)($card, ['decision' => 'approve'])->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, $this->kitchen]]);
 });
 
@@ -133,7 +158,7 @@ it('myšlení nad jinou zakázkou zprávu samo nepošle, když na jedné z otev�
     'zeptej se' => ['autonomy', ['level' => 'ask', 'area' => 'messages'], 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.'],
 ]);
 
-it('zákaz na zakázce, nad kterou Bára myslí, zprávu odmítne a na zakázku se neptá', function () {
+it('zákaz na zakázce, nad kterou Bára myslí, zprávu odmítne bez karty', function () {
     ($this->forbid)();
 
     $model = ($this->think)($this->bathroom, ($this->write)());

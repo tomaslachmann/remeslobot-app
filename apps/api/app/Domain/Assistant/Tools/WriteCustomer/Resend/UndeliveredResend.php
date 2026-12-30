@@ -9,6 +9,7 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Outgoing\AsksCheck;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Tools\AttemptFailure;
@@ -16,6 +17,7 @@ use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -60,7 +62,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, answers: array<string, bool>}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, ban: ?LiftableBan, resend_of: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -141,8 +143,10 @@ final readonly class UndeliveredResend
                 return $stop;
             }
 
+            $ban = app(OwnTextAgreement::class)->uncertainBan($run, $about, $topic);
+
             return [
-                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $about, $topic) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $topic)), 'resend_of' => $message->id],
+                'message' => ['target' => $about, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'ban' => $ban, 'approval' => $ban !== null || $writing->needsApproval($call, $run, $about, $topic) || ($target['job_id'] !== null && $writing->needsApproval($call, $run, $target, $topic)), 'resend_of' => $message->id],
                 'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
                 'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
             ];

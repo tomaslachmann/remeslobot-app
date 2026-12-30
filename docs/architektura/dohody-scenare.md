@@ -19,7 +19,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 11 | „Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.“ | jedna karta: `customer_replies` rovnou, `autonomy` termíny `ask`; víkend v pilotu jako volná dohoda s přiznáním „hlídám jen já při přemýšlení“ |
 | 12 | Zprávy sama; peníze zeptat; Novákovi nabídky připomínat; na jeho zakázce nepsat. Vlastní zpráva o nabídce té zakázky | E `deny`: zákaz zakázky (nabídka ji nese), vlastní text drží každý zákaz. Důvody jmenují všechny čtyři dohody |
 | 13 | Totéž bez zákazu na zakázce | E `allow`, I `alert`: v penězích vyhrává konkrétnější Novák, se zprávami se kříží a obě dovolují |
-| 14 | Vlastní zpráva Novákovi bez záznamu; jedna jeho otevřená zakázka má zákaz | E `deny` z možné zakázky (`Reason::$possible`): nic neodejde ani na kartu a Bára se zeptá, které zakázky se zpráva týká, v rozhovoru větou, při myšlení otázkou. Pak zprávu pošle znovu se zakázkou: o zakázce se zákazem platí zákaz a jeho obvyklé puštění, o jiné vznikne karta, která řekne obě zakázky, protože zakázku potvrzuje řemeslník, ne model |
+| 14 | Vlastní zpráva Novákovi bez záznamu; jedna jeho otevřená zakázka má zákaz | E `deny` z možné zakázky (`Reason::$possible`): bez řemeslníka nic neodejde. Vznikne jedna karta se zněním, zakázkou, dohodou a tím, že Bára neví jistě, jestli se zpráva týká právě jí. „Poslat tuhle“ = `one_message`, dohoda platí dál (zakladatel 30. 12. 2026). Úkon, který potřebuje konkrétní záznam (změna nebo zrušení termínu), tím schválený není |
 | 15 | Totéž, zakázka má jen „zeptej se“ | E `require_approval`: karta se zněním a důvodem; jmenuje i zakázku, kterou Bára navrhla. „Jednej sama“ jen na zakázce nejistou zprávu ani termín nepustí |
 | 16 | „O termínech mě neruš“ + termíny `ask`; zákazník chce termín, podržení propadne za 2 h | karta vznikne; zákazník čeká s lhůtou → I `alert` |
 | 17 | Totéž, karta z iniciativy Hlídače | karta vznikne, I `quiet`; večerní porada ji zmíní |
@@ -28,7 +28,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník v sobotu zvolí „Poslat hned“ | odejde hned jako zpráva z rozhovoru; vedle je volba „Poslat v pondělí v 8:00“ |
 | 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, `notBefore` pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
 | 22 | Souhlas s nabídkou v revizi 3, mezitím revize 4 | otisk nesedí → `require_approval` znovu |
-| 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow`, když ji řekl záznam nebo řemeslník (navrhla-li ji jen Bára, scénář 14) |
+| 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow`, když ji řekl záznam nebo řemeslník (navrhla-li ji jen Bára, karta, která řekne obě zakázky a schválením ji potvrdí) |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |
 | 25 | Totéž, zákaz si vyžádal zákazník | `deny`, pustit nejde |
 | 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: provede se jednou (`one_activity`); dohoda trvá |

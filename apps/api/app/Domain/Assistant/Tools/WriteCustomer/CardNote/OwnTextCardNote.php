@@ -6,6 +6,7 @@ use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Jobs\Job;
+use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Reason;
 
 /**
@@ -13,7 +14,8 @@ use App\Domain\Rules\Authorization\Reason;
  * #2537). Zakázku, kterou Bára jen navrhla, řekne vždy: jeho „ano“ ji potvrdí (zakladatel 27. 12. 2026: „Potvrdit na
  * kartě (Recommended)“). S ní i dohody, kvůli kterým se ptá, a dohodu jiné zakázky i s jejím názvem, ať ji nečte jako
  * dohodu o zakázce zprávy (zakladatel 27. 12. 2026: „Říct obě zakázky (Recommended)“). Bez zakázky řekne dohody, když
- * zprávu drží i dohoda jen na některé z otevřených zakázek; jiná karta nic navíc neříká.
+ * zprávu drží i dohoda jen na některé z otevřených zakázek; zákaz té zakázky i s jejím názvem a s tím, že to jisté není. Jiná karta
+ * nic navíc neříká.
  *
  * Dohody, které se střetly, tu nejsou: ty karta říká sama a živě (`CardStanding`).
  *
@@ -33,6 +35,9 @@ final readonly class OwnTextCardNote
     /** Zakázka zprávy za dohodami jiné zakázky ({@see self::ELSEWHERE}) místo {@see self::JOB}; `%s` je její název. */
     public const string ABOUT = ' Píšu o zakázce %s.';
 
+    /** Za zákazy zakázek, u kterých se neví, jestli se jich zpráva týká (scénář 14; zakladatel 30. 12. 2026): u jedné zakázky, u víc. */
+    public const array UNCERTAIN = [' Nevím jistě, jestli se zpráva týká právě jí.', ' Nevím jistě, jestli se zpráva týká některé z nich.'];
+
     public function __construct(private OwnTextAgreement $agreement) {}
 
     /**
@@ -50,19 +55,23 @@ final readonly class OwnTextCardNote
         }
         [$here, $elsewhere] = [[], []];
         foreach ($holding as $reason) {
-            if ($about !== null && $reason->target->possible && $reason->rule->scopeId !== $about) {
+            if ($reason->target->possible && ($about === null ? $reason->says === Execution::Deny : $reason->rule->scopeId !== $about)) {
                 $elsewhere[(string) $reason->rule->scopeId][] = $reason;
             } else {
                 $here[] = $reason;
             }
         }
-        $titles = $about === null ? [] : Job::query()->whereKey([$about, ...array_keys($elsewhere)])->get()->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
+        $titles = Job::query()->whereKey(array_filter([$about, ...array_keys($elsewhere)]))->get()->mapWithKeys(fn (Job $job): array => [$job->id => $job->title])->all();
         $note = $here === [] ? '' : sprintf(self::ASKED, self::sentences($here));
         foreach ($elsewhere as $job => $reasons) {
             $note .= sprintf(self::ELSEWHERE, $titles[$job], self::sentences($reasons));
         }
 
-        return $about === null ? $note : $note.sprintf($elsewhere === [] ? self::JOB : self::ABOUT, $titles[$about]);
+        if ($about === null) {
+            return $elsewhere === [] ? $note : $note.self::UNCERTAIN[count($elsewhere) === 1 ? 0 : 1];
+        }
+
+        return $note.sprintf($elsewhere === [] ? self::JOB : self::ABOUT, $titles[$about]);
     }
 
     /** @param  list<Reason>  $reasons */

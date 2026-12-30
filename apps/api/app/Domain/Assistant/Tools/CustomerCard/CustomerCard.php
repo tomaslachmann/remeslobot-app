@@ -82,11 +82,17 @@ final readonly class CustomerCard
      */
     private const array CARD_BAN = ['Podle naší dohody „%1$s“ %2$ssama nepíšu. Mám poslat jen tuhle jednu zprávu?', 'Podle naší dohody „%1$s“ %2$ssám nepíšu. Mám poslat jen tuhle jednu zprávu?'];
 
+    /** Otázka karty, když se neví, jestli se zpráva zakázky s dohodou týká (scénář 14); dohodu řekne dovětek ({@see OwnTextCardNote}). */
+    private const string CARD_UNCERTAIN = 'Mám poslat jen tuhle jednu zprávu?';
+
     /** Příjemce té otázky podle jeho rodu; bez známého rodu ho věta vynechá. */
     private const array WHOM = ['jí ', 'mu '];
 
     /** Za výsledkem pro model u karty proti dohodě; `%s` je věta dohody. TODO(#746): nový text pro model bez evalu. */
     public const string BAN = ' Podle dohody „%s“ tomuhle zákazníkovi sama nepíšeš, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
+
+    /** Totéž, když se neví, jestli se zpráva zakázky s dohodou týká; `%s` je věta dohody. TODO(#746): nový text pro model bez evalu. */
+    public const string BAN_UNCERTAIN = ' U jedné ze zakázek tohohle zákazníka platí dohoda „%s“ a není jisté, jestli se jí zpráva týká, proto se řemeslníka ptáš, jestli má odejít jen tahle jedna zpráva. Dohoda platí dál.';
 
     /** Totéž u obnoveného tahu; `%s` je věta karty, která dohodu cituje. TODO(#746): nový text pro model bez evalu. */
     public const string BAN_REPLAYED = ' Zpráva jde proti vaší dohodě, že zákazníkovi sama nepíšeš, a dohoda platí dál. Řemeslník má u sebe otázku: „%s“';
@@ -139,12 +145,16 @@ final readonly class CustomerCard
         $gender = $this->personas->of($companyId)->gender;
         $parts = array_filter($recipient, fn (?string $part) => $part !== null);
         $whom = implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via]));
-        $lift = $ban === null ? '' : sprintf($gender->pick(...self::CARD_BAN), $ban->sentence, $whose?->pick(...self::WHOM));
-        if ($marked === null && $ban !== null) {
+        $lift = match (true) {
+            $ban === null => '',
+            $ban->refusal === null => self::CARD_UNCERTAIN,
+            default => sprintf($gender->pick(...self::CARD_BAN), $ban->sentence, $whose?->pick(...self::WHOM)),
+        };
+        if ($marked === null && $ban !== null && $paper === null) {
             return "Komu: {$whom}. {$lift}";
         }
         if ($marked === null) {
-            return sprintf($gender->pick(...($paper === null ? self::CARD : self::PAPER_CARD)), $whom, $paper?->title());
+            return sprintf($gender->pick(...($paper === null ? self::CARD : self::PAPER_CARD)), $whom, $paper?->title()).($lift === '' ? '' : " {$lift}");
         }
 
         $document = $paper === null ? '' : sprintf(self::PAPER, $paper->title());
@@ -208,8 +218,8 @@ final readonly class CustomerCard
             $command,
         );
         $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));
-        $lift = $ban === null ? '' : sprintf(self::BAN, $ban->sentence);
-        if ($ban !== null && $person?->lacksGender() === true) {
+        $lift = $ban === null ? '' : sprintf($ban->refusal === null ? self::BAN_UNCERTAIN : self::BAN, $ban->sentence);
+        if ($ban?->refusal !== null && $person?->lacksGender() === true) {
             dispatch(FillPersonNameForms::forGender($companyId, $person->id));
         }
 

@@ -7,7 +7,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
@@ -411,12 +410,15 @@ it('zpráva s nálezem kontroly proti vlastnímu zákazu: karta řekne nález i 
         ->and(instructedSent($this->scene))->toBe([[INSTRUCTED_TEXT, OutboundStatus::Sent]]);
 });
 
-// Scénář 14: zákaz platí jen pro jednu zakázku a zpráva neříká, které se týká; dohoda o celé zákaznici nemluví.
-it('zákaz jen na zakázce zákaznice zprávu bez zakázky drží dál bez karty a Bára se má zeptat, které se týká', function () {
-    ($this->ban)('job', $job = Jobs::create($this->scene->company, $this->novakova['person'], 'Koupelna'));
+// Scénář 14: zákaz platí jen pro jednu zakázku a zpráva neříká, které se týká. Celou cestu drží `OwnTextJobScopeTest`.
+it('zákaz jen na zakázce zákaznice zprávu bez zakázky dá na tutéž kartu výjimky, která řekne zakázku a že to není jisté', function () {
+    ($this->ban)('job', Jobs::create($this->scene->company, $this->novakova['person'], 'Koupelna'));
 
-    expect(instructedAsk($this->scene))->toBe([sprintf(CustomerBans::WHICH_JOB, INSTRUCTED_BAN, "„Koupelna“ (job_id: {$job})"), true])
-        ->and(instructedCards($this->scene))->toBe([]);
+    [$told, $error] = instructedAsk($this->scene);
+
+    expect($error)->toBeFalse()
+        ->and($told)->toContain(sprintf(CustomerCard::BAN_UNCERTAIN, INSTRUCTED_BAN))
+        ->and(instructedCards($this->scene))->toBe(['Komu: Jana Nováková, +420 777 555 444. Mám poslat jen tuhle jednu zprávu? U zakázky Koupelna jsme si řekli: „'.INSTRUCTED_BAN.'“ Nevím jistě, jestli se zpráva týká právě jí.']);
 });
 
 it('dohoda ani rod z jiné firmy kartu nezmění: zpráva odejde hned', function () {

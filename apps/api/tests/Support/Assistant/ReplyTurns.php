@@ -224,7 +224,7 @@ final class ReplyTurns
      *
      * @return list<array{string, string}> jméno nástroje a text výsledku
      */
-    public static function toolResults(FakeModel $model): array
+    public static function checkedResults(FakeModel $model): array
     {
         $facts = array_filter(self::checkInput(self::checkCalls($model)[0])['facts'], fn (array $fact): bool => $fact['kind'] === ClaimCheck::TOOL_RESULT);
 

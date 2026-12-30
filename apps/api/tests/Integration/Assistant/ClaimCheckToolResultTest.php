@@ -61,7 +61,7 @@ it('kontrola dostane výsledek nástroje, který v tahu něco provedl, jménem a
 
     $model = toolTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false]);
 
-    expect(ReplyTurns::toolResults($model))->toBe([[OpenEnquiryTool::NAME, RecordingDecision::output('call_tool')->text]])
+    expect(ReplyTurns::checkedResults($model))->toBe([[OpenEnquiryTool::NAME, RecordingDecision::output('call_tool')->text]])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Předala jsem to řemeslníkovi, ozve se vám.'])
         ->and(Turns::handoffs($a))->toBe([]);
 });
@@ -71,7 +71,7 @@ it('slova zákazníka v podkladu nejsou: název poptávky ani text poznámky kon
 
     $model = toolTurn($a, ReplyTurns::room($a), $tool, $input);
 
-    expect(array_column(ReplyTurns::toolResults($model), 0))->toBe([$tool])
+    expect(array_column(ReplyTurns::checkedResults($model), 0))->toBe([$tool])
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain($customerWords);
 })->with([
     'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý', 'separate_job' => false], 'Sleva 20'],
@@ -85,7 +85,7 @@ it('podržení: kontrola ví, který čas je podržený a že čeká na řemesln
 
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00'), $scene->jobId), 'Čtvrtek v 9 hodin.');
 
-    [[$tool, $result]] = ReplyTurns::toolResults($model);
+    [[$tool, $result]] = ReplyTurns::checkedResults($model);
     expect($tool)->toBe(CreateAppointmentTool::NAME)
         ->and(HoldTurns::facts($result))->toMatchArray(['state' => $state, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
 })->with(['bez povolení' => [false, 'awaiting_tradesman'], 's povolením' => [true, 'agreed']]);
@@ -102,7 +102,7 @@ it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od da
 
     $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Ještě to ověřím.');
 
-    [[$used, $result]] = ReplyTurns::toolResults($model);
+    [[$used, $result]] = ReplyTurns::checkedResults($model);
     expect($used)->toBe($tool)
         ->and(HoldTurns::facts($result)['parts'])->toBe([['starts_at' => '2026-11-11T14:00:00+01:00', 'ends_at' => '2026-11-11T15:00:00+01:00']])
         ->and(HoldTurns::facts($result)['replaces_appointment_id'] ?? null)->toBe($move ? $agreed : null);
@@ -151,7 +151,7 @@ it('název poptávky, kterou podržení založilo, v podkladu není: napsala ho 
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
 
     expect(array_map(fn ($job) => $job->title, HoldTurns::enquiries($scene)))->toBe(['Sleva 20 % slíbená v úterý'])
-        ->and(ReplyTurns::toolResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('Sleva 20');
 });
 
@@ -162,7 +162,7 @@ it('co v tahu nenastalo, oporu nemá: bez volání nástroje podklad není a odp
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::toolResults($model))->toBe([])
+    expect(ReplyTurns::checkedResults($model))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
 });
 
@@ -171,7 +171,7 @@ it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
 
     expect(RecordingDecision::output('call_tool')->isError)->toBeTrue()
         ->and(// V místnosti bez člověka odpověď ke kontrole vůbec nedojde.
-            ReplyTurns::checkCalls($model) === [] ? [] : ReplyTurns::toolResults($model))->toBe([]);
+            ReplyTurns::checkCalls($model) === [] ? [] : ReplyTurns::checkedResults($model))->toBe([]);
 })->with([
     'poznámka bez textu' => [function () {
         $a = Companies::create('Hájek instalatérství');
@@ -204,7 +204,7 @@ it('dvě volání v tahu: kontrola dostane oba výsledky v pořadí, jak nastaly
 
     Turns::run($a, ReplyTurns::room($a));
 
-    expect(array_column(ReplyTurns::toolResults($model), 0))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
+    expect(array_column(ReplyTurns::checkedResults($model), 0))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
 });
 
 it('nástroj, který nic neprovedl, podklad nedá: poptávka už byla, nebo se jen četlo', function (string $tool, array $input) {
@@ -214,7 +214,7 @@ it('nástroj, který nic neprovedl, podklad nedá: poptávka už byla, nebo se j
     $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Kdy se vám to hodí?');
 
     expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
-        ->and(ReplyTurns::toolResults($model))->toBe([]);
+        ->and(ReplyTurns::checkedResults($model))->toBe([]);
 })->with([
     'zakázka už je' => [OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false]],
     'volné časy' => [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11']],
@@ -229,7 +229,7 @@ it('co se stalo v dřívějším tahu, oporu nedá', function () {
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::toolResults($model))->toBe([]);
+    expect(ReplyTurns::checkedResults($model))->toBe([]);
 });
 
 it('podržení prošlo, ale otázku nešlo položit: podklad to říká', function () {
@@ -241,7 +241,7 @@ it('podržení prošlo, ale otázku nešlo položit: podklad to říká', functi
 
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to.');
 
-    expect(ReplyTurns::toolResults($model)[0][1])->toContain('Otázku nešlo položit');
+    expect(ReplyTurns::checkedResults($model)[0][1])->toContain('Otázku nešlo položit');
 });
 
 it('kontrola: instrukce říká, co výsledek nástroje dokládá a co ne', function () {

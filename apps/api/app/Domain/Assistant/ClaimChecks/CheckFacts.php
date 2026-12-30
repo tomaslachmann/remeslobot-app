@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;

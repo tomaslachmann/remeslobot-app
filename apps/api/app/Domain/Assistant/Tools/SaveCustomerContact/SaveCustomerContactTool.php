@@ -9,11 +9,11 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
-use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
@@ -39,9 +39,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Uložení kontaktu není předání (rozhodnutí manažera k review #820): samo o sobě řemeslníkovi věc nepředává
  * (zpráva o změně kontaktu níže je jen oznámení), takže slib „ozve se“ neopírá. Ten opírá poptávka,
- * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, kontrole doloží
- * ({@see CheckEvidence}, #1681): jen druhy kontaktu z úspěšných volání, bez hodnot a bez jména, které akce může vynechat,
- * a jestli platí hned (známý zákazník).
+ * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, dokládá kontrole výsledek
+ * nástroje (#1681); hodnotu ani jméno v něm nemá.
  *
  * Známý zákazník (#1996, zakladatel 13. 12. 2026: „Ano, u známého (Doporučeno)“) píše ze svého zapsaného identifikátoru
  * kanálem, který odesílatele ověřuje ({@see SenderVerifiedChannel}, dnes SMS): jeho kontakt se přidá a platí hned

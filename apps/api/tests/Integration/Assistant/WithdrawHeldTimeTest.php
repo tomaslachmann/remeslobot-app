@@ -122,7 +122,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($result->proposalId)->toBe($new[0]->id)
         ->and(Turns::handoffs($this->scene->company))->toBe([])
         ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.'])
-        ->and(ReplyTurns::toolResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, $result->text]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, $result->text]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
 it('poptávka bez termínu: tah se staženým termínem jí kartu poptávky nezaloží, řemeslník dostane jen větu o termínu', function () {
@@ -386,5 +386,5 @@ it('dvě stažení v jednom tahu: kontrola odpovědi dostane výsledek obou', fu
 
     Turns::run($this->scene->company, $this->room);
 
-    expect(ReplyTurns::toolResults($model))->toBe([[WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw')->text], [WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw_thursday')->text]]);
+    expect(ReplyTurns::checkedResults($model))->toBe([[WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw')->text], [WithdrawHeldTimeTool::NAME, RecordingDecision::output('call_withdraw_thursday')->text]]);
 });

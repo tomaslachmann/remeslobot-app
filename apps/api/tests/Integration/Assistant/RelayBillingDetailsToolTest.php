@@ -217,7 +217,7 @@ it('karta od zákazníka chce podpis řemeslníka, jen když mění IČO (#1572)
 it('kontrola odpovědi ví, že řemeslník údaje dostal, a „předala jsem to“ opře', function () {
     $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);
 
-    expect(ReplyTurns::toolResults($model))->toBe([[RelayBillingDetailsTool::NAME, RelayBillingDetailsTool::HANDED_OVER]])
+    expect(ReplyTurns::checkedResults($model))->toBe([[RelayBillingDetailsTool::NAME, RelayBillingDetailsTool::HANDED_OVER]])
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->toBe(['Předala jsem to, děkuji.']);
 });
 

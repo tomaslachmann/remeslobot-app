@@ -76,8 +76,8 @@ it('po uložení adresy dostane kontrola výsledek, že je uložená a neověře
 
     $model = saveAndAnswer($a, $room, AddressTurns::TEXT);
 
-    expect(ReplyTurns::toolResults($model))->toHaveCount(1)
-        ->and(ReplyTurns::toolResults($model)[0][1])->toContain('uložená, zatím neověřená')
+    expect(ReplyTurns::checkedResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toContain('uložená, zatím neověřená')
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Adresu jsem si uložila.')
         ->and(Turns::handoffs($a))->toBe([]);
@@ -95,8 +95,8 @@ it('potvrzené místo z nabídky v tomtéž tahu: pozdější výsledek říká,
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::toolResults($model))->toHaveCount(2)
-        ->and(ReplyTurns::toolResults($model)[1][1])->toContain('uložená a ověřená');
+    expect(ReplyTurns::checkedResults($model))->toHaveCount(2)
+        ->and(ReplyTurns::checkedResults($model)[1][1])->toContain('uložená a ověřená');
 });
 
 it('uložení, které skončilo chybou, podklad nedá', function () {
@@ -110,7 +110,7 @@ it('uložení, které skončilo chybou, podklad nedá', function () {
     Turns::run($a, $room);
 
     expect(ReplyTurns::results($model)[0])->toBe([SaveJobAddressTool::ONE_OF, true])
-        ->and(ReplyTurns::toolResults($model))->toBe([]);
+        ->and(ReplyTurns::checkedResults($model))->toBe([]);
 });
 
 it('uložený kontakt doloží výsledek, jestli platí hned, bez hodnoty a jména', function (Closure $room, string $saved) {
@@ -124,8 +124,8 @@ it('uložený kontakt doloží výsledek, jestli platí hned, bez hodnoty a jmé
     Turns::run($a, $room);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(ReplyTurns::toolResults($model))->toHaveCount(1)
-        ->and(ReplyTurns::toolResults($model)[0][1])->toContain($saved)->not->toContain('petr@example.cz', 'Novák');
+        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toContain($saved)->not->toContain('petr@example.cz', 'Novák');
 })->with([
     'známý zákazník ze svého čísla (#1996): platí hned' => [fn (Company $a) => addressRoom($a), SaveCustomerContactTool::OWN_SAVED],
     'návštěvník výlohy (#804): neověřený' => [fn (Company $a) => (string) app(StorefrontMessages::class)->receive($a->id, 'relace-1', 'Dobrý den, kape mi kohoutek.')->roomId, SaveCustomerContactTool::SAVED],
@@ -155,7 +155,7 @@ it('podklad nese jen uložení z tohoto tahu: nic z dřívějšího tahu, jiné 
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::toolResults($model))->toBe([[SaveJobAddressTool::NAME, RecordingDecision::output('call_confirm')->text]])
+    expect(ReplyTurns::checkedResults($model))->toBe([[SaveJobAddressTool::NAME, RecordingDecision::output('call_confirm')->text]])
         ->and(json_encode(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts']))->not->toContain('Nymburk', 'Krátká', 'Dlouhá', SaveCustomerContactTool::NAME);
 });
 
@@ -172,7 +172,7 @@ it('dva nálezy po sobě skončí zálohou i po uložení adresy: zákazník ša
     [$turn] = Turns::all($a);
 
     expect($model->remaining())->toBe(0)
-        ->and(ReplyTurns::toolResults($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
         ->and(Turns::handoffs($a))->toHaveCount(1)

@@ -30,7 +30,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * (závazná, {@see Answer::$binding}) a po které karta provede příkaz hlásící se k dohodě ({@see GrantedByAgreement}), a
  * akce, které ten příkaz provede. Brána dohod ({@see RiskPolicy::decideAction()}: povolení oblasti) musí povolit každou
  * z nich pro všechno, čeho se týká ({@see HasTargets}); akce, která to dohodám neřekne, povolení nedostane, stejně jako
- * pod stropem verdiktu. Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
+ * pod stropem verdiktu. A zákazník se to musí dozvědět včas ({@see CardConcern::customerInformed()}, #2549). Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
  * dodame defaulty“): karta bez takového příkazu i karta, jejíž akci dohoda nepovolí, zůstane čekat na řemeslníka
  * (`not_granted`). Kartu, která chce podpis, schválí jen podepsaná dohoda (#1617); jinak `signature_required`. Třída `FreeForUser` jako
  * odpověď větou: akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
@@ -56,7 +56,7 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
 
     /**
      * Souhlas, který by na kartu `$proposal` dala dohoda místo uživatele, za kterého jedná `$actor`, nebo `null`, když
-     * ho nedá. Podpis karty nahradí, jen když ho smí nahradit povolení akce ({@see GrantReplacesSignature}); takovou akci
+     * ho nedá: úkon nepovoluje, nebo by se o něm zákazník nedozvěděl včas ({@see CardConcern::customerInformed()}). Podpis karty nahradí, jen když ho smí nahradit povolení akce ({@see GrantReplacesSignature}); takovou akci
      * brána povolí jen podle podepsané dohody (#1617).
      *
      * @return array{answer: array<string, mixed>, replaces_signature: bool}|null
@@ -66,13 +66,20 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
     public static function consent(Actor $actor, Proposal $proposal): ?array
     {
         $consent = self::onConsent($proposal);
-        if ($consent === null) {
-            return null;
-        }
 
-        return self::grants($actor, $consent['actions'])
+        return $consent !== null && self::grants($actor, $consent['actions']) && CardConcern::customerInformed($proposal, $consent['accepted'])
             ? ['answer' => $consent['answer'], 'replaces_signature' => array_any($consent['actions'], fn (Action $action) => $action instanceof GrantReplacesSignature)]
             : null;
+    }
+
+    /**
+     * Povolují dohody úkon karty `$proposal`? Bez ohledu na to, jestli by se to zákazník dozvěděl včas.
+     *
+     * @throws Rejection
+     */
+    public static function granted(Actor $actor, Proposal $proposal): bool
+    {
+        return self::grants($actor, self::onConsent($proposal)['actions'] ?? []);
     }
 
     /**
@@ -91,9 +98,9 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
     /**
      * Souhlas, který karta `$proposal` nabízí, a akce, které by po něm provedla a o kterých rozhoduje dohoda; `null`,
      * když karta takový souhlas nemá. Čte to i řada schválení v oblasti (#264), ať „o jakou oblast na kartě jde“ má
-     * jedno pravidlo.
+     * jedno pravidlo. `answer` je nabízená odpověď, `accepted` její tvar, jak by se uložila.
      *
-     * @return array{answer: array<string, mixed>, actions: non-empty-list<Action>}|null
+     * @return array{answer: array<string, mixed>, accepted: array<string, mixed>, actions: non-empty-list<Action>}|null
      *
      * @throws Rejection
      */
@@ -105,7 +112,7 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
             // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
             $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];
             if ($actions !== []) {
-                return ['answer' => $choice, 'actions' => $actions];
+                return ['answer' => $choice, 'accepted' => $accepted->value, 'actions' => $actions];
             }
         }
 

@@ -47,7 +47,7 @@ it('opakování respektuje změnu oprávnění a přesunuté či změněné zpr�
     $this->withToken($owner['token'])->postJson("/api/companies/{$company->id}/rooms/{$kept->roomId}/messages", ['text' => 'x'])->assertUnprocessable();
 });
 
-it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function () {
+it('přepočet zdržených zpráv a přiřazení doběhnou bez cyklu', function () {
     $company = Companies::create('Hájek podlahy');
     Outbound::window($company, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
     $tradesman = Outbound::tradesman($company);
@@ -62,7 +62,7 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
         $owner->table('room_messages')->insert([
             'id' => $id, 'company_id' => $company->id, 'room_id' => $room, 'direction' => 'outbound', 'author_kind' => 'assistant',
             'channel' => 'sms', 'body' => 'zdržená', 'status' => 'queued', 'initiated_by' => 'assistant',
-            'dispatch_after' => now(), 'held_until' => now()->addDay(), 'local_date' => '2026-11-05', 'send_window' => 'weekends',
+            'dispatch_after' => now(), 'held_until' => now()->addDays(60), 'local_date' => '2026-11-05', 'send_window' => 'weekends',
             'reply_to_id' => null, 'attempt' => 1, 'idempotency_key' => 'held-'.$index,
         ]);
     }
@@ -107,6 +107,7 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
     $rows = $owner->table('room_messages')->whereIn('id', $held)->get(['id', 'room_id', 'held_until']);
     expect($rows)->toHaveCount(2);
     foreach ($rows as $row) {
-        expect($row->room_id)->toBe($customer['room'])->and(now()->gte($row->held_until))->toBeTrue();
+        // Procesy mají skutečné hodiny: nový čas je teď, nebo nejbližší začátek doby zpráv, vždycky dřív než původní za 60 dní.
+        expect($row->room_id)->toBe($customer['room'])->and(now()->addDays(14)->gte($row->held_until))->toBeTrue();
     }
 });

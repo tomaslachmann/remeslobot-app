@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
@@ -121,13 +122,13 @@ final readonly class QuoteSentMessage
             $revision = QuoteRevision::query()->find($id);
             $quote = $revision === null ? null : Quote::query()->find($revision->quote_id);
 
-            return $revision === null || $quote === null ? null : [self::recipient($quote), $revision];
+            return $revision === null || $quote === null ? null : [self::recipient($quote), $revision, app(MorningSend::class)->holdsFollowUp($quote->company_id, app(MessageTemplates::class)->get(QuoteSentTemplate::NAME)->sendWindow())];
         }) : null;
         if ($prepared !== null) {
-            [$recipient, $revision] = $prepared;
+            [$recipient, $revision, $morning] = $prepared;
             $channel = $command->input['channel'] ?? null;
             $title = ApprovedJobTitle::approved($command);
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], waitsForWindow: $morning);
         }
 
         return $sent;

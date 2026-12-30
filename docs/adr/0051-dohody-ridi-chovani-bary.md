@@ -85,12 +85,13 @@ Jedno místo (`Authorization`) dostane popis úkonu a vrátí rozhodnutí. Model
 | `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka: pro jednu zprávu, nebo pro jednu vypnutou činnost, kterou si člen výslovně objednal |
 | `executor`, `at` | kdo provádí a kdy |
 
-Rozhodnutí (`Decision`) nese čtyři věci najednou, ne jeden verdikt:
+Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
 
 - `execution`: `allow`, `require_approval`, nebo `deny` (s příznakem, jestli zákaz řemeslník smí jednou pustit, nebo jestli se Bára má zeptat na rozsah);
-- `notBefore`: čas, před kterým úkon nesmí proběhnout. U zprávy zákazníkovi je prázdné pro odpověď a pro výslovné „hned“ člena, jinak je to nejbližší začátek doby zpráv; po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem;
 - `inform`: `alert`, `quiet`, `log`;
 - `reasons`: dohody a výchozí stavy, které rozhodly, s větou pro řemeslníka; příznak střetu.
+
+Čas zprávy zákazníkovi rozhodnutí nenese, počítá ho odchozí fronta (oddíl „Čas odeslání zprávy zákazníkovi“). Po jeho uplynutí se rozhoduje znovu, nikdy se nepovoluje předem.
 
 ### Invarianty
 
@@ -140,9 +141,9 @@ Ostatní provozní věci jsou vidět v aplikaci potichu.
 
 ### Čas odeslání zprávy zákazníkovi
 
-Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: čas nese `notBefore`, okna zůstávají moduly `MessageWindows` a výpočet v `QuietHours`.
+Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: okna zůstávají moduly `MessageWindows` a výpočet v `QuietHours`. Upřesnění (#2549): čas nenese rozhodnutí (`Decision` pole `notBefore` nemá), počítá ho jediné místo odchozích zpráv `SendTime` z toho, kdo zprávu začal a kdo ji pustil (`Consent`), a uloží ho ke zprávě (`held_until`).
 
-| Kdo souhlasil | `notBefore` |
+| Kdo souhlasil | Čekání |
 |---|---|
 | zákazník začal (odpověď) | žádné |
 | člen, výslovné „hned“ | žádné |
@@ -152,7 +153,9 @@ Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: čas nese 
 - Řemeslník vidí čas na tlačítku. Přes den je první „Poslat hned“; mimo dobu zpráv je vedle něj odklad s dnem a hodinou („Poslat zítra v 8:00“, „Poslat v pondělí v 8:00“). V noci 22–06 je první odklad („Poslat ráno v 8:00“) a „Poslat hned“ je druhá, výslovná volba, která opravdu odešle.
 - Odklad míří vždy na začátek doby zpráv a tlačítko ten den a hodinu říká; v pátek večer je to pondělí.
 - Karta s úkonem a zprávou (faktura, termín) nese stejnou volbu; úkon proběhne hned, čeká jen zpráva.
-- Po `notBefore` se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
+- Kartu, jejíž zpráva by podle doby zpráv neodešla nikdy (řemeslník ji vypnul), nebo až po čase, o kterém mluví (zrušení středečních 7:00 by přišlo v 8:00), nebo po lhůtě na potvrzení nabídnutého času (pondělí nabídnuté v pátek večer má lhůtu v neděli 18:00), dohoda nevyřídí: nic neproběhne a karta čeká na řemeslníka (#2549).
+- Doba zpráv je o psaní zákazníkům; e-mail účetní na ni nečeká.
+- Po uplynutí času se rozhoduje znovu. Když zpráva neodejde, Bára řekne proč. Když zákazník mezitím napsal, odložená zpráva neodejde sama a Bára se zeptá „Poslat ji i tak?“.
 - Čas je čas firmy; svátek doba zpráv vynechává.
 
 Noční zeď je produktové rozhodnutí o slušnosti vůči zákazníkovi, ne doložená zákonná povinnost.

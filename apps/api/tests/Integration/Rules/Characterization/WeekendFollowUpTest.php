@@ -29,7 +29,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Dnes | Cíl | Tiket |
  * |---|---|---|---|
- * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00 | stejně: `notBefore` pondělí 8:00 (DRŽÍ) | #2549 |
+ * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00 | stejně, počítá `SendTime` (DRŽÍ) | #2549 |
  * | věta oznámení o čekající zprávě | „Sama jsem připravila …; odejde, jakmile to dovolí okno zpráv, …“ | věta řekne den a hodinu („Odejde v pondělí v 8:00“) | #2551 |
  * | totéž a v neděli přibude zákaz (scénář 21) | v pondělí se stáhne (`agreement_forbids`); kód řemeslníkovi nic neřekne (žádná karta, záznam v rozhovoru ani push), jen Bára dostane podnět k zamyšlení nad místností | nové rozhodnutí před odesláním zůstává (#2549); Bára řekne, že zpráva neodešla a proč | #2551 (zavírá #2547) |
  * | „zeptej se“, řemeslník schválí v sobotu (scénář 20) | odejde hned v sobotu (zakladatel 23. 12. 2026) | stejně: výslovné „Poslat hned“ (DRŽÍ); vedle přibude volba „Poslat v pondělí v 8:00“ | #2549, #2550 |

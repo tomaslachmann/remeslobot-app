@@ -79,6 +79,20 @@ final readonly class CardConcern
         return self::actionsOf($command, $call);
     }
 
+    /**
+     * Dozvěděl by se zákazník včas o úkonu, který by karta po odpovědi `$answer` dohodou provedla ({@see CustomerInformed})?
+     *
+     * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
+     *
+     * @throws Rejection
+     */
+    public static function customerInformed(Proposal $proposal, array $answer): bool
+    {
+        [, $call] = self::settled($proposal, $answer);
+
+        return $call === null || app(CustomerInformed::class)->inTime($call);
+    }
+
     /** @return list<Action> */
     private static function actionsOf(?DeferredCommand $command, ?CommandCall $call): array
     {

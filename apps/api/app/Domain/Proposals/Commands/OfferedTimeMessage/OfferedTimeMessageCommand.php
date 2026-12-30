@@ -65,13 +65,19 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         return $input['job_id'];
     }
 
+    /** Lhůtu na potvrzení zná krok, který čas podrží nebo přesune: podle jeho částí ji počítá i zápis termínu. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
+    }
+
     protected function outgoingText(ApprovedCommand $command): string
     {
         /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */
         $input = $command->input;
         $startsAt = IsoTimeRange::instant($input['starts_at']);
         $deadline = $startsAt === null ? null
-            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpMorning($command->companyId) ?? CarbonImmutable::now());
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpAt($command->companyId, $command->answer) ?? CarbonImmutable::now());
 
         return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }

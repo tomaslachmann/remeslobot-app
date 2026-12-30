@@ -204,6 +204,8 @@ function approvedActionClasses(): array
         'App\Domain\Drawer\Searches\Actions\CancelDrawerSearch' => ['customer_never', 'free'],
         // Otázka z lišty v Šuplíku (#848): založí hledání a tah, ven nejde nic; strana zákazníka se do šuplíku neptá.
         'App\Domain\Drawer\Searches\Actions\StartDrawerSearch' => ['customer_never', 'free'],
+        // Jen příprava případu evalů (#137): dřívější zprávě doplní tvrzení, která by u ní byla z tahu; v provozu ji nic nespouští.
+        'App\Domain\Evals\Kinds\Turn\Fixtures\History\RecordSeedClaims' => $untilGranted,
         // Export dat firmy (#71): výsledek zapisuje jen systém (`system_required`); spuštění je volné za uživatele, nic nejde
         // ven a archiv si stáhne jen člen firmy, zákazník nikdy. Třídy zvolila implementace.
         'App\Domain\Exports\Actions\BeginExport' => $untilGranted,

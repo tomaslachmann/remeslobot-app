@@ -165,13 +165,13 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return $this->message->messageWindows($input);
     }
 
-    /** Původní i nový čas každého termínu: nestihne-li se jediný, čeká na řemeslníka celá karta. */
+    /** Původní čas a lhůta na potvrzení nového u každého termínu: nestihne-li se jediný, čeká na řemeslníka celá karta. */
     public function mustKnowBy(array $input): array
     {
-        /** @var list<array{propose: array<string, mixed>, message: array<string, mixed>}> $items ověřený vstup */
+        /** @var list<array{propose: array<string, mixed>}> $items ověřený vstup */
         $items = $input['items'];
 
-        return array_merge(...array_map(fn (array $item): array => [...$this->propose->mustKnowBy($item[self::PROPOSE]), ...$this->message->mustKnowBy($item[self::MESSAGE])], $items));
+        return array_merge(...array_map(fn (array $item): array => $this->propose->mustKnowBy($item[self::PROPOSE]), $items));
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

@@ -117,6 +117,17 @@ final readonly class HoldDeadline
         return $this->verifiable($day, $now) ? min($regular, $this->eveningBefore($day)) : $regular;
     }
 
+    /**
+     * Kdy skončí lhůta termínu s časem `$times`, který by začal čekat v `$now`: {@see self::confirmBy()} se stropy
+     * {@see AppointmentTimes::expiry()}. Ptá se na ni prodloužení i karta, jejíž termín ještě nevznikl (#2549).
+     *
+     * @throws Rejection `calendar_not_configured`, `no_working_day`
+     */
+    public function expiresAt(AppointmentTimes $times, CarbonImmutable $now, ?CarbonImmutable $originalStart = null): CarbonImmutable
+    {
+        return $times->expiry($this->confirmBy($times, $now), $originalStart);
+    }
+
     /** Zbývá od `$now` do večera před dnem `$day` víc než rezerva? */
     private function verifiable(LocalDate $day, CarbonImmutable $now): bool
     {

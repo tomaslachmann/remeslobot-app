@@ -8,17 +8,22 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Company;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -34,7 +39,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * skončí). Zakázka musí patřit zákazníkovi místnosti karty, ať zpráva jde tomu, komu se čas drží. Kartu smí schválit
  * dohoda o termínech, která podržení pro zákazníka zakázky povolí ({@see GrantedByAgreement}, #1613 část C).
  */
-final readonly class HoldForCustomerCommand implements ChainableCommand, GrantedByAgreement
+final readonly class HoldForCustomerCommand implements ChainableCommand, GrantedByAgreement, InformsCustomer
 {
     public const string NAME = 'hold_for_customer';
 
@@ -118,6 +123,24 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
     public function grantedActions(array $input): array
     {
         return [self::hold($input)];
+    }
+
+    /** Zprávu s podrženým časem posílá krok po podržení. */
+    public function messageWindows(array $input): array
+    {
+        return [];
+    }
+
+    /**
+     * Lhůta na potvrzení, jakou podržení dostane: po ní Bára čas uvolní, nebo se řemeslníka zeptá.
+     *
+     * @throws Rejection
+     */
+    public function mustKnowBy(array $input): array
+    {
+        $times = AppointmentTimes::of(self::hold($input)->during, Company::current()->timezone);
+
+        return [app(HoldDeadline::class)->expiresAt($times, CarbonImmutable::now())];
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

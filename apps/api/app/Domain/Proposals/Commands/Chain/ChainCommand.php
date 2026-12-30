@@ -125,6 +125,8 @@ final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreem
      * @param  array<string, mixed>  $input
      * @param  Closure(InformsCustomer, array<string, mixed>): list<T>  $of
      * @return list<T>
+     *
+     * @param-immediately-invoked-callable $of
      */
     private function ofSteps(array $input, Closure $of): array
     {

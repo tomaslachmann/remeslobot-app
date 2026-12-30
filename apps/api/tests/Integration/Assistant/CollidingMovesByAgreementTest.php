@@ -201,6 +201,27 @@ it('zákazníci by se o přesunu nedozvěděli včas: dohoda kartu nevyřídí, 
     'jeden z termínů začne dřív než doba zpráv' => ['2026-11-10 20:00', '2026-11-11 07:00', null],
 ]);
 
+// Review #2573 B2: lhůta na potvrzení nového času skončí dřív, než zpráva odejde, i když oba časy ještě nezačaly.
+it('hromadný přesun v pátek večer: dohoda ho vyřídí, jen když zpráva odejde před koncem lhůty na potvrzení (#2549)', function (string $day, string $from, ProposalStatus $status, ?string $moved, int $sent) {
+    ($this->defaults)();
+    $id = $this->scene->agreed(Appointments::slot("{$day} {$from}"));
+    HoldTurns::consumers();
+    Turns::drainEvents();
+    $this->before = TradesmanTurns::outbound($this->scene->company);
+    Outbound::at('2026-11-13 19:00');
+
+    ($this->turn)('Dopoledne mám obsazeno.', Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => $day, 'all_day' => false, 'from_time' => '08:00', 'to_time' => '11:00', CollidingMoves::DECIDED => false], id: 'call_busy'));
+    [$card] = ($this->cards)();
+
+    expect($card->payload['command']['input']['items'][0]['propose']['parts'][0]['starts_at'])->toStartWith("{$day}T11:00")
+        ->and($card->status)->toBe($status)
+        ->and(($this->movedTo)($id))->toBe($moved)
+        ->and(($this->sent)())->toBe($sent);
+})->with([
+    'pondělí, lhůta v neděli 18:00' => ['2026-11-16', '09:00', ProposalStatus::Pending, null, 0],
+    'středa, lhůta v pondělí 12:00' => ['2026-11-18', '09:00', ProposalStatus::Answered, '2026-11-18 11:00', 1],
+]);
+
 it('bez dohody, která přesun každého z nich povolí, karta čeká na řemeslníka a zákazníkům nic neodejde', function (Closure $agreements) {
     $agreements($this);
     [$first, $second] = ($this->both)();

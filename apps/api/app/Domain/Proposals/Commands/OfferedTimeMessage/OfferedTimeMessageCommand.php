@@ -65,12 +65,10 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         return $input['job_id'];
     }
 
-    /** Začátek nabídnutého času. */
+    /** Lhůtu na potvrzení zná krok, který čas podrží nebo přesune: podle jeho částí ji počítá i zápis termínu. */
     public function mustKnowBy(array $input): array
     {
-        $startsAt = IsoTimeRange::instant($input['starts_at'] ?? null);
-
-        return $startsAt === null ? [] : [$startsAt];
+        return [];
     }
 
     protected function outgoingText(ApprovedCommand $command): string

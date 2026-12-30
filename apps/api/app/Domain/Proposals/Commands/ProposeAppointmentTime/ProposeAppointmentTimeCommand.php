@@ -10,7 +10,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\Appointment\PreviousTime;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
@@ -18,6 +22,7 @@ use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;
+use Carbon\CarbonImmutable;
 
 /**
  * Řemeslník potvrdil jiný čas, který mu Bára navrhla k podržení (#1073, zakladatel 14. 11. 2026: „Bára navrhne
@@ -82,11 +87,21 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
         return [];
     }
 
-    /** Dokud přesouvaný termín nezačal: pak by zákazník čekal v původním čase. Nový čas zná krok se zprávou. */
+    /**
+     * Dokud přesouvaný termín nezačal (pak by zákazník čekal v původním čase) a dokud neskončí lhůta na potvrzení nového
+     * času, jakou přesun dostane.
+     *
+     * @throws Rejection
+     */
     public function mustKnowBy(array $input): array
     {
         /** @var array{appointment_id: string} $input ověřený vstup */
-        return [AggregateLookup::find(Appointment::class, $input['appointment_id'])->awaitsAtMostUntil()];
+        $appointment = AggregateLookup::find(Appointment::class, $input['appointment_id']);
+        $times = AppointmentTimes::of(self::propose($input)->during, Company::current()->timezone);
+        // Domluvený termín má strop svým začátkem; čas, který kdysi nahradil, už nic neznamená.
+        $original = $appointment->state === AppointmentState::Agreed ? null : $appointment->originalStartsAt();
+
+        return [$appointment->startsAt(), app(HoldDeadline::class)->expiresAt($times, CarbonImmutable::now(), $original)];
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

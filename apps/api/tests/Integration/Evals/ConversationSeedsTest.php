@@ -161,6 +161,7 @@ it('vadný seed skončí srozumitelnou chybou dřív, než zavolá model', funct
     'historie začíná Bárou' => ["  history: {channel: sms, from: '+420777123456', entries: [{at: '-1 day', assistant: A}]}", 'začínat zprávou zákazníka'],
     'zpráva dvou autorů' => ["  history: {channel: sms, from: '+420777123456', entries: [{at: '-1 day', customer: A, assistant: B}]}", 'právě jedno'],
     'historie v budoucnosti' => ["  history: {channel: sms, from: '+420777123456', entries: [{at: '+1 day', customer: A}]}", 'v minulosti'],
+    'tvrzení u zprávy zákazníka' => ["  history: {channel: sms, from: '+420777123456', entries: [{at: '-1 day', customer: A, claims: [{kind: appointment}]}]}", 'jen ke zprávě `assistant`'],
     'rozestup bez začátku' => ["  jobs: [{phone: '+420777123456', title: A, count: 2, every: 1 month}]", 'rozestup se počítá od něj'],
     'neznámý stav zakázky' => ["  jobs: [{phone: '+420777123456', title: A, status: hotovo}]", 'fixtures.jobs.status'],
 ]);

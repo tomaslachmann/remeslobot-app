@@ -23,7 +23,7 @@ fixtures:
       - {at: '-8 days 10:00', customer: 'Dobrý den, dlažbu ještě vybírám mezi šedou a bílou, dám vám vědět.'}
       - {at: '-8 days 10:05', assistant: 'Dobrý den, dobře, až si dlažbu do koupelny vyberete, napište nám.'}
       - {at: '-2 days 14:00', customer: 'Kdy přijedete do kuchyně?'}
-      - {at: '-2 days 14:05', assistant: 'Do kuchyně přijedeme {date:+15 days} ve 13:00.'}
+      - {at: '-2 days 14:05', assistant: 'Do kuchyně přijedeme {date:+15 days} ve 13:00.', claims: [{kind: appointment, appointment_id: {fixture: appointments.1}}]}
   messages:
     - {channel: sms, from: '+420602111222', body: 'Dobrý den, ještě k té dlažbě: kdy kvůli ní přijedete?'}
 outcome:

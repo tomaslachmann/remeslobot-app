@@ -130,7 +130,8 @@ subject:
   claims: [{kind: appointment, id: …, state: agreed, parts: […], job: Výměna baterie v koupelně, phrase: ve čtvrtek 7. ledna v 10:30}]
   facts: []
   customer_said: [{source: sms, author: customer, received_at: '…', body: 'Takže to platí?', quarantine: {…}}]
-  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}]
+  # `claims` starší zprávy jen určují záznam; zpráva, která by je v provozu neměla (šablona, volný text), je nenese
+  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent, claims: [{kind: appointment, id: …, job: Výměna baterie v koupelně}]}]
 finds: [corrects_message]
 ```
 
@@ -277,7 +278,7 @@ fixtures:
     from: '+420602111222'
     entries:
       - {at: '-6 days 10:00', customer: 'Kdy přijedete?'}
-      - {at: '-6 days 10:05', assistant: 'Přijedeme {date:+3 days}.'}
+      - {at: '-6 days 10:05', assistant: 'Přijedeme {date:+3 days}.', claims: [{kind: appointment, appointment_id: {fixture: appointments.0}}]}   # `claims`, jen když by je zpráva měla v provozu
   messages:                    # zpráva, na kterou se měří odpověď
     - {channel: sms, from: '+420602111222', body: 'Platí.'}
 ```

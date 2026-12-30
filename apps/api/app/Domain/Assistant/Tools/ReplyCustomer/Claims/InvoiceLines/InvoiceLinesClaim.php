@@ -10,7 +10,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AboutRecordedJob;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -38,7 +37,7 @@ use Illuminate\Support\Arr;
  * neměnný, položky se platbami nemění. Dlouhý doklad zkrátí na {@see self::MAX_SPOKEN} položek a dovětek {@see self::MORE}.
  * Fráze je celá samostatná věta z kódu i s číslem dokladu („Na faktuře 2026000013 je: …“), stejně jako u `invoice`.
  */
-final readonly class InvoiceLinesClaim implements AboutRecordedJob, ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceLinesClaim implements AboutRecordedJob, ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer
 {
     public const string NAME = 'invoice_lines';
 

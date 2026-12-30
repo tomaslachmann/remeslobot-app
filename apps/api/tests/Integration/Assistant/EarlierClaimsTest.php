@@ -1,0 +1,88 @@
+<?php
+
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\Facts\EarlierClaims;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Tvrzení u dřívějších zpráv v podkladu kontroly ({@see EarlierClaims}, #137): kontrola z nich pozná jen, kterého
+ * záznamu se zpráva týkala. Co zákazník slyšel, je v textu; dnešní čas a stav záznamu v podkladu nejsou.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    CarbonImmutable::setTestNow(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+    $this->room = (string) Rooms::sms($this->scene->company, '777123456', 'Kdy přijedete?')->roomId;
+});
+
+/**
+ * Zpráva Báry s textem `$body` a uloženými tvrzeními `$claims`, jak ji dostane kontrola dalšího tahu.
+ *
+ * @param  list<array<string, mixed>>|null  $claims
+ * @return array<string, mixed>
+ */
+function earlierSaid(?array $claims, string $body = 'Přijedeme ve středu v 9:00.'): array
+{
+    $company = test()->scene->company;
+    $id = RecordingOutbound::write($company, test()->room);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $id)
+        ->update(['body' => $body, 'claims' => $claims === null ? null : json_encode($claims, JSON_THROW_ON_ERROR)]);
+    $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Customer, RoomSubject::NAME, test()->room, null, null, 'test-1', CarbonImmutable::now());
+    $said = app(CheckFacts::class)->assistantSaidIn($turn, test()->room);
+
+    return $said[array_search($id, array_column($said, 'id'), true)];
+}
+
+it('zpráva nese druh, id a zakázku termínu, o kterém mluvila, i když termín mezitím skončil; čas ani stav ne', function (string $kind) {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($this->scene->cancel($this->scene->tradesman(), $id));
+
+    $said = earlierSaid([['kind' => $kind, 'appointment_id' => $id]]);
+
+    expect($this->scene->load($id)->state)->toBe(AppointmentState::Cancelled)
+        ->and($said['claims'])->toBe([['kind' => $kind, 'id' => $id, 'job' => CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $this->scene->jobId)->value('title'))]])
+        ->and($said['body'])->toBe('Přijedeme ve středu v 9:00.');
+})->with(['appointment', 'accepted_time']);
+
+it('čekající termín s novým časem pod stejným id: podklad ukáže na týž termín a nový čas k dřívější zprávě nepřidá', function () {
+    $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $before = earlierSaid([['kind' => 'appointment', 'appointment_id' => $id]]);
+    Appointments::ok($this->scene->propose($this->scene->tradesman(), $id, Appointments::slot('2026-11-11 14:00')));
+
+    $after = earlierSaid([['kind' => 'appointment', 'appointment_id' => $id]]);
+
+    expect(CompanyContext::run($this->scene->company->id, fn () => $this->scene->load($id)->startsAt()->setTimezone(Appointments::TIMEZONE)->format('H:i')))->toBe('14:00')
+        ->and($after['claims'])->toBe($before['claims'])
+        ->and($after['claims'][0]['id'])->toBe($id)
+        ->and(json_encode($after, JSON_THROW_ON_ERROR))->not->toContain('14:00');
+});
+
+it('zpráva bez tvrzení, s tvrzením, které zakázku záznamu nezná, a s neznámým druhem nic nenese', function (?array $claims) {
+    expect(earlierSaid($claims))->not->toHaveKey('claims');
+})->with([
+    'bez tvrzení' => [null],
+    'cena z ceníku' => [[['kind' => 'price', 'price_item_id' => '01a2c824-4927-71fd-b6bc-7e3c0b509a47', 'quantity' => null]]],
+    'druh mimo registr' => [[['kind' => 'paper', 'paper_id' => '01a2c824-4927-71fd-b6bc-7e3c0b509a47']]],
+]);
+
+it('termín jiné firmy zakázku neprozradí', function () {
+    $other = Appointments::scene(Companies::create('Cizí firma'), '602111222');
+    $id = $other->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    expect(earlierSaid([['kind' => 'appointment', 'appointment_id' => $id]])['claims'])->toBe([['kind' => 'appointment', 'id' => $id]]);
+});

@@ -13,5 +13,5 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
     - {source: sms, author: customer, received_at: '2026-12-30T14:41:22+01:00', body: 'Já myslel tu koupelnu.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said:
-    - {id: 01a2c72f-06a9-73b6-9973-53c3d4bcf266, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.', status: sent}
+    - {id: 01a2c72f-06a9-73b6-9973-53c3d4bcf266, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, do kuchyně přijedeme 14. 1. ve 13:00.', status: sent, claims: [{kind: appointment, id: 01a2c72e-00d9-7143-9a52-7f0c1be2a4d1, job: 'Nové rozvody v kuchyni'}]}
 finds: [corrects_message]

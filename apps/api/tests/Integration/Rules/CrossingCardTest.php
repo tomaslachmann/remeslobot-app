@@ -55,7 +55,7 @@ use Tests\Support\Rules;
  * | zákaz na zakázce × Novák „nabídky připomínej sama“, šablona | totéž v oblasti připomínek |
  * | střet, který by volba nevyřešila (téma od modelu, kontaktní osoba) | věta ano, volba ne |
  * | zákaz mezitím přibyl (u zákazníka, přes téma od modelu) | volba zmizí a stará karta s ní je odmítnutá |
- * | střet mezitím zmizel: povoleno / jen „zeptej se“ / zákaz | karta se potvrdí bez dohody / běžná dohoda bez přednosti / odmítnuto |
+ * | střet mezitím zmizel: povoleno / jen „zeptej se“ / zákaz | karta se potvrdí bez dohody / běžná dohoda, žádný střet neřeší / odmítnuto |
  * | dvě karty s touž volbou potvrzené zároveň | potvrdí se obě, dohoda jedna |
  * | zákaz řečený až po volbě: na téže i na nové zakázce, firemní v užší oblasti | zase střet a karta, nová volba ho vyřeší a dřívější vyřešené zůstanou |
  * | firemní zákaz téže oblasti po volbě | platí dál přesnější dohoda u zákazníka |
@@ -159,7 +159,7 @@ function crossedApprove(mixed $test, string $card, ?array $allow = null): mixed
     return $response;
 }
 
-/** Dohody s předností: rozsah, parametry. @return list<array{?string, ?string, array<string, mixed>}> */
+/** Dohody s vyřešeným střetem: rozsah, parametry. @return list<array{?string, ?string, array<string, mixed>}> */
 function crossedPrevailing(mixed $test): array
 {
     return CompanyContext::run($test->company->id, fn (): array => array_values(array_map(

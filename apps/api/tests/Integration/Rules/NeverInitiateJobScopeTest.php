@@ -318,7 +318,7 @@ it('povolení na zakázce platí pro zákazníka místnosti, ne pro kontaktní o
 
     $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
     $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, $origin, true, false, $received->messageId,
-        app(MessageActs::class)->queued($received->roomId, $origin, true, false, null, 'appointments', $received->messageId, Job::ref($scene->jobId))));
+        app(MessageActs::class)->queued($received->roomId, $origin, true, false, null, 'appointments', $received->messageId, Job::ref($scene->jobId), confirmed: true)));
 
     expect($received->roomId)->toBe(WatcherThoughts::room($scene))
         ->and($stop?->personId)->toBe($contactBanned ? $contact : null);

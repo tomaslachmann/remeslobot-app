@@ -233,7 +233,7 @@ final readonly class CustomerStop
      */
     public static function agreement(string $roomId, MessageOrigin $origin, ?string $template, ?EntityRef $about = null, array $also = [], ?string $topic = null): ?self
     {
-        $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $about, ownText: $template === null)) : null;
+        $decision = $origin->stoppedByAgreement() ? app(Authorization::class)->decide(app(MessageActs::class)->initiated($roomId, $also, $template, $topic, $about, ownText: $template === null, confirmed: true)) : null;
 
         $ban = $decision?->denial();
 

@@ -56,7 +56,7 @@ final readonly class MessageActs
      *
      * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople}), příjemce první
      */
-    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null, bool $confirmed = true): Act
+    public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null, bool $confirmed = false): Act
     {
         $spoken = $template === null ? ($ownText ? $topic : null) : CustomerStop::topicOf($template);
         // Šablona, kterou myšlení neposílá, vlastní oblast nemá: zprávu pak pouští akce, jejíž oblast je téma šablony
@@ -91,7 +91,7 @@ final readonly class MessageActs
      * jinak nese souhlas `$consent`, který řekl odesílatel. Jestli je zakázka vlastního textu potvrzená, říká `$confirmed`
      * ({@see self::initiated()}).
      */
-    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about, ?Consent $consent = null, bool $confirmed = true): ?Act
+    public function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $released, ?string $template, ?string $topic, ?string $replyToId, ?EntityRef $about, ?Consent $consent = null, bool $confirmed = false): ?Act
     {
         if (CustomerStop::rulesOrigin($origin, $heldAsAssistant)->stoppedByAgreement()) {
             return $this->initiated($roomId, $this->people->ofQueued($roomId, $replyToId, $heldAsAssistant), $template, $topic, $about, $template === null && $heldAsAssistant, $released ? Consent::MemberException : $consent, $confirmed);
@@ -112,7 +112,7 @@ final readonly class MessageActs
     public function ofMessage(RoomMessage $message, MessageOrigin $origin, array $people): ?Act
     {
         if ($message->act === null) {
-            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id === null ? null : Job::ref($message->job_id));
+            return $this->queued($message->room_id, $origin, $message->held_as_assistant, CustomerStop::released($message->held_as_assistant, $message->allowed_when_silent), $message->template, $message->topic, $message->reply_to_id, $message->job_id === null ? null : Job::ref($message->job_id), confirmed: true);
         }
         $act = self::fromStored($message->act);
         $arrived = array_values(array_filter(array_map(Person::ref(...), $people), fn (EntityRef $person): bool => ! array_any($act->targets, fn (Target $target): bool => $target->entity->is($person))));

@@ -7,7 +7,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
-use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\PendingNotice;
@@ -94,12 +93,10 @@ final readonly class WatcherWriting implements CustomerWriting
         if ($job instanceof ToolOutcome) {
             return $job;
         }
-        // Slova řemeslníka jsou o zakázce, nad kterou Bára otázku položila: řekl ji záznam karty. Zakázka, nad kterou Bára
-        // myslí, neříká, o které zpráva je: tu jen navrhuje.
-        $answered = app(AnsweringMember::class)->jobOfRoom($run->turn, $room);
-        $job ??= $answered ?? $focus['job_id'] ?? null;
+        // Zakázka, nad kterou Bára myslí, neříká, o které zpráva je: jen ji navrhuje.
+        $job ??= $focus['job_id'] ?? null;
 
-        return ['room_id' => $room, 'person_id' => $person, 'job_id' => $job, 'job_proposed' => $job !== null && $job !== $answered];
+        return ['room_id' => $room, 'person_id' => $person, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string

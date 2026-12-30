@@ -10,7 +10,7 @@ enum JobKnownBy: string
     /** Pole odpovědi na kartě. */
     public const string FIELD = 'job_confirmed';
 
-    /** Řekl ji záznam (termín, dokument, karta, na kterou řemeslník odpověděl). */
+    /** Řekl ji záznam (termín, dokument). */
     case Record = 'record';
 
     /** Jmenuje ji karta: jistá je, až ji schválí člen, ne dohoda za něj. */

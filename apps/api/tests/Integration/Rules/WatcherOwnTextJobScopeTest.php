@@ -44,7 +44,7 @@ use Tests\Support\Rules;
  * | totéž a navíc zákaz u zákazníka nebo „mluvím jen já“ | | nic neodejde ani na kartě |
  * | nad Kuchyní | na Koupelně nepiš / „zeptej se“ | karta řekne obě zakázky, po schválení odejde o Kuchyni |
  * | nad Koupelnou | na Koupelně nepiš | nic neodejde ani na kartě |
- * | po odpovědi na otázku položenou nad Kuchyní | na Koupelně nepiš / „zeptej se“ | odejde o Kuchyni: zakázku řekl záznam karty |
+ * | po odpovědi na otázku položenou nad Kuchyní | na Koupelně nepiš | karta jako výš: odpověď neříká, o které zakázce je další zpráva |
  * | nad místností (15) | na Koupelně „zeptej se“ | karta se zněním a důvodem |
  * | nad Kuchyní, zpráva už čeká ve frontě | mezitím na Koupelně nepiš | převzetí ji stáhne: zakázku nikdo nepotvrdil |
  * | nad Kuchyní, karta schválená, zpráva čeká ve frontě | mezitím na Koupelně nepiš | odejde: zakázku potvrdil řemeslník |
@@ -144,19 +144,16 @@ it('po odpovědi řemeslníka na otázku Báry předá jeho slova o jiné zakáz
         ->and(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, $this->kitchen]]);
 });
 
-it('odpověď na otázku, kterou Bára položila nad zakázkou: zakázku řekl záznam karty, slova odejdou bez druhého potvrzení', function (Closure $rule) {
-    $rule($this);
-    ($this->think)($this->kitchen, Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám si říct o fotky kuchyně?', 'options' => ['Ano', 'Ne']], id: 'call_ask'));
+it('odpověď na otázku položenou nad zakázkou neříká, že je o ní i další zpráva: se zákazem na jiné čeká na „ano“', function () {
+    ($this->forbid)();
+    ($this->think)($this->kitchen, Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Vyhovuje ti čtvrtek?', 'options' => ['Ano', 'Ne']], id: 'call_ask'));
     Turns::drainEvents();
     ($this->answer)(($this->cards)('question')[0], ['option' => 'Ano']);
     ($this->think)($this->kitchen, ($this->write)());
 
-    expect(array_map(fn (RoomMessage $message) => [$message->body, $message->job_id], ($this->messages)()))->toBe([[WATCHER_JOB_TEXT, $this->kitchen]])
-        ->and(($this->cards)('approval'))->toBe([]);
-})->with([
-    'zákaz na jiné zakázce' => [fn (object $test) => ($test->forbid)()],
-    '„zeptej se“ na jiné zakázce' => [fn (object $test) => ($test->agree)('autonomy', ['level' => 'ask', 'area' => 'messages'])],
-]);
+    expect(($this->messages)())->toBe([])
+        ->and(($this->cards)('approval'))->toHaveCount(1);
+});
 
 it('myšlení nad jinou zakázkou zprávu samo nepošle, když na jedné z otevřených zakázek platí zákaz nebo „zeptej se“', function (string $kind, array $params, string $sentence) {
     ($this->agree)($kind, $params);

@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\People\Actions\ErasePerson;
@@ -13,6 +14,7 @@ use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rooms\Actions\MoveAwaitingMessages;
 use App\Domain\Rooms\Actions\ReleaseAwaitingMessages;
 use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
+use App\Domain\Rooms\JobChoice\JobChoice;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -223,6 +225,21 @@ it('zpráva napsaná těsně po odpovědi jde s ní, dokud ji odpověď ještě 
         ->and(($this->owned)($late))->toBe($this->novak);
 });
 
+it('mezi odpovědí a jejím provedením se neptá podruhé ani zprávy nepustí, i když mezitím přibyla zakázka', function () {
+    $message = ($this->write)();
+    ($this->tap)('Koupelna Novák');
+    questionJob($this->company, $this->contact, 'Karel Černý', '+420777555444', 'Malování Černý');
+    $late = (string) Rooms::sms($this->company, JOB_QUESTION_CONTACT, 'A ještě něco.')->messageId;
+
+    // Otázku na novou zprávu zvažuje dřív, než se odpověď provede.
+    (new EventConsumers([app(JobChoice::class)], app(EventLog::class)))->run();
+
+    expect(($this->cards)())->toHaveCount(1)
+        ->and(Rooms::message($this->company, $late)->awaits_job_choice)->toBeTrue();
+    questionDrain();
+    expect([($this->owned)($message), ($this->owned)($late)])->toBe([$this->novak, $this->novak]);
+});
+
 it('druhé ťuknutí na vyřízenou kartu nic nezmění', function () {
     $message = ($this->write)();
     ($this->answer)('Koupelna Novák');
@@ -264,6 +281,12 @@ it('výmaz zákazníka zakázky, na kterou se karta ptá, ji stáhne a zpráva s
         ->and(($this->cards)()[0]->payload)->not->toContain('přijedete')->not->toContain('Koupelna Novák')
         ->and(($this->owned)($message))->toBe($this->contact)
         ->and(($this->turn)($message))->toBe($message);
+    // Zakázka vymazaného se už nenabízí a nic se k němu nepřesune.
+    $next = ($this->write)('Haló?');
+    $moved = CompanyActions::run($this->company, new MoveAwaitingMessages(Rooms::message($this->company, $message)->room_id, $this->bathroom), actor: Actor::tradesman($this->company->id, $this->owner));
+    expect(($this->owned)($next))->toBe($this->dvorak)
+        ->and(($this->cards)())->toHaveCount(1)
+        ->and($moved->data['code'] ?? null)->toBe('person_erased');
 });
 
 it('výmaz kontaktní osoby vyprázdní kartu i zprávu a nic se nepřesune', function () {

@@ -19,7 +19,8 @@ use App\Domain\Rooms\RoomRedirect;
 
 /**
  * Zprávy, u kterých směrování neví, které zakázky se týkají (#137, `room_messages.awaits_job_choice`): Bára se zeptá
- * řemeslníka a do odpovědi na ně tah neběží. Jedna otázka na místnost; další zprávy téhož člověka na ni počkají s první.
+ * řemeslníka a do odpovědi na ně tah neběží. Otázka je vždy na první čekající zprávu
+ * (klíč akce), další zprávy téhož člověka na ni počkají s ní.
  *
  * Každá čekající zpráva má kartu, nebo se tu pustí k vyřízení ve své místnosti ({@see ReleaseAwaitingMessages}), aby žádná
  * nezapadla: když se mezitím není na co ptát, karta nevznikla, stáhla se (výmaz zákazníka), nebo se odpověď neprovedla. Po
@@ -51,14 +52,15 @@ final readonly class JobChoice implements Consumer
         }
     }
 
+    /** Zeptá se na první čekající zprávu; na tu, na kterou se už ptala, vrátí `Actions::run` první výsledek a nic nezaloží. */
     private function ask(StoredEvent $event, string $roomId): void
     {
         $first = $this->firstAwaiting($roomId);
-        if ($first === null || $this->question->asked($first->room_id)) {
+        if ($first === null) {
             return;
         }
         $jobs = $this->routes->jobsToAsk((string) $first->author_person_id);
-        $raised = $jobs === [] ? null : $this->actions->run(Actor::system($event->companyId), $this->question->card($first, $jobs), "contact_job:{$first->id}");
+        $raised = $jobs === [] ? null : $this->actions->run(Actor::system($event->companyId), $this->question->card($first, $jobs), "contact_job:{$event->id}");
         if ($raised === null || (! $raised->ok() && RaiseProposal::pendingId($raised) === null)) {
             $this->release($event, $first->room_id);
         }

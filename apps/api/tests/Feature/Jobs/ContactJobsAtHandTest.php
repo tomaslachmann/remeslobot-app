@@ -5,6 +5,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
@@ -28,7 +29,10 @@ use Tests\Support\Rooms;
  * | dokončená před 30 dny a méně | otázka: může reklamovat |
  * | dokončená dřív | druhému zákazníkovi |
  * | ztracená, zrušená | druhému zákazníkovi |
+ * | čerstvě dokončená, její zákazník je vymazaný | druhému zákazníkovi |
+ * | vzdálený termín a jen dávná návštěva | druhému zákazníkovi |
  * | obě dávno dokončené | otázka na obě: není z čeho rozhodnout |
+ * | kontaktní osoba v režimu „mluvím jen já“ | do její místnosti bez otázky |
  */
 
 const AT_HAND_CONTACT = '+420602111222';
@@ -88,6 +92,10 @@ it('zbude-li jediná zakázka, zpráva jde rovnou jejímu zákazníkovi', functi
     expect(($this->receive)())->toBe([$this->other, [], false]);
 })->with([
     'první termín za víc než 30 dní' => [fn () => $this->scene->agreed(Appointments::slot('2026-12-10 10:00'))],
+    'vzdálený termín a jen dávná návštěva' => [function () {
+        $this->scene->agreed(Appointments::slot('2026-08-04 10:00'));
+        $this->scene->agreed(Appointments::slot('2027-02-01 10:00'));
+    }],
     'vzdálený termín čeká na zákazníka' => [fn () => $this->scene->held($this->scene->tradesman(), Appointments::slot('2027-02-01 10:00'))],
     'dokončená před víc než 30 dny' => [function () {
         Outbound::at('2026-10-09 10:00');
@@ -97,6 +105,12 @@ it('zbude-li jediná zakázka, zpráva jde rovnou jejímu zákazníkovi', functi
     'zrušená' => [function () {
         ($this->status)($this->scene->jobId, JobStatus::Agreed);
         ($this->status)($this->scene->jobId, JobStatus::Cancelled, CloseReason::CustomerCancelled);
+    }],
+    'čerstvě dokončená, ale její zákazník je vymazaný' => [function () {
+        Outbound::at('2026-11-08 10:00');
+        ($this->status)($this->scene->jobId, JobStatus::Completed);
+        $erased = Jobs::asTradesman($this->company, new ErasePerson(Jobs::load($this->company, $this->scene->jobId)->customer_person_id));
+        expect($erased->ok())->toBeTrue((string) $erased->reason);
     }],
 ]);
 
@@ -109,6 +123,14 @@ it('když nezbude žádná, ptá se na všechny kromě založených omylem', fun
     ($this->status)($mistake, JobStatus::Lost, CloseReason::CreatedByMistake);
 
     expect(($this->receive)())->toBe([$this->contact, [$this->scene->jobId, $this->otherJob], true]);
+});
+
+it('v režimu „mluvím jen já“ se neptá: zpráva patří do místnosti kontaktní osoby tak jako tak', function () {
+    Outbound::silent($this->company, $this->contact);
+
+    [$owner, , $awaits] = ($this->receive)();
+
+    expect([$owner, $awaits])->toBe([$this->contact, false]);
 });
 
 it('jediný zákazník: jeho místnost i u dávno dokončené zakázky', function () {

@@ -79,12 +79,12 @@ function routingComplete(Company $company, string $job): void
     expect($result->ok())->toBeTrue((string) $result->reason);
 }
 
-/** Modul směrování jen pro test: zprávu každého odesílatele pošle do místnosti `$personId`. */
-function routingModule(string $name, ?string $personId): InboundRoute
+/** Modul směrování jen pro test: zprávu každého odesílatele pošle do místnosti `$personId`, nebo se zeptá na `$jobs`. */
+function routingModule(string $name, ?string $personId, array $jobs = []): InboundRoute
 {
-    return new class($name, $personId) implements InboundRoute
+    return new class($name, $personId, $jobs) implements InboundRoute
     {
-        public function __construct(private string $routeName, private ?string $personId) {}
+        public function __construct(private string $routeName, private ?string $personId, private array $jobs) {}
 
         public function name(): string
         {
@@ -98,7 +98,7 @@ function routingModule(string $name, ?string $personId): InboundRoute
 
         public function jobsToAsk(string $authorPersonId): array
         {
-            return [];
+            return $this->jobs;
         }
 
         public function customersOf(string $personId): array
@@ -296,9 +296,13 @@ it('když moduly ukážou na různé lidi, zpráva jde do vlastní místnosti od
         routingRegister(routingModule($name, People::create($a, 'Zákazník', $phone)));
     }
 
+    // Otázka na zakázky třetího modulu by jejich spor nerozhodla.
+    routingRegister(routingModule('test_asking', null, [(string) Str::uuid7()]));
+
     $received = Rooms::sms($a, '+420731000111');
 
-    expect(Rooms::owners($a))->toBe([$received->senderPersonId]);
+    expect(Rooms::owners($a))->toBe([$received->senderPersonId])
+        ->and(Rooms::message($a, (string) $received->messageId)->awaits_job_choice)->toBeFalse();
 });
 
 it('registr směrování odmítne modul nesprávného typu i dva moduly se stejným jménem', function () {

@@ -11,8 +11,7 @@ use App\Support\Time\TimeRange;
 
 /**
  * Údaje o termínu do výsledku nástroje ({@see Appointment::facts()}) s časy v podobě režimu tahu, v hovoru i slovy. Výsledek
- * je přímým podkladem kontroly odpovědi (#137), proto sám nese časy, o kterých Bára po úkonu mluví: zrušený nebo uvolněný
- * termín i původní termín přesunu, který dál platí.
+ * sám nese časy, o kterých Bára po úkonu mluví (#137): zrušený nebo uvolněný termín i původní termín přesunu, který dál platí.
  */
 final readonly class AppointmentFacts
 {

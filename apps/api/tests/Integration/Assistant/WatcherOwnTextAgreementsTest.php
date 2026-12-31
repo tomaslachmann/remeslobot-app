@@ -129,7 +129,7 @@ function agreedOwnTextMoney(Company $company, string $level): void
 }
 
 /** Myslící tah nad místností `$room`, ve kterém Bára napíše vlastní text s tématem `$topic`, kontrola vrátí `$check` (jinak projde) a tah pokračuje `$after`; vrátí model. */
-function agreedOwnTextThought(Company $company, string $room, string $topic = 'messages', ?Reply $check = null, ?Reply $after = null): FakeModel
+function agreedOwnTextThought(Company $company, string $room, string $topic = 'messages', Reply|Closure|null $check = null, ?Reply $after = null): FakeModel
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
     $model = FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => AGREED_OWN_TEXT, 'topic' => $topic], id: 'call_write'), $check ?? ReplyTurns::checkPasses(), ...($after === null ? [] : [$after])]);

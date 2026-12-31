@@ -220,16 +220,14 @@ it('tah nad zakázkou bere karty zakázky a tah místnosti karty místnosti, ne 
 it('instrukce kontroly: domluvený termín dokládá příjezd, starší zpráva oporu nebere a opravu pozná, pokyn řemeslníka je jeho rozhodnutí, pozdější slova platí', function () {
     $reply = (new CustomerReplyCheck)->instructions();
 
-    expect($reply)->toContain('agreed = domluvený: tvrzení dokládá i to, že řemeslník v ten čas přijede, takže slib příjezdu v čase z phrase oporu má;')
-        ->toContain('Řemeslník mluví k parťákovi, takže jeho slova bývají pokyn („napiš jí, že…“): pokyn říká jeho rozhodnutí a parťák ho smí zákazníkovi předat jako rozhodnutí řemeslníka. Věta o pokynech pro parťáka u tvrzení agreement se slov řemeslníka netýká.')
-        ->toContain('Kdy to řekl, říká content.answered (date, weekday, time): den, který řekl vůči chvíli odpovědi (zítra, pozítří), se počítá od ní.')
+    expect($reply)->toContain('agreed = domluvený a řemeslník v ten čas přijede;')
+        ->toContain('Dokládá jeho rozhodnutí, cenu, termín i slib, také když je řekl jako pokyn parťákovi. Den jako „zítra“ se počítá od answered. O téže věci platí pozdější slova.')
+        ->toContain('- assistant_said: nedokládá nic, slouží jen k poznání opravy.')
         // Potvrzení termínu ověřuje kód (appointment agreed): příklad pokynu ho nepředbíhá. Odmítnutí slevy má vlastní větu (#1990).
         ->not->toContain('potvrď jí středu');
-    // Sdílené odstavce o assistant_said a o pořadí slov platí pro obě kontroly textu zákazníkovi.
-    foreach ([$reply, app(InitiatedMessageCheck::class)->instructions()] as $instructions) {
-        expect($instructions)->toContain('Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval). Když text mění údaj ze starší zprávy, posuď ho dál jako opravu.')
-            ->toContain('Podklady tradesman_words jdou od nejstarší odpovědi (content.answered). Když řemeslník k téže věci později řekl něco jiného, platí pozdější slova a dřívější oporu nemají. Tvrzení v claims říkají, jak věc stojí teď, a dřívější slova řemeslníka jim neodporují.');
-    }
+    // Zahajovaná zpráva má totéž v delším znění (CheckFactsGuide).
+    expect(app(InitiatedMessageCheck::class)->instructions())->toContain('Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval). Když text mění údaj ze starší zprávy, posuď ho dál jako opravu.')
+        ->toContain('Podklady tradesman_words jdou od nejstarší odpovědi (content.answered). Když řemeslník k téže věci později řekl něco jiného, platí pozdější slova a dřívější oporu nemají. Tvrzení v claims říkají, jak věc stojí teď, a dřívější slova řemeslníka jim neodporují.');
 });
 
 it('popis tvrzení relayed_terms a relayed_discount pro model: smí zopakovat i dřívější odpověď řemeslníka, ne jen vstup from tradesman_answer', function (ClaimKind $claim) {

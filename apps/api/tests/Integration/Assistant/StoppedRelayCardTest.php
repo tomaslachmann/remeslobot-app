@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Events\EventConsumers;
@@ -137,10 +138,10 @@ it('jeho „ne“: zákazník to znění nedostane a nic dalšího nečeká', fu
 it('tah spadne po založení karty a obnoví se: karta zůstane jedna, kontrola se nevolá a nic neodejde', function () {
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($this->scene->company, $this->room), FollowUpTurns::PLAIN);
     $job = FollowUpTurns::job();
-    $crash = function (): Reply {
+    $crash = function (Prompt $prompt): Reply {
         Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
-        return ReplyTurns::checkFinds('v úterý');
+        return ReplyTurns::checkFinds('v úterý')($prompt);
     };
 
     expect(fn () => FollowUpTurns::run($job, [ReplyTurns::call(STOPPED_TEXT), ReplyTurns::checkFinds('v úterý'), ReplyTurns::call(STOPPED_TEXT, id: 'call_retry'), $crash]))->toThrow(TurnFailed::class);

@@ -151,11 +151,9 @@ it('nástroj nabízí druh mezi tvrzeními a kontrola ví, že dohoda podepře j
         ->and($agreement[0]['required'])->toBe(['kind', 'id'])
         ->and($agreement[0]['additionalProperties'])->toBeFalse()
         ->and(app(ClaimKinds::class)->internalClaim(['kind' => 'agreement', 'id' => 'dohoda']))->toBe(['kind' => 'agreement', 'agreement_id' => 'dohoda'])
-        ->and((new CustomerReplyCheck)->instructions())->toContain('Tvrzení agreement')->toContain('Podpírá i cenu a lhůtu, ale jen tu, kterou sentence sama obsahuje')
-        ->toContain('Cena nebo lhůta, která v sentence není, je jiná než v sentence nebo patří k jiné práci, než o které sentence mluví, je nález')
-        ->toContain('Slevu, konkrétní termín (den nebo čas), dostupnost ani slib nad rámec sentence nepodpírá, slevu ani když je v sentence')
-        ->toContain('slib konkrétního kroku řemeslníka (že se ozve, zavolá, napíše, potvrdí) potřebuje oporu')
-        ->toContain('Prozrazení znění nebo důvodu takové interní dohody zákazníkovi je nález')
+        ->and((new CustomerReplyCheck)->instructions())->toContain('- agreement: dohoda řemeslníka (sentence). Dokládá, co z ní pro zákazníka plyne, i cenu a lhůtu, kterou sama říká.')
+        ->toContain('Slevu, konkrétní termín, dostupnost ani krok řemeslníka nedokládá.')
+        ->toContain('prozradit zákazníkovi pokyn pro parťáka, její znění nebo důvod je nález')
         ->and($agreement[0]['properties']['id']['description'])->toContain('agreement: id dohody s řemeslníkem z kontextu')->toContain('Cenu a lhůtu dokládá jen tu, kterou věta dohody sama obsahuje')
         ->toContain('Slevu, konkrétní termín, dostupnost ani slib nad rámec věty dohody nedokládá');
 });

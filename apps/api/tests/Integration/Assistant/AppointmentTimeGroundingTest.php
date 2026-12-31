@@ -97,7 +97,7 @@ function groundingCards(mixed $test): array
  *
  * @param  array<string, mixed>  $input
  */
-function groundingTurn(mixed $test, string $text, string $tool, array $input, Reply $check): FakeModel
+function groundingTurn(mixed $test, string $text, string $tool, array $input, Reply|Closure $check): FakeModel
 {
     $call = Reply::withToolCall($tool, $input, id: 'call_grounding');
     $model = TradesmanTurns::ask($test->scene, $text, [$call, $check, Reply::withText('Hotovo.')]);

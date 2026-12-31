@@ -177,7 +177,7 @@ it('„Ano.“ na jinou otázku neschválí zprávu, kterou Bára připravila a�
         ->and(wofWaiting($this->scene))->toHaveCount(1);
 });
 
-it('„Ano, ale napiš tam i…“: nabídka se vezme zpět a změněné znění jde znovu kontrolou', function (Reply $verdict, array $bodies, int $waiting) {
+it('„Ano, ale napiš tam i…“: nabídka se vezme zpět a změněné znění jde znovu kontrolou', function (Reply|Closure $verdict, array $bodies, int $waiting) {
     $card = wofOffered($this->scene);
 
     wofLater(1);

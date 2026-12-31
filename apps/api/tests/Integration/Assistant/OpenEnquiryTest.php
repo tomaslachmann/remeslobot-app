@@ -160,7 +160,6 @@ it('upřesnění v další zprávě druhou poptávku nezaloží: zůstane jedna 
     expect(enquiryJobs($a))->toHaveCount(1)
         ->and(enquiryNotices($a))->toHaveCount(1)
         ->and($outcome->isError)->toBeFalse()
-        ->and($outcome->reachedTradesman)->toBeNull()
         ->and($outcome->text)->toBe("Nic se nezaložilo: zákazník už má otevřenou zakázku.\n- Pokládka vinylu, obývák cca 20 m² (job_id {$job['id']})\n".OpenEnquiryTool::EXISTING);
 });
 

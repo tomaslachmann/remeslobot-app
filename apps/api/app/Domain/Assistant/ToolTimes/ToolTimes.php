@@ -27,14 +27,6 @@ interface ToolTimes
      */
     public function slot(TimeRange $during, Timezone $timezone): array;
 
-    /**
-     * Části termínu, které model sám poslal ve volání: pole výsledku, jen když k nim podoba má co dodat.
-     *
-     * @param  list<TimeRange>  $parts
-     * @return array{parts?: list<array{starts_at: string, ends_at: string, spoken?: string}>}
-     */
-    public function sentParts(array $parts, Timezone $timezone): array;
-
     /** @return array<string, string> okamžik v poli `$field` */
     public function moment(string $field, CarbonImmutable $at, Timezone $timezone): array;
 

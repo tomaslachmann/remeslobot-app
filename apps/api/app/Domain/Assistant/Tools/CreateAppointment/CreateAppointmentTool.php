@@ -25,7 +25,6 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\OpensEnquiry;
-use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
@@ -40,7 +39,6 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
-use Closure;
 use LogicException;
 
 /**
@@ -80,17 +78,14 @@ use LogicException;
  *
  * Termín, který podržení rovnou domluvilo, zákazníkovi řekne Bára tvrzením `accepted_time` bez karty (#1790), jiný
  * domluvený termín tvrzením `appointment` (#628); dokud čeká na řemeslníka, tvrzení oporu nedá a Bára řekne, že to ověří.
- * Že mu termín drží a ozve se, až ho řemeslník potvrdí, dokládá `reached_tradesman` ({@see HeldReachDetails}, #1179).
+ * Že mu termín drží a ozve se, až ho řemeslník potvrdí, dokládá kontrole výsledek nástroje.
  * Volná okna a časy z `list_free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
  * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
  * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
  */
-final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
+final readonly class CreateAppointmentTool implements OpensEnquiry
 {
     public const string NAME = 'create_appointment';
-
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
-    public const string REACHED = 'appointment_awaiting_tradesman';
 
     public function __construct(
         private TurnQuestion $question,
@@ -141,11 +136,6 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
     public function modes(): array
     {
         return [AssistantMode::Customer, AssistantMode::Phone];
-    }
-
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
-    {
-        return $event === self::REACHED ? HeldReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -281,7 +271,6 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
                 $hold->invocationId,
                 notice: new ToolNotice($notice, jobId: $awaiting ? null : $jobId, unannounced: $awaiting ? null : $held(false)),
                 cards: new ToolCards(pendingQuestion: $collision),
-                reachedTradesman: $awaiting ? self::REACHED : null,
             );
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
@@ -296,7 +285,6 @@ final readonly class CreateAppointmentTool implements OpensEnquiry, ReachDetails
             $hold->invocationId,
             $asked->proposalId,
             notice: new ToolNotice($notice),
-            reachedTradesman: $asked->isError ? null : self::REACHED,
         );
     }
 }

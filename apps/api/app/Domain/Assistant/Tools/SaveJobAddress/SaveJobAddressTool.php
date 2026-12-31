@@ -8,8 +8,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -49,11 +47,9 @@ use App\Domain\Proposals\TurnKey;
  * přepsalo (recenze #883, S1).
  * Evaly po dobu sady geocoding od skutečného poskytovatele odstřihnou (#887, `Evals\Running\Isolation`).
  *
- * Že je adresa uložená, případně ověřená, doloží kontrole odpovědi ({@see CheckEvidence}, #1681): úspěšné volání
- * s `address` text uložilo (platí poslední), úspěšné s `place_id` místo ověřilo. Ověřená je, když bylo potvrzení poslední; adresa
- * uložená znovu stejným textem, kterou akce nechá ověřenou, se tu za ověřenou nepočítá.
+ * Že je adresa uložená, případně ověřená, dokládá kontrole odpovědi výsledek nástroje (#1681).
  */
-final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
+final readonly class SaveJobAddressTool implements OpensEnquiry
 {
     public const string NAME = 'save_job_address';
 
@@ -109,19 +105,6 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
     {
         return null;
-    }
-
-    /** Ze vstupu volání; výsledky nečte. */
-    public function checkEvidence(array $calls): array
-    {
-        $calls = array_map(fn (array $pair): ToolCall => $pair[0], $calls);
-        $addresses = array_values(array_filter(array_map(fn (ToolCall $call) => self::text($call->input['address'] ?? null), $calls)));
-        $verified = self::text($calls[array_key_last($calls)]->input['place_id'] ?? null) !== null;
-        // Platí poslední uložený text (dřívější tah opravil); potvrzení místa text nenese, prázdný údaj by kontrola
-        // četla jako „nic se neuložilo“.
-        $saved = $addresses === [] ? [] : ['address' => $addresses[array_key_last($addresses)]];
-
-        return [['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, ...$saved, 'verified' => $verified]]];
     }
 
     /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */
@@ -188,9 +171,8 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
             return ToolOutcome::fromAction($result, "{$prefix}Adresa se neuložila: {$result->reason}");
         }
         $text = $site->report(self::verified($jobId), fn (array $candidates) => self::offered($jobId, $candidates), self::notFound($jobId), self::unavailable($jobId));
-        $outcome = new ToolOutcome($prefix.$text, false, $result->invocationId);
 
-        return $opened === null ? $outcome : $outcome->reached(OpenEnquiryTool::REACHED);
+        return new ToolOutcome($prefix.$text, false, $result->invocationId);
     }
 
     /** Potvrdí místo z nabídky; text adresy se nemění, zůstává text zákazníka. */

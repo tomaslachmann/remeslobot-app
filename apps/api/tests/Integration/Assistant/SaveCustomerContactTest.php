@@ -2,8 +2,6 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolCall;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -323,14 +321,12 @@ it('známý zákazník: nové číslo se přidá, nic se nesmaže, odpověď jde
 
     $model = contactTurn($a, $room, ['phone' => '603 222 333']);
     $person = roomPersonRecord($a, $room);
-    $evidence = app(SaveCustomerContactTool::class)->checkEvidence([[new ToolCall('call_contact', SaveCustomerContactTool::NAME, '{"phone":"603 222 333"}'), new ToolResult('call_contact', contactResult($model))]]);
     $numbers = app(SmsNumbers::class);
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
         ->and(People::load($a, $jana)['identifiers'])->toBe(['phone:+420603222333', 'phone:+420777123456'])
         ->and($person->unverified_contacts)->toBe(['phone' => '+420605000111'])
         ->and([$numbers->of($a->id, $jana, $from), $numbers->of($a->id, $jana, null)])->toBe(['+420777123456', '+420603222333'])
-        ->and($evidence[0]['content'])->toBe(['tool' => SaveCustomerContactTool::NAME, 'saved' => ['phone'], 'verified' => true])
         ->and(contactNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: +420 603 222 333 (dosavadní +420 777 123 456 zůstává).']);
 });
 
@@ -444,13 +440,4 @@ it('v kontextu je fakt contact (jaké kontakty má, bez hodnot), ne samotný kon
 
     expect($before)->toMatch('/"recorded": \[\],\s*"unverified": \[\]/')->not->toContain('"vocative"')
         ->and($after)->toMatch('/"recorded": \[\],\s*"unverified": \[\s*"phone"\s*\]/')->not->toContain('+420777123456');
-});
-
-it('uložení kontaktu řemeslníkovi nic nedoručuje: krok tahu nemá událost pro kontrolu odpovědi', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = storefrontRoom($a);
-
-    contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456']);
-
-    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('tool_call_id', 'call_contact')->where('kind', 'tool_result')->value('reached_tradesman')))->toBeNull();
 });

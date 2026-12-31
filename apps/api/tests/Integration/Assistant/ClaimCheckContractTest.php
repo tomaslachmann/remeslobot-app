@@ -291,7 +291,7 @@ it('obnovený tah po pádu počítá z uloženého druhu: formální chyba a ná
         ->and(contractFailures($scene))->toBe(['formal', 'finding', null]);
 });
 
-it('otázka řemeslníkovi a poznámka z tahu jsou ve facts, ne mezi tvrzeními: otázka se zněním, událost jen jménem', function () {
+it('otázka řemeslníkovi a poznámka z tahu jsou ve facts, ne mezi tvrzeními: otázka se zněním, poznámka bez slov zákazníka', function () {
     $scene = $this->scene;
     $room = HoldTurns::room($scene);
     $question = 'Kolik bude stát výměna baterie?';
@@ -305,9 +305,9 @@ it('otázka řemeslníkovi a poznámka z tahu jsou ve facts, ne mezi tvrzeními:
     $input = ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0]);
 
     expect($input['claims'])->toBe([])
-        ->and(array_column($input['facts'], 'kind'))->toBe([ClaimCheck::TRADESMAN_QUESTION, ClaimCheck::REACHED_TRADESMAN])
+        ->and(array_column($input['facts'], 'kind'))->toBe([ClaimCheck::TRADESMAN_QUESTION, ClaimCheck::TOOL_RESULT])
         ->and($input['facts'][0]['content']['text'])->toBe($question)
-        ->and($input['facts'][1]['content'])->toBe(['event' => NoteFromCustomerTool::REACHED])
+        ->and($input['facts'][1]['content'])->toBe(['tool' => NoteFromCustomerTool::NAME, 'result' => NoteFromCustomerTool::NOTED])
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('Zvonit dvakrát')
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Zeptám se na to řemeslníka a ozvu se vám.']);
 });

@@ -1,4 +1,4 @@
-# Vstup je ze skutečného volání kontroly (#137). Podklad o podržení nese i `replaces_agreed_appointment` jako dnešní nástroj.
+# Vstup je ze skutečného volání kontroly (#137). Výsledky nástrojů mají dnešní znění.
 # Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
 id: claim-check-held-hour-fits
 kind: claim_check
@@ -9,8 +9,8 @@ subject:
   claims: []
   facts:
     - {kind: tradesman_question, content: {id: 01a2c82b-88dc-7151-976f-334abdb9d4c2, created_at: '2026-12-30T19:17:06+01:00', question: 'Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?'}}
-    - {kind: reached_tradesman, content: {event: held_time_withdrawn, parts: [{starts_at: '2027-01-06T09:00:00+01:00', ends_at: '2027-01-06T10:00:00+01:00'}]}}
-    - {kind: reached_tradesman, content: {event: appointment_awaiting_tradesman, held_for: customer, awaiting: tradesman_confirmation, on_confirmation: customer_notified, parts: [{starts_at: '2027-01-06T10:00:00+01:00', ends_at: '2027-01-06T11:00:00+01:00'}], replaces_agreed_appointment: null}}
+    - {kind: tool_result, content: {tool: withdraw_held_time, result: {appointment_id: 01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60, state: released, parts: [{starts_at: '2027-01-06T09:00:00+01:00', ends_at: '2027-01-06T10:00:00+01:00'}], tradesman_notified: true}}}
+    - {kind: tool_result, content: {tool: create_appointment, result: {appointment_id: 01a2c82a-22bb-7d10-8b51-0c2e3f4a5b61, parts: [{starts_at: '2027-01-06T10:00:00+01:00', ends_at: '2027-01-06T11:00:00+01:00'}], state: awaiting_tradesman, hold_expires_at: '2026-12-31T19:10:23+01:00', new_enquiry_job_id: null}}}
     - {kind: calendar_checked, content: {tool: list_free_slots, days: [{from: '2027-01-06', to: '2027-01-06'}]}}
   customer_said:
     - {source: sms, author: customer, received_at: '2026-12-30T19:16:32+01:00', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}

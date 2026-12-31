@@ -7,7 +7,6 @@ use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
-use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Geocoding\AddressCandidate;
@@ -220,7 +219,6 @@ it('zákazníkovi bez otevřené zakázky založí poptávku s názvem od Báry,
         ->and($jobs[0])->toMatchArray(['customer_person_id' => $customer, 'title' => 'Oprava kohoutku', 'status' => 'enquiry', 'source_channel' => 'sms', 'job_site_address' => AddressTurns::TEXT, 'job_site_place_id' => null])
         ->and($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Zákazník neměl otevřenou zakázku')->toContain($jobs[0]['id'], 'place_id place-kolin')
-        ->and($outcome->reachedTradesman)->toBe(OpenEnquiryTool::REACHED)
         // Kartu založí konec tahu, ne nástroj (#1198); adresu nese karta z místa realizace, ne v textu.
         ->and($outcome->proposalId)->toBeNull()
         ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku']);

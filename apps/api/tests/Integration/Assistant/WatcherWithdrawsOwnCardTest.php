@@ -340,10 +340,9 @@ it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen 
             template: new ToolTemplate('šablona', [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], 'klíč'),
         ),
         cards: new ToolCards(pendingQuestion: 'otázka'),
-        reachedTradesman: 'reached',
     ))->touching(RecordAddress::parse('jobs/'.Str::uuid7()));
     $address = RecordAddress::parse('people/'.Str::uuid7());
-    $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'memory' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
+    $copies = ['memory' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
 
     foreach ($copies as $changed => $copy) {
         expect(array_diff_key(get_object_vars($copy), [$changed => true]))->toEqual(array_diff_key(get_object_vars($outcome), [$changed => true]));

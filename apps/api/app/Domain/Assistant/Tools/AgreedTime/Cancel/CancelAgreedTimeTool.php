@@ -15,17 +15,15 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\AgreedTime\VisitOfTurn;
 use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
-use App\Domain\Assistant\Tools\CreateAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
-use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use Closure;
 use LogicException;
 
 /**
@@ -38,18 +36,14 @@ use LogicException;
  * Řemeslník dostane jedinou větu {@see TurnNotice} nad termínem, se stejným textem jako po zrušení přes odkaz
  * ({@see AppointmentCancelled::noticeText()}): krok parťáka ve složce větu o změně od zákazníka nemá, takže druhou nedá
  * myšlení (#231), a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Kartu poptávky zakázce zrušeného
- * termínu konec téhož tahu nezaloží (`WithdrawnInTurn`). Kontrola odpovědi dostane podklad {@see self::REACHED} s časem
- * zrušeného termínu. Obnovené volání vezme hotové zrušení ({@see Actions::completed()}).
+ * termínu konec téhož tahu nezaloží (`WithdrawnInTurn`). Obnovené volání vezme hotové zrušení ({@see Actions::completed()}).
  *
  * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
  * a zvýšit ho jde jen po živém volání (#104). Vstup ověří nástroj sám ({@see VisitOfTurn}, `IsoTimeRange`).
  */
-final readonly class CancelAgreedTimeTool implements ReachDetails
+final readonly class CancelAgreedTimeTool implements TurnTool
 {
     public const string NAME = 'cancel_agreed_time';
-
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745): domluvený termín se na přání zákazníka zrušil a řemeslník dostal větu. */
-    public const string REACHED = 'agreed_time_cancelled';
 
     public const string DESCRIPTION = 'Zavolej, když zákazník jasně zrušil svůj domluvený termín (třeba „ruším to“, „nepřijeďte“). '
         .'Termín zrušíš a řemeslník dostane zprávu. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je change_appointment_time. '
@@ -95,12 +89,6 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
-    /** Čas zrušeného termínu pro kontrolu odpovědi: den a hodina, o kterých Bára smí říct, že jsou zrušené. */
-    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
-    {
-        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
-    }
-
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $done = $this->actions->completed($run->actor(), CancelForCustomer::class, $run->idempotencyKey);
@@ -125,8 +113,8 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         }
         $text = (new AppointmentCancelled)->noticeText(['reason' => EndReason::Cancelled->value], null) ?? throw new LogicException('Zrušený termín nemá větu pro řemeslníka.');
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', new SubjectRef(AppointmentSubject::NAME, $id));
-        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts'], 'tradesman_notified' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
+        return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }
 }

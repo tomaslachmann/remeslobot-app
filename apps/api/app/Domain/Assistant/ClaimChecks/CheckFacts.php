@@ -2,13 +2,14 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Actions\Action;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
-use App\Domain\Assistant\Internal\TurnResults;
 use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
@@ -17,7 +18,6 @@ use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\OwnWording;
-use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -36,8 +36,8 @@ use Closure;
 
 /**
  * Podklady kontroly ({@see ClaimCheck}): co ví kód a model neposílá. Otázky řemeslníkovi, které tah
- * doopravdy položil nebo na které odkázal (rozhodnutí manažera k #626), co se v tahu stalo u řemeslníka
- * (#745, s fakty, které k události říká její nástroj, {@see ReachDetails}, #1179) a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
+ * doopravdy položil nebo na které odkázal (rozhodnutí manažera k #626), co v tahu udělaly
+ * nástroje, které něco provádějí ({@see performed()}, #745, #137), a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
  * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
@@ -48,7 +48,7 @@ use Closure;
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results, private ToolMemory $memory) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private ToolMemory $memory) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -57,12 +57,11 @@ final readonly class CheckFacts
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
         $steps = $this->journal->steps($turn);
-        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event, $turn, $steps)]], $steps->reachedTradesman());
         $source = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
-        return [...$questions, ...$reached, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_TRADESMAN, ...$speaksFor]]])];
+        return [...$questions, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_TRADESMAN, ...$speaksFor]]])];
     }
 
     /**
@@ -82,10 +81,15 @@ final readonly class CheckFacts
      */
     public function results(RestoredTurn $restored): array
     {
-        $own = $this->ownWording();
-        $evidencing = array_filter($restored->succeeded(), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
+        return array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content, ...self::recalled($pair[1])], $this->evidencing($restored));
+    }
 
-        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content, ...self::recalled($pair[1])], $evidencing));
+    /** @return list<array{ToolCall, ToolResult}> úspěšná volání tahu bez nástrojů s vlastním zněním Báry ({@see OwnWording}) */
+    private function evidencing(RestoredTurn $restored): array
+    {
+        $own = $this->ownWording();
+
+        return array_values(array_filter($restored->succeeded(), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true)));
     }
 
     /** @return array{recalled?: string} */
@@ -220,16 +224,31 @@ final readonly class CheckFacts
     }
 
     /**
-     * Fakta k události u řemeslníka od nástroje, který ji zná, z výsledků příkazů jeho úspěšných volání v tahu
-     * (záznam příkazu, ne slova modelu); událost bez nich má jen jméno.
+     * Co v tahu vrátily nástroje, které provádějí úkon (třída rizika nástroje je akce, jako ve `FollowUpSource`), od
+     * nejstaršího volání. Jen pro odpověď v rozhovoru se zákazníkem: výsledky těch nástrojů jsou psané pro něj, výsledky
+     * z rozhovoru s řemeslníkem jsou interní. Proto to nejsou podklady tahu ({@see of()}), dodá je nástroj odpovědi.
      *
-     * @return array<string, mixed>
+     * @return list<array{kind: string, content: array{tool: string, result: string|array<array-key, mixed>}}>
      */
-    private function details(string $event, AssistantTurn $turn, TurnSteps $steps): array
+    public function performed(AssistantTurn $turn): array
     {
-        $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
+        $performing = array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => is_a($tool->riskType(), Action::class, true)));
+        $calls = array_filter($this->evidencing($this->restore->turn($turn)), fn (array $pair): bool => in_array($pair[0]->name, $performing, true));
 
-        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $this->results->of($turn, $tool->name(), $steps)), $detailing)));
+        return array_values(array_map(fn (array $pair): array => ['kind' => ClaimCheck::TOOL_RESULT, 'content' => ['tool' => $pair[0]->name, 'result' => self::data($pair[1]->content)]], $calls));
+    }
+
+    /**
+     * Údaje výsledku (JSON na jeho posledním řádku) bez vět nad nimi: ty Báře radí a smí nést i interní dohodu řemeslníka.
+     * Výsledek bez údajů je věta sama, třeba že poznámka čeká na řemeslníka.
+     *
+     * @return string|array<array-key, mixed>
+     */
+    private static function data(string $result): string|array
+    {
+        $data = json_decode(substr((string) strrchr("\n".$result, "\n"), 1), true);
+
+        return is_array($data) ? $data : $result;
     }
 
     /**

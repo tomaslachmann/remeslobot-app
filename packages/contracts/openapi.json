@@ -8379,6 +8379,7 @@
                     "remember_customer_note",
                     "assign_room",
                     "agree_rule",
+                    "agree_rules",
                     "end_rule",
                     "merge_persons",
                     "record_payment",

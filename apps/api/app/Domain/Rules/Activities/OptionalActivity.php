@@ -28,4 +28,13 @@ interface OptionalActivity extends Named
 
     /** Karta zrušení dohody, která činnost vypíná: samo zrušení ji nezapne. */
     public function endedOff(TradesmanAddress $address): string;
+
+    /** Na kartě s víc dohodami najednou: co Bára bude dělat, když činnost platí. */
+    public function does(TradesmanAddress $address): string;
+
+    /** Tamtéž, vedle {@see self::does()}: výsledek činnosti dá Bára ven bez ptaní. */
+    public function actsAlone(TradesmanAddress $address): string;
+
+    /** Tamtéž: o činnosti Bára vědět nedává; věta řekne i to, kdy se přesto ozve. */
+    public function staysSilent(TradesmanAddress $address): string;
 }

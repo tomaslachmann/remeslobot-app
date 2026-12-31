@@ -34,19 +34,21 @@ final class RuleRecords
 {
     /**
      * `$ends` jsou ID odporujících verzí, které ukončení slíbila karta ({@see self::endContradicted()}); `null` = zápis bez karty.
+     * `$spares` jako u {@see self::contradicted()}.
      *
      * @param  list<string>|null  $ends
+     * @param  list<string>  $spares
      * @return array{rule_id: string, rule_version_id: string, version: int}
      *
      * @throws Rejection `rule_conflict`, `rule_contradicted_changed`
      */
-    public static function agree(ActionContext $context, RuleDraft $draft, ?array $ends = null): array
+    public static function agree(ActionContext $context, RuleDraft $draft, ?array $ends = null, array $spares = []): array
     {
         RuleLocks::kind($context, $draft->kind);
         RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
         RuleConflicts::refuse($draft, $now, null);
-        self::endContradicted($context, $draft, null, $now, $ends);
+        self::endContradicted($context, $draft, null, $now, $ends, $spares);
 
         $rule = Rule::query()->create(['state' => RuleState::Active, 'version' => 1]);
 
@@ -59,11 +61,12 @@ final class RuleRecords
      * třeba dohoda o tónu tiše ukončila vynucený zákaz.
      *
      * @param  list<string>|null  $ends  jako u {@see self::agree()}
+     * @param  list<string>  $spares
      * @return array{rule_id: string, rule_version_id: string, version: int}
      *
      * @throws Rejection `rule_version_not_current`, `supersede_other_kind`, `supersede_other_scope`, `supersede_unrelated`, `rule_conflict`, `rule_contradicted_changed`
      */
-    public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId, ?array $ends = null): array
+    public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId, ?array $ends = null, array $spares = []): array
     {
         RuleLocks::kind($context, $draft->kind);
         RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
@@ -82,7 +85,7 @@ final class RuleRecords
         }
         AgreementRelation::requireReplaces($draft->kind, $draft->params, self::paramsOf($old));
         RuleConflicts::refuse($draft, $now, $old->id);
-        self::endContradicted($context, $draft, $old->id, $now, $ends);
+        self::endContradicted($context, $draft, $old->id, $now, $ends, $spares);
 
         return self::replace($context, $rule, $old, $draft, $now);
     }
@@ -161,16 +164,19 @@ final class RuleRecords
 
     /**
      * Platné verze téhož druhu na rozsahu `$draft` kromě nahrazované `$superseded`, kterým nová odporuje
-     * ({@see AgreementRelation::Contradicts}): karta je ukáže a zápis je ukončí (review #1431 kolo 2 S1). Ve firmě z kontextu.
+     * ({@see AgreementRelation::Contradicts}): karta je ukáže a zápis je ukončí (review #1431 kolo 2 S1). `$spares` jsou ID verzí, o kterých rozhodla jiná část téže
+     * karty („ve všem jednej sama, ale u peněz se ptej“): ty nekončí. Ve firmě z kontextu.
      *
+     * @param  list<string>  $spares
      * @return list<RuleVersion>
      */
-    public static function contradicted(RuleDraft $draft, ?string $superseded): array
+    public static function contradicted(RuleDraft $draft, ?string $superseded, array $spares = []): array
     {
         return array_values(RuleVersion::query()
             ->where('kind', $draft->kind->name())->where('scope_type', $draft->scopeType)->where('scope_id', $draft->scopeId)
             ->whereRaw('upper_inf(valid_during)')
             ->when($superseded !== null, fn ($query) => $query->where('id', '<>', strtolower((string) $superseded)))
+            ->whereNotIn('id', $spares)
             ->orderByRaw('lower(valid_during)')->get()
             ->filter(fn (RuleVersion $version) => AgreementRelation::between($draft->kind, $draft->params, self::paramsOf($version)) === AgreementRelation::Contradicts)
             ->all());
@@ -182,12 +188,13 @@ final class RuleRecords
      * kolo 3 S1). Verze, která mezitím skončila sama, nevadí. Odporující dohoda končí celá ({@see self::close()}).
      *
      * @param  list<string>|null  $ends
+     * @param  list<string>  $spares
      *
      * @throws Rejection `rule_contradicted_changed`
      */
-    private static function endContradicted(ActionContext $context, RuleDraft $draft, ?string $superseded, CarbonImmutable $now, ?array $ends): void
+    private static function endContradicted(ActionContext $context, RuleDraft $draft, ?string $superseded, CarbonImmutable $now, ?array $ends, array $spares): void
     {
-        $contradicted = self::contradicted($draft, $superseded);
+        $contradicted = self::contradicted($draft, $superseded, $spares);
         if ($ends !== null && array_diff(array_map(fn (RuleVersion $version) => $version->id, $contradicted), array_map(strtolower(...), $ends)) !== []) {
             throw new Rejection('rule_contradicted_changed', 'Mezitím se dohody změnily a tahle by ukončila i dohodu, kterou karta neříká.');
         }

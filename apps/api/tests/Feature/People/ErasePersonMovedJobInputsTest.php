@@ -25,6 +25,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ use Tests\Support\Quotes;
 
 const MOVED_JOB_COMMANDS = [
     RenameJob::class, SetJobSite::class, KeepEnquiryBrief::class, OverrideJobStatus::class, AdvanceJobStatus::class, AddJobContact::class,
-    AgreeRule::class, AgreeSignedRule::class, DeclineQuote::class, RecordCost::class, CorrectCost::class, AddNotebookEntry::class,
+    AgreeRule::class, AgreeRules::class, AgreeSignedRule::class, DeclineQuote::class, RecordCost::class, CorrectCost::class, AddNotebookEntry::class,
 ];
 
 /** @return array<string, array{type: string, input: array<string, mixed>, outcome: string, result: mixed, reason: mixed}> */
@@ -112,6 +113,7 @@ function wordsOnMovedJob(Company $company, Actor $owner, string $job, string $qu
         [new OverrideJobStatus($job, JobStatus::Lost, 999, CloseReason::Price, "{$name} našel levnějšího."), Outcome::Conflict],
         [new AdvanceJobStatus($job, JobStatus::Cancelled, CloseReason::Other, "{$name} nebere telefon."), Outcome::Rejected],
         [AgreeSignedRule::fromApproved($approved, $rule), Outcome::RejectedSignature],
+        [new AgreeRules([new AgreeRule('free', 'company', null, 'Piš stručně.', 'sentence'), $rule], [0, 1], 'stará karta'), Outcome::Rejected],
         [new DeclineQuote($quote, Quotes::revision($company, $quote)->id, "{$name} na to nemá."), Outcome::Rejected],
     ] as [$action, $outcome]) {
         expect(CompanyActions::run($company, $action, actor: $owner)->outcome)->toBe($outcome, $action::class);

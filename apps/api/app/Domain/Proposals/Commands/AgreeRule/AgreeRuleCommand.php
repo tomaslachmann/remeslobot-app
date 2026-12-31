@@ -195,11 +195,11 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     }
 
     /**
-     * Dohoda ze vstupu, který ověřilo {@see validate()} při vzniku návrhu.
+     * Dohoda ze vstupu, který ověřilo {@see validate()} při vzniku návrhu, i jako část karty s víc dohodami.
      *
      * @param  array<string, mixed>  $input
      */
-    private static function rule(array $input, ?string $proposalId = null, ?string $crosses = null): AgreeRule
+    public static function rule(array $input, ?string $proposalId = null, ?string $crosses = null): AgreeRule
     {
         $text = fn (string $field): ?string => is_string($input[$field] ?? null) ? $input[$field] : null;
 

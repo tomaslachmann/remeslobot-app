@@ -86,6 +86,10 @@ export const proposalTexts = {
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
   },
+  /** Karta s víc dohodami z jedné věty (#2538, tlačítka schválil zakladatel); věty dohod jsou ze serveru. */
+  agreements: { sentence: 'Mám se tím řídit?', approve: 'Potvrdit', decline: 'Ne', holds: 'už platí' },
+  /** Výběr z částí karty (#2538, schválil zakladatel); `nothingChosen` řekne čtečka u vypnutého tlačítka, volba agenta. */
+  parts: { edit: 'Upravit', approve: 'Potvrdit vybrané', nothingChosen: 'Nic není vybrané.' },
   /** Karta termínu od řemeslníka (#1600): jak nazve čas; volby agenta, ke kontrole zakladatelem. */
   appointment: {
     offered: 'Nabízený čas',

@@ -56,6 +56,7 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
@@ -91,7 +92,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
-        AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, IssueCreditNote::class, RecordCost::class, RecordInboundEmail::class,
+        AddNotebookEntry::class, AgreeRule::class, AgreeRules::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, IssueCreditNote::class, RecordCost::class, RecordInboundEmail::class,
         AppendEntry::class, AttachEntryThinking::class,
         IssueDocument::class, ReviseInvoiceDraft::class, DraftHandoverProtocol::class, EditHandoverProtocol::class, SignHandoverProtocol::class,
         // Karty: slova řemeslníka v odpovědi, obsah nástupce a důvod stažení; `RaiseProposal` jen odmítnuté pokusy.
@@ -161,7 +162,8 @@ const TEXT_WITHOUT_PERSON = [
         // ID termínu s novým začátkem, u přeskočeného stálá věta z kódu; jména zákazníků v nich nejsou (#1611).
         'Proposals\RecordAppointmentMoves' => ['moved', 'skipped'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef', 'resendOf'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
-        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'settles'],
+        // Pořadí vybraných částí karty a otisk dohod, nad kterými vznikla.
+        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'settles'], 'Rules\AgreeRules' => ['chosen', 'basis'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
     // Zpráva schválené karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Slova řemeslníka v ní být

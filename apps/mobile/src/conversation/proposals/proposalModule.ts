@@ -4,6 +4,7 @@ import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import type { ReaderGender } from '@/session/useReaderGender';
 import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { CardParts } from './parts/cardParts';
 import type { QuietContent } from '@/ui/conversation/widget/kinds/quiet/quietKind';
 
 /** Návrh, který čeká na řemeslníka (`OpenProposal` z kontraktu); druh je `type`. */
@@ -84,7 +85,7 @@ export type ProposalFace = {
   readonly toCustomer?: boolean;
   readonly failureAction?: FailureAction;
   readonly replies: readonly ProposalChoice[];
-} & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
+} & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval; readonly parts?: CardParts } | { readonly widget?: undefined; readonly approval?: undefined; readonly parts?: undefined });
 
 /**
  * Modul druhu návrhu: z návrhu složí, jak vypadá; co říká o tom, kdo čte, je v jeho rodě `reader`
@@ -96,11 +97,14 @@ export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Ty
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
 const answerChoice = (label: string, answer: ProposalAnswer, outcome?: string): ProposalChoice => ({ label, answer, ...(outcome === undefined ? {} : { outcome }), send: (target, key) => target.answer(answer, key) });
 
+/** Stejná hodnota pole odpovědi; seznam (vybrané části karty, #2538) se porovná po položkách. */
+const sameValue = (one: unknown, other: unknown): boolean => one === other || (Array.isArray(one) && Array.isArray(other) && one.length === other.length && one.every((item, index) => item === other[index]));
+
 /** Je `said` přesně odpověď `answer` (stejná pole se stejnými hodnotami)? Prázdná odpověď není žádná volba. */
 export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Record<string, unknown>>): boolean {
   const sent = Object.entries(answer ?? {});
 
-  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
+  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => sameValue(said[key], value));
 }
 
 /**

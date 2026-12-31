@@ -118,7 +118,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             'replaces' => $replaced?->sentence,
             'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
             'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
-            'note' => $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params) : null,
+            'note' => $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params, app(RulesInEffect::class)->assuming($this)) : null,
         ];
     }
 

@@ -35,4 +35,19 @@ final readonly class TestActivity implements OptionalActivity
     {
         return 'Dohodu zruším.';
     }
+
+    public function does(TradesmanAddress $address): string
+    {
+        return 'Zkušební činnost budu dělat.';
+    }
+
+    public function actsAlone(TradesmanAddress $address): string
+    {
+        return 'Zkušební činnost pošlu sama.';
+    }
+
+    public function staysSilent(TradesmanAddress $address): string
+    {
+        return 'O zkušební činnosti se neozvu.';
+    }
 }

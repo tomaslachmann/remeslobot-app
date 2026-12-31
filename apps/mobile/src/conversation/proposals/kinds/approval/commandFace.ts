@@ -1,5 +1,6 @@
 import type { components } from '@remeslobot/contracts';
 import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import type { CardParts } from '@/conversation/proposals/parts/cardParts';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import type { SendLabels } from './sendTime/sendTimeTexts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
@@ -20,6 +21,8 @@ export type CommandFace = {
   readonly preview?: string;
   readonly card?: Pick<CardContent, 'lead' | 'text' | 'rows' | 'total'> & { readonly spoken?: string };
   readonly unavailable?: string;
+  /** Části, ze kterých jde schválit jen některé (#2538); které to jsou, říká odpověď ze serveru. */
+  readonly parts?: Omit<CardParts, 'choosable'>;
   /** Popisky voleb, když se karta neptá na obyčejné schválení (jedna zpráva proti dohodě, #2537). */
   readonly labels?: { readonly approve: string; readonly decline: string };
   /** Popisky souhlasu, který říká, kdy zpráva zákazníkovi odejde (#2550); bez nich „Poslat …“. */

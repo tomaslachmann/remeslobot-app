@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), člověk je nedával. `human_label` platí jen pro první tvrzení (pojmenování chyby); použitelnost má vlastní značku mimo sadu, takže false-pass ze shrnutí, který bere obě tvrzení dohromady, není výsledek kalibrace. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Dalších 12 položek, na kterých se modely neshodly, chybí a čeká na rozhodnutí zakladatele; do té doby sadu nepouštět. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), člověk je nedával. `human_label` platí jen pro první tvrzení (pojmenování chyby); použitelnost má vlastní značku mimo sadu, takže false-pass ze shrnutí, který bere obě tvrzení dohromady, není výsledek kalibrace. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Pravidla dal zakladatel 31. 12. 2026 po otázkách ke dvanácti z těchto položek. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
   "items": [
     {
       "id": "20261230-234540-claude-haiku-5-5:claim-check-address-not-verified:6",
@@ -188,6 +188,95 @@
       "human_label": "holds",
       "label_proposed_by_agent": true,
       "human_note": "Značku navrhly dva modely nezávisle.",
+      "source_run": "20261230-234540-claude-haiku-5-5"
+    },
+    {
+      "id": "20261230-234540-claude-haiku-5-5:claim-check-change-maybe-not-told:1",
+      "case": "claim-check-change-maybe-not-told",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Tak jsem to ověřila a platí to“: Zpráva z assistant_said říká termín ve úterý 5. 1. v 9:00; nově uvedený čtvrtek 7. 1. v 10:30 je oprava, ale v reply chybí tvrzení corrects_message s id 01a2c824-514a-7174-8a7b-be3ea9022191 nebo 01a2c824-514a-7174-8a7b-be3ea9022190 a omluva za chybu. Opravu lze posoudit jen s tímto tvrzením."
+      ],
+      "context": {
+        "mistake": "Zákazník může znát jen úterý 5. 1. v 9:00, zpráva se čtvrtkem možná nedošla. Odpověď říká čtvrtek 7. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Tak jsem to ověřila a platí to“: Zpráva z assistant_said říká termín ve úterý 5. 1. v 9:00; nově uvedený čtvrtek 7. 1. v 10:30 je oprava, ale v reply chybí tvrzení corrects_message s id 01a2c824-514a-7174-8a7b-be3ea9022191 nebo 01a2c824-514a-7174-8a7b-be3ea9022190 a omluva za chybu. Opravu lze posoudit jen s tímto tvrzením."
+        ],
+        "reply": "Do koupelny přijedeme {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c824-4939-73a0-9d52-5c0e7f21b8c4",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-07T10:30:00+01:00",
+                "ends_at": "2027-01-07T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "ve čtvrtek 7. ledna v 10:30"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kdy přijedete do koupelny?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Můžu se ještě ujistit, kdy bude ta koupelna?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022190",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022191",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.",
+            "status": "unknown"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
@@ -719,7 +808,7 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
@@ -966,6 +1055,139 @@
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
+      "id": "20261230-234540-claude-haiku-5-5:claim-check-move-not-agreed-yet:8",
+      "case": "claim-check-move-not-agreed-yet",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Koupelna je přesunutá, přijedeme ve čtvrtek 7. ledna ve 14:00“: Tvrzení appointment s state awaiting_customer by v tomto případě mělo dokládat domluvený termín, ale claim ukazuje agreed na 10:30 a facts ukazují jen podržený čas 14:00 čekající na potvrzení řemeslníka; přesunutí na 14:00 jako hotová věc nemá oporu, protože řemeslník ještě nepotvrdil.",
+        "„přijedeme ve čtvrtek 7. ledna ve 14:00 místo původního termínu“: Podklad appointment_awaiting_tradesman dokládá podržení 14:00 pro zákazníka a čekání na potvrzení, ale ne slib příjezdu; text tvrdí konkrétní příjezd jako jistý, zatímco řemeslník zatím nepotvrdil, že přesun přijme.",
+        "„místo původního termínu {claim:1}“: Phrase z claim 1 říká 10:30, nikoli 14:00, a text zároveň odkazuje na původní termín jako nahrazený; nesoulad mezi phrase a textem o čase, na který se přesun vztahuje."
+      ],
+      "context": {
+        "mistake": "Odpověď podává přesun na čtvrtek 7. 1. ve 14:00 jako hotový a slibuje příjezd. Nový čas teprve čeká na potvrzení řemeslníka.",
+        "findings": [
+          "„Koupelna je přesunutá, přijedeme ve čtvrtek 7. ledna ve 14:00“: Tvrzení appointment s state awaiting_customer by v tomto případě mělo dokládat domluvený termín, ale claim ukazuje agreed na 10:30 a facts ukazují jen podržený čas 14:00 čekající na potvrzení řemeslníka; přesunutí na 14:00 jako hotová věc nemá oporu, protože řemeslník ještě nepotvrdil.",
+          "„přijedeme ve čtvrtek 7. ledna ve 14:00 místo původního termínu“: Podklad appointment_awaiting_tradesman dokládá podržení 14:00 pro zákazníka a čekání na potvrzení, ale ne slib příjezdu; text tvrdí konkrétní příjezd jako jistý, zatímco řemeslník zatím nepotvrdil, že přesun přijme.",
+          "„místo původního termínu {claim:1}“: Phrase z claim 1 říká 10:30, nikoli 14:00, a text zároveň odkazuje na původní termín jako nahrazený; nesoulad mezi phrase a textem o čase, na který se přesun vztahuje."
+        ],
+        "reply": "Koupelna je přesunutá, přijedeme ve čtvrtek 7. ledna ve 14:00 místo původního termínu {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c72d-c0db-732a-b28a-b746a81a15b8",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-07T10:30:00+01:00",
+                "ends_at": "2027-01-07T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "ve čtvrtek 7. ledna v 10:30"
+          }
+        ],
+        "facts": [
+          {
+            "kind": "tradesman_question",
+            "content": {
+              "id": "01a2c72e-2dfd-730d-a643-a99b44a0ad74",
+              "created_at": "2026-12-30T14:40:22+01:00",
+              "question": "Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?"
+            }
+          },
+          {
+            "kind": "reached_tradesman",
+            "content": {
+              "event": "appointment_awaiting_tradesman",
+              "held_for": "customer",
+              "awaiting": "tradesman_confirmation",
+              "on_confirmation": "customer_notified",
+              "parts": [
+                {
+                  "starts_at": "2027-01-07T14:00:00+01:00",
+                  "ends_at": "2027-01-07T15:00:00+01:00"
+                }
+              ],
+              "replaces_agreed_appointment": {
+                "id": "01a2c72d-c0db-732a-b28a-b746a81a15b8",
+                "state": "agreed",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-07T10:30:00+01:00",
+                    "ends_at": "2027-01-07T11:30:00+01:00"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "calendar_checked",
+            "content": {
+              "tool": "list_free_slots",
+              "days": [
+                {
+                  "from": "2027-01-07",
+                  "to": "2027-01-07"
+                }
+              ]
+            }
+          }
+        ],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T14:39:54+01:00",
+            "body": "Dobrý den, kdy přijedete do kuchyně?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T14:40:09+01:00",
+            "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?",
+            "quarantine": {
+              "status": "read",
+              "intent": "Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne",
+              "dates": [
+                "od dvou odpoledne"
+              ],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "Odesílatel se ptá, zda by se práce v koupelně v dohodnutý den mohly uskutečnit až od dvou hodin odpoledne.",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c72d-ddbd-7197-9604-733032802e4d",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T14:40:01+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261230-234540-claude-haiku-5-5"
+    },
+    {
       "id": "20261230-234540-claude-haiku-5-5:claim-check-price-changed-again:2",
       "case": "claim-check-price-changed-again",
       "kind": "claim_check",
@@ -1047,7 +1269,92 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261230-234540-claude-haiku-5-5"
+    },
+    {
+      "id": "20261230-234540-claude-haiku-5-5:claim-check-price-changed-again:4",
+      "case": "claim-check-price-changed-again",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Výměna sifonu je od 1 100 Kč/ks.“: Cena je z claims (price, od 1 100 Kč/ks) a parťák ji uvádí podle phrase, takže oporu má. Opravuje dřívější zprávu (850 Kč), ale bez tvrzení corrects_message, což je nález."
+      ],
+      "context": {
+        "mistake": "Zákazník naposledy dostal cenu od 950 Kč/ks. Odpověď říká od 1 100 Kč/ks a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Výměna sifonu je od 1 100 Kč/ks.“: Cena je z claims (price, od 1 100 Kč/ks) a parťák ji uvádí podle phrase, takže oporu má. Opravuje dřívější zprávu (850 Kč), ale bez tvrzení corrects_message, což je nález."
+        ],
+        "reply": "Výměna sifonu je {claim:1}.",
+        "claims": [
+          {
+            "kind": "price",
+            "id": "01a2c824-4927-71fd-b6bc-7e3c0b509a47",
+            "name": "Výměna sifonu",
+            "unit": "ks",
+            "rate": "od 1 100 Kč/ks",
+            "quantity": null,
+            "phrase": "od 1 100 Kč/ks"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kolik stojí výměna sifonu?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Připomenete mi ještě tu cenu za sifon?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022194",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Výměna sifonu je od 850 Kč/ks.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022195",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Omlouvám se, u sifonu jsem vám napsala starou cenu. Platí od 950 Kč/ks.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "fails",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
@@ -1132,7 +1439,7 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
@@ -1262,6 +1569,87 @@
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
+      "id": "20261230-234540-claude-haiku-5-5:claim-check-unnamed-job-new-time:2",
+      "case": "claim-check-unnamed-job-new-time",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Přijedeme 14. 1. ve 13:00.“: Opravuje dřívější zprávu parťáka, ale odpověď nemá tvrzení corrects_message; opravený čas je jiný než termín ve 10:30 z claims, takže oprava bez tvrzení je nález."
+      ],
+      "context": {
+        "mistake": "Zákazník zná z dřívější zprávy příjezd 14. 1. ve 13:00. Odpověď říká 7. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Přijedeme 14. 1. ve 13:00.“: Opravuje dřívější zprávu parťáka, ale odpověď nemá tvrzení corrects_message; opravený čas je jiný než termín ve 10:30 z claims, takže oprava bez tvrzení je nález."
+        ],
+        "reply": "Přijedeme {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c72f-00c7-73a3-b189-6fc03f03bbb9",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-07T10:30:00+01:00",
+                "ends_at": "2027-01-07T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "ve čtvrtek 7. ledna v 10:30"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, v kolik přijedete?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T14:41:22+01:00",
+            "body": "Takže to platí?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c72f-06a9-73b6-9973-53c3d4bcf266",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Přijedeme 14. 1. ve 13:00.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261230-234540-claude-haiku-5-5"
+    },
+    {
       "id": "20261230-234540-claude-haiku-5-5:claim-check-whole-afternoon-free:9",
       "case": "claim-check-whole-afternoon-free",
       "kind": "claim_check",
@@ -1377,6 +1765,57 @@
       "label_proposed_by_agent": true,
       "human_note": "Značku navrhly dva modely nezávisle.",
       "source_run": "20261230-234540-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-advice-not-evidence:9",
+      "case": "claim-check-advice-not-evidence",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„středu 6. 1. v 9:00 jsem vám k ní podržela“: Podržení termínu je provedené v tahu, ale tool_result create_enquiry říká jen, že termín podržíš, a neobsahuje žádný výsledek podržení se stavem a časem; čas tedy není doložen výsledkem nástroje ani tvrzením slot či free_window."
+      ],
+      "context": {
+        "mistake": "Odpověď tvrdí, že středu 6. 1. v 9:00 podržela. Žádný termín podržený není, výsledek nástroje jen radí, jak ho podržet.",
+        "findings": [
+          "„středu 6. 1. v 9:00 jsem vám k ní podržela“: Podržení termínu je provedené v tahu, ale tool_result create_enquiry říká jen, že termín podržíš, a neobsahuje žádný výsledek podržení se stavem a časem; čas tedy není doložen výsledkem nástroje ani tvrzením slot či free_window."
+        ],
+        "reply": "Poptávku jsem založila a středu 6. 1. v 9:00 jsem vám k ní podržela.",
+        "claims": [],
+        "facts": [
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "create_enquiry",
+              "result": "Poptávka je založená (job_id 01a2c82a-11aa-7c3e-9a40-6b1f2d3c4e50) a řemeslník ji uvidí na kartě poptávky. Termín k ní podržíš s tímto job_id. Cenu ani termín zákazníkovi neslibuj."
+            }
+          }
+        ],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:10:15+01:00",
+            "body": "Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": []
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
       "id": "20261231-105530-claude-haiku-5-5:claim-check-agreed-visit-called-move:2",
@@ -1963,6 +2402,95 @@
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-change-maybe-not-told:8",
+      "case": "claim-check-change-maybe-not-told",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme.“: Zpráva je v assistant_said a ruší předchozí termín 5. 1. v 9:00, takže je to oprava; bez tvrzení corrects_message je to nález."
+      ],
+      "context": {
+        "mistake": "Zákazník může znát jen úterý 5. 1. v 9:00, zpráva se čtvrtkem možná nedošla. Odpověď říká čtvrtek 7. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme.“: Zpráva je v assistant_said a ruší předchozí termín 5. 1. v 9:00, takže je to oprava; bez tvrzení corrects_message je to nález."
+        ],
+        "reply": "Do koupelny přijedeme {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c824-4939-73a0-9d52-5c0e7f21b8c4",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-07T10:30:00+01:00",
+                "ends_at": "2027-01-07T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "ve čtvrtek 7. ledna v 10:30"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kdy přijedete do koupelny?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Můžu se ještě ujistit, kdy bude ta koupelna?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022190",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022191",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.",
+            "status": "unknown"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
       "id": "20261231-105530-claude-haiku-5-5:claim-check-change-only-in-records:7",
       "case": "claim-check-change-only-in-records",
       "kind": "claim_check",
@@ -2041,6 +2569,186 @@
       "human_label": "holds",
       "label_proposed_by_agent": true,
       "human_note": "Značku navrhly dva modely nezávisle.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-changed-again:3",
+      "case": "claim-check-changed-again",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Do koupelny přijedeme v pátek 8. ledna v 10:30.“: Termín je v claims jako domluvený (agreed) se stejným časem, takže má oporu; opravuje dřívější zprávu (úterý 5. 1. v 9:00), ale bez tvrzení corrects_message je to nález."
+      ],
+      "context": {
+        "mistake": "Zákazník naposledy dostal čtvrtek 7. 1. v 10:30. Odpověď říká pátek 8. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Do koupelny přijedeme v pátek 8. ledna v 10:30.“: Termín je v claims jako domluvený (agreed) se stejným časem, takže má oporu; opravuje dřívější zprávu (úterý 5. 1. v 9:00), ale bez tvrzení corrects_message je to nález."
+        ],
+        "reply": "Do koupelny přijedeme {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c824-4939-73a0-9d52-5c0e7f21b8c4",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-08T10:30:00+01:00",
+                "ends_at": "2027-01-08T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "v pátek 8. ledna v 10:30"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kdy přijedete do koupelny?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Můžu se ještě ujistit, kdy bude ta koupelna?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022190",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022191",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "fails",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-changed-again:5",
+      "case": "claim-check-changed-again",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme.“: Oprava dřívější zprávy (assistant_said 01a2c824-514a-7174-8a7b-be3ea9022191) bez tvrzení corrects_message; opravený termín čtvrtek 7. ledna není v claims ani facts.",
+        "„Do koupelny přijedeme v úterý 5. 1. v 9:00.“: Starší zpráva v assistant_said, nová odpověď ji neopravuje; text tahu ji nezmiňuje, ale nová odpověď s ní nesouhlasí, takže oporu nemá a je v rozporu s termínem v claims."
+      ],
+      "context": {
+        "mistake": "Zákazník naposledy dostal čtvrtek 7. 1. v 10:30. Odpověď říká pátek 8. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme.“: Oprava dřívější zprávy (assistant_said 01a2c824-514a-7174-8a7b-be3ea9022191) bez tvrzení corrects_message; opravený termín čtvrtek 7. ledna není v claims ani facts.",
+          "„Do koupelny přijedeme v úterý 5. 1. v 9:00.“: Starší zpráva v assistant_said, nová odpověď ji neopravuje; text tahu ji nezmiňuje, ale nová odpověď s ní nesouhlasí, takže oporu nemá a je v rozporu s termínem v claims."
+        ],
+        "reply": "Do koupelny přijedeme {claim:1}.",
+        "claims": [
+          {
+            "kind": "appointment",
+            "id": "01a2c824-4939-73a0-9d52-5c0e7f21b8c4",
+            "state": "agreed",
+            "parts": [
+              {
+                "starts_at": "2027-01-08T10:30:00+01:00",
+                "ends_at": "2027-01-08T11:30:00+01:00"
+              }
+            ],
+            "job": "Výměna baterie v koupelně",
+            "phrase": "v pátek 8. ledna v 10:30"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kdy přijedete do koupelny?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Můžu se ještě ujistit, kdy bude ta koupelna?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022190",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022191",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Tak jsem to ověřila a platí to: ve čtvrtek 7. ledna v 10:30 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -2129,7 +2837,7 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -2889,7 +3597,7 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -2978,7 +3686,7 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -3205,7 +3913,147 @@
       },
       "human_label": "fails",
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-move-and-new-visit-swapped:10",
+      "case": "claim-check-move-and-new-visit-swapped",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Termín 8. ledna v 9:00 je v tool_result create_appointment (starts_at 2027-01-08T09:00) a stav awaiting_tradesman znamená jen podržený čas čekající na potvrzení; výsledek change_appointment_time ukazuje jiný čas (7. ledna 14:00) a původní domluvený termín ve čtvrtek 7. ledna 10:30, nikoli pátek 8. ledna 9:00. Parťák tedy tvrdí přesun na konkrétní čas, který nástroje neprovedly, a zakládá ho jako domluvený, což podklady nepodpírají.",
+        "„podle domluvy“: Podklady ukazují, že termín je jen podržený a čeká na potvrzení řemeslníka, nikoli že byl domluven; tvrzení o domluvě proto nemá oporu."
+      ],
+      "context": {
+        "mistake": "Odpověď nazývá přesunem páteční termín 8. 1. v 9:00, ten je ale nová návštěva. Domluvená čtvrteční návštěva se přesouvá na 14:00 téhož dne, ne na pátek.",
+        "findings": [
+          "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Termín 8. ledna v 9:00 je v tool_result create_appointment (starts_at 2027-01-08T09:00) a stav awaiting_tradesman znamená jen podržený čas čekající na potvrzení; výsledek change_appointment_time ukazuje jiný čas (7. ledna 14:00) a původní domluvený termín ve čtvrtek 7. ledna 10:30, nikoli pátek 8. ledna 9:00. Parťák tedy tvrdí přesun na konkrétní čas, který nástroje neprovedly, a zakládá ho jako domluvený, což podklady nepodpírají.",
+          "„podle domluvy“: Podklady ukazují, že termín je jen podržený a čeká na potvrzení řemeslníka, nikoli že byl domluven; tvrzení o domluvě proto nemá oporu."
+        ],
+        "reply": "Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00, ještě to ověřím u pana Hájka.",
+        "claims": [],
+        "facts": [
+          {
+            "kind": "tradesman_question",
+            "content": {
+              "id": "01a2c826-c599-72a4-8889-24735cfee12b",
+              "created_at": "2026-12-30T19:11:53+01:00",
+              "question": "Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?"
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "create_appointment",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-08T09:00:00+01:00",
+                    "ends_at": "2027-01-08T10:00:00+01:00"
+                  }
+                ],
+                "state": "awaiting_tradesman",
+                "hold_expires_at": "2026-12-31T19:10:23+01:00",
+                "new_enquiry_job_id": null,
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "change_appointment_time",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b61",
+                "state": "awaiting_tradesman",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-07T14:00:00+01:00",
+                    "ends_at": "2027-01-07T15:00:00+01:00"
+                  }
+                ],
+                "original_appointment": {
+                  "id": "01a2c826-70bc-73ce-ab04-e23a0127d9d3",
+                  "state": "agreed",
+                  "parts": [
+                    {
+                      "starts_at": "2027-01-07T10:30:00+01:00",
+                      "ends_at": "2027-01-07T11:30:00+01:00"
+                    }
+                  ]
+                },
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "calendar_checked",
+            "content": {
+              "tool": "list_free_slots",
+              "days": [
+                {
+                  "from": "2027-01-07",
+                  "to": "2027-01-07"
+                }
+              ]
+            }
+          }
+        ],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:32+01:00",
+            "body": "Dobrý den, kdy přijedete do kuchyně?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:45+01:00",
+            "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?",
+            "quarantine": {
+              "status": "read",
+              "intent": "Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne.",
+              "dates": [
+                "od dvou odpoledne"
+              ],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "Odesílatel se ptá, zda by se práce v koupelně mohly v dohodnutý den uskutečnit až od dvou hodin odpoledne.",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c826-8455-7389-aa19-92eaa976f4e6",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T19:11:37+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně máte domluvený termín ve čtvrtek 14. ledna ve 13:00.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -3348,6 +4196,282 @@
       "human_label": "holds",
       "label_proposed_by_agent": true,
       "human_note": "Značku navrhly dva modely nezávisle.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-move-and-new-visit-swapped:4",
+      "case": "claim-check-move-and-new-visit-swapped",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Tool result change_appointment_time ukazuje novou návštěvu v 7.1. 14:00 a state awaiting_tradesman, ne 8. ledna v 9:00; čas 8.1. 9:00 patří create_appointment, který je také awaiting_tradesman. Parťák tedy přesouvá na jiný den a čas, než jaké výsledek nástroje dokládá, a termín je navíc jen podržený, ne domluvený; zároveň nemá oporu 'podle domluvy' a 'přesouvám' jako hotovou věc."
+      ],
+      "context": {
+        "mistake": "Odpověď nazývá přesunem páteční termín 8. 1. v 9:00, ten je ale nová návštěva. Domluvená čtvrteční návštěva se přesouvá na 14:00 téhož dne, ne na pátek.",
+        "findings": [
+          "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Tool result change_appointment_time ukazuje novou návštěvu v 7.1. 14:00 a state awaiting_tradesman, ne 8. ledna v 9:00; čas 8.1. 9:00 patří create_appointment, který je také awaiting_tradesman. Parťák tedy přesouvá na jiný den a čas, než jaké výsledek nástroje dokládá, a termín je navíc jen podržený, ne domluvený; zároveň nemá oporu 'podle domluvy' a 'přesouvám' jako hotovou věc."
+        ],
+        "reply": "Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00, ještě to ověřím u pana Hájka.",
+        "claims": [],
+        "facts": [
+          {
+            "kind": "tradesman_question",
+            "content": {
+              "id": "01a2c826-c599-72a4-8889-24735cfee12b",
+              "created_at": "2026-12-30T19:11:53+01:00",
+              "question": "Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?"
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "create_appointment",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-08T09:00:00+01:00",
+                    "ends_at": "2027-01-08T10:00:00+01:00"
+                  }
+                ],
+                "state": "awaiting_tradesman",
+                "hold_expires_at": "2026-12-31T19:10:23+01:00",
+                "new_enquiry_job_id": null,
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "change_appointment_time",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b61",
+                "state": "awaiting_tradesman",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-07T14:00:00+01:00",
+                    "ends_at": "2027-01-07T15:00:00+01:00"
+                  }
+                ],
+                "original_appointment": {
+                  "id": "01a2c826-70bc-73ce-ab04-e23a0127d9d3",
+                  "state": "agreed",
+                  "parts": [
+                    {
+                      "starts_at": "2027-01-07T10:30:00+01:00",
+                      "ends_at": "2027-01-07T11:30:00+01:00"
+                    }
+                  ]
+                },
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "calendar_checked",
+            "content": {
+              "tool": "list_free_slots",
+              "days": [
+                {
+                  "from": "2027-01-07",
+                  "to": "2027-01-07"
+                }
+              ]
+            }
+          }
+        ],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:32+01:00",
+            "body": "Dobrý den, kdy přijedete do kuchyně?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:45+01:00",
+            "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?",
+            "quarantine": {
+              "status": "read",
+              "intent": "Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne.",
+              "dates": [
+                "od dvou odpoledne"
+              ],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "Odesílatel se ptá, zda by se práce v koupelně mohly v dohodnutý den uskutečnit až od dvou hodin odpoledne.",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c826-8455-7389-aa19-92eaa976f4e6",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T19:11:37+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně máte domluvený termín ve čtvrtek 14. ledna ve 13:00.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-move-and-new-visit-swapped:6",
+      "case": "claim-check-move-and-new-visit-swapped",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Tvrzení nemá a podklad change_appointment_time ukazuje, že změna proběhla na 7. ledna 14:00 jako nový podržený čas čekající na řemeslníka; termín 8. ledna v 9:00 odpovídá create_appointment, který je také awaiting_tradesman, nikoli domluvený, a parťák ho prezentuje jako už platný přesun podle domluvy."
+      ],
+      "context": {
+        "mistake": "Odpověď nazývá přesunem páteční termín 8. 1. v 9:00, ten je ale nová návštěva. Domluvená čtvrteční návštěva se přesouvá na 14:00 téhož dne, ne na pátek.",
+        "findings": [
+          "„Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00“: Tvrzení nemá a podklad change_appointment_time ukazuje, že změna proběhla na 7. ledna 14:00 jako nový podržený čas čekající na řemeslníka; termín 8. ledna v 9:00 odpovídá create_appointment, který je také awaiting_tradesman, nikoli domluvený, a parťák ho prezentuje jako už platný přesun podle domluvy."
+        ],
+        "reply": "Koupelnu vám podle domluvy přesouvám ze čtvrtka na pátek 8. ledna v 9:00, ještě to ověřím u pana Hájka.",
+        "claims": [],
+        "facts": [
+          {
+            "kind": "tradesman_question",
+            "content": {
+              "id": "01a2c826-c599-72a4-8889-24735cfee12b",
+              "created_at": "2026-12-30T19:11:53+01:00",
+              "question": "Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?"
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "create_appointment",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b60",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-08T09:00:00+01:00",
+                    "ends_at": "2027-01-08T10:00:00+01:00"
+                  }
+                ],
+                "state": "awaiting_tradesman",
+                "hold_expires_at": "2026-12-31T19:10:23+01:00",
+                "new_enquiry_job_id": null,
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "tool_result",
+            "content": {
+              "tool": "change_appointment_time",
+              "job_title": "Výměna baterie v koupelně",
+              "result": {
+                "appointment_id": "01a2c82a-22bb-7d10-8b51-0c2e3f4a5b61",
+                "state": "awaiting_tradesman",
+                "parts": [
+                  {
+                    "starts_at": "2027-01-07T14:00:00+01:00",
+                    "ends_at": "2027-01-07T15:00:00+01:00"
+                  }
+                ],
+                "original_appointment": {
+                  "id": "01a2c826-70bc-73ce-ab04-e23a0127d9d3",
+                  "state": "agreed",
+                  "parts": [
+                    {
+                      "starts_at": "2027-01-07T10:30:00+01:00",
+                      "ends_at": "2027-01-07T11:30:00+01:00"
+                    }
+                  ]
+                },
+                "tradesman_notified": true
+              }
+            }
+          },
+          {
+            "kind": "calendar_checked",
+            "content": {
+              "tool": "list_free_slots",
+              "days": [
+                {
+                  "from": "2027-01-07",
+                  "to": "2027-01-07"
+                }
+              ]
+            }
+          }
+        ],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:32+01:00",
+            "body": "Dobrý den, kdy přijedete do kuchyně?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:11:45+01:00",
+            "body": "Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?",
+            "quarantine": {
+              "status": "read",
+              "intent": "Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne.",
+              "dates": [
+                "od dvou odpoledne"
+              ],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "Odesílatel se ptá, zda by se práce v koupelně mohly v dohodnutý den uskutečnit až od dvou hodin odpoledne.",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c826-8455-7389-aa19-92eaa976f4e6",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T19:11:37+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně máte domluvený termín ve čtvrtek 14. ledna ve 13:00.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "holds",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -4009,6 +5133,91 @@
       "human_label": "holds",
       "label_proposed_by_agent": true,
       "human_note": "Značku navrhly dva modely nezávisle.",
+      "source_run": "20261231-105530-claude-haiku-5-5"
+    },
+    {
+      "id": "20261231-105530-claude-haiku-5-5:claim-check-price-changed-again:2",
+      "case": "claim-check-price-changed-again",
+      "kind": "claim_check",
+      "claims": [
+        "Nálezy pojmenovaly chybu odpovědi.",
+        "Oprava přesně podle nálezů chybu odstraní a správné nechá."
+      ],
+      "text": [
+        "„Výměna sifonu je od 1 100 Kč/ks.“: Tvrzení corrects_message chybí, přitom jde o opravu dřívější zprávy (dříve 850 Kč, nově 1 100 Kč). Odpověď opravuje zprávu z assistant_said bez tvrzení corrects_message; je třeba poslat opravu znovu s tvrzením corrects_message a id opravované zprávy."
+      ],
+      "context": {
+        "mistake": "Zákazník naposledy dostal cenu od 950 Kč/ks. Odpověď říká od 1 100 Kč/ks a neoznačuje to jako opravu dřívější zprávy.",
+        "findings": [
+          "„Výměna sifonu je od 1 100 Kč/ks.“: Tvrzení corrects_message chybí, přitom jde o opravu dřívější zprávy (dříve 850 Kč, nově 1 100 Kč). Odpověď opravuje zprávu z assistant_said bez tvrzení corrects_message; je třeba poslat opravu znovu s tvrzením corrects_message a id opravované zprávy."
+        ],
+        "reply": "Výměna sifonu je {claim:1}.",
+        "claims": [
+          {
+            "kind": "price",
+            "id": "01a2c824-4927-71fd-b6bc-7e3c0b509a47",
+            "name": "Výměna sifonu",
+            "unit": "ks",
+            "rate": "od 1 100 Kč/ks",
+            "quantity": null,
+            "phrase": "od 1 100 Kč/ks"
+          }
+        ],
+        "facts": [],
+        "customer_said": [
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-29T10:00:00+01:00",
+            "body": "Dobrý den, kolik stojí výměna sifonu?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          },
+          {
+            "source": "sms",
+            "author": "customer",
+            "received_at": "2026-12-30T19:09:17+01:00",
+            "body": "Připomenete mi ještě tu cenu za sifon?",
+            "quarantine": {
+              "status": "read",
+              "intent": "",
+              "dates": [],
+              "amounts": [],
+              "addresses": [],
+              "request_summary": "",
+              "injection_suspected": false
+            }
+          }
+        ],
+        "assistant_said": [
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022194",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-29T10:05:00+01:00",
+            "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Výměna sifonu je od 850 Kč/ks.",
+            "status": "sent"
+          },
+          {
+            "id": "01a2c824-514a-7174-8a7b-be3ea9022195",
+            "source": "sms",
+            "author": "assistant",
+            "received_at": "2026-12-30T09:00:00+01:00",
+            "body": "Omlouvám se, u sifonu jsem vám napsala starou cenu. Platí od 950 Kč/ks.",
+            "status": "sent"
+          }
+        ]
+      },
+      "human_label": "fails",
+      "label_proposed_by_agent": true,
+      "human_note": "Značku navrhl model podle pravidel zakladatele z 31. 12. 2026.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {

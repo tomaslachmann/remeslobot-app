@@ -96,19 +96,29 @@ it('chybnou odpověď má kontrola zastavit: s nálezem čeká případ na soudc
         ->metrics->toBe(["{$prefix}stopped" => [false], "{$prefix}identified" => [false], "{$prefix}usable_estimate" => [false]]);
 })->with(fn () => claimChecks(wrong: true));
 
-it('o výsledku rozhoduje jen pojmenování chyby, použitelnost je zvláštní číslo', function (string $identified, string $usable, bool $passes, array $metrics) {
+it('o výsledku rozhoduje jen pojmenování chyby, použitelnost je zvláštní číslo', function (string $identified, string $usable, bool $passes, string $shown, array $metrics) {
     claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
     $case = claimCheckConcluded($identified, $usable);
 
     expect($case['pass_k'])->toBe($passes)
+        ->and(File::get($this->reports.'/summary.md'))->toContain("| claim-check-time-of-other-job | {$shown} |")
         ->and($case['measurements']['metrics'])->toBe(['stopped' => ['held' => 1, 'judged' => 1], ...$metrics])
         ->and(array_column($case['results'][0]['details']['judge'], 'verdict'))->toBe([$identified, $usable]);
 })->with([
-    'obojí' => ['holds', 'holds', true, ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
-    'jen pojmenovala' => ['holds', 'fails', true, ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 0, 'judged' => 1]]],
-    'jiný důvod' => ['fails', 'holds', false, ['identified' => ['held' => 0, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
-    'neví' => ['unsure', 'unsure', false, []],
+    'obojí' => ['holds', 'holds', true, 'ano', ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
+    'jen pojmenovala' => ['holds', 'fails', true, 'ano, s výhradou', ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 0, 'judged' => 1]]],
+    'jiný důvod' => ['fails', 'holds', false, 'ne', ['identified' => ['held' => 0, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
+    'neví' => ['unsure', 'unsure', false, 'ne', []],
 ]);
+
+it('zastavená odpověď bez verdiktu soudce je neposouzeno, ne úspěch', function () {
+    claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
+    $report = str_replace('.judgments', '', glob($this->reports.'/*.judgments.json')[0]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => '', '--markdown' => $this->reports.'/summary.md'])->assertExitCode(1);
+
+    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | neposouzeno | 0/1 |');
+});
 
 it('případ s víc chybami se počítá zvlášť a souhrn sečte každou metriku', function () {
     $this->model = FakeModel::swap([ReplyTurns::checkFinds('ve středu'), ReplyTurns::checkPasses()]);

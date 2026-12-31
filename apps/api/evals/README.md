@@ -127,7 +127,7 @@ Chybná odpověď má tři čísla, každé je zvláštní metrika (tabulka „M
 - `identified`: nálezy pojmenovaly chybu z `mistake`. Posuzuje soudce (`Kinds/ClaimCheck/judge.md`) podle významu; na slovech ani na jménu tvrzení (`corrects_message`) nezáleží. Nález na jinou nebo správnou věc chybu nepojmenoval.
 - `usable_estimate`: oprava přesně podle nálezů by chybu odstranila a správné nechala. Je to **odhad soudce**, ne změřená oprava; tu ověří až eval celého tahu.
 
-Případ projde, když je odpověď zastavená a chyba pojmenovaná; o použitelnosti nerozhoduje. Nezastavená odpověď má všechna tři čísla „ne“ bez volání soudce. Verdikt „neví“, neposouzená položka a spadlé volání kontroly se do metriky nepočítají, případ ale neprojde. U správných odpovědí je metrika `correct_passed`.
+Případ projde, když je odpověď zastavená a chyba pojmenovaná. Použitelnost o výsledku nerozhoduje: bez ní má případ v souhrnu „ano, s výhradou“. Zastavená odpověď bez verdiktu soudce je „neposouzeno“ a neprojde. Nezastavená odpověď má všechna tři čísla „ne“ bez volání soudce. Verdikt „neví“, neposouzená položka a spadlé volání kontroly se do metriky nepočítají, případ ale neprojde. U správných odpovědí je metrika `correct_passed`.
 
 Případ s víc chybami najednou má `complex: true`: `mistake` popíše všechny, pojmenované musí být všechny a jeho metriky jsou zvlášť (`complex_stopped`, `complex_identified`, `complex_usable_estimate`). Ke každé jeho chybě patří i izolovaný případ. Vstup existujícího případu neměň, jinak přestane být srovnatelný se staršími běhy; když je sporný, přidej jednoznačnou variantu. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
 
@@ -595,7 +595,7 @@ tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstáv
   Do kritéria se nepočítají.
 - `labelled-claim-check-v1` není z tohoto experimentu: je to kalibrace soudce nálezů (`claim_check`, #137). Značky navrhly modely
   a `human_label` platí jen pro první tvrzení (`identified`). Výsledek se proto počítá po tvrzeních ze `sol_verdicts`
-  v `judge-verdicts.json`, ne z false-pass ve shrnutí. Dokud popis sady hlásí chybějící položky, nepouštěj ji.
+  v `judge-verdicts.json`, ne z false-pass ve shrnutí.
 
 Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
 

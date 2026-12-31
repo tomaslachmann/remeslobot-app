@@ -7,7 +7,7 @@ use App\Domain\Evals\Running\JudgmentExport\JudgmentKind;
 
 /**
  * Nálezy kontroly u zastavené chybné odpovědi (#137): jeden posudek, dvě tvrzení, každé je zvláštní metrika. O výsledku běhu
- * rozhoduje jen pojmenování chyby; použitelnost je odhad soudce, skutečnou opravu Bárou neměří.
+ * rozhoduje jen pojmenování chyby. Použitelnost je odhad soudce, skutečnou opravu Bárou neměří; když chybí, běh prošel s výhradou.
  */
 final readonly class ClaimCheckJudgment implements JudgmentKind
 {
@@ -50,6 +50,8 @@ final readonly class ClaimCheckJudgment implements JudgmentKind
         }
         $run['details']['judge'] = $verdict->claims;
 
-        return [...$run, 'failures' => [...$run['failures'], ...$verdict->failures(1)]];
+        $failures = [...$run['failures'], ...$verdict->failures(1)];
+
+        return [...$run, 'failures' => $failures, 'reserved' => $failures === [] && $verdict->failures() !== []];
     }
 }

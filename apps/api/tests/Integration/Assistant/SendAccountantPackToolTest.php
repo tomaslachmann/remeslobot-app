@@ -1,20 +1,27 @@
 <?php
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\MonthPack\MonthPack;
 use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
+use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
+use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackSentTemplate;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\PendingApprovals;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
@@ -129,6 +136,68 @@ it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde 
     expect(($this->emails)())->toBe(['jana@ucto.cz']);
 });
 
+it('nad balíkem už čeká nabídka, kterou Bára založila sama (#2538): druhá karta vedle ní nevznikne', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    expect(($this->statuses)())->toBe([ProposalStatus::Pending]);
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeFalse($text)
+        ->and(array_map(fn (Proposal $card) => [$card->subject_type, $card->status], array_values(array_filter(($this->cards)(), fn (Proposal $card) => $card->status === ProposalStatus::Pending))))
+        ->toBe([['company_export', ProposalStatus::Pending]]);
+});
+
+it('na otázku, komu balík poslat, řemeslník odpoví větou: Bára balík nabídne, s „posílej sama“ rovnou pošle', function (Closure $people, string $answer, ?array $record, ?string $chosen, bool $alone) {
+    AccountantPacks::cost($this->company);
+    $person = $people($this->company);
+    AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('act');
+    $id = fn (Prompt $prompt): string => $chosen === null ? $person : CompanyContext::run($this->company->id, fn () => (string) Person::query()->where('display_name', $chosen)->sole()->id);
+    $send = fn (Prompt $prompt): Reply => Reply::withToolCall(SendAccountantPackTool::NAME, ['month' => '2026-10', ...($chosen === null ? [] : ['person_id' => $id($prompt)])], id: 'call_send');
+
+    $model = TradesmanTurns::ask($this->scene, $answer, [
+        ...($record === null ? [] : [fn (Prompt $prompt): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['operation' => 'record', ...$record, ...(isset($record['name']) ? [] : ['person_id' => $person])], id: 'call_record')]),
+        $send,
+        Reply::withText('Hotovo.'),
+    ]);
+    Turns::drainEvents();
+
+    $cards = array_values(array_filter(($this->cards)(), fn (Proposal $card) => $card->type === ApprovalType::NAME));
+    expect(array_column(ReplyTurns::results($model), 1))->each->toBeFalse()
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->status)->toBe($alone ? ProposalStatus::Answered : ProposalStatus::Pending)
+        ->and(($this->emails)())->toBe($alone ? ['nova@ucto.cz'] : []);
+})->with([
+    'účetní není' => [fn () => '', 'Je to Eva Nová, nova@ucto.cz.', ['name' => 'Eva Nová', 'role' => 'accountant', 'email' => 'nova@ucto.cz'], null],
+    'chybí e-mail' => [fn (Company $company) => AccountantPacks::accountant($company, null), 'nova@ucto.cz', ['email' => 'nova@ucto.cz'], null],
+    'účetní si nepřeje zprávy' => [function (Company $company) {
+        $jana = AccountantPacks::accountant($company);
+        People::run($company, new SetContactRefusal($jana, true));
+
+        return $jana;
+    }, 'Pošli ho Evě Nové, nova@ucto.cz.', ['name' => 'Eva Nová', 'role' => 'accountant', 'email' => 'nova@ucto.cz'], 'Eva Nová'],
+    'účetních je víc' => [function (Company $company) {
+        AccountantPacks::accountant($company);
+
+        return AccountantPacks::accountant($company, 'nova@ucto.cz', 'Eva Nová', '+420602555444');
+    }, 'Té Nové.', null, 'Eva Nová'],
+])->with(['bez dohody' => [false], 's dohodou' => [true]]);
+
+it('kartu téhož balíku v soukromém rozhovoru jiného člena nástroj nevidí', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    $offered = ($this->cards)()[0]->id;
+    $private = Proposals::raise($this->company, ApprovalType::NAME, [
+        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $accountant, 'email' => 'jana@ucto.cz']],
+    ], Proposals::tradesman($this->company), subjectType: 'conversation');
+
+    $seen = CompanyContext::run($this->company->id, fn () => PendingApprovals::ofCommand(new SubjectRef('conversation', $this->scene->workerId), SendAccountantPackCommand::NAME, ['export_id' => [$export]], shared: true)->modelKeys());
+
+    expect($private->ok())->toBeTrue((string) $private->reason)
+        ->and($seen)->toBe([$offered]);
+});
+
 it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu vyřídí dohoda', function () {
     AccountantPacks::accountant($this->company);
     AccountantPacks::ready($this->company);
@@ -140,6 +209,11 @@ it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu 
         ->and(($this->statuses)())->toBe([ProposalStatus::Answered])
         ->and(($this->cards)()[0]->answer)->toMatchArray(['decision' => 'approve', 'by_agreement' => true])
         ->and(($this->emails)())->toBe(['jana@ucto.cz']);
+
+    // Ví to z rozhovoru, oznámení „odešel“ už nedostane.
+    Turns::drainEvents();
+    expect(($this->cards)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('type', 'notice')->count()))->toBe(0);
 });
 
 // Doba zpráv je o psaní zákazníkům; účetní zákazník není (review #2573 S2).
@@ -370,7 +444,7 @@ it('starší měsíc, který neodešel, Bára připomene u novějšího a prošl
     [$text] = ($this->say)(['month' => '2026-11']);
     // Na kartě to už stojí; bez ní to řekne výsledek. Pokaždé jednou.
     expect(substr_count($text, $unsent))->toBe(1)
-        ->and(($this->cards)()[0]->payload['text'])->toEndWith($unsent)
+        ->and(array_last(($this->cards)())->payload['text'])->toEndWith($unsent)
         ->and(($this->say)())->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false]);
 })->with(['bez dohody' => [false], 's dohodou' => [true]]);
 

@@ -3743,6 +3743,7 @@ export interface components {
                 customer_input_id?: string;
                 /** Format: uuid */
                 job_id?: string;
+                person_ids?: string[];
             };
         } & {
             /**

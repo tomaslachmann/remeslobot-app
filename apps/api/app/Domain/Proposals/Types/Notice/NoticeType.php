@@ -40,6 +40,9 @@ final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
     /** Pole obsahu se zakázkou karty poptávky (#1198). */
     public const string JOB = 'job_id';
 
+    /** Pole obsahu s lidmi, o kterých text je a z předmětu oznámení neplynou: Bára podle něj ví, o koho jde, a výmaz člověka text najde (ADR 0040). */
+    public const string PEOPLE = 'person_ids';
+
     public function name(): string
     {
         return self::NAME;
@@ -54,6 +57,11 @@ final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
         }
         if (array_key_exists(self::JOB, $payload)) {
             PayloadFields::id($payload, self::JOB, 'invalid_payload');
+        }
+        if (array_key_exists(self::PEOPLE, $payload)) {
+            foreach (PayloadFields::texts($payload, self::PEOPLE, 'invalid_payload') as $person) {
+                PayloadFields::id(['id' => $person], 'id', 'invalid_payload');
+            }
         }
     }
 
@@ -90,7 +98,7 @@ final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
      */
     private static function shape(): array
     {
-        return PayloadSchema::object(['text' => PayloadSchema::TEXT], [self::CUSTOMER_INPUT => PayloadSchema::ID, self::JOB => PayloadSchema::ID]);
+        return PayloadSchema::object(['text' => PayloadSchema::TEXT], [self::CUSTOMER_INPUT => PayloadSchema::ID, self::JOB => PayloadSchema::ID, self::PEOPLE => PayloadSchema::listOf(PayloadSchema::ID)]);
     }
 
     public function signable(): bool

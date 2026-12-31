@@ -7,12 +7,16 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
+use App\Domain\Rules\Kinds\EndsInOwnWords;
+use App\Domain\Rules\Kinds\RuleKinds;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Arr;
 
 /**
@@ -48,7 +52,7 @@ final readonly class EndRuleCommand implements ComposesText
     /** Dohoda pro roli nebo skupinu, když člen může mít jinou téhož druhu pro svou roli nebo skupinu (rozhodl orchestrátor). */
     private const string MEMBERS = ' Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.';
 
-    public function __construct(private Actions $actions, private RuleBook $rules) {}
+    public function __construct(private Actions $actions, private RuleBook $rules, private RuleKinds $kinds, private AssistantPersonas $personas) {}
 
     public function name(): string
     {
@@ -63,7 +67,10 @@ final readonly class EndRuleCommand implements ComposesText
             return null;
         }
 
-        return sprintf(self::CARD, $entry->rule->sentence, $entry->scopeLabel, $this->after($entry));
+        $kind = $this->kinds->get($entry->rule->kind);
+        $own = $kind instanceof EndsInOwnWords ? $kind->endText($entry->rule->params, $this->personas->of(CompanyContext::active())->tradesmanAddress) : null;
+
+        return $own ?? sprintf(self::CARD, $entry->rule->sentence, $entry->scopeLabel, $this->after($entry));
     }
 
     /** Co bude platit potom ({@see RuleBook::after()}), za větu karty. */

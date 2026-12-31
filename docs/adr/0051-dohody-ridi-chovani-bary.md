@@ -77,12 +77,11 @@ Jedno místo (`Authorization`) dostane popis úkonu a vrátí rozhodnutí. Model
 | Pole | Význam |
 |---|---|
 | `effect` | `internal` (činnost Báry), `outward` (zákazník, účetní), `inward` (člen firmy) |
-| `activity` | jméno volitelné činnosti |
 | `areas` | oblast typu úkonu a všechna témata obsahu; téma, které u vlastního textu určil model, je označené jako nedůvěryhodné |
 | `people` | všichni dotčení: příjemce, zákazník místnosti, kontaktní osoba, za koho píše |
 | `jobId`, `scopeCertain` | zakázka ze záznamu, o kterém úkon je; nikdy z ohniska tahu ani z textu |
 | `initiator` | Bára, člen firmy, zákazník, systém |
-| `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka: pro jednu zprávu, nebo pro jednu vypnutou činnost, kterou si člen výslovně objednal |
+| `consent` | kdo souhlasil (člen, dohoda) a k čemu: otisk obsahu, příjemce, částka, revize, podpis, nebo jednorázová výjimka pro jednu zprávu |
 | `executor`, `at` | kdo provádí a kdy |
 
 Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
@@ -101,20 +100,28 @@ Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
 4. Souhlas platí jen pro otisk, ke kterému vznikl. Jiný obsah, příjemce, částka nebo revize chce nový souhlas.
 5. Čekající rozhodnutí nikdy nezmizí.
 6. Konkrétnější rozsah vyhrává, užší oblast má přednost před širší, oblasti, které se kříží, dávají přísnější výsledek a na témž rozsahu platí poslední slovo. To se nemění (ADR 0044), s jednou výjimkou: širší zákaz mlčky nezruší užší povolení, které řemeslník na témž rozsahu řekl dřív, a parťák se na střet zeptá (zakladatel 30. 12. 2026 doslova: „Ano, zeptat se (Recommended)“, #2548).
-7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Kód váže výjimku na činnost úkonu a na nástroj zavolaný v tahu člena; jestli si ji řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval.
+7. To, že tah zahájil člen, samo nic nepovoluje. Vypnutou činnost jednou provede jen pokyn, který jmenuje právě tu činnost („Připrav mi balík za listopad.“ ano; „Kolik jsem měl v listopadu nákladů?“ ne, i kdyby se balík hodil); dohoda zůstává. Výslovný pokyn jde cestou nástroje, která se na dohodu o činnosti neptá; jestli si činnost řemeslník objednal, posuzuje model (ADR 0041) a hlídá eval. Ostatní oprávnění a zákazy platí dál.
 8. Nová funkce nesmí existující firmě sama rozšířit oprávnění Báry vůči vnějšímu světu: směrem ven začíná na „zeptej se“. Migrace doplní výchozí dohodu jen tam, kde žádná její verze nikdy neexistovala; co si člověk vědomě vypnul, neobnoví.
 9. Zpráva zákazníkovi má jen dva časy: hned, nebo nejbližší začátek doby, kdy firma zákazníkům píše. Bára sama (Hlídač i karta, kterou vyřídila dohoda) odesílá jen v té době. Odpověď zákazníkovi, který napsal nebo volal, odejde hned. Co řemeslník výslovně pošle „hned“, odejde hned i v noci; noc 22–06 je nepřekročitelná jen pro Báru samu, pro výslovné „hned“ jsou nepřekročitelné zákaz kontaktu, „mluvím jen já“ a ostatní zákazy. Co čeká, se před odesláním rozhodne znovu a nikdy nezmizí beze slova.
 10. Zdroj pravdy pro „vynucuje kód“ je registr druhů (`RuleKind::enforced()`); nový sloupec nevzniká. Žádná výpust nejmenuje druh dohody, ptá se `Authorization`.
 
 ### Volitelná a systémová činnost
 
-Činnost (`Activity`) je věc, kterou Bára dělá sama od sebe a kterou řemeslník umí pojmenovat a chtít změnit. Registr činností nekopíruje registr nástrojů: jedna činnost může používat deset nástrojů. Činnost je modul v registru se jménem, oblastí, větou a výchozím stavem.
+Činnost (`OptionalActivity`) je věc, kterou Bára dělá sama od sebe a kterou řemeslník umí pojmenovat a chtít změnit. Registr činností nekopíruje registr nástrojů: jedna činnost může používat deset nástrojů. Činnost je modul v registru se jménem, oblastí, větou a výchozím stavem.
 
 Činnost je volitelná (jde vypnout dohodou), když její vypnutí neztratí data, neporuší slib zákazníkovi ani lhůtu, bezpečnost, právo nebo smlouvu s námi. Jinak je systémová a dohoda ji nevypíná.
 
 | Volitelné | Systémové |
 |---|---|
 | měsíční balík pro účetní, týdenní shrnutí, ranní a večerní porada, hlídání faktur po splatnosti, připomínání nabídek, uvolnění nepotvrzeného termínu, připomenutí karty, další zastávka, nabídky naučení a vyšší samostatnosti | lhůty termínů a srážky, fronta odchozích zpráv, karanténa, výmazy a úklid souborů, předplatné a úsporný režim, registr a kurz, potvrzení přijetí v úsporném režimu |
+
+Dohodu o činnosti čte jen ten, kdo činnost spouští sám od sebe, dřív než cokoli začne. `Authorization` ji neposuzuje: novější „posílej sama“ tak vypnutí nepřebije. Každá dimenze má svou roli:
+
+- Aktivita rozhoduje, zda Bára sama zahájí činnost.
+- Samostatnost rozhoduje, zda ji smí provést bez schválení.
+- Komunikace rozhoduje, jak o ní informuje.
+
+Zakladatel 30. 12. 2026 doslova: „Souhlasím také s vyjmutím activity z Authorization.“ a „Výslovná jednorázová žádost řemeslníka může obejít vypnutou aktivitu. Ostatní oprávnění a zákazy samozřejmě zůstávají.“ (#2538).
 
 Seznam volitelných činností je návrh z kódu; každou potvrdí její tiket. Nová firma dostane za každou volitelnou činnost výchozí dohodu „zapnuto“, viditelnou v Šuplíku.
 

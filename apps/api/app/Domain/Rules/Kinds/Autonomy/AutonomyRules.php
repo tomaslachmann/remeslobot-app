@@ -16,8 +16,10 @@ use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Initiator;
 use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Internal\RuleLocks;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\ProposedGrant;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
@@ -181,61 +183,31 @@ final readonly class AutonomyRules implements AreaGrants
             : [CompanyScopeType::NAME, CompanyContext::active()];
     }
 
-    public function ends(AgreeRule $agreement): array
-    {
-        $ended = array_filter($this->rules->onScope($agreement->kind, $agreement->scopeType, (string) $agreement->scopeId), fn (RuleInEffect $rule): bool => in_array($rule->versionId, $agreement->ends ?? [], true));
-
-        return array_values(array_map(fn (RuleInEffect $rule): string => $rule->sentence, $ended));
-    }
-
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): AgreeRule
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): ?ProposedGrant
     {
         [$scopeType, $scopeId] = self::scopeOf($for, $entity);
-        $onScope = $this->onScope($for, $entity);
-        $replaced = array_find($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === $area);
-
-        $before = $replaced === null ? [] : array_values(array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, array_filter($this->rules->everything(), $replaced->settledWith(...))));
-
+        $params = ['level' => AutonomyKind::ACT, 'topic' => $area];
+        $replaced = array_find($this->rules->onScope(AutonomyKind::NAME, $scopeType, $scopeId), fn (RuleInEffect $rule): bool => AreaAgreements::relation($params, $rule->params, 'level', $this->areas) === AgreementRelation::Replaces);
         // Větu dohody skládá druh z parametrů sám.
         $grant = fn (string ...$ends): AgreeRule => new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId, ends: array_values($ends),
-            settles: [...($settles === null ? [] : [$settles]), ...$before]);
-
-        return $grant(...$this->ended($grant()));
-    }
-
-    public function lets(AgreeRule $agreement, array $acts): bool
-    {
+            settles: [...($settles === null ? [] : [$settles]), ...($replaced === null ? [] : $this->rules->settledWith($replaced))]);
         try {
-            // Totéž rozhodnutí jako u příštího úkonu, jen nad dohodami, které by platily po přijetí volby.
-            $then = app(Authorization::class, ['rules' => $this->rules->assuming($agreement)]);
-
-            return ! $agreement->needsSignature() && array_all($acts, fn (Act $act): bool => $then->decide($act)->allowed());
+            $then = $this->rules->assuming($grant());
         } catch (Rejection) {
-            return false;
+            return null;
         }
+        $ended = array_values(array_filter($then->displaced(), fn (RuleInEffect $rule): bool => $rule->versionId !== $replaced?->versionId));
+
+        return new ProposedGrant($grant(...array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $ended)), $then, array_map(fn (RuleInEffect $rule): string => $rule->sentence, $ended));
     }
 
-    /** @return list<RuleInEffect> platné dohody o samostatnosti přesně na rozsahu povolení `$for` */
-    private function onScope(string $for, ?EntityRef $entity): array
+    public function lets(ProposedGrant $grant, array $acts): bool
     {
-        return $this->rules->onScope(AutonomyKind::NAME, ...self::scopeOf($for, $entity));
-    }
+        // Totéž rozhodnutí jako u příštího úkonu, jen nad dohodami, které by platily po přijetí volby.
+        $then = app(Authorization::class, ['rules' => $grant->then]);
 
-    /**
-     * ID dohod, které by zápis povolení `$grant` ukončil, jak je řekne i karta dohody ({@see RulesInEffect::displaced()});
-     * povolení, které zapsat nejde, neukončí nic a karta ho nenabídne ({@see self::lets()}).
-     *
-     * @return list<string>
-     */
-    private function ended(AgreeRule $grant): array
-    {
-        try {
-            $gone = array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->rules->assuming($grant)->displaced());
-        } catch (Rejection) {
-            return [];
-        }
-
-        return array_values(array_diff($gone, [$grant->supersedes]));
+        // Podpis zařízení karta neumí.
+        return ! array_any($grant->then->assumed(), fn (RuleInEffect $rule): bool => $rule->signed) && array_all($acts, fn (Act $act): bool => $then->decide($act)->allowed());
     }
 
     /**

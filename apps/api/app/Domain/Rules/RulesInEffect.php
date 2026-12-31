@@ -167,6 +167,16 @@ final readonly class RulesInEffect
     }
 
     /**
+     * ID platných dohod, u jejichž střetu s dohodou `$rule` řemeslník řekl „jednej sama“ ({@see RuleInEffect::settledWith()}).
+     *
+     * @return list<string>
+     */
+    public function settledWith(RuleInEffect $rule): array
+    {
+        return array_values(array_map(fn (RuleInEffect $other): string => (string) $other->versionId, array_filter($this->everything(), $rule->settledWith(...))));
+    }
+
+    /**
      * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
      * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
      *

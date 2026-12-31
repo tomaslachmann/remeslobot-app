@@ -57,14 +57,14 @@ final readonly class RuleScopes
     {
         $same = $agreement->same;
         $rules = app(RulesInEffect::class);
-        if ($agreement->replaced !== null || $agreement->ended !== [] || ! $this->crossings->changesNothing($agreement->rule, $rules, $same !== null)) {
+        if ($agreement->replaced !== null || $agreement->ended !== [] || ! $this->crossings->changesNothing($agreement->rule, $rules, $same)) {
             return null;
         }
         if ($same !== null) {
             return new ToolOutcome(sprintf(self::NO_CHANGE, "stejná dohoda už platí: „{$same->sentence}“"));
         }
 
-        return $this->crossings->changesNothing($agreement->rule, $this->withPending($rules, $subject, $preview), false) ? new ToolOutcome(sprintf(self::NO_CHANGE, self::NOTHING_TO_CHANGE)) : null;
+        return $this->crossings->changesNothing($agreement->rule, $this->withPending($rules, $subject, $preview), null) ? new ToolOutcome(sprintf(self::NO_CHANGE, self::NOTHING_TO_CHANGE)) : null;
     }
 
     /**

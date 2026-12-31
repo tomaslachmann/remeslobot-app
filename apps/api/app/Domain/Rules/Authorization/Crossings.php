@@ -52,23 +52,27 @@ final readonly class Crossings
     }
 
     /**
-     * Nezměnila by dohoda `$rule` vedle platných `$rules` nic? Rozhodnutí o každém úkonu zůstane, jaké je, a k tomu buď
+     * Nezměnila by dohoda `$rule` vedle platných `$rules` nic? Rozhodnutí o každém úkonu zůstane, jaké je, s žádnou
+     * dohodou se nekříží tak, že by o tom měl řemeslník rozhodnout na kartě ({@see self::of()}), a k tomu buď
      * stejná už platí (`$same`), nebo nová sama říká jen to, co Bára dělá i bez dohod („zeptej se“, „odpovídej rovnou“).
      * Ostatní dohody karta nabídne, i když rozhodnutí nezmění: zákaz pro člověka má platit, i kdyby zákaz pro firmu
      * skončil. Dohoda, o které soudci nerozhodují (volná věta, časy, činnost), nic nemění, jen když stejná už platí.
      *
      * @throws Rejection dohodu by nešlo zapsat
      */
-    public function changesNothing(AgreeRule $rule, RulesInEffect $rules, bool $same): bool
+    public function changesNothing(AgreeRule $rule, RulesInEffect $rules, ?RuleInEffect $same): bool
     {
-        $then = $rules->assuming($rule);
+        // O čem řemeslník u stejné dohody už rozhodl, platí i pro zopakovanou.
+        $settles = $same === null ? $rule->settles : [...$rule->settles, ...$rules->settledWith($same)];
+        $then = $rules->assuming(new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, $rule->originRef, $rule->supersedes, $rule->ends, $settles));
         $new = array_last($then->assumed());
-        if ($new === null || (! $same && ! $this->saysTheDefault($new))) {
+        if ($new === null || ($same === null && ! $this->saysTheDefault($new))) {
             return false;
         }
         $now = $rules->ranked();
 
-        return ! $this->differ([...$this->concerned($new, $now), ...$this->shared($new, $now)], $now, $then->ranked());
+        return ! $this->differ([...$this->concerned($new, $now), ...$this->shared($new, $now)], $now, $then->ranked())
+            && $this->of($then) === null;
     }
 
     /** Mluví dohoda `$new` o některém úkonu, a přitom o každém rozhodne sama stejně, jako kdyby žádná neplatila? */
@@ -136,8 +140,8 @@ final readonly class Crossings
     }
 
     /**
-     * Co Bára sama v každé oblasti dělá: zpráva o ní i úkon, který nic neposílá, a nakonec zpráva vlastními slovy, u které
-     * oblast jako téma určí jen model.
+     * Co Bára sama v každé oblasti dělá: zpráva o ní i úkon, který nic neposílá, zprávy skutečných šablon s jiným tématem
+     * ({@see MessageAreas::ofTemplates()}) a nakonec zpráva vlastními slovy, u které oblast jako téma určí jen model.
      *
      * @return iterable<Act>
      */
@@ -148,6 +152,11 @@ final readonly class Crossings
                 yield new Act($effect, Initiator::Assistant, $area, $effect === Effect::Outward ? [new Topic($area, trusted: true)] : [], [$target->target], $this->areas->autonomySigned($area));
             }
         }
+        foreach ($this->areas->ofTemplates() as ['area' => $area, 'topic' => $topic]) {
+            if ($area !== $topic) {
+                yield new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($topic, trusted: true)], [$target->target], $this->areas->autonomySigned($area));
+            }
+        }
         $own = $this->areas->ownTexts();
         foreach ($own === null ? [] : $this->areas->names() as $topic) {
             yield new Act(Effect::Outward, Initiator::Assistant, $own, [new Topic($topic, trusted: false)], [$target->target], $this->areas->autonomySigned((string) $own));
@@ -155,7 +164,8 @@ final readonly class Crossings
     }
 
     /**
-     * K tomu, co Bára dělá sama ({@see self::acts()}), i odpověď zákazníkovi a úkon oblasti s podpisem, který podpis nechce.
+     * K tomu, co Bára dělá sama ({@see self::acts()}), i odpověď zákazníkovi, úkon oblasti s podpisem, který podpis nechce, a
+     * zprávy s neznámým tématem: vlastními slovy bez označení a složená kódem bez šablony.
      *
      * @return list<Act>
      */
@@ -164,7 +174,15 @@ final readonly class Crossings
         $acts = iterator_to_array($this->acts($target), false);
         $unsigned = array_map(fn (Act $act): Act => new Act($act->effect, $act->initiator, $act->area, $act->topics, $act->targets), array_filter($acts, fn (Act $act): bool => $act->requiresSignedAgreement));
 
-        return [...$acts, ...array_values($unsigned), new Act(Effect::Outward, Initiator::Customer, null, [], [$target->target])];
+        $own = $this->areas->ownTexts();
+
+        return [
+            ...$acts,
+            ...array_values($unsigned),
+            new Act(Effect::Outward, Initiator::Customer, null, [], [$target->target]),
+            new Act(Effect::Outward, Initiator::Assistant, $own, [], [$target->target], $own !== null && $this->areas->autonomySigned($own)),
+            new Act(Effect::Outward, Initiator::Assistant, null, [], [$target->target]),
+        ];
     }
 
     /**

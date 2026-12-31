@@ -70,6 +70,14 @@ interface MessageAreas
      */
     public function covering(string $name): array;
 
+    /**
+     * O čem jsou zprávy, které skládá kód, a z jaké oblasti berou povolení: každá dvojice skutečných šablon jednou. Upomínka
+     * faktury jde z oblasti zpráv, ale je o penězích, takže o ní mluví i dohody o penězích.
+     *
+     * @return list<array{area: string, topic: string}>
+     */
+    public function ofTemplates(): array;
+
     /** Oblast zpráv, které parťák zákazníkům zahajuje vlastními slovy, nebo `null`, když ji registr nemá. */
     public function ownTexts(): ?string;
 }

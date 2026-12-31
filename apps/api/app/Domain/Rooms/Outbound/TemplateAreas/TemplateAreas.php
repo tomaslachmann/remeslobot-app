@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas;
 
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Support\Registry\NamedRegistry;
@@ -18,6 +19,9 @@ use Illuminate\Support\Str;
  */
 final class TemplateAreas extends NamedRegistry implements MessageAreas
 {
+    /** @var list<array{area: string, topic: string}>|null */
+    private ?array $ofTemplates = null;
+
     public function about(string $name): ?string
     {
         return $this->find($name)?->about();
@@ -113,6 +117,36 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         $area = $this->find($name);
 
         return $area === null || $area instanceof SignsAutonomy;
+    }
+
+    public function ofTemplates(): array
+    {
+        if ($this->ofTemplates === null) {
+            $pairs = [];
+            foreach (app(MessageTemplates::class)->all() as $template) {
+                ['area' => $area, 'topic' => $topic] = $this->ofTemplate($template);
+                if ($area !== null && $topic !== null) {
+                    $pairs["{$area} {$topic}"] = ['area' => $area, 'topic' => $topic];
+                }
+            }
+            $this->ofTemplates = array_values($pairs);
+        }
+
+        return $this->ofTemplates;
+    }
+
+    /**
+     * Oblast, ze které zpráva se šablonou `$template` bere povolení, a její téma. Šablona, kterou myšlení neposílá, vlastní
+     * oblast nemá: zprávu pak pouští akce, jejíž oblast je téma šablony (balík pro účetní), a zpráva musí být týž úkon,
+     * jaký brána schválila.
+     *
+     * @return array{area: ?string, topic: ?string}
+     */
+    public function ofTemplate(MessageTemplate $template): array
+    {
+        [$area, $topic] = array_map(fn (?string $class): ?string => $class === null ? null : $this->ofClass($class)?->name(), [$template->area(), $template->topic()]);
+
+        return ['area' => $area ?? $topic, 'topic' => $topic];
     }
 
     /** Oblast zprávy, kterou parťák zahajuje vlastními slovy ({@see HoldsOwnTexts}), nebo `null`, když ji registr nemá. */

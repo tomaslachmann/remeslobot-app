@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Schema;
  * řemeslník řekl (`discounts`), a řádek slevy má původ `discount` a zápornou cenu. Položka faktury z nabídky nese klíč
  * řádku nabídky (`line_key`), kterým se drží sleva na položku; nadiktovaná položka ani řádek slevy klíč nemají.
  * Řádek slevy na položku nese v `discounted_line_key` klíč té položky (sleva z celé nabídky ho nemá): dobropis podle něj
- * vrací slevu poměrně. Faktura z přijaté nabídky si drží, ze které je (`documents.quote_id`): sleva v korunách z celé
- * nabídky je jen na první z nich (zakladatel 31. 12. 2026).
+ * vrací slevu poměrně. Faktura z přijaté nabídky si drží, ze které je (`documents.quote_id`): sleva v korunách
+ * je jen na první z nich (zakladatel 31. 12. 2026).
  * Položka dobropisu, která opravuje řádek slevy, má jeho původ i cenu. Data se nepřevádějí: faktura se slevou dosud
  * vzniknout nemohla.
  */

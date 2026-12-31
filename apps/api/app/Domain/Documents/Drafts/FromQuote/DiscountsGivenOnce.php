@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Drafts\FromQuote;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Support\Database\TransactionLock;
@@ -54,7 +55,7 @@ final readonly class DiscountsGivenOnce
             if ($on === null) {
                 $left[] = $discount;
             } else {
-                $given[] = sprintf(self::SAID, $discount->spoken([]), IssuedPayment::numberOf($on) ?? '');
+                $given[] = sprintf(self::SAID, DraftLines::spokenDiscounts([$discount], DraftLines::of($on))[0], IssuedPayment::numberOf($on) ?? '');
             }
         }
 

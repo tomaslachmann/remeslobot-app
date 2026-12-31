@@ -163,7 +163,7 @@ it('faktura se slevou: Bára posílá jen položky a slevu vrátí poměrně kó
     DocumentDrafts::withDocumentDetails($company);
     $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
-    $advice = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: s vrácenou částí položky vrátí nástroj poměrně i slevu, takže dobropis vyjde na míň, než je cena položky před slevou. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
+    $advice = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: quantity vrátí cenu po slevě, nástroj slevu poměrně dopočítá; amount vrátí přesně tu částku, kterou pošleš, nejvýš cenu položky po slevě. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
 
     [$listing, $discount, $over, $half] = ($this->call)(
         [],
@@ -181,7 +181,7 @@ it('faktura se slevou: Bára posílá jen položky a slevu vrátí poměrně kó
     expect(CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '4')], -235000)->ok())->toBeTrue();
     [[$after]] = ($this->call)([]);
 
-    expect($after)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 1 paušál za -250 Kč.');
+    expect($after)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč, po slevě 2 350 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 1 paušál za -250 Kč.');
 });
 
 it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblastí; souhlas s podpisem vystaví −650 Kč', function (bool $granted) {

@@ -30,12 +30,12 @@ final readonly class AppliedDiscount
     }
 
     /**
-     * Dá se jen jednou, i když se nabídka fakturuje po částech (pevná částka z celé nabídky; zakladatel 31. 12. 2026: „Celá
-     * na první faktuře“)? Procenta se počítají na každou fakturu a sleva na položku jde se svou položkou.
+     * Dá se jen jednou, i když se nabídka nebo její položka fakturuje po částech (pevná částka; zakladatel 31. 12. 2026:
+     * „Celá na první faktuře“, i u slevy na položku)? Procenta se počítají na každou fakturu.
      */
     public function givenOnce(): bool
     {
-        return $this->discount->fixed() && $this->target->itemKey() === null;
+        return $this->discount->fixed();
     }
 
     /** @return array<string, int|string> tvar k uložení */

@@ -50,7 +50,7 @@ use Carbon\CarbonImmutable;
  * Otázka „ceník se změnil“ (#99) u konceptu nenastává: položka konceptu drží cenu, kterou řemeslník viděl, a pozdější
  * změna ceníku ji nemění. Novou cenou ceníku se počítá jen po úpravě konceptu (`ReviseInvoiceDraft`).
  *
- * Sleva v korunách z celé nabídky, kterou mezitím nese jiná vystavená faktura z téže nabídky, se podruhé nevystaví
+ * Sleva v korunách, kterou mezitím nese jiná vystavená faktura z téže nabídky, se podruhé nevystaví
  * ({@see DiscountsGivenOnce}, #2563).
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,

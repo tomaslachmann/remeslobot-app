@@ -32,8 +32,8 @@ final class InvoiceLines
         .'nebo amount sleva z položky jako číslo, jak ji říkáš (500 Kč → 500), ve stejném základu jako ceny položek.';
 
     /** Faktura se slevou (#2563): slevu vrací poměrně kód ({@see CreditNoteContent}). TODO(#746): změna textu pro model bez evalu. */
-    public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: s vrácenou částí položky vrátí nástroj poměrně i slevu, '
-        .'takže dobropis vyjde na míň, než je cena položky před slevou. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
+    public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: quantity vrátí cenu po slevě, nástroj slevu poměrně '
+        .'dopočítá; amount vrátí přesně tu částku, kterou pošleš, nejvýš cenu položky po slevě. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s, u položek je, co po nich zbývá. Než navrhneš další, řekni to řemeslníkovi, ať neopravuje totéž dvakrát.';
@@ -64,7 +64,9 @@ final class InvoiceLines
             return match (true) {
                 ! isset($touched[$line->id]) => $listed,
                 $left['amount'] === 0 => "{$listed}, celá opravená dobropisy",
-                default => sprintf('%s, po dobropisech zbývá %s za %s', $listed, self::quantity($left['quantity'], (string) $line->unit), SpokenAmount::of($left['amount'])),
+                default => sprintf('%s, po dobropisech zbývá %s za %s', $listed, self::quantity($left['quantity'], (string) $line->unit), SpokenAmount::of($left['amount']))
+                    // Kolik peněz za položku ještě jde vrátit, když je na ní sleva: „vrať mu všechno za obklad“ po dřívější vrácené částce.
+                    .($line->origin === QuoteLine::DISCOUNT || $left['returnable'] === $left['amount'] ? '' : ', po slevě '.SpokenAmount::of($left['returnable'])),
             };
         })->all();
 
@@ -96,7 +98,7 @@ final class InvoiceLines
      * Co zbývá z položek faktury ({@see CreditNoteContent::remaining()}) a součet dřívějších dobropisů; u faktury celé
      * opravené dobropisy rada, že další nejde.
      *
-     * @return array{array<int, array{quantity: numeric-string, amount: int}>, int}|ToolOutcome
+     * @return array{array<int, array{quantity: numeric-string, amount: int, returnable: int}>, int}|ToolOutcome
      */
     private static function state(Document $invoice): array|ToolOutcome
     {

@@ -43,10 +43,11 @@ use Tests\Support\Quotes;
  * |---|---|
  * | plátce, 10 % na obklad a 500 Kč s DPH z celé nabídky (řádek 25) | faktura: Obklad, „Sleva 10 % – Obklad“ −700, Montáž, „Sleva 500 Kč s DPH (21 %)“ −360,29, „Sleva 500 Kč s DPH (12 %)“ −57,19; 6 882,52 + 1 360,48 = 8 243 Kč, součty shodné s přijatou verzí |
  * | dobropis celé té faktury | zrcadlo po řádcích, po sazbách i k úhradě; řádky slev kladné |
+ * | dobropis řečenou částkou | vrátí se přesně ona, sleva se na ni podruhé neuplatní |
  * | dobropis částkou větší, než je po slevě | odmítnuto: vrátil by víc, než je na faktuře po slevě |
  * | dobropis řádku slevy, nebo položky se slevou 100 % | odmítnuto: fakturu nesníží |
  * | částečný dobropis | s položkou se poměrně vrátí i sleva; dobropis zbytku dorovná fakturu na haléř |
- * | faktura po částech z téže nabídky | koruny z celé nabídky jen na první vystavené; druhou s nimi vystavit nejde; po stornu první se vrátí |
+ * | faktura po částech z téže nabídky | koruny (z celé nabídky i na položku) jen na první vystavené; druhou s nimi vystavit nejde; po stornu první se vrátí |
  * | k faktuře přibude položka (vícepráce) | koruny zůstanou, procenta na položku se nemění; karta ukáže řádky slev jako slevy |
  * | neplátce, 10 % z celé nabídky, přibude materiál 3 000 (řádek 29) | sleva se přepočte na −1 100, k úhradě 9 900 Kč |
  * | obklad 20 → 30 m² (řádek 30) | „Sleva 10 % – Obklad“ −1 050; klíč řádku drží položka na svém místě |
@@ -142,7 +143,9 @@ it('dobropis faktury se slevou, který nejde: vrátil by víc, než je po slevě
 })->with([
     // Obklad stojí 7 000 Kč, po slevách zbývá ve 21 % 5 939,71 Kč; montáž 1 000 Kč, ve 12 % zbývá 942,81 Kč.
     'částka větší než obklad po slevě' => [[CreditNotes::amount(1, 593972)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
-    'částka větší než montáž po slevě' => [[CreditNotes::quantity(1, '20'), CreditNotes::amount(3, 94282)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
+    'částka větší než montáž po slevě, i když se zároveň vrací celý obklad' => [[CreditNotes::quantity(1, '20'), CreditNotes::amount(3, 94282)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
+    'částka větší než položka i před slevou' => [[CreditNotes::amount(1, 700001)], 'credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími opravil víc, než je na položce faktury.'],
+    'nulová částka' => [[CreditNotes::amount(1, 0)], 'invalid_correction', 'Oprava musí částku položky snížit.'],
     'jen řádek slevy' => [[CreditNotes::quantity(2, '1')], 'invalid_correction', 'Dobropis musí částku faktury snížit.'],
     'řádek slevy vedle položky' => [[CreditNotes::quantity(1, '20'), CreditNotes::quantity(2, '1')], 'invalid_correction', 'Dobropis musí částku faktury snížit.'],
     'víc než celá položka' => [[CreditNotes::quantity(1, '21')], 'credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími opravil víc, než je na položce faktury.'],
@@ -153,9 +156,12 @@ it('dobropis položky se slevou 100 % nic nevrací, a proto nevznikne; celou fak
     $invoice = DiscountedInvoices::issue($company, $draft);
 
     $free = CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '5')], 0);
+    $nothing = CreditNotes::issue($company, $invoice->id, [CreditNotes::amount(1, 0), CreditNotes::quantity(3, '1')], -11200);
     $whole = PdfDocuments::creditNote($company, $invoice);
 
     expect([$free->ok(), $free->reason])->toBe([false, 'Dobropis musí částku faktury snížit.'])
+        // Nulová částka u položky, která po slevě nic nestojí, ji potichu nevrátí celou.
+        ->and([$nothing->ok(), $nothing->reason])->toBe([false, 'Oprava musí částku položky snížit.'])
         ->and($whole->totals['payable'])->toBe(-112000);
 });
 
@@ -195,7 +201,7 @@ it('sleva na poslední položku se vrací jen s ní, sleva z celé nabídky s ka
     $invoice = DiscountedInvoices::issue($company, $draft);
 
     $tiles = PdfDocuments::creditNote($company, $invoice, [CreditNotes::quantity(1, '10')], -315000);
-    $work = PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(2, 50000)], -36000);
+    $work = PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(2, 36000)], -36000);
 
     $rows = fn (string $id): array => array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $id));
     expect($rows($tiles->id))->toBe([['Obklad', 35000], ['Sleva 780 Kč', -35000]])
@@ -236,16 +242,64 @@ it('plátce: s vrácenou položkou jde jen sleva její sazby', function () {
         ->and(array_column($credit->totals['recap'], 'vat_rate_bp'))->toBe([1200]);
 });
 
-it('sleva v korunách na položku, která se fakturuje na dvakrát, jde s položkou na obě faktury (rozhodnutí se týká jen slevy z celé nabídky)', function () {
+it('sleva v korunách na položku, která se fakturuje na dvakrát, je celá na první faktuře', function () {
     [$company, $quote, $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(30000), new QuoteItem(1))]);
     $half = fn (array $lines): array => [new DraftLine('Obklad', '10.000', Unit::SquareMetre, 35000, null, 'said')];
     DiscountedInvoices::revise($company, $draft, $half);
-    $first = DiscountedInvoices::issue($company, $draft);
     $next = DiscountedInvoices::draft($company, $quote);
+    $first = DiscountedInvoices::issue($company, $draft);
+    $refused = Issuing::run($company, Issuing::action($company, $next));
     DiscountedInvoices::revise($company, $next, $half);
 
-    expect([$first->totals['payable'], DiscountedInvoices::issue($company, $next)->totals['payable']])->toBe([320000, 320000]);
+    expect($refused->reason)->toBe('Sleva 300 Kč na položku „Obklad“ už je na faktuře 2026000001, na tuhle ji znovu nedávám.')
+        ->and([$first->totals['payable'], DiscountedInvoices::issue($company, $next)->totals['payable']])->toBe([320000, 350000]);
 });
+
+it('sleva na položku, která na první faktuře není, čeká na fakturu s ní', function () {
+    [$company, $quote, $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(30000), new QuoteItem(1))]);
+    DiscountedInvoices::revise($company, $draft, fn (array $lines) => [$lines[1]]);
+    DiscountedInvoices::issue($company, $draft);
+
+    expect(array_column(DiscountedInvoices::rows($company, DiscountedInvoices::draft($company, $quote)), 0))->toBe(['Obklad', 'Sleva 300 Kč – Obklad', 'Montáž']);
+});
+
+it('„vrať mu z obkladu 500 Kč“: vrátí se přesně řečená částka, „všechno za obklad“ pak zbytek po slevě a dohromady je to faktura', function () {
+    // Neplátce: obklad 7 000, montáž 1 000, sleva 10 %; k úhradě 7 200 Kč, z toho obklad 6 300 Kč.
+    [$company, , $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new PercentDiscount(1000), new WholeQuote)]);
+    $invoice = DiscountedInvoices::issue($company, $draft);
+    $returnable = fn (): array => array_column(CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice)), 'returnable');
+    $before = $returnable();
+
+    $said = PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 50000)], -50000);
+    $after = $returnable();
+    $over = CreditNotes::issue($company, $invoice->id, [CreditNotes::amount(1, 580001)], -580001);
+    PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 580000)], -580000);
+    PdfDocuments::creditNote($company, $invoice, [CreditNotes::quantity(2, '10')], -90000);
+
+    expect(array_map(fn (array $row): array => array_slice($row, 0, 3), DiscountedInvoices::rows($company, $said->id)))->toBe([['Obklad', '-1.000', 55556], ['Sleva 10 %', '-1.000', -5556]])
+        ->and([$before, $after])->toBe([[630000, 90000, 0], [580000, 90000, 0]])
+        ->and($over->reason)->toBe('Dobropis by vrátil víc, než kolik je na faktuře po slevě.')
+        ->and(array_column(CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice)), 'amount'))->toBe([0, 0, 0]);
+});
+
+it('víc řečených částek v jednom dobropisu a částka s množstvím: vrátí se jejich přesný součet', function () {
+    [$company, , $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new PercentDiscount(1500), new QuoteItem(1)), new AppliedDiscount(new PercentDiscount(3333), new WholeQuote)]);
+    $invoice = DiscountedInvoices::issue($company, $draft);
+
+    $said = PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 12345), CreditNotes::amount(3, 6789)], -19134);
+    // 2 h montáže po 100 Kč mínus 33,33 %.
+    $mixed = PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 50000), CreditNotes::quantity(3, '2')], -63334);
+
+    expect([$said->totals['payable'], $mixed->totals['payable']])->toBe([-19134, -63334]);
+});
+
+it('plátce: řečená částka je v základu cen faktury jako u faktury bez slevy', function (string $basis, int $payable) {
+    $company = DiscountedInvoices::company(true, $basis);
+    $content = new QuoteContent(invoiceDiscountLines(true), $basis, (string) $company->today(), null, discounts: [new AppliedDiscount(new PercentDiscount(1000), new WholeQuote)]);
+    $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), $content)));
+
+    expect(PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 50000)], $payable)->totals['payable'])->toBe($payable);
+})->with(['ceny bez DPH: 500 Kč a k nim 21 %' => ['net', -60500], 'ceny s DPH: 500 Kč i s daní' => ['gross', -50000]]);
 
 it('sleva v korunách se na další fakturu vrátí až po stornu té první celé', function () {
     [$company, $quote, $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);

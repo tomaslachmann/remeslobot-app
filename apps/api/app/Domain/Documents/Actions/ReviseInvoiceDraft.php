@@ -49,7 +49,7 @@ use App\Domain\Quotes\Quote;
  *
  * Slevy (#2563) koncept drží, jak je řemeslník řekl, a řádky slev se dopočítají při každém zápisu ({@see DraftLines}):
  * po úpravě položek koruny zůstanou a procenta se přepočtou, jako u nabídky. S `$quoteId` koncept slevy nahradí slevami
- * přijaté verze té nabídky a pamatuje si ji; bez něj mu zůstanou jeho. Sleva v korunách z celé nabídky, kterou už nese jiná
+ * přijaté verze té nabídky a pamatuje si ji; bez něj mu zůstanou jeho. Sleva v korunách, kterou už nese jiná
  * vystavená faktura z téže nabídky, se nezapíše ({@see DiscountsGivenOnce}). Klíč řádku položky, která v konceptu už je, drží
  * akce sama ({@see KeptLineKeys}); sleva na položku, která v konceptu už není, zmizí s ní a výsledek to řekne
  * (`dropped_discounts`). Sleva větší než cena, ze které se odečítá, je odmítnutí a nezapíše se nic.

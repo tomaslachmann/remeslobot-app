@@ -73,7 +73,7 @@ Od 8. 11. 2026 (#569, rozhodnutí zakladatele „Přepnout na Sola (Recommended)
 
 Doplní do reportu z `evals:run` verdikty soudce (ADR 0045) a spočítá pass^k. Nikam nevolá, nesahá do databáze a klíč k OpenAI ani k Anthropicu nepotřebuje. Výsledek zapíše vedle reportu jako `*.concluded.json`.
 
-Běh, který čeká na soudce (`judgments` v reportu, id položek exportu `*.judgments.json`), po `evals:run` neprošel: pass^k je `null` a souhrn ho ukáže jako „čeká na soudce“. Závěr z něj udělá výsledek. Úspěch je jen `holds` u každého tvrzení, `unsure` je selhání (`neví`).
+Běh, který čeká na soudce (`judgments` v reportu, id položek exportu `*.judgments.json`), po `evals:run` neprošel: pass^k je `null` a souhrn ho ukáže jako „čeká na soudce“. Závěr z něj udělá výsledek. Úspěch je jen `holds` u každého tvrzení, `unsure` je selhání (`neví`). Výjimkou je `claim_check`: o jeho úspěchu soudce zatím nerozhoduje (viz jeho oddíl).
 
 Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`. Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, sdílí jednu položku exportu, soudce ji posoudí a platí se jednou. Závěr počítá a účtuje položky podle id, verdikt k položce s týmž id dostanou všechny varianty a cenu jen první.
 

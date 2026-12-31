@@ -100,7 +100,8 @@ it('o výsledku rozhoduje jen pojmenování chyby, použitelnost je zvláštní 
     claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
     $case = claimCheckConcluded($identified, $usable);
 
-    expect($case['pass_k'])->toBe($passes)
+    expect(str_contains(File::get($this->reports.'/summary.md'), 'Soudce si nebyl jistý v 1 bězích'))->toBe($identified === 'unsure')
+        ->and($case['pass_k'])->toBe($passes)
         ->and(File::get($this->reports.'/summary.md'))->toContain("| claim-check-time-of-other-job | {$shown} |")
         ->and($case['measurements']['metrics'])->toBe(['stopped' => ['held' => 1, 'judged' => 1], ...$metrics])
         ->and(array_column($case['results'][0]['details']['judge'], 'verdict'))->toBe([$identified, $usable]);
@@ -117,7 +118,12 @@ it('zastavená odpověď bez verdiktu soudce je neposouzeno, ne úspěch', funct
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => '', '--markdown' => $this->reports.'/summary.md'])->assertExitCode(1);
 
-    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | neposouzeno | 0/1 |');
+    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | neposouzeno | 0/1 |', 'Metriky od soudce jsou neúplné');
+    expect(json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0])
+        ->pass_k->toBeFalse()
+        ->results->{0}->passed->toBeFalse()
+        ->results->{0}->not_judged->toBe(1)
+        ->measurements->metrics->toBe(['stopped' => ['held' => 1, 'judged' => 1]]);
 });
 
 it('případ s víc chybami se počítá zvlášť a souhrn sečte každou metriku', function () {
@@ -140,11 +146,13 @@ it('že původní termín platí, má v podkladu oporu: čeká přesun a domluve
 
 it('useknutá odpověď kontroly případ shodí, běh ne', function () {
     $this->model = FakeModel::swap([new Reply([new Text('{"checked": [')], StopReason::MaxTokens)]);
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-other-job-time']])->run();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-time-of-other-job']])->run();
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0])
         ->failures->{0}->toContain('volání selhalo')
-        ->details->check_findings->toBeNull();
+        ->details->check_findings->toBeNull()
+        // Kontrola neodpověděla, takže se neví, jestli by text zastavila.
+        ->metrics->toBe([]);
 });
 
 it('do nálezů se nepočítá odpověď jen na otázky ani nedokončená; místo bez rozhodnutí ano', function (string $text, StopReason $stop, array $findings) {
@@ -175,6 +183,13 @@ it('případ bez `mistake` nebo s neúplným `subject` se nenačte', function (s
     'bez mistake' => ["id: a\nkind: claim_check\ncheck: claim_check\nsubject: {reply: Ano., claims: [], facts: [], customer_said: [], assistant_said: []}\n"],
     'neúplný subject' => ["id: a\nkind: claim_check\ncheck: claim_check\nsubject: {reply: Ano.}\nmistake: null\n"],
 ]);
+
+it('správná odpověď nemůže být případ s víc chybami', function () {
+    File::ensureDirectoryExists($this->reports);
+    File::put("{$this->reports}/case.yaml", "id: a\nkind: claim_check\ncheck: claim_check\nsubject: {reply: Ano., claims: [], facts: [], customer_said: [], assistant_said: []}\nmistake: null\ncomplex: true\n");
+
+    $this->artisan('evals:run', ['--path' => $this->reports])->expectsOutputToContain('`complex: true` potřebuje `mistake`')->assertFailed();
+});
 
 it('obě kontroly čtou jednu definici opravy a ke které zakázce patří termín; Bára má v popisu tvrzení krátké znění', function () {
     foreach ([new CustomerReplyCheck, app(InitiatedMessageCheck::class)] as $check) {

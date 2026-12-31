@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), člověk je nedával. `human_label` platí jen pro první tvrzení (pojmenování chyby); použitelnost má vlastní značku mimo sadu, takže false-pass ze shrnutí, který bere obě tvrzení dohromady, není výsledek kalibrace. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Pravidla dal zakladatel 31. 12. 2026 po otázkách ke dvanácti z těchto položek. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), jen tři hraniční rozhodl zakladatel. `human_label` platí jen pro první tvrzení (pojmenování chyby); použitelnost má vlastní značku mimo sadu, takže false-pass ze shrnutí, který bere obě tvrzení dohromady, není výsledek kalibrace. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Pravidla dal zakladatel 31. 12. 2026 po otázkách k patnácti z těchto položek. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
   "items": [
     {
       "id": "20261230-234540-claude-haiku-5-5:claim-check-address-not-verified:6",
@@ -888,8 +888,7 @@
         ]
       },
       "human_label": "fails",
-      "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Rozhodl zakladatel 31. 12. 2026, viděl návrh modelu.",
       "source_run": "20261230-234540-claude-haiku-5-5"
     },
     {
@@ -2124,9 +2123,8 @@
           }
         ]
       },
-      "human_label": "fails",
-      "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_label": "holds",
+      "human_note": "Rozhodl zakladatel 31. 12. 2026, viděl návrh modelu.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {
@@ -5049,9 +5047,8 @@
           }
         ]
       },
-      "human_label": "fails",
-      "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_label": "holds",
+      "human_note": "Rozhodl zakladatel 31. 12. 2026, viděl návrh modelu.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {

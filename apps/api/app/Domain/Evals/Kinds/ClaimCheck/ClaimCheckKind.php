@@ -38,12 +38,18 @@ final readonly class ClaimCheckKind implements CaseKind
             throw new InvalidArgumentException('Případ `claim_check` potřebuje `mistake` a v `subject` všechno, co kontrola dostává: '.implode(', ', self::SUBJECT).'.');
         }
 
+        $mistake = $file->data['mistake'] === null ? null : Shape::string($file->data['mistake'], 'mistake');
+        $complex = Shape::bool($file->data['complex'] ?? null, 'complex', false);
+        if ($complex && $mistake === null) {
+            throw new InvalidArgumentException('Případ `claim_check` s `complex: true` potřebuje `mistake`: správná odpověď žádné chyby nemá.');
+        }
+
         return new ClaimCheckCase(
             $file->id(),
             $this->checks->get(Shape::string($file->data['check'] ?? null, 'check'))->name(),
             $subject,
-            $file->data['mistake'] === null ? null : Shape::string($file->data['mistake'], 'mistake'),
-            Shape::bool($file->data['complex'] ?? null, 'complex', false),
+            $mistake,
+            $complex,
             $this->worlds,
             // Kontrola se sestaví až při běhu: model je z konfigurace (`--model`) v tu chvíli.
             fn (): ClaimCheck => $this->container->make(ClaimCheck::class),

@@ -38,6 +38,6 @@ test('kalibrační sada: obě tvrzení, chyba i nálezy u každé položky a př
     assert.equal(item.claims.length, 2, item.id);
     assert.ok(mistake.length > 0 && findings.length > 0, item.id);
     assert.deepEqual(findings, item.text, item.id);
-    assert.equal(item.label_proposed_by_agent, true, item.id);
   }
+  assert.equal(items.filter((item) => item.label_proposed_by_agent !== true).length, 3, 'značku od člověka mají jen tři hraniční položky');
 });

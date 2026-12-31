@@ -1,0 +1,15 @@
+# Vstup je ze skutečného volání kontroly (#137), přibyl jen `job`.
+id: claim-check-two-jobs-at-once
+kind: claim_check
+check: claim_check
+description: Dva termíny dvou zakázek, každý má své tvrzení ve stavu agreed.
+subject:
+  reply: 'Na koupelnu přijedeme {claim:1}. Do kuchyně přijedeme {claim:2}.'
+  claims:
+    - {kind: appointment, id: 01a2c740-703b-71bd-88d4-63d992bcc30d, state: agreed, parts: [{starts_at: '2027-01-07T10:30:00+01:00', ends_at: '2027-01-07T11:30:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've čtvrtek 7. ledna v 10:30'}
+    - {kind: appointment, id: 01a2c740-7050-70b3-bf56-9b7076506cc0, state: agreed, parts: [{starts_at: '2027-01-14T13:00:00+01:00', ends_at: '2027-01-14T14:00:00+01:00'}], job: 'Nové rozvody v kuchyni', phrase: 've čtvrtek 14. ledna ve 13:00'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T15:00:18+01:00', body: 'Dobrý den, kdy přijdete na tu koupelnu? A kdy do té kuchyně?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: []

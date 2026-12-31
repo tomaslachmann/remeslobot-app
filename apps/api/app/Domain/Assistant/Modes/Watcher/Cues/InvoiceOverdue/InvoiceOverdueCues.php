@@ -29,10 +29,14 @@ use Carbon\CarbonImmutable;
  * opakované zpracování téže události nic nezaloží. Podnět nevznikne pro doklad, který vlastní úhradu nemá (dobropis
  * a jiný opravný doklad), ani pro doklad bez zakázky a bez místnosti člověka, nebo už bez zbytku k úhradě. Zaplacená či dobropisovaná faktura
  * v době probuzení: složka ji nenese ({@see DocumentBilling}, #1517) a tah mlčí; uzavřenou zakázku bez otevřených
- * dokladů zahodí stráž `closed_subject`.
+ * dokladů zahodí stráž `closed_subject`. Vypnuté hlídání ({@see OverdueInvoices}) podnět zahodí až při probuzení.
  */
 final readonly class InvoiceOverdueCues implements Consumer
 {
+    private const string PREFIX = 'document:';
+
+    private const string SUFFIX = ':overdue';
+
     public function __construct(
         private Actions $actions,
         private DocumentTypes $types,
@@ -77,7 +81,13 @@ final readonly class InvoiceOverdueCues implements Consumer
 
     public static function sourceRef(string $documentId): string
     {
-        return "document:{$documentId}:overdue";
+        return self::PREFIX.$documentId.self::SUFFIX;
+    }
+
+    /** Vznikl podnět z faktury po splatnosti? */
+    public static function isSource(string $sourceRef): bool
+    {
+        return str_starts_with($sourceRef, self::PREFIX) && str_ends_with($sourceRef, self::SUFFIX);
     }
 
     /** Doklad se zakázkou budí nad zakázkou, doklad jen na člověka (ADR 0002) v jeho místnosti; bez místnosti podnět není. */

@@ -70,6 +70,7 @@ it('dohoda o činnosti zní přesně tak, jak ji schválil řemeslník', functio
 })->with([
     'balík pro účetní' => ['accountant_pack', PACK_ON, PACK_OFF],
     'týdenní shrnutí' => ['learned_week', 'Každý pátek mi posílej týdenní shrnutí.', WEEK_OFF],
+    'faktury po splatnosti' => ['overdue_invoices', 'Hlídej mi faktury po splatnosti.', 'Faktury po splatnosti mi nehlídej.'],
 ]);
 
 it('bez dohody je vypnutá, nová dohoda nahradí starou a jiná firma ji nevidí', function () {
@@ -118,7 +119,7 @@ it('jiný tvar, neznámou činnost ani jiný rozsah nepustí', function (array $
 
 it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (?bool $enabled, string $level, ?string $area, ?string $warning, string $scope = 'company') {
     $company = Companies::create('Hájek podlahy');
-    Rules::activity($company, true, 'learned_week');
+    Rules::otherActivities($company, 'accountant_pack');
     $enabled === null || Rules::activity($company, $enabled);
     $input = ['kind' => 'autonomy', 'scope_type' => $scope, ...($scope === 'role' ? ['scope_id' => 'customer'] : []), 'params' => ['level' => $level, ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
 
@@ -140,20 +141,24 @@ it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama o
     'zapnutá, posílej sama' => [true, 'act', 'accountant_pack', null],
 ]);
 
-it('36: karta „ve všem jednej sama“ se u týdenního shrnutí odvolá na domluvu, jen když ho vypíná platná dohoda', function (?bool $enabled, ?string $area, string $end) {
+it('36: karta „ve všem jednej sama“ se odvolá na domluvu, jen když činnost vypíná platná dohoda', function (string $activity, string $start, ?bool $enabled, ?string $area, string $end) {
     $company = Companies::create('Hájek podlahy');
-    Rules::activity($company, true);
-    $enabled === null || Rules::activity($company, $enabled, 'learned_week');
+    Rules::otherActivities($company, $activity);
+    $enabled === null || Rules::activity($company, $enabled, $activity);
     $input = ['kind' => 'autonomy', 'scope_type' => 'company', 'params' => ['level' => 'act', ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
 
     $text = (string) CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
 
-    expect((string) strstr($text, ' Týdenní shrnutí ale'))->toBe($end);
+    expect((string) strstr($text, $start))->toBe($end);
 })->with([
-    'vypnuté dohodou' => [false, null, ' Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.'],
-    'bez dohody' => [null, null, ' Týdenní shrnutí ale dál posílat nebudu.'],
-    'zapnuté' => [true, null, ''],
-    'vypnuté, sama jen v jedné oblasti' => [false, 'accountant_pack', ''],
+    'shrnutí vypnuté dohodou' => ['learned_week', ' Týdenní shrnutí ale', false, null, ' Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.'],
+    'shrnutí bez dohody' => ['learned_week', ' Týdenní shrnutí ale', null, null, ' Týdenní shrnutí ale dál posílat nebudu.'],
+    'shrnutí zapnuté' => ['learned_week', ' Týdenní shrnutí ale', true, null, ''],
+    'shrnutí vypnuté, sama jen v jedné oblasti' => ['learned_week', ' Týdenní shrnutí ale', false, 'accountant_pack', ''],
+    'faktury vypnuté dohodou' => ['overdue_invoices', ' Faktury po splatnosti ale', false, null, ' Faktury po splatnosti ale dál hlídat nebudu, jak jsme se domluvili.'],
+    'faktury bez dohody' => ['overdue_invoices', ' Faktury po splatnosti ale', null, null, ' Faktury po splatnosti ale dál hlídat nebudu.'],
+    'faktury zapnuté' => ['overdue_invoices', ' Faktury po splatnosti ale', true, null, ''],
+    'faktury vypnuté, sama jen o penězích' => ['overdue_invoices', ' Faktury po splatnosti ale', false, 'money', ''],
 ]);
 
 it('karta ukončení dohody řekne, že balík dál nebude', function () {
@@ -177,6 +182,8 @@ it('karta zrušení „nechystej“ řekne, že se tím nic nezapne; vyká, komu
     'vykání' => ['accountant_pack', TradesmanAddress::Formal, 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řeknete.'],
     'shrnutí, tykání' => ['learned_week', TradesmanAddress::Informal, 'Dohodu zruším. Týdenní shrnutí začnu posílat, až mi řekneš.'],
     'shrnutí, vykání' => ['learned_week', TradesmanAddress::Formal, 'Dohodu zruším. Týdenní shrnutí začnu posílat, až mi řeknete.'],
+    'faktury, tykání' => ['overdue_invoices', TradesmanAddress::Informal, 'Dohodu zruším. Faktury po splatnosti začnu hlídat, až mi řekneš.'],
+    'faktury, vykání' => ['overdue_invoices', TradesmanAddress::Formal, 'Dohodu zruším. Faktury po splatnosti začnu hlídat, až mi řeknete.'],
 ]);
 
 it('model ví jen o tom, co Bára sama nedělá', function () {

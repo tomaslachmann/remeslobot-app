@@ -3,8 +3,12 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
@@ -12,8 +16,10 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
@@ -45,6 +51,11 @@ use Tests\Support\Rules;
  * | zpracování po splatnosti, nulový zbytek, částečná úhrada | podnět v minulosti; bez zbytku žádný; se zbytkem dál platí |
  * | probuzení 20. 11. v 7:00 (`assistant:cues`) | myslící tah nad zakázkou; složka ukáže doklad po splatnosti |
  * | druhá firma | podnět jen ve své firmě |
+ * | hlídání vypnuté dohodou, i až po vystavení, nebo bez dohody (#2540) | podnět zahozený, tah nevznikne; jiná firma beze změny |
+ * | vypnuté mezi probuzením a začátkem tahu | tah podnět nevezme |
+ * | znovu zapnuté | další faktura budí, i vystavená při vypnutém; zahozená se nevrací |
+ * | vypnuté a u zakázky přišel jiný podnět | myslí se dál |
+ * | denní strop vyčerpaný | vypnuté se zahodí, zapnuté se slije do porady |
  */
 
 uses(CleanDatabase::class);
@@ -56,6 +67,7 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
+    Rules::activity($this->company, true, 'overdue_invoices');
     $this->job = DocumentDrafts::job($this->company);
     // Konzument čte od okamžiku, kdy se poprvé spustí (`StartFrom::Now`).
     app(EventConsumers::class)->run();
@@ -193,3 +205,113 @@ it('plánovač 20. 11. v 7:00 probudí myšlení nad zakázkou a složka ukáže
     expect(array_column($items, 'document_id'))->toBe([$invoice])
         ->and($items[0]['billing_state'])->toBe('overdue');
 });
+
+/** Zpracuje události; podněty ze samotného vystavení bere jako promyšlené, ať zbyde jen ten po splatnosti. */
+function overdueRecorded(Company ...$companies): void
+{
+    app(EventConsumers::class)->run();
+    foreach ($companies as $company) {
+        DB::connection(Connections::OWNER)->table('assistant_cues')->where('company_id', $company->id)->where('kind', 'event')->update(['status' => 'thought']);
+    }
+}
+
+/** Plánovač podnětů v okamžiku `$at` (Praha), bez běhu tahů. */
+function overdueWake(string $at): void
+{
+    Queue::fake([RunAssistantTurn::class]);
+    test()->travelTo(Appointments::at($at));
+    test()->artisan('assistant:cues')->assertSuccessful();
+}
+
+/** @return array{CueStatus, ?CueDropReason, bool} stav podnětu faktury, důvod zahození, jestli probudil */
+function overdueCueState(Company $company, string $invoice): array
+{
+    $cue = CompanyContext::run($company->id, fn () => AssistantCue::query()->where('source_ref', InvoiceOverdueCues::sourceRef($invoice))->firstOrFail());
+
+    return [$cue->status, $cue->drop_reason, $cue->wake_requested_at !== null];
+}
+
+const OVERDUE_DROPPED = [CueStatus::Dropped, CueDropReason::ActivityOff, false];
+
+const OVERDUE_WOKEN = [CueStatus::Pending, null, true];
+
+it('„Faktury po splatnosti mi nehlídej“ po vystavení: podnět se zahodí a nikdo nemyslí, jiné firmě budí dál', function () {
+    $other = Companies::create('Dvořák okna');
+    Rules::activity($other, true, 'overdue_invoices');
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    $otherInvoice = overdueCueInvoice($other, DocumentDrafts::job($other));
+    overdueRecorded($this->company, $other);
+    test()->travelTo(Appointments::at('2026-11-10 10:00'));
+    Rules::activity($this->company, false, 'overdue_invoices');
+
+    overdueWake('2026-11-20 07:00');
+
+    expect(overdueCueState($this->company, $invoice))->toBe(OVERDUE_DROPPED)
+        ->and(overdueCueState($other, $otherInvoice))->toBe(OVERDUE_WOKEN);
+    Queue::assertPushed(RunAssistantTurn::class, 1);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $turn) => $turn->companyId === $other->id);
+});
+
+it('bez dohody o hlídání faktura nikoho nebudí', function () {
+    $other = Companies::create('Dvořák okna');
+    $invoice = overdueCueInvoice($other, DocumentDrafts::job($other));
+    overdueRecorded($other);
+
+    overdueWake('2026-11-20 07:00');
+
+    expect(overdueCueState($other, $invoice))->toBe(OVERDUE_DROPPED);
+});
+
+it('vypnuté mezi probuzením a začátkem tahu: tah podnět nevezme', function () {
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    overdueRecorded($this->company);
+    overdueWake('2026-11-20 07:00');
+    expect(overdueCueState($this->company, $invoice))->toBe(OVERDUE_WOKEN);
+    test()->travel(1)->minutes();
+    Rules::activity($this->company, false, 'overdue_invoices');
+
+    $taken = CompanyActions::run($this->company, new TakeCues('job', $this->job, (string) Str::uuid7()));
+
+    expect($taken->data['cue_ids'])->toBe([])
+        ->and(array_slice(overdueCueState($this->company, $invoice), 0, 2))->toBe([CueStatus::Dropped, CueDropReason::ActivityOff]);
+});
+
+it('po zapnutí budí i faktura vystavená při vypnutém hlídání; ta, která přešla do splatnosti mezitím, se nevrací', function () {
+    test()->travel(1)->minutes();
+    Rules::activity($this->company, false, 'overdue_invoices');
+    $missed = overdueCueInvoice($this->company, $this->job);
+    overdueRecorded($this->company);
+    test()->travelTo(Appointments::at('2026-11-12 10:00'));
+    $later = overdueCueInvoice($this->company, DocumentDrafts::job($this->company));
+    overdueRecorded($this->company);
+    overdueWake('2026-11-20 07:00');
+    Rules::activity($this->company, true, 'overdue_invoices');
+
+    overdueWake('2026-11-27 07:00');
+
+    expect(overdueCueState($this->company, $missed))->toBe(OVERDUE_DROPPED)
+        ->and(overdueCueState($this->company, $later))->toBe(OVERDUE_WOKEN);
+});
+
+it('vypnuté hlídání nezastaví jiný podnět téže zakázky', function () {
+    test()->travel(1)->minutes();
+    Rules::activity($this->company, false, 'overdue_invoices');
+    $due = Appointments::at('2026-11-20 07:00');
+    $cue = CompanyActions::run($this->company, new RecordCue('job', $this->job, CueKind::Timer, 'document:'.Str::uuid7().':other', $due->toIso8601ZuluString('microsecond'), '2026-11-20'));
+
+    overdueWake('2026-11-20 07:00');
+
+    expect(CompanyContext::run($this->company->id, fn () => AssistantCue::query()->findOrFail($cue->data['cue_id'])->wake_requested_at))->not->toBeNull();
+});
+
+it('vypnuté hlídání se ani nad denním stropem neslije do porady, zapnuté ano', function (bool $enabled, CueStatus $status) {
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    overdueRecorded($this->company);
+    test()->travel(1)->minutes();
+    Rules::activity($this->company, $enabled, 'overdue_invoices');
+    config(['assistant.cues.company_daily_turns' => 0]);
+
+    overdueWake('2026-11-20 07:00');
+
+    expect(overdueCueState($this->company, $invoice)[0])->toBe($status);
+})->with(['vypnuté' => [false, CueStatus::Dropped], 'zapnuté' => [true, CueStatus::Merged]]);

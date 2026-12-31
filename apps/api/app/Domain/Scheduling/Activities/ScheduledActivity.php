@@ -25,9 +25,9 @@ interface ScheduledActivity extends Named
     public function next(CarbonImmutable $now, ?LocalDate $since): ?PlannedRun;
 
     /**
-     * Udělá běh za období `$for`. Druhé volání za totéž období nic nezdvojí.
+     * Udělá běh `$run`, který v téže transakci vrátila {@see self::next()}. Druhé volání za totéž období nic nezdvojí.
      *
      * @return bool `false`, když část práce zbyla: co se povedlo, zůstane, a období se zkusí znovu. Výjimka vrátí vše
      */
-    public function run(LocalDate $for, CarbonImmutable $now): bool;
+    public function run(PlannedRun $run): bool;
 }

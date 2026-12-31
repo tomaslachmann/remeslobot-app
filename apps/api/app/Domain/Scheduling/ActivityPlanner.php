@@ -49,7 +49,7 @@ final readonly class ActivityPlanner
             $now = CarbonImmutable::now();
             $next = $activity->next($now, LocalDate::fromString($plan->scheduled_for));
             if ($next !== null && $next->at <= $now) {
-                if (! $activity->run($next->for, $now)) {
+                if (! $activity->run($next)) {
                     return;
                 }
                 $next = $activity->next($now, $next->for->next());

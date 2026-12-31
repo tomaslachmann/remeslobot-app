@@ -10,12 +10,14 @@ use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTargets;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
+use App\Support\Time\LocalTime;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
@@ -126,14 +128,26 @@ final readonly class Briefings implements MorningBriefing
         return self::occurrence(Company::current(), $date, $period, $this->times($now));
     }
 
-    public function on(LocalDate $date): CarbonImmutable
+    public function opensAt(CarbonImmutable $now): CarbonImmutable
     {
-        return $this->at($date, 'morning', CarbonImmutable::now());
+        $company = Company::current();
+        $times = $this->times($now);
+        $today = $company->timezone->localDate($now);
+        // Včerejší porada dohodnutá na pozdní večer platí i chvíli po půlnoci.
+        foreach ([$today->previous(), $today] as $date) {
+            $morning = self::occurrence($company, $date, 'morning', $times);
+            [$night] = $company->timezone->day($date)->occurrences(LocalTime::fromString(QuietHours::WALL_FROM));
+            if ($now < $night->max($morning->addHours(self::CATCH_UP_HOURS))) {
+                return $morning;
+            }
+        }
+
+        return self::occurrence($company, $today->next(), 'morning', $times);
     }
 
     public function firstFrom(LocalDate $date): CarbonImmutable
     {
-        return $this->on(WorkingDays::shift($this->hours(Company::current()), $date, 0, $this->holidays) ?? $date);
+        return $this->at(WorkingDays::shift($this->hours(Company::current()), $date, 0, $this->holidays) ?? $date, 'morning', CarbonImmutable::now());
     }
 
     private static function occurrence(Company $company, LocalDate $date, string $period, RuleInEffect $times): CarbonImmutable

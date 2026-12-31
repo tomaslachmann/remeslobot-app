@@ -4,7 +4,10 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\Briefings;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
+use App\Domain\Events\CueSubject;
 use App\Domain\Scheduling\Activities\PlannedRun;
 use App\Domain\Scheduling\Activities\ScheduledActivity;
 use App\Support\Tenancy\CompanyContext;
@@ -29,14 +32,15 @@ final readonly class BriefingActivity implements ScheduledActivity
     {
         $briefing = $this->briefings->upcoming($now);
 
-        return $briefing === null ? null : new PlannedRun(LocalDate::fromString($briefing->localDate), CarbonImmutable::parse($briefing->dueAt));
+        return $briefing === null ? null : new PlannedRun(LocalDate::fromString($briefing->localDate), CarbonImmutable::parse($briefing->dueAt), $briefing->sourceRef);
     }
 
     /** Jsou-li porady blízko sebe, může být na řadě i druhá: tu hned za touhle naplánuje {@see self::next()}. */
-    public function run(LocalDate $for, CarbonImmutable $now): bool
+    public function run(PlannedRun $run): bool
     {
-        $briefing = $this->briefings->upcoming($now);
+        $companyId = CompanyContext::active();
+        $briefing = new RecordCue(CueSubject::COMPANY, $companyId, CueKind::Clock, (string) $run->ref, $run->at->toIso8601ZuluString('microsecond'), (string) $run->for);
 
-        return $briefing === null || $this->actions->run(Actor::system(CompanyContext::active()), $briefing)->ok();
+        return $this->actions->run(Actor::system($companyId), $briefing)->ok();
     }
 }

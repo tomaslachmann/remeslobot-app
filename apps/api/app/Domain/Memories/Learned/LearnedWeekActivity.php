@@ -46,8 +46,9 @@ final readonly class LearnedWeekActivity implements ScheduledActivity
         return LearnedWeek::next($timezone, $since ?? $timezone->localDate($now), $now);
     }
 
-    public function run(LocalDate $for, CarbonImmutable $now): bool
+    public function run(PlannedRun $run): bool
     {
+        $for = $run->for;
         $companyId = CompanyContext::active();
         $week = LearnedWeek::ending(Company::current()->timezone, $for);
         $proposed = $this->agreements->learned($week);

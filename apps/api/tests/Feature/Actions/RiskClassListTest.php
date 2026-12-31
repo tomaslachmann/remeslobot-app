@@ -398,6 +398,7 @@ function approvedActionClasses(): array
         'App\Domain\Rules\Actions\DisableRule' => $free,
         // Ukončení dohody (#1616): zakladatel u ticketu „Vždy s potvrzením“; změna vlastních pravidel parťáka jako potvrzení dohody.
         'App\Domain\Rules\Actions\EndRule' => $always,
+        'App\Domain\Scheduling\Actions\PlanActivity' => $free,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.

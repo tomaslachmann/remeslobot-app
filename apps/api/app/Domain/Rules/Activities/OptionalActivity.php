@@ -23,8 +23,11 @@ interface OptionalActivity extends Named
     /** Kanonická věta dohody, která činnost zapíná, nebo vypíná. */
     public function sentence(bool $enabled): string;
 
-    /** Na kartě povolení v oblasti činnosti: povolení ji nezapne, protože je domluvené, že ji Bára sama nedělá. */
-    public function staysOff(): string;
+    /**
+     * Na kartě povolení v oblasti činnosti: povolení ji nezapne. Na domluvu se odvolá, jen když ji řemeslník opravdu
+     * vypnul (`$agreed`); bez dohody by si ji Bára vymyslela.
+     */
+    public function staysOff(bool $agreed): string;
 
     /** Karta zrušení dohody, která činnost vypíná: samo zrušení ji nezapne. */
     public function endedOff(TradesmanAddress $address): string;

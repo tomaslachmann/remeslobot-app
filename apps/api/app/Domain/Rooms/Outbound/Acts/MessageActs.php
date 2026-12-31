@@ -58,10 +58,12 @@ final readonly class MessageActs
      */
     public function initiated(string $roomId, array $also, ?string $template, ?string $topic, ?EntityRef $about, bool $ownText, ?Consent $consent = null, bool $confirmed = false): Act
     {
-        $spoken = $template === null ? ($ownText ? $topic : null) : CustomerStop::topicOf($template);
-        // Šablona, kterou myšlení neposílá, vlastní oblast nemá: zprávu pak pouští akce, jejíž oblast je téma šablony
-        // (balík pro účetní), a zpráva musí být týž úkon, jaký brána schválila.
-        $area = $template === null ? ($ownText ? $this->areas->ownTexts() : null) : $this->areaOf($template) ?? $spoken;
+        $module = $template === null ? null : $this->templates->find($template);
+        ['area' => $area, 'topic' => $spoken] = match (true) {
+            $module !== null => $this->areas->ofTemplate($module),
+            $template === null && $ownText => ['area' => $this->areas->ownTexts(), 'topic' => $topic],
+            default => ['area' => null, 'topic' => null],
+        };
 
         return new Act(
             Effect::Outward,
@@ -221,14 +223,6 @@ final readonly class MessageActs
             $stored['requires_signed_agreement'],
             $stored['consent'] === null ? null : Consent::from($stored['consent']),
         );
-    }
-
-    /** Jméno oblasti samostatnosti šablony, nebo `null`: šablona bez oblasti i šablona, kterou registr nezná. */
-    private function areaOf(string $template): ?string
-    {
-        $area = $this->templates->find($template)?->area();
-
-        return $area === null ? null : $this->areas->ofClass($area)?->name();
     }
 
     /**

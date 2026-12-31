@@ -5,8 +5,6 @@ namespace App\Domain\Rules\Kinds\CustomerReplies;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\AgreementRelation;
-use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
@@ -28,7 +26,7 @@ use App\Domain\Rules\Scopes\ScopeType;
  * Nová firma dostane `false` jako výchozí dohodu, kterou vidí a změní. Bez dohody (firma z doby před ní, ukončená dohoda)
  * odpovědi odcházejí rovnou jako dosud.
  */
-final readonly class CustomerRepliesKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence, ProvidesDefaults
+final readonly class CustomerRepliesKind implements DefaultsInCode, ParamsFromSentence, ProvidesDefaults
 {
     public const string NAME = 'customer_replies';
 
@@ -110,14 +108,6 @@ final readonly class CustomerRepliesKind implements ChangesNothing, DefaultsInCo
     public function unproposable(array $params, ScopeType $scope): ?string
     {
         return null;
-    }
-
-    /** „Odpovídej rovnou“ nic nezmění, když nikde na stejně konkrétním ani obecnějším rozsahu „napřed ukaž“ neplatí ani nečeká. */
-    public function unchanged(array $params, int $specificity, array $agreements): ?string
-    {
-        return self::showsFirst($params) || AreaAgreements::anyChanged($agreements, null, $specificity, self::showsFirst(...))
-            ? null
-            : 'zákazníkům tam odpovídáš rovnou už teď';
     }
 
     /**

@@ -228,20 +228,6 @@ it('o provedení nemluví: bez dohody o samostatnosti se Bára zeptá dál a doh
         ->and($decision->reason(Execution::Allow))->toBeNull();
 });
 
-it('„dávej vědět“ nic nezmění, dokud nic neztišuje; s tišší dohodou ano', function () {
-    $kind = app(NotifyKind::class);
-    $quiet = [['params' => ['mode' => 'log', 'topic' => 'money'], 'specificity' => 0]];
-
-    expect($kind->unchanged(['mode' => 'alert', 'topic' => 'appointments'], 0, []))->toBe('vědět o tom dáváš už teď')
-        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'appointments'], 0, $quiet))->toBe('vědět o tom dáváš už teď')
-        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'quote_follow_ups'], 0, $quiet))->toBeNull()
-        ->and($kind->unchanged(['mode' => 'alert'], 0, $quiet))->toBeNull()
-        // „Neruš“ (z doby před etapou 4 nebo zapsané mimo návrh Báry) taky ztišuje: „dávej vědět“ ji změní.
-        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'money'], 0, [['params' => ['mode' => 'quiet', 'topic' => 'money'], 'specificity' => 0]]))->toBeNull()
-        ->and($kind->unchanged(['mode' => 'alert', 'topic' => 'money'], 0, [['params' => ['mode' => 'alert', 'topic' => 'money'], 'specificity' => 0]]))->toBe('vědět o tom dáváš už teď')
-        ->and($kind->unchanged(['mode' => 'log', 'topic' => 'appointments'], 0, []))->toBeNull();
-});
-
 it('hodnota, kterou kód nezná, je „dávej vědět“: ticho nevznikne omylem', function (array $params) {
     expect(NotifyKind::modeOf($params))->toBe(Inform::Alert);
 })->with(['neznámá' => [['mode' => 'silent']], 'chybí' => [[]], 'není text' => [['mode' => 1]]]);

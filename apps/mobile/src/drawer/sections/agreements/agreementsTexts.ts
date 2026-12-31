@@ -40,7 +40,8 @@ export const agreementsTexts = {
       default: 'výchozí',
     } as Readonly<Record<string, string>>,
     enforced: 'platí natvrdo',
-    free: 'řídím se tím',
+    /** Dohoda, kterou kód nevynucuje; stejná věta jako na kartě dohody. Schválil zakladatel 31. 12. 2026. */
+    free: 'Budu se tím řídit, ale zatím to nedokážu zaručit.',
   },
   learned: {
     title: (assistant: Assistant) => `Co se ${learned(assistant)}`,

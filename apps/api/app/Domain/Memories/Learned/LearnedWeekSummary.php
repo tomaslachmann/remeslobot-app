@@ -30,10 +30,9 @@ final readonly class LearnedWeekSummary implements OptionalActivity
         return $enabled ? 'Každý pátek mi posílej týdenní shrnutí.' : 'Týdenní shrnutí mi neposílej.';
     }
 
-    /** Bez „jak jsme se domluvili“: odtud nejde poznat, jestli shrnutí vypíná dohoda, nebo jen žádná není. */
-    public function staysOff(): string
+    public function staysOff(bool $agreed): string
     {
-        return 'Týdenní shrnutí ale dál posílat nebudu.';
+        return $agreed ? 'Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.' : 'Týdenní shrnutí ale dál posílat nebudu.';
     }
 
     public function endedOff(TradesmanAddress $address): string

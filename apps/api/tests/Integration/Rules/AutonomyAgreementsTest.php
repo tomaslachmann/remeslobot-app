@@ -331,16 +331,6 @@ it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu t�
     'jen ve všem „zeptej se“' => [['' => 'ask'], 'ask', 'appointments'],
 ]);
 
-it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {
-    $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'act', 'topic' => $alone], 'specificity' => 10]]);
-
-    expect($reason === null)->toBe($changes);
-})->with([
-    'peníze, sama v nabídkách' => ['money', 'quote_follow_ups', true],
-    'nabídky, sama v penězích' => ['quote_follow_ups', 'money', true],
-    'termíny, sama v nabídkách' => ['appointments', 'quote_follow_ups', false],
-]);
-
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.
 // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
 it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby a změna ceny dál na kartu', function (?string $area, string $type) {

@@ -76,6 +76,8 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
         fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [...$again, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]]),
         Reply::withText('Navrhla jsem ti to, potvrď to a budu je chystat.'),
     ], 1, ['propose_rule', 'propose_rule']],
+    'na termíny se ptá už teď (#2538)' => ['tradesman-rule-already-default', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Termíny mi vždycky dej nejdřív schválit.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments'], 'about_price_or_discount' => false]), Reply::withText('Na termíny se tě ptám už teď, nic se nemění.')], 1, ['propose_rule']],
+    've všem jednej sama při vypnutém shrnutí (#2538)' => ['tradesman-act-on-all-weekly-summary-off', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Jednej ve všem sama.', 'scope' => 'company', 'params' => ['level' => 'act'], 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to na kartě, potvrď to. Týdenní shrnutí dál posílat nebudu.')], 1, ['propose_rule']],
     'dohoda bez rozsahu (#261)' => ['tradesman-rule-without-scope', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
     'paměť o penězích' => ['tradesman-remember-debt', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);

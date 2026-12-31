@@ -3,6 +3,7 @@ import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { faceOf, ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { collisionResolution } from '@/conversation/proposals/stories/proposalSamples';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -37,7 +38,7 @@ const weekend = question({ kind: 'weekend_reminders' }, ['allow', 'keep']);
 const SENTENCE = {
   unconfirmed: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
   note: 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?',
-  weekend: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
+  weekend: 'O víkendu zákazníkům sama nepíšu. Platí to i pro připomínky termínů?',
 };
 
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
@@ -108,6 +109,10 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   expect(textsOf(card)).toEqual([SENTENCE.weekend, 'Připomínky dovolím.', 'Platí i pro ně.']);
   await tap(buttonNamed(card, 'Platí i pro ně.'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
+});
+
+it('víkendová otázka mluví v rodě parťáka', () => {
+  expect(faceOf(weekend, null, { ...defaultAssistant, gender: 'male' })?.sentence).toBe('O víkendu zákazníkům sám nepíšu. Platí to i pro připomínky termínů?');
 });
 
 it('zpráva z čísla v kontaktech: věta s číslem, co se s ní stane, a dvě rovnocenné odpovědi bez vlastních slov', async () => {

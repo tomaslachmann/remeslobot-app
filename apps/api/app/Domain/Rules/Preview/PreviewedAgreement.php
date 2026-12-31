@@ -80,7 +80,7 @@ final readonly class PreviewedAgreement
             $same === null && $replaced === null && $ended === [] && $draft->kind instanceof ChangesNothing
                 ? $draft->kind->unchanged($draft->params, $scope->specificity(), $rules->withSpecificity($draft->kind->name()))
                 : null,
-            $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params) : null,
+            $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params, $scope) : $draft->caveat(),
         );
     }
 }

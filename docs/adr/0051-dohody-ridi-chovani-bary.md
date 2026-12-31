@@ -137,10 +137,12 @@ Jedna věta řemeslníka smí jednou kartou a jedním potvrzením uložit víc d
 
 ### Kdy Bára vyruší i přes „neruš“
 
+Zakladatel 31. 12. 2026 doslova: „Pokud Bára převzala odpovědnost za samostatné dokončení úkolu a nedokáže ho dokončit, upozorní řemeslníka i přes dohodu o tichém režimu. Upozornění přijde až po vyčerpání automatických pokusů o nápravu.“ Nahrazuje to dřívější „Ano, potichu“ u měsíčního balíku; balík se podle toho změní v #2538.
+
 Odděluje se „má vědět“ od „má zabzučet“. Přes `quiet` a `log` zabzučí jen:
 
 - bezpečnost účtu;
-- nepovedený schválený úkon, až když Bára vyčerpala pokusy, které bezpečně zopakuje sama, nebo když hrozí lhůta (dočasný výpadek e-mailu nikoho nebudí; neúspěch činnosti, která vznikla sama a kterou řemeslník ztišil, je jen vidět v aplikaci a v deníku; neúspěch činnosti, o kterou si řekl, se oznámí vždy);
+- nepovedený schválený úkon nebo úkol, který Bára převzala, až když Bára vyčerpala pokusy, které bezpečně zopakuje sama, nebo když hrozí lhůta (dočasný výpadek e-mailu nikoho nebudí; platí i pro činnost, která vznikla sama a kterou řemeslník ztišil);
 - zákazník čeká a lhůta vyprší dřív, než by se řemeslník jinak dozvěděl;
 - poslední den lhůty ze smlouvy s námi.
 
@@ -172,7 +174,7 @@ Noční zeď je produktové rozhodnutí o slušnosti vůči zákazníkovi, ne do
 
 ### Věta, kterou Bára nezatřídí
 
-Uloží se jako volná dohoda a karta i Šuplík to řeknou: „hlídám jen já při přemýšlení“. V pilotu tak skončí i „o víkendech mi nepiš“, protože okno pro push s rozsahem člen přijde až po pilotu.
+Uloží se jako volná dohoda a karta i Šuplík to řeknou: „Budu se tím řídit, ale zatím to nedokážu zaručit.“. V pilotu tak skončí i „o víkendech mi nepiš“, protože okno pro push s rozsahem člen přijde až po pilotu.
 
 ### Co do `Authorization` nepatří
 

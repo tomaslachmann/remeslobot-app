@@ -22,6 +22,9 @@ use Illuminate\Support\Str;
  */
 final readonly class RuleDraft
 {
+    /** Karta u dohody, kterou kód nevynucuje; stejně ji říká Šuplík v aplikaci. Schválil zakladatel 31. 12. 2026. */
+    private const string NOT_GUARANTEED = 'Budu se tím řídit, ale zatím to nedokážu zaručit.';
+
     /**
      * @param  array<string, mixed>  $params
      * @param  list<string>  $settles
@@ -88,6 +91,12 @@ final readonly class RuleDraft
     public static function needsSignature(RuleKind $kind, array $params): bool
     {
         return $kind instanceof RequiresSignedConsent && $kind->requiresSignature($params);
+    }
+
+    /** Co má karta dohody přiznat: tuhle nevynucuje kód, Bára se jí řídí, jen když přemýšlí ({@see RuleKind::enforced()}). */
+    public function caveat(): ?string
+    {
+        return $this->kind->enforced() ? null : self::NOT_GUARANTEED;
     }
 
     /** @throws Rejection `signature_required` dohoda, která podpis chce, ho nemá */

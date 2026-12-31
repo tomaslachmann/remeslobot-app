@@ -75,7 +75,7 @@ it('každá položka čtečce řekne, co je, a hned za ní je „Změnit“', as
     'Termíny, Jednej sama',
     'Zprávy vlastními slovy, Jednej sama',
     'Peníze, Zeptej se mě',
-    '„Nabídky urguj po pěti dnech.“, z tvé věty · celá firma · 3. 9. · řídím se tím',
+    '„Nabídky urguj po pěti dnech.“, z tvé věty · celá firma · 3. 9. · Budu se tím řídit, ale zatím to nedokážu zaručit.',
     '„Tchánovi nikdy nepřipomínej.“, z tvé věty · Josef Novák · 12. 10. · platí natvrdo',
     '„Zákazníkům piš jen ve všední dny 8–18.“, výchozí · celá firma · 1. 11. · platí natvrdo',
     '„Kolínko“ = přechodová lišta 120 Kč, z hovoru 4. 10.',
@@ -148,7 +148,7 @@ it('pravidlo z jiného roku nese rok; neznámý původ pravidla slovo nemá, ale
     }),
   );
 
-  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['„Piš stručně.“, z tvé věty · celá firma · 3. 9. 2025 · řídím se tím', '„Vykej.“, celá firma · 3. 9. · řídím se tím']));
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['„Piš stručně.“, z tvé věty · celá firma · 3. 9. 2025 · Budu se tím řídit, ale zatím to nedokážu zaručit.', '„Vykej.“, celá firma · 3. 9. · Budu se tím řídit, ale zatím to nedokážu zaručit.']));
 });
 
 it('když server poslal samostatnost, kterou aplikace nezná, oddíl se neukáže a netvrdí „Na všechno se ptám“', async () => {

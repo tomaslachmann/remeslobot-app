@@ -128,7 +128,7 @@ it('„Nabídky urguj po pěti dnech“: karta s větou a rozsahem, bez souhlasu
     expect(ruleResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['subject'])->toBe("conversation:{$this->scene->workerId}")
         ->and($card['status'])->toBe('pending')
-        ->and($card['payload']['text'])->toBe('Mám se tím řídit? „'.OFFERS.'“ Platí pro: celá firma.')
+        ->and($card['payload']['text'])->toBe('Mám se tím řídit? „'.OFFERS.'“ Platí pro: celá firma. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         // jsonb klíče přerovná, záleží jen na obsahu.
         ->and($card['payload']['command'])->toEqual(['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'company', 'sentence' => OFFERS]])
         ->and(storedRules($this->scene))->toBe([]);
@@ -208,7 +208,7 @@ it('dohoda pro jednoho člověka: karta se jménem z databáze, po „ano“ pla
     $card = ruleCards($this->scene)[0];
     ruleAnswer($this->scene, 'approve');
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Novákovi volej jen odpoledne.“ Platí pro: Jan Novák, +420 777 888 999.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Novákovi volej jen odpoledne.“ Platí pro: Jan Novák, +420 777 888 999. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         ->and($card['payload']['command']['input']['scope_id'])->toBe($novak)
         ->and(storedRules($this->scene)[0])->toMatchArray(['scope_type' => 'person', 'scope_id' => $novak])
         ->and(Rules::allInEffect($this->scene->company, 'free', Rules::customer($novak)))->toBe([['person', 'Novákovi volej jen odpoledne.', 'agreement']]);
@@ -266,7 +266,7 @@ it('s adresou z výsledku search_records pak karta pro Dvořáka vznikne', funct
     Turns::drainEvents();
 
     expect(ReplyTurns::results($model)[0][0])->toContain("people/{$dvorak}")
-        ->and(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Panu Dvořákovi vykám.“ Platí pro: Pavel Dvořák, +420 603 444 555.');
+        ->and(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Panu Dvořákovi vykám.“ Platí pro: Pavel Dvořák, +420 603 444 555. Budu se tím řídit, ale zatím to nedokážu zaručit.');
 });
 
 /** Zakázka jiné firmy. */
@@ -284,7 +284,7 @@ it('dohoda pro všechny zákazníky (role): karta „všichni zákazníci“, po
     $card = ruleCards($this->scene)[0];
     ruleAnswer($this->scene, 'approve');
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákazníkům volej jen odpoledne.“ Platí pro: všichni zákazníci.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákazníkům volej jen odpoledne.“ Platí pro: všichni zákazníci. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         ->and(Rules::allInEffect($this->scene->company, 'free', Rules::customer($novak)))->toBe([['role', 'Zákazníkům volej jen odpoledne.', 'agreement']]);
 });
 
@@ -356,7 +356,7 @@ it('„Faktury připomínej 3 dny po splatnosti“: remember pošle k propose_ru
     ruleCall($this->scene, 'Ano, navrhni.', ['kind' => 'free', 'sentence' => 'Faktury připomínej 3 dny po splatnosti.', 'scope' => 'company']);
 
     expect(ruleResult($model))->toBe([RememberTool::AGREEMENT, false])
-        ->and(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej 3 dny po splatnosti.“ Platí pro: celá firma.')
+        ->and(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej 3 dny po splatnosti.“ Platí pro: celá firma. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('memories')->count()))->toBe(0);
 });
 
@@ -428,7 +428,7 @@ it('nahrazení: karta řekne, kterou dohodu nahrazuje; po „ano“ platí jen n
     $card = ruleCards($this->scene)[0];
     ruleAnswer($this->scene, 'approve');
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Nabídky urguj po třech dnech.“ Nahradí dohodu „'.OFFERS.'“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Nabídky urguj po třech dnech.“ Nahradí dohodu „'.OFFERS.'“ Platí pro: celá firma. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
         ->and(Rules::allInEffect($this->scene->company, 'free'))->toBe([['company', 'Nabídky urguj po třech dnech.', 'agreement']])
         // `created_at` je na sekundy, obě verze tedy mohou mít stejný čas: novou verzi hledám podle věty, ne podle pořadí.
@@ -442,7 +442,7 @@ it('supersedes none: nová dohoda vedle staré, karta bez nahrazení a po „ano
     $card = ruleCards($this->scene)[0];
     ruleAnswer($this->scene, 'approve');
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej tři dny po splatnosti.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej tři dny po splatnosti.“ Platí pro: celá firma. Budu se tím řídit, ale zatím to nedokážu zaručit.')
         ->and($card['payload']['command']['input'])->not->toHaveKey('supersedes')
         ->and(Rules::allInEffect($this->scene->company, 'free'))->toHaveCount(2);
 });

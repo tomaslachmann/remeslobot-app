@@ -19,6 +19,7 @@ use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
+use App\Domain\Rules\Scopes\CompanyWide;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -187,13 +188,14 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /**
-     * „Podklady pro účetní posílej sama“ u činnosti, kterou řemeslník vypnul. Dohody čte z kontejneru až tady: registr druhů,
+     * „Podklady pro účetní posílej sama“ i „ve všem jednej sama“ u činnosti, kterou řemeslník vypnul (zakladatel
+     * 31. 12. 2026). „Ve všem“ jen pro celou firmu: „Novákovi piš sama“ o činnostech firmy nemluví. Dohody čte z kontejneru až tady: registr druhů,
      * do kterého tenhle druh patří, k jejich čtení teprve vede.
      */
-    public function cardNote(array $params): ?string
+    public function cardNote(array $params, ScopeType $scope): ?string
     {
         $area = AreaAgreements::topicOf($params);
-        $off = $area === null || ! self::grants(self::levelOf($params)) ? [] : app(Activities::class)->off($area);
+        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : app(Activities::class)->off($area);
 
         return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff(), $off));
     }

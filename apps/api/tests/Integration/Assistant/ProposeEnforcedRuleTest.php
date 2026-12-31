@@ -276,7 +276,7 @@ it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne
     $outcome = ($this->defer)(['kind' => $kind, 'sentence' => $sentence, 'scope' => 'person', 'scope_id' => $novak, ...($params === [] ? [] : ['params' => $params])]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
-        ->and($outcome->summary)->toEndWith('Platí pro: Jan Novák, +420 777 888 999.');
+        ->and($outcome->summary)->toContain('Platí pro: Jan Novák, +420 777 888 999.');
 })->with([
     'stejné parametry' => ['never_initiate', ['forbids' => true, 'topic' => 'money'], 'O penězích nepiš.'],
     'druh bez parametrů, stejná věta' => ['free', [], 'Nabídky urguj po pěti dnech.'],

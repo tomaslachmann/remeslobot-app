@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * vlastníkem schématu, který RLS obchází (README), v transakci migrace.
  *
  * Po vydání se nemění: patří k migracím, které ho použily, proto má druh, rozsah i větu doslova a na kódu dohod nezávisí.
- * Nové schéma dohod = nový pomocník.
+ * Nové schéma dohod = nový pomocník. Ve sdílené složce leží právě proto: je to zmrazené SQL pro migrace, ne živé jádro dohod.
  */
 final readonly class DefaultActivityAgreement
 {

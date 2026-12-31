@@ -20,6 +20,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
+use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Consent;
@@ -112,6 +113,14 @@ final class Rules
         $current = CompanyContext::run($company->id, fn () => array_find(app(RulesInEffect::class)->layered('activity', app(RuleTargets::class)->company()), fn (RuleInEffect $rule): bool => ($rule->params['topic'] ?? null) === $activity));
 
         return self::id(self::agree($company, 'activity', 'company', null, self::COMPOSED, ['activity' => $activity, 'enabled' => $enabled], $current?->versionId));
+    }
+
+    /** Všechny volitelné činnosti z registru zapnuté, jen `$off` vypnuté: test tak nezávisí na tom, kolik jich aplikace má. */
+    public static function activities(Company $company, string ...$off): void
+    {
+        foreach (app(OptionalActivities::class)->all() as $activity) {
+            self::activity($company, ! in_array($activity->name(), $off, true), $activity->name());
+        }
     }
 
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */

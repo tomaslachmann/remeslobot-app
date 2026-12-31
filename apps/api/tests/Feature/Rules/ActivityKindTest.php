@@ -29,6 +29,7 @@ use Tests\Support\Rules\TestActivity;
  * | Situace | Výsledek |
  * |---|---|
  * | nová firma | každá činnost zapnutá výchozí dohodou |
+ * | věta dohody | doslova schválené znění, zapnuto i vypnuto |
  * | bez dohody, nebo dohoda ukončená | vypnutá a karta ukončení to řekne |
  * | „nechystej“ a potom „chystej“ | nová dohoda nahradí starou o téže činnosti |
  * | dvě činnosti (scénář 49) | dohody platí vedle sebe, každá svou |
@@ -61,6 +62,15 @@ it('nová firma dostane každou činnost zapnutou výchozí dohodou', function (
         app(OptionalActivities::class)->all(),
     ))->and([activityEnabled($company), activityEnabled($company, 'learned_week')])->toBe([true, true]);
 });
+
+it('dohoda o činnosti zní přesně tak, jak ji schválil řemeslník', function (string $activity, string $on, string $off) {
+    $module = app(OptionalActivities::class)->get($activity);
+
+    expect([$module->sentence(true), $module->sentence(false)])->toBe([$on, $off]);
+})->with([
+    'balík pro účetní' => ['accountant_pack', PACK_ON, PACK_OFF],
+    'týdenní shrnutí' => ['learned_week', 'Každý pátek mi posílej týdenní shrnutí.', WEEK_OFF],
+]);
 
 it('bez dohody je vypnutá, nová dohoda nahradí starou a jiná firma ji nevidí', function () {
     [$a, $b] = Companies::two();
@@ -149,8 +159,7 @@ it('model ví jen o tom, co Bára sama nedělá', function () {
     $company = Companies::create('Hájek podlahy');
     $seen = fn (): array => CompanyContext::run($company->id, fn () => app(Activities::class)->forModel());
 
-    Rules::activity($company, true);
-    Rules::activity($company, true, 'learned_week');
+    Rules::activities($company);
     $on = $seen();
     Rules::activity($company, false);
     $packOff = $seen();
@@ -165,7 +174,7 @@ it('co má firma vypnuté, stojí jeden dotaz na dohody, ať je činností kolik
     app()->forgetInstance(OptionalActivities::class);
     app()->forgetInstance(RuleKinds::class);
     $company = Companies::create('Hájek podlahy');
-    Rules::activity($company, true);
+    Rules::activities($company, 'learned_week', TestActivity::NAME);
 
     [$off, $queries] = CompanyContext::run($company->id, function (): array {
         DB::flushQueryLog();

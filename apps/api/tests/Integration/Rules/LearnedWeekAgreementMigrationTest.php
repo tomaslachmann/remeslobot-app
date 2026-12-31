@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Rules\Activities\OptionalActivities;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
@@ -50,6 +51,7 @@ it('39, 40: stávající firma dostane shrnutí zapnuté, vypnutou ani ukončeno
     OwnerMigration::up(LEARNED_WEEK_MIGRATION);
 
     expect(learnedWeekVersions($new->id))->toBe([['Každý pátek mi posílej týdenní shrnutí.', 'default', true, $owner]])
+        ->and(learnedWeekVersions($new->id)[0][0])->toBe(app(OptionalActivities::class)->get('learned_week')->sentence(true))
         ->and($state())->toBe($before)
         ->and(learnedWeekVersions($nobody->id))->toBe([]);
 });

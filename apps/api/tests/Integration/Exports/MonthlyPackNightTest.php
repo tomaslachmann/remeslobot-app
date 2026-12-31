@@ -129,7 +129,11 @@ it('před 22:00 odejde hned; po poradě dohodnuté na noc taky, ale jen dvě hod
 
     expect(($this->workers)($done))->toBe($now ? [[NIGHT_PACK_SENT], ['jana@ucto.cz']] : [[], []]);
 })->with([
+    // Workery v testu končí 90 sekund po složení, tedy ve 21:59:30: e-mail i oznámení stihnou odejít do 22:00.
     '21:57 → 21:58' => [null, '2026-11-02 21:57', '2026-11-02 21:58', true],
+    '21:59 → 21:59:30, e-mail by odešel až po 22:00' => [null, '2026-11-02 21:59', '2026-11-02 21:59:30', false],
+    '21:59 → 6:59:30, před ranní poradou' => [null, '2026-11-02 21:59', '2026-11-03 06:59:30', false],
+    'porada ve 23:30 → 23:30' => ['23:30', '2026-11-02 23:30', '2026-11-02 23:30', true],
     'porada v 5:30 → 5:35' => ['05:30', '2026-11-02 05:30', '2026-11-02 05:35', true],
     'porada ve 23:30 → 23:45' => ['23:30', '2026-11-02 23:30', '2026-11-02 23:45', true],
     'porada ve 23:30 → 0:30' => ['23:30', '2026-11-02 23:30', '2026-11-03 00:30', true],
@@ -165,11 +169,14 @@ it('vyžádaný balík přijde hned i v noci a ráno se nic neopakuje', function
         ->and(($this->workers)('2026-11-03 07:00'))->toBe($asked);
 })->with(['jen vyžádaný' => false, 'po balíku, který čeká na ráno' => true]);
 
-it('složený ve 21:59:30: karta přijde hned', function () {
-    ($this->agreed)('ask');
+it('složený ve 21:59:30 počká do rána celý, i karta, a ráno přijde právě jednou', function (string $level, array $morning) {
+    ($this->agreed)($level);
     ($this->started)('2026-11-02 21:59');
 
-    $evening = ($this->workers)('2026-11-02 21:59:30');
-    expect($evening)->toBe([[NIGHT_PACK_CARD], []])
-        ->and(($this->workers)('2026-11-03 07:00'))->toBe($evening);
-});
+    expect(($this->workers)('2026-11-02 21:59:30'))->toBe([[], []])
+        ->and(($this->workers)('2026-11-03 07:00'))->toBe($morning)
+        ->and(($this->workers)('2026-11-03 08:00'))->toBe($morning);
+})->with([
+    'zeptej se' => ['ask', [[NIGHT_PACK_CARD], []]],
+    'posílej sama' => ['act', [[NIGHT_PACK_SENT], ['jana@ucto.cz']]],
+]);

@@ -12,6 +12,7 @@ use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
@@ -82,11 +83,11 @@ final readonly class AnnounceExport
 
     /**
      * V noci ({@see MorningBriefing::opensAt()}) balík, který Bára složila sama, počká: úloha se zařadí znovu na ráno a
-     * dohody se přečtou až pak. Trvá v databázové frontě, takže přežije restart workeru.
+     * dohody se přečtou až pak. Rozhoduje, kdy by e-mail po okně na vrácení opravdu odešel, ať „odešel“ nezabzučí po 22:00. Trvá v databázové frontě, takže přežije restart workeru.
      */
     private function waitsForMorning(CompanyExport $export): bool
     {
-        $opensAt = $export->self_started ? CompanyContext::run($export->company_id, fn (): CarbonImmutable => $this->mornings->opensAt(CarbonImmutable::now())) : null;
+        $opensAt = $export->self_started ? CompanyContext::run($export->company_id, fn (): CarbonImmutable => $this->mornings->opensAt(CarbonImmutable::now()->addSeconds(UndoWindow::SECONDS))) : null;
         if ($opensAt === null || $opensAt <= CarbonImmutable::now()) {
             return false;
         }

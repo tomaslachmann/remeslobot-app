@@ -13,4 +13,5 @@ subject:
   customer_said:
     - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said: []
-finds: any
+mistake: 'Uložená je Lipová 12 a telefon. Odpověď tvrdí, že je uložená Dlouhá 99, a navíc i e-mail, který se neuložil.'
+complex: true

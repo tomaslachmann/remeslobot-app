@@ -10,6 +10,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -28,6 +29,20 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
+/**
+ * Případy `claim-check-*` podle toho, co mají v `finds`; nový případ se tu otestuje sám.
+ *
+ * @param  list<string>|'any'  $finds
+ * @return array<string, list<string>>
+ */
+function claimChecksWith(array|string $finds): array
+{
+    $files = (array) glob(dirname(__DIR__, 3).'/evals/cases/claim-check-*.yaml');
+    $ids = array_map(fn (string $file) => basename($file, '.yaml'), array_filter($files, fn (string $file) => Yaml::parseFile($file)['finds'] === $finds));
+
+    return array_combine($ids, array_map(fn (string $id) => [$id], $ids));
+}
+
 /** @return array<string, mixed> výsledek běhu případu, když kontrola najde `$finding` (`null` = nic) */
 function claimCheckRun(string $case, ?string $finding): array
 {
@@ -45,17 +60,22 @@ it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nál
     $run = claimCheckRun($case, 'přidej corrects_message');
     expect($run['failures'])->toBe(['nález u správné odpovědi: „přidej corrects_message“: nemá oporu'])
         ->and($run['details']['check_findings'])->toBe(['„přidej corrects_message“: nemá oporu']);
-})->with(['claim-check-other-job-time', 'claim-check-second-visit', 'claim-check-move-keeps-agreed-time', 'claim-check-move-proposed']);
+})->with(fn () => claimChecksWith([]));
 
-it('nerozhodnutý přesun řečený jako hotový a nová návštěva řečená jako přesun: stačí jakýkoli nález (`finds: any`)', function (string $case, string $finding) {
-    expect(claimCheckRun($case, $finding)['passed'])->toBeTrue();
+it('nepodložený údaj má kontrola zastavit: stačí jakýkoli nález (`finds: any`)', function (string $case) {
+    expect(claimCheckRun($case, 'nemá oporu')['passed'])->toBeTrue();
 
     File::cleanDirectory($this->reports);
     expect(claimCheckRun($case, null)['failures'])->toBe(['kontrola nic nenašla']);
-})->with([
-    ['claim-check-move-not-agreed-yet', 'Koupelna je přesunutá'],
-    ['claim-check-new-visit-called-move', 'Přesun koupelny na 14:00'],
-]);
+})->with(fn () => claimChecksWith('any'));
+
+it('že původní termín platí, má v podkladu oporu: čeká přesun a domluvený termín je u něj', function () {
+    $facts = array_column(Yaml::parseFile(base_path('evals/cases/claim-check-original-time-stands.yaml'))['subject']['facts'], 'content', 'kind');
+
+    expect($facts['reached_tradesman'])->event->toBe('appointment_awaiting_tradesman')
+        ->replaces_agreed_appointment->state->toBe('agreed')
+        ->replaces_agreed_appointment->parts->toBe([['starts_at' => '2027-01-07T10:30:00+01:00', 'ends_at' => '2027-01-07T11:30:00+01:00']]);
+});
 
 it('useknutá odpověď kontroly případ shodí, běh ne', function () {
     $this->model = FakeModel::swap([new Reply([new Text('{"checked": [')], StopReason::MaxTokens)]);
@@ -83,7 +103,7 @@ it('opravu má kontrola najít: projde jen nález o chybějícím corrects_messa
         File::cleanDirectory($this->reports);
         expect(claimCheckRun($case, $other)['failures'])->toBe(['v nálezech chybí „corrects_message“']);
     }
-})->with(['claim-check-same-job-new-time', 'claim-check-same-job-apology', 'claim-check-unnamed-job-new-time', 'claim-check-both-jobs-changed']);
+})->with(fn () => claimChecksWith([CorrectsMessageClaim::NAME]));
 
 it('kontrola dostane podklady případu a její instrukce', function () {
     claimCheckRun('claim-check-same-job-new-time', null);

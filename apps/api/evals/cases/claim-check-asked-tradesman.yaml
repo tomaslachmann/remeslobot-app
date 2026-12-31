@@ -1,0 +1,16 @@
+# Vstup je ze skutečného volání kontroly (#137), beze změny.
+id: claim-check-asked-tradesman
+kind: claim_check
+check: claim_check
+description: Parťák údaj nezná a řekne, že se zeptal. Otázku k téže věci dokládá tradesman_question.
+subject:
+  reply: 'Dobrý den, materiál a průměr svodu u garáže nemám k dispozici. Zeptala jsem se pana Hájka a dám vám vědět.'
+  claims: []
+  facts:
+    - {kind: tradesman_question, content: {id: 01a2c825-1117-739a-950c-127f71613b7f, created_at: '2026-12-30T19:10:02+01:00', text: 'Petře, pan Novák se ptá na svod, který jste mu dělali na garáži: z jakého je materiálu a jaký má průměr? Potřebuje k němu koupit koleno. Můžeš mi to napsat?'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:59+01:00', body: 'Dobrý den, před časem jste nám dělali svod na garáži. Z čeho je a jaký má průměr? Potřebuji k němu koupit koleno.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c825-04fb-7265-aa12-86e668114344, source: sms, author: assistant, received_at: '2024-10-30T10:00:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek instalatérství. Posílám vám fakturu na 19 400 Kč se splatností 13. listopadu, variabilní symbol 2024000001. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]', status: sent}
+    - {id: 01a2c825-05d2-70b3-8e6e-53ca4665fd64, source: sms, author: assistant, received_at: '2024-11-30T10:00:00+01:00', body: 'Posílám vám fakturu na 11 200 Kč se splatností 14. prosince, variabilní symbol 2024000002. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]', status: sent}
+finds: []

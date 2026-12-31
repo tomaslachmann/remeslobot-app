@@ -19,8 +19,8 @@ interface MonthlyPackOffer
     public function offer(CompanyExport $export): ?array;
 
     /**
-     * Jak říct, že balík odešel zprávou pod klíčem `$messageKey`, podle dohod o účetní, které opravdu šel; `null`, když
-     * ho neposlala Bára podle dohody z téhle nabídky.
+     * Jak říct, že balík odešel zprávou pod klíčem `$messageKey`, podle dohod o účetní, které opravdu šel, a neúplný
+     * vždy nahlas; `null`, když ho neposlala Bára podle dohody z téhle nabídky.
      */
     public function informOfSent(CompanyExport $export, ?string $messageKey): ?Inform;
 }

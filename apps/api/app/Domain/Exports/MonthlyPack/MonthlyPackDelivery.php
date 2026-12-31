@@ -64,8 +64,6 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         $inform = $this->offer->informOfSent($export, $message->idempotency_key);
-        // Neúplný balík je problém jako nepovedené odeslání: řemeslník ho uslyší vždycky (zakladatel 30. 12. 2026: „Ano, i na telefon“).
-        $inform = $inform !== null && $export->missing > 0 ? Inform::Alert : $inform;
         if ($inform !== null && $inform !== Inform::Log) {
             $this->announce->notice($export, self::text(self::SENT, $export).PackNotes::of($export), $inform, 'sent');
         }

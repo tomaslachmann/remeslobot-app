@@ -125,6 +125,20 @@ it('balík, který se v noci nepodařilo složit, ohlásí až ráno, právě je
     File::delete(config('files.root'));
 });
 
+it('balík nejde složit ve dne: po prvním a druhém pokusu ticho, po třetím to řemeslník uslyší právě jednou i s „nedávej vědět“', function (string $mode) {
+    ($this->agreed)('act', $mode);
+    ($this->started)('2026-11-02 08:00');
+    ($this->failing)();
+
+    foreach (['08:01', '08:05'] as $attempt) {
+        expect(($this->workers)("2026-11-02 {$attempt}"))->toBe([[], []])->and(($this->notices)())->toBe(0);
+    }
+    foreach (['08:10', '08:20'] as $after) {
+        expect(($this->workers)("2026-11-02 {$after}"))->toBe([[NIGHT_PACK_FAILED], []])->and(($this->notices)())->toBe(1);
+    }
+    File::delete(config('files.root'));
+})->with(['quiet', 'log']);
+
 it('balík se v noci nepodařilo složit a řemeslník si řekl o nový: ráno je ticho', function () {
     ($this->agreed)('ask');
     ($this->started)('2026-11-02 21:59');

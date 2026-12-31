@@ -29,16 +29,18 @@ test('soudce dostane kontext položky celý', () => {
   assert.deepEqual(claimCheck.vars({ context } as unknown as ExportItem), { judge_input: JSON.stringify(context) });
 });
 
-test('kalibrační sada: obě tvrzení mají značku, chyba i nálezy u každé položky a přiznaný původ značek', () => {
-  const items = readLabelledSet(new URL('../labels/labelled-claim-check-v1.json', import.meta.url).pathname);
+for (const [set, byFounder] of [['v1', 3], ['v2', 6]] as const) {
+  test(`kalibrační sada ${set}: obě tvrzení mají značku, chyba i nálezy u každé položky a přiznaný původ značek`, () => {
+    const items = readLabelledSet(new URL(`../labels/labelled-claim-check-${set}.json`, import.meta.url).pathname);
 
-  for (const item of items) {
-    const { mistake, findings } = item.context as { mistake: string; findings: string[] };
-    assert.equal(item.kind, claimCheck.name, item.id);
-    assert.equal(item.claims.length, 2, item.id);
-    assert.equal(item.claim_labels?.length, 2, item.id);
-    assert.ok(mistake.length > 0 && findings.length > 0, item.id);
-    assert.deepEqual(findings, item.text, item.id);
-  }
-  assert.equal(items.filter((item) => item.label_proposed_by_agent !== true).length, 3, 'značku od člověka mají jen tři hraniční položky');
-});
+    for (const item of items) {
+      const { mistake, findings } = item.context as { mistake: string; findings: string[] };
+      assert.equal(item.kind, claimCheck.name, item.id);
+      assert.equal(item.claims.length, 2, item.id);
+      assert.equal(item.claim_labels?.length, 2, item.id);
+      assert.ok(mistake.length > 0 && findings.length > 0, item.id);
+      assert.deepEqual(findings, item.text, item.id);
+    }
+    assert.equal(items.filter((item) => item.label_proposed_by_agent !== true).length, byFounder, 'značku od člověka mají jen položky, které rozhodl zakladatel');
+  });
+}

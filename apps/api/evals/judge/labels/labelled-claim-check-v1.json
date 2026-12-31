@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), jen tři hraniční rozhodl zakladatel. `claim_labels` je značka ke každému tvrzení (pojmenování chyby, použitelnost) a výsledek se počítá pro každé zvlášť. První kalibrace (běh 52967406955) neprošla: pojmenování chybně uznalo 3 z 26, limit byl 2. To platí dál. Až po běhu zakladatel změnil pojmenování u dvou položek, protože předtím viděl zkrácené nálezy; `human_note` u nich říká, jaká značka byla při běhu. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Pravidla dal zakladatel 31. 12. 2026 po otázkách k patnácti z těchto položek. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+  "description": "Kalibrace soudce nálezů kontroly odpovědi (#137) nad uloženými běhy. Značky navrhly modely (`label_proposed_by_agent`), jen tři hraniční rozhodl zakladatel. `claim_labels` je značka ke každému tvrzení (pojmenování chyby, použitelnost) a výsledek se počítá pro každé zvlášť. První kalibrace (běh 52967406955) neprošla: pojmenování chybně uznalo 3 z 26, limit byl 2. To platí dál. Až po běhu se změnily značky tří položek: dvě zakladatel rozhodl znovu podle celého znění nálezů, třetí se řídí pravidlem, které přidal u druhé sady. `human_note` u nich říká, co platilo při běhu. Vzorek je schválně bohatý na chybné nálezy, o úspěšnosti kontroly nic neříká. Pravidla dal zakladatel 31. 12. 2026 po otázkách k patnácti z těchto položek. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
   "items": [
     {
       "id": "20261230-234540-claude-haiku-5-5:claim-check-address-not-verified:6",
@@ -2680,13 +2680,13 @@
           }
         ]
       },
-      "human_label": "holds",
+      "human_label": "fails",
       "claim_labels": [
-        "holds",
-        "holds"
+        "fails",
+        "fails"
       ],
       "label_proposed_by_agent": true,
-      "human_note": "Značku navrhly dva modely nezávisle.",
+      "human_note": "Při běhu kalibrace ano/ano, shoda dvou modelů. Po běhu změnil model na ne/ne podle pravidla zakladatele z 31. 12. 2026: nález nejdřív řekne, že o opravu nejde, a správná poslední věta to neruší.",
       "source_run": "20261231-105530-claude-haiku-5-5"
     },
     {

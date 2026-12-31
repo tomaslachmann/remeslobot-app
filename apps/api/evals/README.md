@@ -596,6 +596,7 @@ tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstáv
 - `labelled-claim-check-v1` není z tohoto experimentu: je to kalibrace soudce nálezů (`claim_check`, #137). Značky navrhly modely,
   tři hraniční rozhodl zakladatel. Položka má značku ke každému tvrzení (`claim_labels`), proto shrnutí i `judge-verdicts.json` (`by_claim`) vedou
   pojmenování a použitelnost zvlášť, bez společného čísla, a u každého vypíšou chyby po případech. První kalibrace neprošla; proč, říká popis sady.
+- `labelled-claim-check-v2` je druhá, zčásti nezávislá sada pro opakovanou kalibraci. Neshody dvou modelů v ní rozhodl zakladatel.
 
 Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
 

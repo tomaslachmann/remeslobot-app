@@ -288,7 +288,7 @@ test('označená sada: `labelled_file` vybírá jen ze sad v repu, výchozí je 
   const input = workflow.on.workflow_dispatch.inputs.labelled_file!;
   assert.equal(input.type, 'choice');
   assert.equal(input.default, 'labelled-v1');
-  assert.deepEqual(input.options, ['labelled-v1', 'labelled-topic-v1', 'labelled-topic-needs-evidence-v1', 'labelled-claim-check-v1']);
+  assert.deepEqual(input.options, ['labelled-v1', 'labelled-topic-v1', 'labelled-topic-needs-evidence-v1', 'labelled-claim-check-v1', 'labelled-claim-check-v2']);
   for (const labelled_file of input.options!) {
     const inputs = resolved(judgeStep().env, { labelled_set: 'true', labelled_file });
     assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs), ['src/labelled/run.ts', `labels/${labelled_file}.json`, 'judge-verdicts.json']);

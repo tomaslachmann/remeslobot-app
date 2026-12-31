@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules\Kinds;
 
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeType;
 
 /**
@@ -11,9 +12,10 @@ use App\Domain\Rules\Scopes\ScopeType;
 interface NotesOnCard extends RuleKind
 {
     /**
-     * Věta pro řemeslníka za návrh dohody s parametry `$params` na rozsahu `$scope`, nebo `null`. Ve firmě z kontextu.
+     * Věta pro řemeslníka za návrh dohody s parametry `$params` na rozsahu `$scope`, nebo `null`. `$then` jsou dohody, jak budou
+     * platit po potvrzení. Ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $params
      */
-    public function cardNote(array $params, ScopeType $scope): ?string;
+    public function cardNote(array $params, ScopeType $scope, RulesInEffect $then): ?string;
 }

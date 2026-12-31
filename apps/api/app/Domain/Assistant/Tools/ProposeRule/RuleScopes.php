@@ -124,16 +124,28 @@ final readonly class RuleScopes
     /** Proč dohoda na rozsahu `$scope` neprošla ověřením příkazu; u člověka nebo zakázky mimo firmu i kudy ID najít. */
     public function refusal(Rejection $rejection, ScopeType $scope): ToolOutcome
     {
-        return ToolOutcome::error($rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
-            ? sprintf(ProposeRuleTool::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind())
-            : ProposeRuleTool::NOT_PROPOSED.$rejection->getMessage());
+        return $rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
+            ? $this->notFound($scope)
+            : ToolOutcome::error(ProposeRuleTool::NOT_PROPOSED.$rejection->getMessage());
+    }
+
+    /** Člověk nebo zakázka rozsahu ve firmě není. */
+    public function notFound(ScopeType $scope): ToolOutcome
+    {
+        return ToolOutcome::error(sprintf(ProposeRuleTool::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind()));
+    }
+
+    /** {@see self::sameScope()} na kartě dohody: Bára rozhoduje jen o volných větách, ostatní nahrazení pozná server a karta ho řekne. */
+    public function unclear(PreviewedAgreement $agreement, string $supersedes): ?ToolOutcome
+    {
+        return $agreement->kind->stacks() ? $this->sameScope($agreement, $supersedes) : null;
     }
 
     /**
      * Platné dohody, vedle kterých dohoda `$agreement` platit nemůže a návrh neřekl, kterou nahrazuje
      * ({@see PreviewedAgreement::$replaceable}), s ID a začátkem platnosti pro Báru; `null`, když není co ukázat. Odporující
      * dohody ukončí zápis sám a karta je řekne, volbou modelu nejsou (review #1431 kolo 2 S1). S `none` výpis jen u druhu,
-     * který se nesčítá (souběžná verze by je bez řečí vystřídala).
+     * který se nesčítá: karta `learning` jeho nahrazení nepozná, na kartě dohody ho řekne server ({@see self::unclear()}).
      */
     public function sameScope(PreviewedAgreement $agreement, string $supersedes): ?ToolOutcome
     {

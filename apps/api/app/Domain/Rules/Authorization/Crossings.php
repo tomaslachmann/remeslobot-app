@@ -13,13 +13,14 @@ use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleTargets;
 
 /**
- * Kříží se dohoda, kterou řemeslník teprve potvrzuje, s některou platnou (#2470; zakladatel 29. 12. 2026: „Jednat, nebo se
+ * Kříží se dohody, které řemeslník teprve potvrzuje, s některou platnou nebo mezi sebou (#2470, #2538; zakladatel 29. 12. 2026: „Jednat, nebo se
  * ptát (Recommended)“)? Vlastní pravidlo nemá: zeptá se {@see Authorization}, jak by po zápisu rozhodla o úkonech Báry
  * v každé oblasti a u každého, koho se nová dohoda týká a platí pro něj některá dohoda. O druzích dohod ani typech
  * rozsahů neví nic. Střet ohlásí, jen když:
  *
  * - nová dohoda a ta druhá říkají opak a žádná není přesnější ({@see Precision::crosses()});
- * - druhou řemeslník řekl; výchozí dohodu firmy ({@see RuleInEffect::isSpoken()}) ne;
+ * - obě řemeslník řekl; výchozí dohodu firmy ({@see RuleInEffect::isSpoken()}) ne;
+ * - výsledek, tedy že se Bára zeptá, neříká už jedna ze dvou nových dohod sama;
  * - „jednej sama“ v tomhle jednom střetu by úkon opravdu pustilo. Jinak by se Bára ptala dál, ať řemeslník řekne cokoli.
  *
  * Ze stejných úkonů a cílů pozná i dohodu, která by nic nezměnila ({@see self::changesNothing()}).
@@ -31,24 +32,33 @@ final readonly class Crossings
     public function __construct(private RuleTargets $targets, private MessageAreas $areas, private Authorization $authorization, private Precision $precision) {}
 
     /**
-     * Platná dohoda, se kterou se ve stavu `$then` kříží nová ({@see RulesInEffect::assuming()}): první od jejího vlastního
-     * rozsahu ke konkrétnějším; `null`, když žádná.
+     * Střety, které ve stavu `$then` zavedou nové dohody ({@see RulesInEffect::assuming()}), každý jednou, ať se projeví
+     * u kolika úkonů chce: nová s platnou i dvě nové spolu. Pořadí nových dohod výsledek nemění.
+     *
+     * @param  list<Crossing>  $asked  střety, u kterých řemeslník už řekl „ptej se dál“: o těch se znovu neptá a úkon, který
+     *                                 drží, žádná další odpověď nepustí
+     * @return list<Crossing>
      */
-    public function of(RulesInEffect $then): ?RuleInEffect
+    public function of(RulesInEffect $then, array $asked = []): array
     {
         $rules = $then->ranked();
-        foreach ($then->assumed() as $new) {
-            foreach ($this->concerned($new, $rules) as $target) {
-                foreach ($this->acts($target) as $act) {
-                    $crossed = $this->crossed($new, $act, $target, $rules);
-                    if ($crossed !== null) {
-                        return $crossed;
-                    }
+        $new = $then->assumed();
+        $targets = [];
+        foreach ($new as $rule) {
+            foreach ($this->concerned($rule, $rules) as $target) {
+                $targets["{$target->target->entity->type}:{$target->target->entity->id}"] ??= $target;
+            }
+        }
+        $crossings = [];
+        foreach ($targets as $target) {
+            foreach ($this->acts($target) as $act) {
+                foreach ($this->crossed($new, $act, $target, $rules, $asked) as $crossing) {
+                    $crossings[$crossing->key()] ??= $crossing;
                 }
             }
         }
 
-        return null;
+        return array_values($crossings);
     }
 
     /**
@@ -72,7 +82,7 @@ final readonly class Crossings
         $now = $rules->ranked();
 
         return ! $this->differ([...$this->concerned($new, $now), ...$this->shared($new, $now)], $now, $then->ranked())
-            && $this->of($then) === null;
+            && ! array_any($this->of($then), fn (Crossing $crossing): bool => $crossing->involves($new));
     }
 
     /** Mluví dohoda `$new` o některém úkonu, a přitom o každém rozhodne sama stejně, jako kdyby žádná neplatila? */
@@ -186,16 +196,54 @@ final readonly class Crossings
     }
 
     /**
-     * Dohoda, kvůli jejímuž střetu s novou by se Bára u úkonu `$act` ptala a po „jednej sama“ už ne.
+     * Střety s některou z nových dohod `$new`, kvůli kterým by se Bára u úkonu `$act` ptala a po „jednej sama“ už ne. Drží-li
+     * úkon víc střetů najednou, řemeslník rozhoduje o každém.
      *
+     * @param  list<RuleInEffect>  $new
      * @param  list<RuleInEffect>  $rules
+     * @param  list<Crossing>  $asked
+     * @return list<Crossing>
      */
-    private function crossed(RuleInEffect $new, Act $act, RuleTarget $target, array $rules): ?RuleInEffect
+    private function crossed(array $new, Act $act, RuleTarget $target, array $rules, array $asked): array
     {
         $decision = $this->authorization->over($act, $target, $rules);
-        $own = $decision->allowed() ? null : array_find($decision->reasons, fn (Reason $reason): bool => $reason->rule->versionId === $new->versionId);
+        if ($decision->allowed()) {
+            return [];
+        }
+        $isNew = fn (RuleInEffect $rule): bool => array_any($new, fn (RuleInEffect $each): bool => $each->versionId === $rule->versionId);
+        $crossings = [];
+        foreach ($decision->reasons as $allows) {
+            foreach ($decision->reasons as $holds) {
+                $known = $allows->allows() && $holds !== $allows && ($isNew($allows->rule) || $isNew($holds->rule)) && $this->precision->crosses($allows, $holds);
+                // „Novákovi piš sama, ale na ceny se ptej“: ve střetu dvou nových se Bára ptá, a přesně to jedna z nich říká.
+                if ($known && $allows->rule->isSpoken() && $holds->rule->isSpoken() && ! ($allows->rule->saidWith($holds->rule) && $holds->says === Execution::RequireApproval)) {
+                    $crossings[] = new Crossing($allows->rule, $holds->rule);
+                }
+            }
+        }
+        $open = array_values(array_filter($crossings, fn (Crossing $crossing): bool => ! array_any($asked, fn (Crossing $other): bool => $other->key() === $crossing->key())));
+        if (! $this->lets($act, $target, $rules, $open)) {
+            return [];
+        }
+        $needed = array_values(array_filter($open, fn (Crossing $crossing): bool => ! $this->lets($act, $target, $rules, array_filter($open, fn (Crossing $other): bool => $other !== $crossing))));
 
-        return $own === null ? null : array_find($decision->reasons, fn (Reason $other): bool => $other->rule->isSpoken() && $this->precision->crosses($own, $other)
-            && $this->authorization->over($act, $target, array_map(fn (RuleInEffect $rule): RuleInEffect => $rule->versionId === $new->versionId ? $rule->settling($other->rule) : $rule, $rules))->allowed())?->rule;
+        return $needed === [] ? $open : $needed;
+    }
+
+    /**
+     * Prošel by úkon, kdyby u střetů `$crossings` řemeslník řekl „jednej sama“?
+     *
+     * @param  list<RuleInEffect>  $rules
+     * @param  array<Crossing>  $crossings
+     */
+    private function lets(Act $act, RuleTarget $target, array $rules, array $crossings): bool
+    {
+        $settled = array_map(fn (RuleInEffect $rule): RuleInEffect => array_reduce(
+            array_filter($crossings, fn (Crossing $crossing): bool => $crossing->allows->versionId === $rule->versionId),
+            fn (RuleInEffect $settled, Crossing $crossing): RuleInEffect => $settled->settling($crossing->holds),
+            $rule,
+        ), $rules);
+
+        return $crossings !== [] && $this->authorization->over($act, $target, $settled)->allowed();
     }
 }

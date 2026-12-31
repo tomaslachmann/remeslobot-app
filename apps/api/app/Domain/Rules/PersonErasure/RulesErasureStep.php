@@ -10,8 +10,10 @@ use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
 use App\Domain\Proposals\AgreementCitations;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Events\RuleEnded;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
@@ -75,12 +77,26 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
         // Rozsah nese vstup i u odmítnutého pokusu, ze kterého žádná dohoda nevznikla.
         $scopeIds = array_merge(...array_values($this->scopeIds($personIds)));
         InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $scopeIds]);
-        InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds]);
+        InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds, ...self::inParts('rule.parts', $scopeIds)]);
+        InvocationInput::redact($context, AgreeRules::class, self::inParts('parts', $scopeIds));
         // Současné zakázky dává i rozsah výš, ze kterého se dohody mažou; přepsané zná jen `JobTenures`. Redigované se podruhé nemění.
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
             InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $tenure->jobIds], during: $tenure->period, source: 'originRef');
             InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $tenure->jobIds], during: $tenure->period, source: 'rule.originRef');
+            InvocationInput::redact($context, AgreeSignedRule::class, self::inParts('rule.parts', $tenure->jobIds), during: $tenure->period, source: 'rule.parts.0.originRef');
+            InvocationInput::redact($context, AgreeRules::class, self::inParts('parts', $tenure->jobIds), during: $tenure->period, source: 'parts.0.originRef');
         }
+    }
+
+    /**
+     * Rozsah kterékoli části karty s víc dohodami; části zapsala jedna karta, takže zmizí všechny.
+     *
+     * @param  list<string>  $scopeIds
+     * @return array<string, list<string>>
+     */
+    private static function inParts(string $parts, array $scopeIds): array
+    {
+        return array_fill_keys(array_map(fn (int $i): string => "{$parts}.{$i}.scopeId", range(0, AgreementPreview::MAX_PARTS - 1)), $scopeIds);
     }
 
     /**

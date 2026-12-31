@@ -44,6 +44,8 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * @param  list<string>  $settles  ID platných verzí, se kterými se tahle dohoda kříží a u kterých řemeslník na kartě řekl
      *                                 „jednej sama“: v tom střetu platí ta z dvojice, která povoluje ({@see Crossings}, #2470).
      *                                 Skládá je kód z odpovědi na kartu, model je nastavit nemůže
+     * @param  string|null  $versionId  ID zapsané verze přidělené předem, ať na sebe dohody jedné karty můžou odkázat
+     *                                  ({@see AgreementPreview}); jinak ho přidělí zápis
      */
     public function __construct(
         public string $kind,
@@ -56,7 +58,25 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $supersedes = null,
         public ?array $ends = null,
         public array $settles = [],
+        public ?string $versionId = null,
     ) {}
+
+    /**
+     * Táž dohoda s tím, co k ní doplnil náhled karty.
+     *
+     * @param  list<string>  $ends
+     * @param  list<string>  $settles
+     */
+    public function completed(?string $supersedes, array $ends, array $settles, string $versionId): self
+    {
+        return clone ($this, ['supersedes' => $supersedes, 'ends' => $ends, 'settles' => $settles, 'versionId' => $versionId]);
+    }
+
+    /** Táž dohoda řečená na kartě `$card` ({@see RuleInEffect::saidWith()}). */
+    public function saidOn(string $card): self
+    {
+        return clone ($this, ['originRef' => $card]);
+    }
 
     public static function personalInput(): array
     {

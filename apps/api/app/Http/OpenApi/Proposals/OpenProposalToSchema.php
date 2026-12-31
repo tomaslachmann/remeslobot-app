@@ -150,7 +150,21 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             ],
             'asks_because' => [
                 'type' => 'string',
-                'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s `crossing` (`act` = „Jednej sama“, `ask` = „Ptej se dál“) a s dohodou, se kterou se kříží (`crosses`). Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží.',
+                'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s odpovědí v `crossings` (`act` = „Jednej sama“, `ask` = „Ptej se dál“); u víc otázek souhlas chybí a skládá se z `agreements`. Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží.',
+            ],
+            'agreements' => [
+                ...PayloadSchema::object([
+                    'text' => PayloadSchema::TEXT,
+                    'parts' => PayloadSchema::listOf(PayloadSchema::object(['says' => PayloadSchema::TEXT, 'details' => PayloadSchema::listOf(PayloadSchema::TEXT), 'holds' => ['type' => 'boolean']])),
+                    'notes' => PayloadSchema::listOf(PayloadSchema::TEXT),
+                    'crossings' => PayloadSchema::listOf(PayloadSchema::object([
+                        'between' => PayloadSchema::listOf(['type' => 'string']),
+                        'question' => PayloadSchema::TEXT,
+                        'decision' => ['type' => ['string', 'null'], 'enum' => ['act', 'ask', null]],
+                    ])),
+                    'basis' => PayloadSchema::TEXT,
+                ]),
+                'description' => 'Karta dohod (#2538) podle dnešních dohod, stejný tvar jako odpověď `GET …/proposals/{proposal}/preview`, kde se počítá znovu po odškrtnutí dohody nebo odpovědi na střet. Aplikace ukazuje tohle, ne uložený text. Chybí u karty, která žádné dohody nenavrhuje.',
             ],
             'send_time' => [
                 ...PayloadSchema::object([

@@ -54,7 +54,7 @@ final class SendAt
         $proposal = Proposals::load($company, $proposalId);
         foreach (self::offered($company, $proposal) as $answer) {
             $at = $answer[SendTimeOffer::ANSWER] ?? SendTimeOffer::NOW;
-            if ($answer['decision'] === 'approve' && ! isset($answer['crossing']) && ($at !== SendTimeOffer::NOW) === $later) {
+            if ($answer['decision'] === 'approve' && ! isset($answer['crossings']) && ($at !== SendTimeOffer::NOW) === $later) {
                 return $answer;
             }
         }

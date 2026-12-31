@@ -41,6 +41,8 @@ final readonly class Precision
      *   užší, nebo o širší („Nová nahradí starou“). Širší zákaz ale užší povolení, které řemeslník řekl, mlčky nezruší:
      *   „o penězích nepiš“ po „nabídky připomínej sama“ je střet (#2548; zakladatel 30. 12. 2026: „Ano, zeptat se
      *   (Recommended)“). Výchozí povolení firmy zruší.
+     * - Týž rozsah a řečené najednou ({@see RuleInEffect::saidWith()}): pozdější slovo není, přednost má jen užší oblast
+     *   („ve všem jednej sama, ale u peněz se ptej“). Jinak je to střet, ať je řekl v kterémkoli pořadí (#2538).
      */
     private function within(Reason $one, Reason $other): bool
     {
@@ -48,16 +50,31 @@ final readonly class Precision
         if ($inner->scopeType === null || $outer->scopeType === null) {
             return false;
         }
-        $area = AreaAgreements::topicOf($inner->params);
-        $wider = AreaAgreements::topicOf($outer->params);
-        $inside = $wider === null || $wider === $one->speaksOnlyOf || ($area !== null && in_array($wider, $this->areas->covering($area), true));
+        $inside = $this->coveredBy($one, $other);
+        if ($inner->scopeType === $outer->scopeType && $inner->scopeId === $outer->scopeId && $inner->saidWith($outer)) {
+            return $inside && ! $this->coveredBy($other, $one);
+        }
         if ($inner->scopeType === $outer->scopeType) {
             return $inner->scopeId === $outer->scopeId
-                && ($inside || (($area === null || in_array($area, $this->areas->covering($wider), true)) && ! self::bansWhatWasAllowed($one, $other)))
+                && ($inside || ($this->topicWithin($outer, $inner) && ! self::bansWhatWasAllowed($one, $other)))
                 && self::later($inner, $outer);
         }
 
         return $inside && $this->scopes->get($inner->scopeType)->specificity() > $this->scopes->get($outer->scopeType)->specificity();
+    }
+
+    /** Je oblast dohody `$one` táž jako oblast `$other`, nebo uvnitř ní? Rozsah ani čas se nečtou. */
+    private function coveredBy(Reason $one, Reason $other): bool
+    {
+        return $this->topicWithin($one->rule, $other->rule) || AreaAgreements::topicOf($other->rule->params) === $one->speaksOnlyOf;
+    }
+
+    /** Patří oblast dohody `$rule` pod oblast dohody `$wider`? Pod dohodu bez oblasti patří každá. */
+    private function topicWithin(RuleInEffect $rule, RuleInEffect $wider): bool
+    {
+        [$area, $around] = [AreaAgreements::topicOf($rule->params), AreaAgreements::topicOf($wider->params)];
+
+        return $around === null || ($area !== null && in_array($around, $this->areas->covering($area), true));
     }
 
     /**

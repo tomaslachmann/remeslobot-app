@@ -5,14 +5,18 @@ namespace App\Domain\Rules\Kinds\Notify;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Rules\Kinds\Activity\ActivityOnCard;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
+use App\Domain\Rules\Kinds\SpokenOnCard;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
@@ -34,7 +38,7 @@ use LogicException;
  * Zúžení `initiated_only`: dohoda platí jen pro oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (šablona,
  * vlastní text). Úkonů z brány se netýká. Vzniklo převodem úrovně „sama“ (ADR 0051, Převod `alone`).
  */
-final readonly class NotifyKind implements DefaultsInCode, ParamsFromSentence
+final readonly class NotifyKind implements DefaultsInCode, ParamsFromSentence, SpokenOnCard
 {
     public const string NAME = 'notify';
 
@@ -65,7 +69,7 @@ final readonly class NotifyKind implements DefaultsInCode, ParamsFromSentence
     /** Začátek věty zúžené dohody bez oblasti, až po sloveso jako {@see MessageAreas::notifyInitiatedAbout()}. */
     private const string INITIATED = 'o zprávách, které zákazníkům píšeš';
 
-    public function __construct(private MessageAreas $areas, private AssistantPersonas $personas) {}
+    public function __construct(private MessageAreas $areas, private AssistantPersonas $personas, private ActivityOnCard $activity) {}
 
     public function name(): string
     {
@@ -166,6 +170,12 @@ final readonly class NotifyKind implements DefaultsInCode, ParamsFromSentence
         return 'Jestli máš řemeslníkovi dávat vědět o tom, co jsi udělala sama (mode), v jedné oblasti (about: '
             .implode(', ', array_map(fn (string $area) => "{$area} = {$this->areas->notifyAbout($area)}", $this->areas->names()))
             .') nebo ve všem. Neříká, co smíš udělat sama: to řídí autonomy.';
+    }
+
+    /** Jen „nedávej vědět“ o všem v oblasti: zúžená dohoda a „neruš“ znamenají něco jiného. */
+    public function spoken(array $params, array $card, RulesInEffect $then, TradesmanAddress $address): ?string
+    {
+        return self::modeOf($params) === Inform::Log && ! self::initiatedOnly($params) ? $this->activity->staysSilent(AreaAgreements::topicOf($params), $card, $then, $address) : null;
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

@@ -1,3 +1,5 @@
+import { isComposed } from '@/conversation/proposals/agreements/agreementCard';
+import type { useAgreementCard } from '@/conversation/proposals/agreements/useAgreementCard';
 import { channelRow } from '@/conversation/proposals/customer/channelRow';
 import { customerMessageContent } from '@/conversation/proposals/customer/message/customerMessageCard';
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
@@ -55,11 +57,17 @@ const labelOf = (decision: unknown, { approve, decline }: { readonly approve: st
 const approves = ({ decision }: ProposalAnswer) => decision === 'approve';
 
 /**
- * Popisky karty dohody, která se kříží s jinou (#2470): souhlas nese volbu `crossing`. Volba, kterou aplikace nezná
- * (novější server), popisek nemá a neukáže se.
+ * Odpověď na jediný střet, kterou souhlas nese (`crossings`, #2470).
  */
-const crossingLabelOf = ({ decision, crossing }: ProposalAnswer, assistant: Assistant) =>
-  decision === 'decline' ? texts.crossing.decline : approves({ decision }) && crossing === 'act' ? texts.crossing.act(assistant) : approves({ decision }) && crossing === 'ask' ? texts.crossing.ask : undefined;
+const crossingOf = ({ crossings }: ProposalAnswer): unknown => (Array.isArray(crossings) && crossings.length === 1 && typeof crossings[0] === 'object' && crossings[0] !== null && 'decision' in crossings[0] ? crossings[0].decision : undefined);
+
+/** Popisky karty dohody, která se kříží s jinou (#2470). Volba, kterou aplikace nezná (novější server), popisek nemá a neukáže se. */
+function crossingLabelOf(answer: ProposalAnswer, assistant: Assistant) {
+  if (answer.decision === 'decline') return texts.crossing.decline;
+  const decision = approves(answer) ? crossingOf(answer) : undefined;
+
+  return decision === 'act' ? texts.crossing.act(assistant) : decision === 'ask' ? texts.crossing.ask : undefined;
+}
 
 /**
  * Slova zákazníka nad návrhem (#801), stejná jako na kartě předání. Oko je od návrhu odliší podkladem
@@ -84,22 +92,23 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Zpráva zákazníkovi ukáže kanál a adresu, kam by teď odešla (`recipient`, #788; při schválení se spočítá znovu); tam, kam nepůjde, server nic nepošle a řádek chybí.
  * Když po souhlasu odejde zpráva zákazníkovi, říkají tlačítka místo „Schválit“, kdy odejde (#2550, {@link sendTimeFace});
  * pořadí určuje server, první souhlas je hlavní tlačítko.
+ * Kartu dohod počítá server pokaždé znovu (`agreements`, #2538): platí její věta, ne uložená. Víc dohod nebo střetů skládá {@link useAgreementCard}.
  * Karta dohody, která se kříží s jinou, má místo „Schválit“ volby „Jednej sama“ a „Ptej se dál“ (#2470).
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const input = Array.isArray(command.input) ? {} : command.input;
-  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false, labels = texts, sends = sendTimeTexts.message } = commandFaces.get(command.type)?.(input, proposalPerson(proposal), assistant) ?? {};
-  const sentence = ownSentence ?? text ?? fallback;
+  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false, labels = isComposed(proposal) ? proposalTexts.agreements : texts, sends = sendTimeTexts.message } = commandFaces.get(command.type)?.(input, proposalPerson(proposal), assistant) ?? {};
+  const sentence = ownSentence ?? proposal.agreements?.text ?? text ?? fallback;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
-  const crossed = options.some((answer) => 'crossing' in answer);
+  const crossed = !isComposed(proposal) && options.some((answer) => 'crossings' in answer);
   const { labelOf: timedLabelOf, outcomeOf, ...notes } = sendTimeFace(proposal, sends, proposal.recipient?.channel ?? input.channel, assistant);
   const { approval, replies } = choicesFrom(
     options,
     (answer) => (crossed ? crossingLabelOf(answer, assistant) : 'send_at' in answer ? timedLabelOf(answer) : labelOf(answer.decision, labels)),
-    (answer) => approves(answer) && answer.crossing !== 'ask',
+    (answer) => approves(answer) && crossingOf(answer) !== 'ask',
     outcomeOf,
   );
 

@@ -4,8 +4,11 @@ namespace App\Domain\Rules;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Authorization\Precision;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -31,6 +34,7 @@ final readonly class RulesInEffect
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
+        private MessageAreas $areas,
         private array $assumed = [],
     ) {}
 
@@ -45,11 +49,11 @@ final readonly class RulesInEffect
     {
         $now = CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u');
 
-        return new self($this->kinds, $this->scopes, [...$this->assumed, ...array_map(function (AgreeRule $rule) use ($now): array {
+        return new self($this->kinds, $this->scopes, $this->areas, [...$this->assumed, ...array_map(function (AgreeRule $rule) use ($now): array {
             $draft = RuleDraft::from($rule, CompanyContext::active());
 
             return ['supersedes' => $rule->supersedes === null ? null : strtolower($rule->supersedes), 'row' => (object) [
-                'id' => (string) Str::uuid7(),
+                'id' => $draft->versionId ?? (string) Str::uuid7(),
                 'rule_id' => (string) Str::uuid7(),
                 'kind' => $draft->kind->name(),
                 'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
@@ -184,7 +188,7 @@ final readonly class RulesInEffect
      */
     public function ranked(): array
     {
-        return $this->mostSpecificFirst($this->withAssumed($this->candidates(null, null)));
+        return $this->mostSpecificFirst($this->candidates(null, null));
     }
 
     /**
@@ -194,18 +198,21 @@ final readonly class RulesInEffect
      */
     public function displaced(): array
     {
-        return $this->newestFirst(array_filter($this->candidates(null, null), $this->isDisplaced(...)));
+        return $this->newestFirst(array_filter($this->standing(null), $this->isDisplaced(...)));
     }
 
     /**
-     * Přidá předpokládané dohody a vynechá platné, které by jejich zápis nahradil nebo ukončil.
+     * Přidá předpokládané dohody druhu `$kind` (bez něj všech) a vynechá platné, které by jejich zápis nahradil nebo ukončil.
+     * Předpokládané se mezi sebou nenahrazují ani neukončují: řemeslník řekl všechny.
      *
      * @param  list<VersionRow>  $rows
      * @return list<VersionRow>
      */
-    private function withAssumed(array $rows): array
+    private function withAssumed(array $rows, ?string $kind): array
     {
-        return [...array_values(array_filter($rows, fn (object $row): bool => ! $this->isDisplaced($row))), ...array_column($this->assumed, 'row')];
+        $assumed = array_filter(array_column($this->assumed, 'row'), fn (object $row): bool => $kind === null || $row->kind === $kind);
+
+        return [...array_values(array_filter($rows, fn (object $row): bool => ! $this->isDisplaced($row))), ...array_values($assumed)];
     }
 
     /** @param  VersionRow  $row */
@@ -274,15 +281,26 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Dohody zapsané ve stejný okamžik řekl řemeslník najednou: napřed ta s užší oblastí, stejně jako mezi nimi rozhoduje
+     * {@see Precision}, ať je zapsal v kterémkoli pořadí.
+     *
      * @param  list<VersionRow>  $rows
      * @return list<RuleInEffect>
      */
     private function mostSpecificFirst(array $rows): array
     {
-        $ranked = array_map(fn (object $row): array => ['rank' => [$this->scopes->get($row->scope_type)->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)], $rows);
+        $ranked = array_map(fn (object $row): array => ['rank' => [$this->scopes->get($row->scope_type)->specificity(), $row->valid_from, $this->narrowness($row), $row->id], 'rule' => $this->agreement($row)], $rows);
         usort($ranked, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
         return array_column($ranked, 'rule');
+    }
+
+    /** @param  VersionRow  $row */
+    private function narrowness(object $row): int
+    {
+        $area = AreaAgreements::topicOf(self::paramsOf($row));
+
+        return $area === null ? 0 : count($this->areas->covering($area));
     }
 
     /** @param  VersionRow  $row */
@@ -307,14 +325,24 @@ final readonly class RulesInEffect
     /**
      * Jediné místo, které říká, co „platí“: verze platné v okamžiku `$at` (bez něj teď) u aktivních dohod,
      * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text. Dohody
-     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}).
+     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}) a patří k nim i předpokládané
+     * ({@see self::assuming()}).
      *
      * @return list<VersionRow>
      */
     private function candidates(?string $kind, ?CarbonInterface $at): array
     {
-        return $at !== null ? $this->read($kind, $at)
-            : ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now()));
+        return $at !== null ? $this->read($kind, $at) : $this->withAssumed($this->standing($kind), $kind);
+    }
+
+    /**
+     * Zapsané dohody platné teď, bez předpokládaných.
+     *
+     * @return list<VersionRow>
+     */
+    private function standing(?string $kind): array
+    {
+        return ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now()));
     }
 
     /** @return list<VersionRow> */

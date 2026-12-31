@@ -829,6 +829,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/agreements/{version}/ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Otázka před vypnutím dohody
+         * @description Stejná věta, jakou se Bára ptá v rozhovoru: která dohoda skončí, pro koho platí a co bude platit potom. Nic nemění.
+         *     Dohoda, která mezitím skončila nebo ji nahradila jiná, i dohoda jiné firmy je odmítnutí `rule_not_in_force`.
+         */
+        get: operations["companies.drawer.agreements.ending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/agreements/{version}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vypne dohodu
+         * @description `version` je `rule_version_id` z přihrádky. Dohoda přestane platit, jako by řemeslník její ukončení potvrdil v rozhovoru;
+         *     záporná dohoda se místo ní nezapisuje. Vypnout ji může každý aktivní člen firmy. Už ukončená dohoda je odmítnutí `rule_already_ended`, mezitím
+         *     změněná `rule_version_not_current`, dohoda jiné firmy 404.
+         */
+        post: operations["companies.drawer.agreements.end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/days": {
         parameters: {
             query?: never;
@@ -1825,6 +1868,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/proposals/{proposal}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Náhled karty dohod
+         * @description Co by karta řekla a na co by se zeptala s tímhle výběrem dohod a odpověďmi na střety. Nic neukládá. Návrh, který už
+         *     nečeká nebo dohody nenese, je 404; karta, kterou podle dnešních dohod složit nejde, je odmítnutí `rule_crossing_changed`.
+         */
+        get: operations["companies.proposals.preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/proposals/{proposal}/answer": {
         parameters: {
             query?: never;
@@ -2320,6 +2384,23 @@ export interface components {
                 trial_ends_at: string | null;
             } | null;
         };
+        /** AgreementCardResource */
+        AgreementCardResource: {
+            text: string;
+            parts: {
+                says: string;
+                details: string[];
+                holds: boolean;
+            }[];
+            notes: string[];
+            crossings: {
+                between: string[];
+                question: string;
+                /** @enum {string|null} */
+                decision: "act" | "ask" | null;
+            }[];
+            basis: string;
+        };
         /**
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
@@ -2470,7 +2551,7 @@ export interface components {
          * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
          * @enum {string}
          */
-        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "move_appointments" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "set_template_wording" | "sign_out_device" | "delete_account" | "erase_person" | "restore_account" | "decline_access" | "grant_access" | "resolve_phone_contact" | "set_overage_cap" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "send_accountant_pack" | "adopt_rule_templates";
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "move_appointments" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "agree_rules" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "set_template_wording" | "sign_out_device" | "delete_account" | "erase_person" | "restore_account" | "decline_access" | "grant_access" | "resolve_phone_contact" | "set_overage_cap" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "send_accountant_pack" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -3264,6 +3345,10 @@ export interface components {
             recent_days: components["schemas"]["FoldedDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
         };
+        /** DrawerRuleEndingResource */
+        DrawerRuleEndingResource: {
+            question: string;
+        };
         /** DrawerRuleResource */
         DrawerRuleResource: {
             rule_id: string;
@@ -3857,8 +3942,25 @@ export interface components {
                 requested_at: string;
                 said: string | null;
             };
-            /** @description Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s `crossing` (`act` = „Jednej sama“, `ask` = „Ptej se dál“) a s dohodou, se kterou se kříží (`crosses`). Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží. */
+            /** @description Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s odpovědí v `crossings` (`act` = „Jednej sama“, `ask` = „Ptej se dál“); u víc otázek souhlas chybí a skládá se z `agreements`. Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží. */
             asks_because?: string;
+            /** @description Karta dohod (#2538) podle dnešních dohod, stejný tvar jako odpověď `GET …/proposals/{proposal}/preview`, kde se počítá znovu po odškrtnutí dohody nebo odpovědi na střet. Aplikace ukazuje tohle, ne uložený text. Chybí u karty, která žádné dohody nenavrhuje. */
+            agreements?: {
+                text: string;
+                parts: {
+                    says: string;
+                    details: string[];
+                    holds: boolean;
+                }[];
+                notes: string[];
+                crossings: {
+                    between: string[];
+                    question: string;
+                    /** @enum {string|null} */
+                    decision: "act" | "ask" | null;
+                }[];
+                basis: string;
+            };
             /** @description Kdy po souhlasu odejde zpráva zákazníkovi (#2550). Každý takový souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okamžik je odklad na začátek doby zpráv; pořadí souhlasů je pořadí tlačítek (v noci je první odklad). `later` je ten odklad: `at` jako v odpovědi a `spoken` znění pro tlačítko („ráno v 8:00“, „v pondělí v 8:00“); null = jde jen hned. `night`: je noc (22:00–06:00 času firmy). `too_late`: odklad nejde, protože na tomhle začátku doby zpráv (znění jako `spoken`) by zpráva už neplatila; jinak null. Úkon karty proběhne hned, čeká jen zpráva a do té doby ji jde vrátit. Odklad, který by neodešel v čase z tlačítka, server odmítne (`send_time_changed`) a neprovede nic. Chybí, když není co vybírat: zpráva odejde hned, nebo po souhlasu žádná nejde. */
             send_time?: {
                 later: {
@@ -6181,6 +6283,75 @@ export interface operations {
             };
         };
     };
+    "companies.drawer.agreements.ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerRuleEndingResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerRuleEndingResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.agreements.end": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.drawer.days.index": {
         parameters: {
             query?: {
@@ -7814,6 +7985,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.proposals.preview": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Pořadí vybraných dohod oddělené čárkou, prázdné = žádná; bez pole všechny.
+                 * @example 0,2
+                 */
+                parts?: string | null;
+                /**
+                 * @description Střety s odpovědí „Jednej sama“: `between` z karty, dvojice spojená dvojtečkou, víc jich oddělených čárkou.
+                 * @example 0:1,1:2
+                 */
+                act?: string;
+                /**
+                 * @description Střety s odpovědí „Ptej se dál“, stejný tvar jako `act`.
+                 * @example 0:2
+                 */
+                ask?: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `AgreementCardResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementCardResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

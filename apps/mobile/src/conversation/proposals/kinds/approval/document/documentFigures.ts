@@ -80,8 +80,8 @@ function recapOf({ vat_rate_bp: rate, base, vat }: Json): DocumentRecap | undefi
  */
 const isNonPayer = (recap: readonly Json[]): boolean => recap.length > 0 && recap.every(({ vat_mode: mode }) => mode === 'non_payer');
 
-/** Všechny prvky přečtené, nebo `undefined`, když jediný nejde přečíst: polovičatý doklad karta neukáže. */
-function allOf<Item>(items: readonly Json[], read: (item: Json) => Item | undefined): readonly Item[] | undefined {
+/** Všechny prvky přečtené, nebo `undefined`, když jediný nejde přečíst: polovičatý obsah karta neukáže. */
+export function allOf<Item>(items: readonly Json[], read: (item: Json, index: number) => Item | undefined): readonly Item[] | undefined {
   const results = items.map(read);
 
   return results.every((each) => each !== undefined) ? (results as Item[]) : undefined;

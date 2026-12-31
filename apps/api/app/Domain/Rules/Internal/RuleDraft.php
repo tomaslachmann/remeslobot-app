@@ -39,6 +39,8 @@ final readonly class RuleDraft
         public ?string $originRef,
         public ?string $signedKeyFingerprint,
         public array $settles,
+        /** ID, pod kterým se verze zapíše; `null` = přidělí ho až zápis. */
+        public ?string $versionId = null,
     ) {}
 
     /**
@@ -80,6 +82,7 @@ final readonly class RuleDraft
             $command->originRef === null ? null : strtolower($command->originRef),
             $signedBy?->keyFingerprint,
             array_map(strtolower(...), $command->settles),
+            $command->versionId,
         );
     }
 

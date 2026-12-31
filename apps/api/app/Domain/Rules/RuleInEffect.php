@@ -62,6 +62,16 @@ final readonly class RuleInEffect
         return in_array($other->versionId, $this->settles, true) || in_array($this->versionId, $other->settles, true);
     }
 
+    /**
+     * Řekl řemeslník obě dohody najednou, na jedné kartě (#2538)? Pozná se podle společného původu zápisu, ne podle času:
+     * stejný čas mají i dohody, které spolu neřekl. Sloučení lidí dává společný odkaz dohodám, které jen přesunulo.
+     */
+    public function saidWith(self $other): bool
+    {
+        return $this->originRef !== null && $this->originRef === $other->originRef
+            && $this->origin !== RuleOrigin::PersonMerge && $other->origin !== RuleOrigin::PersonMerge;
+    }
+
     /** Řekl dohodu řemeslník? Výchozí dohody firmy a výchozí věta bez dohody ne. */
     public function isSpoken(): bool
     {

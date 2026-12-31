@@ -7,6 +7,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Kinds\AgreementRelation;
@@ -86,6 +87,34 @@ final class RuleRecords
         self::endContradicted($context, $draft, $old->id, $now, $ends);
 
         return self::replace($context, $rule, $old, $draft, $now);
+    }
+
+    /**
+     * Zapíše najednou dohody jedné karty, jak je pod {@see RuleLocks::all()} složil {@see AgreementPreview}: řekl, kterou
+     * verzi která nahradí a které skončí, a tady se už nic nedomýšlí. Mezi sebou se nenahrazují ani neukončují.
+     *
+     * @param  list<AgreeRule>  $rules
+     * @return list<string> ID verzí
+     *
+     * @throws Rejection `signature_required`
+     */
+    public static function agreeTogether(ActionContext $context, array $rules): array
+    {
+        $now = CarbonImmutable::now();
+        foreach (array_unique(array_merge(...array_map(fn (AgreeRule $rule): array => $rule->ends ?? [], $rules))) as $ended) {
+            $version = AggregateLookup::find(RuleVersion::class, $ended);
+            self::close($context, LockedAggregate::find(Rule::class, $version->rule_id), $version, $now);
+        }
+
+        return array_map(function (AgreeRule $rule) use ($context, $now): string {
+            $draft = RuleDraft::from($rule, $context->companyId(), $context->signedBy);
+            if ($rule->supersedes === null) {
+                return self::insert($context, Rule::query()->create(['state' => RuleState::Active, 'version' => 1]), $draft, $now, null)['rule_version_id'];
+            }
+            $old = AggregateLookup::find(RuleVersion::class, $rule->supersedes);
+
+            return self::replace($context, LockedAggregate::find(Rule::class, $old->rule_id), $old, $draft, $now)['rule_version_id'];
+        }, $rules);
     }
 
     /**
@@ -236,6 +265,7 @@ final class RuleRecords
     {
         $draft->requireSignature();
         $version = RuleVersion::query()->create([
+            ...($draft->versionId === null ? [] : ['id' => $draft->versionId]),
             'rule_id' => $rule->id,
             'kind' => $draft->kind->name(),
             'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),

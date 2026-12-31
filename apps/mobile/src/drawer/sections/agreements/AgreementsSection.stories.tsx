@@ -21,7 +21,7 @@ const read = (data: DrawerAgreements | null, extra: Partial<DrawerRead<DrawerAgr
 const sectionOf = (state: DrawerRead<DrawerAgreements>): DrawerSectionModule => ({
   ...agreementsSection,
   Content: function StoryContent() {
-    return <AgreementsView read={state} onChange={noop} now={now} />;
+    return <AgreementsView read={state} onChange={noop} onEnd={noop} now={now} />;
   },
 });
 

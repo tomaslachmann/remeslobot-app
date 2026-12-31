@@ -7,6 +7,7 @@ import { useFailuresInView } from '@/conversation/failures/useFailuresInView';
 import { useServices } from '@/services/ServicesContext';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
+import type { PreviewAgreements } from './agreements/useAgreementCard';
 import type { CardLine, RevisedCard } from './lines/cardLines';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
@@ -40,6 +41,8 @@ export type ProposalCards = {
    * zprávy (`useComposer`): text z lišty pak vůbec neodejde. Bez signálu karta řekne proč (ADR 0043).
    */
   readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean> | false;
+  /** Karta dohod po výběru, který ještě neodešel (#2538). */
+  readonly preview: PreviewAgreements;
   /**
    * Přepsané položky karty (#1510): `true`, když je server vzal. Karta se nahradí novou z obnoveného výpisu, stará
    * se složí do stopy; konflikt (položky mezitím změnila Bára) načte aktuální kartu. Jiné odmítnutí řekne karta pod sebou.
@@ -286,6 +289,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
       return false;
     },
+    preview: source.previewAgreements,
     revise: (proposal, expectedVersion, lines) => {
       if (pending.current.get(proposal.id)?.running) return false;
       if (isOnline()) return revise(proposal, expectedVersion, lines);

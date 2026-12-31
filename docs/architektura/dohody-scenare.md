@@ -14,6 +14,9 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 6 | „Balíky účetní posílej sama a vůbec mě s tím neotravuj.“ | jedna karta s celým výsledným chováním (`activity` zapnuto, `autonomy` `act`, `notify` `log`); pak E `allow`, I `log` |
 | 7 | Scénář 6, řemeslník potvrdí vše | uloží se jen části, které něco mění (aktivita zapnutá výchozí dohodou se neukládá: dvě verze; byla-li vypnutá: tři), v jedné transakci se společným `origin_ref`; selže-li jedna, neuloží se žádná |
 | 8 | Scénář 6, „Upravit“: bez „neinformuj mě“ | uloží se `activity` a `autonomy`; `notify` ne; I `alert` |
+| 8a | Scénář 6 při vypnutém balíku, „Upravit“: bez přípravy | karta před potvrzením řekne, že balík sama chystat nebude; uloží se jen `autonomy` a `notify` |
+| 8b | Scénář 6 při dohodě „podklady nechystej“ | táž jediná karta, u přípravy „Nahradí dosavadní dohodu …“ |
+| 8c | Scénář 6; než řemeslník potvrdí, změní se některá dotčená dohoda | neuloží se nic a Bára to řekne |
 | 9 | Po scénáři 6 zruší jen `notify` | odesílá dál sama, nově I `alert`; karta zrušení to řekne |
 | 10 | Po scénáři 6 zruší jen `activity` | nic se neskládá; `autonomy` a `notify` zůstávají a karta řekne, že teď nic nedělají |
 | 11 | „Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.“ | jedna karta: `customer_replies` rovnou, `autonomy` termíny `ask`; víkend v pilotu jako volná dohoda s přiznáním „Budu se tím řídit, ale zatím to nedokážu zaručit.“ |

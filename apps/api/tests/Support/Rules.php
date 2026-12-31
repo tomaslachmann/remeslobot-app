@@ -19,6 +19,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Authorization\Act;
@@ -124,8 +125,8 @@ final class Rules
         }
     }
 
-    /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
-    public static function agreeSigned(Company $company, AgreeRule $rule): Result
+    /** Dohoda (nebo karta dohod), kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
+    public static function agreeSigned(Company $company, AgreeRule|AgreeRules $rule): Result
     {
         // Bez členství: druhý pracovník firmy by změnil, komu se nabízí termíny.
         $user = Companies::user()->id;

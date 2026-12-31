@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeRule;
 
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\RuleKind;
@@ -53,13 +52,12 @@ final readonly class KindParams
     }
 
     /**
-     * Parametry volání `$call` pro druh `$kind`: jen jeho vlastnosti a bez prázdných; druh bez parametrů z věty žádné.
+     * Parametry `$given`, jak je model poslal, pro druh `$kind`: jen jeho vlastnosti a bez prázdných; druh bez parametrů z věty žádné.
      *
      * @return array<string, mixed>
      */
-    public static function of(ToolCall $call, RuleKind $kind): array
+    public static function of(mixed $given, RuleKind $kind): array
     {
-        $given = $call->input['params'] ?? null;
         if (! $kind instanceof ParamsFromSentence || ! is_array($given)) {
             return [];
         }

@@ -200,8 +200,8 @@ it('podepsaná volba pošle odpověď s příznakem podpisu, odmítnutí bez ně
 
 describe('karta dohody, která se kříží s jinou (#2470)', () => {
   const because = 'Tohle se kříží s naší dohodou „Běžné zprávy zákazníkům sama nepiš.“ Mám v tom jednat sama, nebo se ptát dál?';
-  const act = { decision: 'approve', crossing: 'act', crosses: 'v1' };
-  const ask = { decision: 'approve', crossing: 'ask', crosses: 'v1' };
+  const act = { decision: 'approve', crossings: [{ between: ['0', 'v1'], decision: 'act' }], basis: 'otisk' };
+  const ask = { decision: 'approve', crossings: [{ between: ['0', 'v1'], decision: 'ask' }], basis: 'otisk' };
   const crossed: OpenProposal = {
     ...approval({ text: 'Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: Jana Nováková.', command: { type: 'agree_rule', input: {} } }),
     asks_because: because,
@@ -234,7 +234,7 @@ describe('karta dohody, která se kříží s jinou (#2470)', () => {
   });
 
   it('volbu, kterou aplikace nezná, neukáže', () => {
-    expect(labels(faceOf({ ...crossed, answer_options: [ask, { ...act, crossing: 'later' }, { decision: 'decline' }] }))).toEqual({ approval: undefined, replies: ['Ptej se dál', 'Zamítnout'] });
+    expect(labels(faceOf({ ...crossed, answer_options: [ask, { ...act, crossings: [{ between: ['0', 'v1'], decision: 'later' }] }, { decision: 'decline' }] }))).toEqual({ approval: undefined, replies: ['Ptej se dál', 'Zamítnout'] });
   });
 });
 

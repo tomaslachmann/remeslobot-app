@@ -16,6 +16,7 @@ type Props = {
   labelStyle: StyleProp<TextStyle>;
   /** Přesah dotyku, když je volba nižší než 44. */
   hitSlop?: number;
+  disabled?: boolean;
   onPress: () => void;
 };
 
@@ -23,16 +24,17 @@ type Props = {
  * Jedna volba ze skupiny přepínačů (segment, filtr): rám a text podle stavu, pro čtečku
  * přepínač (`radio`) se stavem zvolení. Skupinu (`radiogroup`) a rozložení dává volající.
  */
-export function ChoiceRadio({ label, selected, looks, padding, style, labelStyle, hitSlop, onPress }: Props) {
+export function ChoiceRadio({ label, selected, looks, padding, style, labelStyle, hitSlop, disabled = false, onPress }: Props) {
   const look = selected ? looks.selected : looks.unselected;
 
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={label}
-      accessibilityState={choiceAccessibilityState(selected, false)}
+      accessibilityState={choiceAccessibilityState(selected, disabled)}
       hitSlop={hitSlop}
       onPress={onPress}
+      disabled={disabled}
       style={[style, frameStyle(look, padding)]}
     >
       <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={[labelStyle, textColorStyle(look.label)]}>{label}</Text>

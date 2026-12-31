@@ -46,11 +46,12 @@ type Reply = { status: number; body?: unknown } | 'network' | Promise<{ status: 
 const already = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
 const answered = (id: string) => ({ status: 200, body: { proposal_id: id, status: 'answered' } });
 
-/** Rozhovor nad serverem s návrhy `shown()`; zápis obslouží `write`. */
-function conversation(shown: () => unknown[], write: (path: string) => Reply = (path) => answered(path), entries: () => ConversationEntry[] = () => []) {
+/** Rozhovor nad serverem s návrhy `shown()`; zápis obslouží `write`, náhled karty dohod `preview`. */
+function conversation(shown: () => unknown[], write: (path: string) => Reply = (path) => answered(path), entries: () => ConversationEntry[] = () => [], preview: () => Reply = () => 'network') {
   return open(
     (request) => {
       if (request.method === 'POST') return write(request.path);
+      if (request.path.endsWith('/preview')) return preview();
 
       return request.path.endsWith('/entries') ? { status: 200, body: { entries: entries().filter((row) => row.seq > Number(request.query.after_seq)) } } : { status: 200, body: page(entries(), { changes: null }) };
     },
@@ -225,7 +226,7 @@ it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a uká
   const { screen } = await conversation(
     () => shown,
     () => {
-      shown = [{ ...approval, asks_because: 'Tohle se kříží s naší dohodou.', answer_options: ['ask', 'act'].map((crossing) => ({ decision: 'approve', crossing, crosses: 'v1' })) }];
+      shown = [{ ...approval, asks_because: 'Tohle se kříží s naší dohodou.', answer_options: ['ask', 'act'].map((decision) => ({ decision: 'approve', crossings: [{ between: ['0', 'v1'], decision }], basis: 'otisk' })) }];
 
       return { status: 422, body: { code: 'rule_crossing_changed', message: refused } };
     },
@@ -236,6 +237,25 @@ it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a uká
   expect(textsOf(screen)).toContain(refused);
   expect(textsOf(screen).join(' ')).toContain('Tohle se kříží s naší dohodou.');
   expect(buttonNamed(screen, 'Jednej sama')).toBeDefined();
+});
+
+it('karta s víc dohodami se po odškrtnutí zeptá serveru na náhled a pošle jeho otisk (#2538)', async () => {
+  const agreements = { text: 'Mám se tím řídit?', parts: ['Termíny vyřizuj sama.', 'Ve všem se ptej.'].map((says) => ({ says, details: [], holds: false })), notes: [], crossings: [], basis: 'výpis' };
+  const PREVIEW = `${PROPOSALS_PATH}/p-reply/preview`;
+  const { screen, server } = await conversation(
+    () => [{ ...approval, agreements, answer_options: [{ decision: 'approve', basis: 'výpis' }, { decision: 'decline' }] }],
+    undefined,
+    undefined,
+    () => ({ status: 200, body: { ...agreements, basis: 'náhled' } }),
+  );
+
+  await press(screen, 'Upravit');
+  await tap(byType(screen, 'Pressable').find((node) => node.props.accessibilityLabel === 'Ve všem se ptej.'));
+  await settle();
+  await press(screen, 'Potvrdit vybrané');
+
+  expect(requests(server, 'GET', PREVIEW).map(({ query }) => query)).toEqual([{ parts: '0' }]);
+  expect(requests(server, 'POST', ANSWER('p-reply')).map(({ body }) => body)).toEqual([{ answer: { decision: 'approve', parts: [0], basis: 'náhled' } }]);
 });
 
 it('stejný popisek s jiným časem odeslání je nová akce s novým klíčem (#2550)', async () => {

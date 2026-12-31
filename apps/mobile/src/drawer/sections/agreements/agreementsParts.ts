@@ -10,10 +10,11 @@ import { waitingPart } from './parts/waiting/waitingPart';
 /** Dohody firmy z `GET …/drawer/agreements` (`DrawerAgreementsResource`). */
 export type DrawerAgreements = components['schemas']['DrawerAgreementsResource'];
 
-/** Co oddíl dostane: dohody, „Změnit“ (otevře rozhovor s Bárou) a kdy se přihrádka otevřela. */
+/** Co oddíl dostane: dohody, „Změnit“ (otevře rozhovor s Bárou), odškrtnutí dohody (`onEnd`, zeptá se na její zrušení) a kdy se přihrádka otevřela. */
 export type AgreementsPartProps = {
   readonly agreements: DrawerAgreements;
   readonly onChange: () => void;
+  readonly onEnd: (versionId: string) => void;
   readonly now: Date;
 };
 

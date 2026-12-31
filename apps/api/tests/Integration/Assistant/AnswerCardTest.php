@@ -51,7 +51,7 @@ use Tests\Support\Rooms;
 /*
  * Odpověď na čekající kartu větou (#1604, story #1597 UC-5; #1809, zakladatel 6. 12. 2026: „Ano, všechny karty“): řemeslník
  * řekne Báře „potvrď mu to“ nebo „ne, tohle nechci“ a Bára zapíše na kartu touž odpověď, jakou by dal ťuknutím. Kterou kartu a co myslí, posoudí model (tady fake); kód hlídá firmu, viditelnost,
- * stav karty, druh obsahu a platnost odpovědi. Přes šev: tah zákazníka s `hold_appointment`, tah řemeslníka s fake
+ * stav karty, druh obsahu a platnost odpovědi. Přes šev: tah zákazníka s `create_appointment`, tah řemeslníka s fake
  * modelem, konzumenti událostí a joby navazujících tahů. „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 12:00.
  */
 

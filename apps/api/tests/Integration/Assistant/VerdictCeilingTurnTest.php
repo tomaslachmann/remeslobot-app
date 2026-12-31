@@ -99,7 +99,7 @@ it('povolení v rozsahu zákazníka: parťák navrhne zákazníkovi A jiný čas
     AppointmentTool::$claimsTarget = $claims;
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     BlindFake::knows($appointment, $speaker === 'A'
-        ? 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává'
+        ? 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo create_appointment, test ten krok vynechává'
         : 'test rozsahu: termín zákazníka A posílá v rozhovoru zákazníka B schválně, brána nebo akce ho má odmítnout');
     $room = ceilingRoom($scene->company, $customers[$speaker]);
     Rooms::sms($scene->company, $speaker === 'A' ? '777123456' : '602111222', 'Týká se to pana Nováka, šlo by to ve 13:00?');
@@ -127,7 +127,7 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: jiný čas se navrhne
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
-    BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
+    BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo create_appointment, test ten krok vynechává');
     FakeModel::swap([Reply::withToolCall(AppointmentTool::PROPOSE, ['appointment_id' => $appointment, ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], id: 'call_propose'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     $room = ceilingRoom($scene->company, $scene->customerId);

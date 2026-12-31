@@ -8,10 +8,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
@@ -85,7 +85,7 @@ function reached(string $event, array $details = []): array
  */
 function heldForCustomer(string $startsAt = '2026-11-11T09:00:00+01:00', string $endsAt = '2026-11-11T10:00:00+01:00', ?array $replaces = null): array
 {
-    return reached(HoldAppointmentTool::REACHED, ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified', 'parts' => [['starts_at' => $startsAt, 'ends_at' => $endsAt]], 'replaces_agreed_appointment' => $replaces]);
+    return reached(CreateAppointmentTool::REACHED, ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified', 'parts' => [['starts_at' => $startsAt, 'ends_at' => $endsAt]], 'replaces_agreed_appointment' => $replaces]);
 }
 
 /** Tah zákazníka: model zavolá nástroj, pak odpoví a kontrola projde. */
@@ -135,7 +135,7 @@ it('podržení čekající na řemeslníka: kontrola ví, že termín čeká na 
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to, ještě to ověřím.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to, ještě to ověřím.');
 
     expect(reachedFacts($model))->toBe(heldForCustomer());
 });
@@ -147,8 +147,8 @@ it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od da
     $agreed = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     $hold = HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId);
     [$tool, $input] = $move
-        ? [MoveAgreedTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => $hold['parts']]]
-        : [HoldAppointmentTool::NAME, $hold];
+        ? [ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => $hold['parts']]]
+        : [CreateAppointmentTool::NAME, $hold];
 
     $model = reachedTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Ještě to ověřím.');
 
@@ -161,7 +161,7 @@ it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění 
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
     $questions = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_QUESTION));
 
     expect($questions)->toHaveCount(1)
@@ -175,7 +175,7 @@ it('otázka položená jiným tahem znění nedostane, ani bez textu (#1179, zak
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     $room = HoldTurns::room($scene);
-    reachedTurn($scene->company, $room, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    reachedTurn($scene->company, $room, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
     $waiting = (string) CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
     Rooms::sms($scene->company, '777123456', 'Tak co, platí to?');
     $model = FakeModel::swap([
@@ -200,7 +200,7 @@ it('termín, který řemeslník mezitím potvrdil nebo odmítl, čas podržení 
 
     $meanwhile($scene, $id);
 
-    expect(reached(HoldAppointmentTool::REACHED, $before))->toBe(heldForCustomer())
+    expect(reached(CreateAppointmentTool::REACHED, $before))->toBe(heldForCustomer())
         ->and(HeldReachDetails::of($turn, $results))->toBe(array_diff_key($before, ['parts' => true, 'replaces_agreed_appointment' => true]));
 })->with([
     'potvrzený' => [fn (Appointments $scene, string $id) => $scene->confirm($scene->tradesman(), $id)],
@@ -215,7 +215,7 @@ it('přijetí času, podržení a odpověď o podržení: kontrola dostane struk
     Rooms::sms($scene->company, '777123456', 'Ve středu v 9 mi to vyhovuje.');
     $text = 'Děkuju, termín vám držím a čeká na potvrzení řemeslníka. Ozvu se vám, až ho potvrdí.';
 
-    $model = reachedTurn($scene->company, $room, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), $text);
+    $model = reachedTurn($scene->company, $room, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), $text);
 
     expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
         ->and(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['reply'])->toBe($text)
@@ -231,7 +231,7 @@ it('podklad nese jen fakta z kódu: čas z podrženého termínu, žádné údaj
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
 
     $check = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]);
 
@@ -245,7 +245,7 @@ it('podklad nese den a hodinu termínu, který podržení založilo (#1179)', fu
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00'), $scene->jobId), 'Podržela jsem vám čtvrtek v 9 hodin.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00'), $scene->jobId), 'Podržela jsem vám čtvrtek v 9 hodin.');
 
     expect(reachedFacts($model))->toBe(heldForCustomer('2026-11-12T09:00:00+01:00', '2026-11-12T10:00:00+01:00'));
 });
@@ -257,7 +257,7 @@ it('podržení se srážkou: termín čeká i s povolením oblasti a podklad doj
     $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
     GrantedAreas::install($granted, onlyFor: $granted ? $scene->customerId : null);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
 
     expect(reachedFacts($model))->toBe(heldForCustomer())
         ->and(Turns::steps($scene->company))->toContain($granted ? 'gate_decision:execute_and_notify' : 'gate_decision:execute');
@@ -268,7 +268,7 @@ it('domluvený termín podklad nedá: ten dokládá tvrzení appointment', funct
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Hotovo.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Hotovo.');
 
     expect(reachedFacts($model))->toBe([]);
 });
@@ -303,7 +303,7 @@ it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
         $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 09:00+01,2026-11-12 11:00+01)']);
         GrantedAreas::install(false);
 
-        return reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Oprava podlahy', 'work'));
+        return reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Oprava podlahy', 'work'));
     }],
     'poptávka bez známého zákazníka' => [function () {
         $a = Companies::create('Hájek instalatérství');
@@ -345,7 +345,7 @@ it('podržení prošlo, ale otázku nešlo položit: řemeslník nic nedostal, p
     $contents = array_values(array_filter(app(QuestionContents::class)->all(), fn (QuestionContent $content) => $content->name() !== RequestContent::NAME));
     app()->instance(QuestionContents::class, new QuestionContents($contents));
 
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to.');
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to.');
 
     expect(RecordingDecision::output('call_tool')->text)->toContain('Otázku nešlo položit')
         ->and(reachedFacts($model))->toBe([]);
@@ -379,7 +379,7 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         RelayBillingDetailsTool::REACHED.' = dostal fakturační údaje od zákazníka ke schválení',
-        HoldAppointmentTool::REACHED.' = ',
+        CreateAppointmentTool::REACHED.' = ',
         // Stažení stojí až za obecnou větou: slib „ozve se“ nedědí (review #1266, L1), čas má z content.parts (L2).
         'Že potvrzený bude, nedokládá. '.WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal jen zprávu',
         'i se dnem a hodinou uvolněného času z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',

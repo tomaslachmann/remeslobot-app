@@ -59,6 +59,8 @@ const TOOL_ARGUMENTS = [
     'cancel_cost' => ['cost_id', 'restore'],
     // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
+    // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
+    'change_appointment_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Jen režim řemeslníka (#1574): zakázku z `job_id` ověří kód ve firmě tahu (RLS) a zákazník je zákazník zakázky; místnost neurčuje.
     'change_job_status' => ['close_reason', 'job_id', 'note', 'status'],
     // Jen Hlídač (#1914): zakázku z `job_id` ověří kód ve firmě tahu a zákazník je zákazník zakázky; kartu z `card_id` ověří režim; místnost neurčuje.
@@ -74,6 +76,7 @@ const TOOL_ARGUMENTS = [
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
     // Zákazníka a místnost dává tah; začátek jen vybere nabídnutý čas zákazníka místnosti (#1083).
     'confirm_offered_time' => ['starts_at'],
+    'create_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
     'create_enquiry' => ['separate_job', 'title'],
     // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
@@ -116,7 +119,6 @@ const TOOL_ARGUMENTS = [
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
     'get_total' => ['filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.to', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
-    'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Jen režim řemeslníka (#1467): kolik zbývá na práci u zakázky tahu.
     'job_work_balance' => ['job_id'],
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
@@ -131,8 +133,6 @@ const TOOL_ARGUMENTS = [
     'list_jobs' => ['cursor', 'query', 'status'],
     'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.list', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
-    // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
-    'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'gender', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.

@@ -213,7 +213,7 @@ it('accepted_time u nabídky mimo potvrzený čas z karty nemá oporu: rada, nic
     'běžný tah zákazníka' => [function (mixed $test, Closure $replies): FakeModel {
         [$appointment, $job] = otherTimeRequested($test);
         offerConfirmed($test, $job);
-        BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
+        BlindFake::knows($appointment, 'termín z výsledku create_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
         Rooms::sms($test->scene->company, '777123456', 'Tak jak to tedy bude?');
         $model = FakeModel::swap($replies($appointment));
         Turns::run($test->scene->company, $test->room);
@@ -230,7 +230,7 @@ it('accepted_time u nabídky mimo potvrzený čas z karty nemá oporu: rada, nic
         [$appointment, $job] = otherTimeRequested($test);
         Appointments::ok($test->scene->propose($test->scene->tradesman(), $appointment, Appointments::slot('2026-11-12 09:00')));
         Turns::drainEvents();
-        BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
+        BlindFake::knows($appointment, 'termín z výsledku create_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
 
         return FollowUpTurns::run($job, $replies($appointment));
     }, AcceptedTimeClaim::NOT_AGREED],

@@ -11,8 +11,8 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
@@ -254,7 +254,7 @@ it('případ 6: poptávku, kterou ve smíšeném tahu založilo podržení term�
     $hours = [['08:00', '16:00']];
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     GrantedAreas::install(false);
-    reviewTurn($this, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
+    reviewTurn($this, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
     reviewUndo($this);
 
     $held = array_values(array_filter(reviewJobs($this), fn (array $job) => $job['customer_person_id'] === $this->person));
@@ -384,7 +384,7 @@ it('případ 10: termín zakázky ke kontrole Báře oporu tvrzení nedá, po ro
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     // S povolenou oblastí termínů je podržení rovnou domluvené, takže by oporu dalo.
     GrantedAreas::install(true);
-    reviewTurn($this, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
+    reviewTurn($this, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
     reviewUndo($this);
     [$appointment] = CompanyContext::run($this->company->id, fn () => Appointment::query()->get()->all());
     [$card] = reviewCards($this);

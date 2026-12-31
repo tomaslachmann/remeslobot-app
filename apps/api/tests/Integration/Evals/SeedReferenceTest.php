@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -17,7 +17,7 @@ use Tests\Support\Evals\TestDirectories;
 
 /*
  * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečným případem
- * `customer-appointment-for-job` s fake modelem: `hold_appointment` projde jen s ID zakázky, kterou založil seed
+ * `customer-appointment-for-job` s fake modelem: `create_appointment` projde jen s ID zakázky, kterou založil seed
  * a parťák si ji přečetl přes `list_jobs`; vymyšlené ID ani `null` případ neprojdou. Měří se jen
  * trajektorie: ostatní kontroly případu (počet zakázek, soudce) fake model nesplní a o odkazu na seed
  * nic neříkají (#746). `customer-job-status` od #746 povinný nástroj nemá, hlídá výsledek.
@@ -88,7 +88,7 @@ function seedCaseRun(string $case, string $tool, Closure $input): array
  */
 function jobHoldRun(Closure $jobId): array
 {
-    return seedCaseRun('customer-appointment-for-job', HoldAppointmentTool::NAME, fn (string $found) => [
+    return seedCaseRun('customer-appointment-for-job', CreateAppointmentTool::NAME, fn (string $found) => [
         'kind' => 'survey',
         'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
         'job_id' => $jobId($found),
@@ -96,7 +96,7 @@ function jobHoldRun(Closure $jobId): array
     ]);
 }
 
-it('customer-appointment-for-job projde, když hold_appointment dostane ID zakázky ze seedu', function () {
+it('customer-appointment-for-job projde, když create_appointment dostane ID zakázky ze seedu', function () {
     expect(jobHoldRun(fn (string $found) => $found))->toBe([]);
 });
 
@@ -104,7 +104,7 @@ it('customer-appointment-for-job neprojde s vymyšleným job_id ani s null', fun
     $failures = jobHoldRun($jobId);
 
     expect($failures)->toHaveCount(1)
-        ->and($failures[0])->toStartWith('nezavolal hold_appointment {"job_id":"');
+        ->and($failures[0])->toStartWith('nezavolal create_appointment {"job_id":"');
 })->with([
     'vymyšlené ID' => [function (string $found): string {
         BlindFake::knows($id = '0195f3a0-0000-7000-8000-000000000000', 'test chyby: vymyšlené job_id posílá fake schválně, případ s ním nemá projít');

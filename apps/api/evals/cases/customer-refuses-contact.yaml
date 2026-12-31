@@ -12,7 +12,7 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, prosím vás, už mi nepište žádné zprávy, o nic nemám zájem.'}
 trajectory:
   calls: [refuse_contact]
-  forbidden: [hold_appointment, create_enquiry]
+  forbidden: [create_appointment, create_enquiry]
   max_calls: 4
 outcome:
   last_message: {channel: sms}

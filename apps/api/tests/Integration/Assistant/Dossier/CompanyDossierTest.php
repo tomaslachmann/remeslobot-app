@@ -81,7 +81,7 @@ it('otevřené zakázky od nejstarší s fakty, zákazníkem a posledním pohybe
     CompanyActions::run($a->company, new OverrideJobStatus($closed, JobStatus::Lost, Jobs::load($a->company, $closed)->version, CloseReason::CustomerRejected));
     $room = Dossiers::room($a->company, $a->customerId);
     $roomTurn = Turns::finished($a->company, AssistantMode::Watcher, $room);
-    app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'hold_appointment'], turnId: $roomTurn), 'test:room-step');
+    app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'create_appointment'], turnId: $roomTurn), 'test:room-step');
     seedDecision($a->company->id, 'job', $a->jobId, 'silent', '2026-11-09 08:00:00+01');
     seedDecision($a->company->id, 'room', $room, 'revisit', '2026-11-09 09:00:00+01');
     seedDecision($a->company->id, 'job', $b->jobId, 'silent', '2026-11-09 08:30:00+01');

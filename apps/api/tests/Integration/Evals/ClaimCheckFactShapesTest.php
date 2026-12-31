@@ -2,10 +2,10 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
@@ -83,7 +83,7 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     $room = HoldTurns::room($scene);
-    $hold = fn (string $at): array => [HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot($at), $scene->jobId)];
+    $hold = fn (string $at): array => [CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot($at), $scene->jobId)];
 
     $real = factsAfter($scene->company, $room, [
         [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11']],
@@ -99,7 +99,7 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
     $moving = Appointments::scene(Companies::create('Přesun'));
     $moving->agreed(Appointments::slot('2026-11-12 09:00'));
     $real = [...$real, ...factsAfter($moving->company, HoldTurns::room($moving), [
-        [MoveAgreedTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => $moving->jobId, 'parts' => HoldTurns::input(Appointments::slot('2026-11-12 14:00'), null)['parts']]],
+        [ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => $moving->jobId, 'parts' => HoldTurns::input(Appointments::slot('2026-11-12 14:00'), null)['parts']]],
     ])];
 
     $new = Companies::create('Poptávka');

@@ -115,16 +115,17 @@ final class AppointmentStates
     }
 
     /**
-     * Přechod přesunu domluveného termínu za stranu zákazníka (#1605: u přesunu nový čas potvrdí řemeslník, původní platí
-     * do potvrzení): stejný řádek automatu jako přesun přes odkaz (`propose` nad domluveným, nový termín čeká na
-     * řemeslníka). Hranice jako u {@see self::cancelForCustomer()}; nový čas zapíše volající
+     * Přechod změny času za stranu zákazníka: stejné řádky automatu jako přes odkaz (`propose`). U domluveného termínu nový
+     * čas potvrdí řemeslník a původní platí do potvrzení (#1605), termín čekající na řemeslníka dostane nový čas a čeká na
+     * něj dál (#137). Čas, který čeká na zákazníka, sem nepatří. Hranice jako u {@see self::cancelForCustomer()}; nový čas zapíše volající
      * ({@see ProposeAppointmentTime::proposeAs()}). Volá ji jen {@see RescheduleForCustomer}.
      *
      * @throws Rejection
      */
     public static function rescheduleForCustomer(ActionContext $context, Appointment $appointment): Transition
     {
-        self::requireForCustomer($context, $appointment, AppointmentState::Agreed, new Rejection(CancelForCustomer::NOT_AGREED, 'Za zákazníka jde přesunout jen jeho domluvený termín.'));
+        $state = $appointment->state === AppointmentState::AwaitingTradesman ? AppointmentState::AwaitingTradesman : AppointmentState::Agreed;
+        self::requireForCustomer($context, $appointment, $state, new Rejection(CancelForCustomer::NOT_AGREED, 'Za zákazníka jde změnit jen čas termínu, který je domluvený nebo čeká na řemeslníka.'));
 
         return Lifecycle::transition(Command::Propose, $appointment->state, Side::Customer);
     }

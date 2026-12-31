@@ -201,7 +201,7 @@ it('člen dvou firem dostane shrnutí v každé z nich', function () {
         ->and(array_column(array_column(Conversations::events($second->id), 'payload'), 'user_id'))->toBe([$both->id]);
 });
 
-it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function () {
+it('chyba u jednoho člena se nahlásí, ostatní shrnutí dostanou hned a on při dalším pokusu', function () {
     Exceptions::fake();
     [$colleague] = learnedWeekColleague($this);
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
@@ -220,6 +220,11 @@ it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function 
     expect($members)->toContain($broken)
         ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toBe(array_values(array_diff($members, [$broken])));
     Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Výpadek zápisu do rozhovoru.');
+
+    // Týden zůstal v plánu: za čtvrt hodiny dostane shrnutí i ten zbylý a nikdo ho nemá dvakrát.
+    $broken = 'nikdo';
+    learnedWeekRun($this, '2026-11-13 17:45:00');
+    expect(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing($members);
 });
 
 it('chyba databáze při výběru pamětí jednoho člena nezablokuje transakci firmy a ostatní shrnutí dostanou', function () {

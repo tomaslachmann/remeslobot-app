@@ -257,7 +257,8 @@ it('v úsporném režimu balík vznikne taky', function () {
 });
 
 it('firma bez vlastníka čeká a selhání jedné firmy ostatní nezastaví; spadlý běh se zkusí za čtvrt hodiny', function () {
-    Rules::activity(Companies::create('Bez vlastníka'), true);
+    $ownerless = Companies::create('Bez vlastníka');
+    Rules::activity($ownerless, true);
     $other = Companies::create('Novák instalace');
     $owners = [$this->owner, Proposals::tradesman($other)];
     Rules::activity($other, true);
@@ -277,7 +278,8 @@ it('firma bez vlastníka čeká a selhání jedné firmy ostatní nezastaví; sp
     $this->artisan('activities:run-due')->assertFailed();
 
     Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Databáze neodpovídá.');
-    expect([...monthlyPacks($this->company), ...monthlyPacks($other)])->toBe([['accountant_pack', '2026-10-01', 'preparing']]);
+    expect([...monthlyPacks($this->company), ...monthlyPacks($other)])->toBe([['accountant_pack', '2026-10-01', 'preparing']])
+        ->and(monthlyPackPlanned($ownerless))->toBe(['2026-10-01', '2026-11-02T07:15:00+01:00']);
 
     // Spadlý běh měsíc nevyhodnotil: dožene ho další, i když firmě mezitím zbyl jiný vlastník.
     $this->travel(1)->minutes();

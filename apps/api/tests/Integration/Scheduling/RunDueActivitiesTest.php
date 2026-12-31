@@ -156,12 +156,12 @@ it('job, který spadne, nic nezapíše, ostatním firmám nepřekáží a za čt
 it('činnost vypnutá mezi výběrem a jobem neproběhne a z plánu zmizí', function () {
     Proposals::tradesman($this->company);
     Rules::activity($this->company, true);
-    AccountantPacks::cost($this->company, '2026-11-02');
+    AccountantPacks::cost($this->company);
     app(EventConsumers::class)->run();
     Queue::fake([BuildExport::class, RunActivity::class]);
-    $this->travelTo(Appointments::at('2026-12-01 07:00'));
     $this->artisan('activities:run-due')->assertSuccessful();
-    expect(($this->jobs)())->toContain('accountant_pack');
+    expect(($this->jobs)())->toBe(['accountant_pack']);
+    $this->travel(1)->minutes();
 
     // Událost o vypnutí konzument ještě nezpracoval: rozhodne dohoda, kterou si job přečte sám.
     Rules::activity($this->company, false);

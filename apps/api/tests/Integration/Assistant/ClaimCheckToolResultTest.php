@@ -209,6 +209,16 @@ it('dvě volání v tahu: kontrola dostane oba výsledky v pořadí, jak nastaly
     expect(array_column(ReplyTurns::checkedResults($model), 0))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
 });
 
+it('výsledek, ve kterém je jen znění od Báry, podklad nedá: otázka řemeslníkovi se dokládá zvlášť', function () {
+    $a = Companies::create('Hájek instalatérství');
+
+    $model = toolTurn($a, ReplyTurns::room($a), AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Platí sleva 20 %?']);
+
+    expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
+        ->and(array_column(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], 'kind'))->toContain(ClaimCheck::TRADESMAN_QUESTION)
+        ->not->toContain(ClaimCheck::TOOL_RESULT);
+});
+
 it('nástroj, který jen čte, výsledek jako podklad nedá', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();

@@ -113,7 +113,7 @@ Rozhodnutí (`Decision`) nese tři věci najednou, ne jeden verdikt:
 
 | Volitelné | Systémové |
 |---|---|
-| měsíční balík pro účetní, týdenní shrnutí, ranní a večerní porada, hlídání faktur po splatnosti, připomínání nabídek, uvolnění nepotvrzeného termínu, připomenutí karty, další zastávka, nabídky naučení a vyšší samostatnosti | lhůty termínů a srážky, fronta odchozích zpráv, karanténa, výmazy a úklid souborů, předplatné a úsporný režim, registr a kurz, potvrzení přijetí v úsporném režimu |
+| měsíční balík pro účetní, týdenní shrnutí, ranní porada, hlídání faktur po splatnosti, uvolnění nepotvrzeného termínu, Bářiny vlastní návrhy dohod (naučení i vyšší samostatnost) | večerní porada (záchytná síť), lhůty termínů a srážky, fronta odchozích zpráv, karanténa, výmazy a úklid souborů, předplatné a úsporný režim, registr a kurz, potvrzení přijetí v úsporném režimu |
 
 Dohodu o činnosti čte jen ten, kdo činnost spouští sám od sebe, dřív než cokoli začne. `Authorization` ji neposuzuje: novější „posílej sama“ tak vypnutí nepřebije. Každá dimenze má svou roli:
 
@@ -123,7 +123,15 @@ Dohodu o činnosti čte jen ten, kdo činnost spouští sám od sebe, dřív ne�
 
 Zakladatel 30. 12. 2026 doslova: „Souhlasím také s vyjmutím activity z Authorization.“ a „Výslovná jednorázová žádost řemeslníka může obejít vypnutou aktivitu. Ostatní oprávnění a zákazy samozřejmě zůstávají.“ (#2538).
 
-Seznam volitelných činností je návrh z kódu; každou potvrdí její tiket. Nová firma dostane za každou volitelnou činnost výchozí dohodu „zapnuto“, viditelnou v Šuplíku.
+Seznam potvrdil zakladatel 30. a 31. 12. 2026 (#2540). Mimo něj zůstaly:
+
+- **Připomínání nabídek** už řídí samostatnost v oblasti `quote_follow_ups` („Nabídky zákazníkům sama nepřipomínej.“); druhá dohoda o témž nevznikne.
+- **Připomenutí karty po dvou hodinách** nic neposílá, zapíše jen značku, kterou nikdo nečte. Nevypíná se, smaže ho #2595.
+- **Další zastávka** se odkládá: server ji posílá, ale mobil ji zatím neumí zobrazit (#328, #495). Volitelnou se stane s ním.
+
+Každý plánovaný příkaz a každá pravidelná činnost je volitelná, nebo má v testu `ScheduledWorkTest` napsaný důvod, proč ne.
+
+Nová firma dostane za každou volitelnou činnost výchozí dohodu „zapnuto“, viditelnou v Šuplíku.
 
 ### Složená karta
 

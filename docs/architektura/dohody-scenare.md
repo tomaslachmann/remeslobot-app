@@ -24,14 +24,14 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 16 | „O termínech mě neruš“ + termíny `ask`; zákazník chce termín, podržení propadne za 2 h | karta vznikne; zákazník čeká s lhůtou → I `alert` |
 | 17 | Totéž, karta z iniciativy Hlídače | karta vznikne, I `quiet`; večerní porada ji zmíní |
 | 18 | `notify` `log` u balíku; e-mail účetní dočasně neprošel | Bára zkouší znovu, I `log`; nikoho nebudí |
-| 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík se nepodařilo odeslat“ |
+| 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík za listopad 2026 se účetní nepodařilo doručit. …“ |
 | 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník v sobotu zvolí „Poslat hned“ | odejde hned jako zpráva z rozhovoru; vedle je volba „Poslat v pondělí v 8:00“ |
 | 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, zpráva čeká do pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
 | 22 | Souhlas s nabídkou v revizi 3, mezitím revize 4 | otisk nesedí → `require_approval` znovu |
 | 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow`, když ji řekl záznam; vlastní zprávu o zakázce, kterou jen navrhla Bára, schválí řemeslník na kartě, která řekne obě zakázky (zakladatel 30. 12. 2026: „Zeptat se“) |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |
 | 25 | Totéž, zákaz si vyžádal zákazník | `deny`, pustit nejde |
-| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: provede se jednou (`one_activity`); dohoda trvá |
+| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: balík se jednou připraví, `Authorization` se na aktivitu neptá; dohoda trvá. Odeslání čeká na kartě, i když platí „posílej sama“ (zakladatel 30. 12. 2026: „Ne, připraví a zeptá se (Recommended)“) |
 | 27 | Úsporný režim, scénáře 1 až 6 | stejné výsledky, model se nevolá |
 | 28 | Úsporný režim, volná dohoda | neplatí; karta dohody to řekla předem |
 | 29 | Hovor: zákazník chce termín, termíny `act` | nástroj backendu → E `allow`, I `alert` |

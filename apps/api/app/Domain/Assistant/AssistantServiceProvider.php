@@ -69,6 +69,7 @@ use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
@@ -247,6 +248,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, OriginalStandsTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->bind(MorningBriefing::class, Briefings::class);
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class), $app->make(Models::class)));

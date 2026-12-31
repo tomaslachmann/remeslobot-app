@@ -102,6 +102,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public bool $agreementFirst = false,
         /** Karta, z jejíhož provedení tahle vznikla (`ApprovedCommand::$proposalId`): fakt, že na ni navazuje. */
         public ?string $followsId = null,
+        /** Jen v aplikaci, bez oznámení na telefon: dohoda o komunikaci říká, že o téhle věci vědět dávat nemá (#2538). */
+        public bool $quiet = false,
     ) {}
 
     public static function personalInput(): array
@@ -171,6 +173,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'payload_hash' => PayloadHash::of($payload),
             'status' => ProposalStatus::Pending,
             'requires_signature' => $requiresSignature,
+            'quiet' => $this->quiet,
             'follow_up' => $followUp?->name(),
             'follow_up_at' => $dueAt,
             'reminded_at' => $prior->reminded_at ?? $remindedAt,

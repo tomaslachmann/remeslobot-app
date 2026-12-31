@@ -151,7 +151,7 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     }
 
     /** Bez dohody dá Bára vědět o všem. */
-    public function withoutAgreement(): string
+    public function withoutAgreement(array $params): string
     {
         return $this->sentence(['mode' => Inform::Alert->value]);
     }

@@ -106,6 +106,14 @@ final class Rules
         return self::id(self::agree($company, 'notify', $scopeType, $scopeId, self::COMPOSED, ['mode' => $mode, 'initiated_only' => true, ...($area === null ? [] : ['about' => $area])]));
     }
 
+    /** Dohoda o činnosti `$activity` (bez ní měsíční balík pro účetní): zapnutá, nebo vypnutá; platnou nahradí. Vrátí ID verze. */
+    public static function activity(Company $company, bool $enabled, string $activity = 'accountant_pack'): string
+    {
+        $current = CompanyContext::run($company->id, fn () => array_find(app(RulesInEffect::class)->layered('activity', app(RuleTargets::class)->company()), fn (RuleInEffect $rule): bool => ($rule->params['topic'] ?? null) === $activity));
+
+        return self::id(self::agree($company, 'activity', 'company', null, self::COMPOSED, ['activity' => $activity, 'enabled' => $enabled], $current?->versionId));
+    }
+
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
     public static function agreeSigned(Company $company, AgreeRule $rule): Result
     {

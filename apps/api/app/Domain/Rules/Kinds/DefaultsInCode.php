@@ -11,6 +11,10 @@ use App\Domain\Rules\Book\RuleBook;
  */
 interface DefaultsInCode extends RuleKind
 {
-    /** Co platí bez dohody, kanonickou větou druhu; `null`, když se Bára bez dohody zeptá. */
-    public function withoutAgreement(): ?string;
+    /**
+     * Co platí bez dohody s parametry `$params`, kanonickou větou druhu; `null`, když se Bára bez dohody zeptá.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function withoutAgreement(array $params): ?string;
 }

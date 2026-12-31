@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $payload_hash
  * @property ProposalStatus $status
  * @property bool $requires_signature
+ * @property bool $quiet řemeslník se o návrhu dozví jen v aplikaci, na telefon mu nic nepřijde (dohoda o komunikaci, #2538)
  * @property array<string, mixed>|null $answer
  * @property string|null $answered_by
  * @property CarbonImmutable|null $answered_at
@@ -135,6 +136,7 @@ final class Proposal extends Model
             'status' => ProposalStatus::class,
             'outcome' => SettlementOutcome::class,
             'requires_signature' => 'boolean',
+            'quiet' => 'boolean',
             'answered_at' => 'immutable_datetime',
             'follow_up_at' => 'immutable_datetime',
             'reminded_at' => 'immutable_datetime',

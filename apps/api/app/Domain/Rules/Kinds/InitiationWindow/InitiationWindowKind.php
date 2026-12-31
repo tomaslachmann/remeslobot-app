@@ -64,7 +64,7 @@ final readonly class InitiationWindowKind implements ComposesSentence, DefaultsI
     }
 
     /** Výchozí okno firmy ({@see InitiationWindow::default()}) větou dohody; pásmo tvar týdne neovlivní. */
-    public function withoutAgreement(): string
+    public function withoutAgreement(array $params): string
     {
         return $this->sentence(['week' => InitiationWindow::default(Timezone::fromName('UTC'))->toArray()]);
     }

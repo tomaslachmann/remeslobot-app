@@ -71,6 +71,7 @@ use Tests\Support\Rules;
  * | platí zákaz bez oblasti; „o penězích piš“ | karta bez ukončení, platí obě |
  * | nahrazení zákazu téže oblasti | karta řekne, co nahrazuje; po „ano“ platí jen nový |
  * | nahrazení zákazu jiné oblasti nebo odporující dohody (karta i zápis) | odmítnuté `supersede_unrelated` |
+ * | „balíky pro účetní nepotřebuju“ | karta nahradí výchozí „chystej“; po „ano“ platí „nechystej“ |
  * | každá kombinace zákazu a zrušení s oblastí | kanonická věta doslova |
  * | nabídka z pozorování (`evidence`) u vynuceného druhu | karta nevznikne, Bára dostane proč |
  * | schéma nástroje | `params` s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy |
@@ -452,9 +453,9 @@ it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevz
 it('schéma nabízí params s vlastnostmi všech druhů z věty a pokynem doptat se; porady jen pro firmu s výchozími časy', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_keys($schema['properties']['params']['properties']))->toEqualCanonicalizing(['forbids', 'topic', 'level', 'area', 'mode', 'about', 'initiated_only', 'morning', 'evening', 'show_first'])
+    expect(array_keys($schema['properties']['params']['properties']))->toEqualCanonicalizing(['forbids', 'topic', 'level', 'area', 'mode', 'about', 'initiated_only', 'activity', 'enabled', 'morning', 'evening', 'show_first'])
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'message_receipts', 'accountant_pack', 'quote_follow_ups', 'papers'])
-        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, notify, briefing_time, customer_replies')->toContain('zeptej se ho')
+        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, notify, activity, briefing_time, customer_replies')->toContain('zeptej se ho')
         // „Nabídky ale připomínej“ po zákazu o penězích: bez užší oblasti by model sáhl po jiném druhu dohody (#56).
         ->and($schema['properties']['params']['properties']['forbids']['description'])->toContain('nebo užší oblast')
         ->and($schema['properties']['kind']['description'])->toContain('nebo užší oblast (forbids false)')->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
@@ -475,6 +476,18 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
         expect($description)->not->toContain("{$undeclared} =");
     }
+});
+
+it('„Balíky pro účetní nepotřebuju“: karta nahradí výchozí „chystej“ a po „ano“ platí „nechystej“ (#2538)', function () {
+    $on = Rules::activity($this->scene->company, true);
+
+    ($this->replace)('Jsem v paušálu, balíky pro účetní nepotřebuju.', ['kind' => 'activity', 'sentence' => 'Balíky nechystej.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => false]]);
+    $card = ($this->cards)()[0];
+    ($this->approve)();
+
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Podklady pro účetní nechystej.“ Nahradí dohodu „Podklady pro účetní chystej každý měsíc.“ Platí pro: celá firma.')
+        ->and($card['payload']['command']['input']['supersedes'])->toBe($on)
+        ->and(Rules::allInEffect($this->scene->company, 'activity'))->toBe([['company', 'Podklady pro účetní nechystej.', 'agreement']]);
 });
 
 it('dva druhy se stejným parametrem schéma nesloží', function () {

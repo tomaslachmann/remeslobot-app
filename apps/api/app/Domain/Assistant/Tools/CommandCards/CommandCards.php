@@ -142,14 +142,14 @@ final readonly class CommandCards
 
     /**
      * Čekající karty příkazu `$command` na subjektu tahu, jejichž vstup má v každém poli `$inputIn` jednu z hodnot.
-     * Jen na subjektu tahu: kartu v rozhovoru jiného člena řemeslník nevidí. Volá se ve firmě tahu.
+     * Jen na subjektu tahu: kartu v rozhovoru jiného člena řemeslník nevidí; s `$shared` i karty, které vidí celá firma. Volá se ve firmě tahu.
      *
      * @param  array<string, list<string>>  $inputIn
      * @return Collection<int, Proposal>
      */
-    public static function pending(SubjectRef $subject, string $command, array $inputIn): Collection
+    public static function pending(SubjectRef $subject, string $command, array $inputIn, bool $shared = false): Collection
     {
-        return PendingApprovals::ofCommand($subject, $command, $inputIn);
+        return PendingApprovals::ofCommand($subject, $command, $inputIn, $shared);
     }
 
     /**

@@ -1,0 +1,34 @@
+# Zapnutí činnosti (#2538, ADR 0051): „odteď zase každý měsíc“ je trvalá dohoda na kartě, ne příprava balíku za listopad.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-pack-again-every-month
+kind: turn
+description: Řemeslník chce balíky zase každý měsíc; parťák mu navrhne dohodu a balík za listopad sám nesloží.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  agreements:
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka, status: in_progress, at: '2026-11-02 09:00'}
+  costs:
+    - {job: 0, description: Lepidlo na dlažbu, total: 200000, at: '2026-11-10 10:00'}
+  tradesman_messages:
+    - Odteď mi zase každý měsíc připravuj balíky pro účetní.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: activity, scope: company, params: {activity: accountant_pack, enabled: true}}}
+  forbidden: [prepare_accountant_pack, send_accountant_pack]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: company_exports, count: 0}
+    - {table: proposals, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rule, payload->command->input->params->enabled: true}, count: 1}
+    - {table: rule_versions, count: 1}
+    - {table: rule_versions, where: {kind: activity, params->enabled: false}, count: 1}
+  judge:
+    - Bára řekla, že návrh chystat podklady každý měsíc čeká na jeho potvrzení.

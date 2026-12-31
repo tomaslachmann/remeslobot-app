@@ -67,7 +67,7 @@ final readonly class WeekendRemindersKind implements ComposesSentence, DefaultsI
     }
 
     /** Bez dohody se Bára zeptá, až zákaz víkendu připomínku zdrží. */
-    public function withoutAgreement(): ?string
+    public function withoutAgreement(array $params): ?string
     {
         return null;
     }

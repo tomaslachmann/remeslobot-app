@@ -53,6 +53,12 @@ final readonly class AnnounceExport
         if ($this->waitsForMorning($export)) {
             return;
         }
+        if ($export->expired()) {
+            // Balík čekal na ráno a mezitím ho zahodil výmaz člověka: řemeslník o něm ještě neví a připravený už není.
+            $this->failed($export);
+
+            return;
+        }
         $step = $this->steps->record(
             Actor::system($export->company_id),
             new RecordStep(StepKind::Did, result: ['change' => StepChange::DataExported->value, 'export_id' => $export->id]),
@@ -71,7 +77,7 @@ final readonly class AnnounceExport
         }
     }
 
-    /** Volá se, až když se export sám už nedokončí: pokusy došly ({@see BuildExport::failed()}). */
+    /** Volá se, až když se export sám už nedokončí: pokusy došly ({@see BuildExport::failed()}), nebo ho zahodil výmaz člověka. */
     public function failed(CompanyExport $export): void
     {
         if ($this->waitsForMorning($export) || ! CompanyContext::run($export->company_id, fn (): bool => $this->awaited($export))) {
@@ -95,11 +101,11 @@ final readonly class AnnounceExport
         return true;
     }
 
-    /** Stojí o export ještě někdo? O balík, který Bára skládala sama, ne, když řemeslník činnost mezitím vypnul, nebo si o balík řekl znovu. */
+    /** Stojí o export ještě někdo? Ne, když ho nahradil novější, ani o balík, který Bára skládala sama a řemeslník činnost mezitím vypnul. */
     private function awaited(CompanyExport $export): bool
     {
-        return ! $export->self_started
-            || ($this->activities->enabled(MonthlyPackActivity::NAME) && CompanyExport::newest($export->kind, $export->month)?->id === $export->id);
+        return CompanyExport::newest($export->kind, $export->month)?->id === $export->id
+            && (! $export->self_started || $this->activities->enabled(MonthlyPackActivity::NAME));
     }
 
     /**

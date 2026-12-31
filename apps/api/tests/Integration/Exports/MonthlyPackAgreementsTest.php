@@ -263,6 +263,7 @@ it('47, 48: balík se nepodařilo složit: řemeslník to uslyší i přes ticho
     }
     [[$export]] = ($this->packs)();
     (new BuildExport($this->company->id, $export))->failed(null);
+    AccountantPacks::build($this->company, $export);
 
     expect(($this->inApp)())->toBe([['notice', MONTHLY_FAILED, 'pending']])
         ->and($this->phone->buzzed())->toBe([MONTHLY_FAILED]);
@@ -309,6 +310,7 @@ it('činnost vypnutá, zatímco se balík skládal, a balík se nepovedl: řemes
     ($this->activity)(false);
 
     (new BuildExport($this->company->id, ($this->packs)()[0][0]))->failed(null);
+    AccountantPacks::build($this->company, ($this->packs)()[0][0]);
 
     expect(array_column(($this->inApp)(), 1))->toBe($requested ? [MONTHLY_FAILED] : [])
         ->and($this->phone->buzzed())->toBe($requested ? [MONTHLY_FAILED] : []);

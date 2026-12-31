@@ -20,6 +20,7 @@ use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
@@ -29,6 +30,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rules\AgreementCards;
 
 /*
  * Šev 1 (#1570, zakladatel 23. 12. 2026 k viditelným textům přepsané zakázky: „Ano, v samostatném dílu (Doporučeno)“):
@@ -243,7 +245,7 @@ it('dohoda z karty patří tomu, za koho karta vznikla, ne tomu, komu zakázka p
         'command' => ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'job', 'scope_id' => $job, 'sentence' => $sentence]],
     ], $user, subjectType: 'conversation'));
     $approve = function (string $card) use ($user): void {
-        expect(Proposals::answer($this->company, $user, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+        expect(Proposals::answer($this->company, $user, $card, AgreementCards::approval($this->company, $card))->ok())->toBeTrue();
         app(EventConsumers::class)->run();
     };
     $earlier = $card('Malému tykej.');
@@ -257,9 +259,9 @@ it('dohoda z karty patří tomu, za koho karta vznikla, ne tomu, komu zakázka p
 
     ($this->erase)($this->erased);
 
-    $inputs = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', AgreeRule::class)->orderBy('id')->pluck('input')->all());
+    $inputs = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', AgreeRules::class)->orderBy('id')->pluck('input')->all());
     expect(($this->texts)($job)['rules'])->toBe(['Malému tykej.', 'Malému volej ráno.'])
-        ->and(array_map(fn (string $input) => json_decode($input, true)['canonicalSentence'], $inputs))->toBe(['Malému tykej.', null, 'Malému volej ráno.'])
+        ->and(array_map(fn (string $input) => json_decode($input, true)['parts'][0]['canonicalSentence'] ?? null, $inputs))->toBe(['Malému tykej.', null, 'Malému volej ráno.'])
         ->and(CompanyActions::events($this->company, 'rule.ended'))->toHaveCount(1);
 });
 

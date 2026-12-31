@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Proposals\Commands\AgreeRules\AgreeRulesCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ProposesAgreements;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -141,10 +142,11 @@ final readonly class CombinedProposal
     /**
      * Výsledek `$outcome` s kartou dohod `$card` ve firmě z kontextu, a když se karta ptá na hodně střetů, co má Bára nabídnout.
      */
-    public static function withQuestions(ToolOutcome $outcome, Deferral $card, ProposesAgreements $command): ToolOutcome
+    public static function withQuestions(ToolOutcome $outcome, Deferral $card): ToolOutcome
     {
+        $command = app(DeferredCommands::class)->get($card->command->name);
         try {
-            $questions = $outcome->isError || $outcome->proposalId === null ? 0 : count($command->preview($card->command->input)->open());
+            $questions = $outcome->isError || $outcome->proposalId === null || ! $command instanceof ProposesAgreements ? 0 : count($command->preview($card->command->input)->open());
         } catch (Rejection|ModelNotFoundException) {
             return $outcome; // dohody se od vzniku karty změnily, řekne to karta
         }
@@ -164,7 +166,7 @@ final readonly class CombinedProposal
             return $offered = $card();
         }, ProposeRuleTool::NOT_RAISED, $this->replacedBy(...), cardInResult: true);
 
-        return $offered instanceof Deferral ? CompanyContext::run($run->turn->companyId, fn (): ToolOutcome => self::withQuestions($outcome, $offered, $this->command)) : $outcome;
+        return $offered instanceof Deferral ? CompanyContext::run($run->turn->companyId, fn (): ToolOutcome => self::withQuestions($outcome, $offered)) : $outcome;
     }
 
     /**

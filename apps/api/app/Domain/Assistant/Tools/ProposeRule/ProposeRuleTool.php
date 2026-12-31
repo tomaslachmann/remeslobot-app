@@ -282,7 +282,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         }
         $outcome = CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral, $this->proof->groupKey($deferral->command->input))), self::NOT_RAISED), $run->turn->companyId);
 
-        return CompanyContext::run($run->turn->companyId, fn (): ToolOutcome => CombinedProposal::withQuestions($outcome, $deferral, app(AgreeRuleCommand::class)));
+        return CompanyContext::run($run->turn->companyId, fn (): ToolOutcome => CombinedProposal::withQuestions($outcome, $deferral));
     }
 
     /** @return list<RuleKind> druhy, které Bára smí navrhnout: nevynucené a vynucené s parametry z věty ({@see ParamsFromSentence}) */

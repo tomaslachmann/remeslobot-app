@@ -11,6 +11,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ShowsAgreements;
 use App\Domain\Rules\AgreementsChanged;
 use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\Preview\CrossingDecision;
@@ -22,7 +23,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Souhlas s dohodami u schválení ({@see ApprovalType}), jejichž příkaz umí {@see ProposesAgreements}, ať je na kartě jedna,
  * nebo víc (#2470, #2538). Karta se počítá pokaždé znovu podle dnešních dohod a souhlas nese otisk toho, co řemeslník viděl.
  *
- * @phpstan-type View array{text: string, parts: list<array{says: string, details: list<string>, holds: bool}>, notes: list<string>, crossings: list<array{between: array{string, string}, question: string, decision: 'act'|'ask'|null}>, basis: string}
+ * @phpstan-import-type View from ShowsAgreements
  */
 final readonly class AgreementChoice
 {

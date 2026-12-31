@@ -3,13 +3,12 @@
 namespace App\Domain\Proposals\Types;
 
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\Approval\Agreements\AgreementChoice;
 use App\Domain\Rules\Preview\CrossingDecision;
 
 /**
  * Druh návrhu, jehož karta může nést dohody (#2538). Co karta řekne, se počítá podle dnešních dohod, výběru a odpovědí na střety.
  *
- * @phpstan-import-type View from AgreementChoice
+ * @phpstan-type View array{text: string, parts: list<array{says: string, details: list<string>, holds: bool}>, notes: list<string>, crossings: list<array{between: array{string, string}, question: string, decision: 'act'|'ask'|null}>, basis: string}
  */
 interface ShowsAgreements extends ProposalType
 {

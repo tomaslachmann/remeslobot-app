@@ -17,7 +17,6 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Internal\StoredProposals;
 use App\Domain\Proposals\Internal\VisibleProposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\Types\Approval\Agreements\AgreementChoice;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ShowsAgreements;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
@@ -36,7 +35,7 @@ use Illuminate\Support\Str;
  * `Actions::run` s klíčem idempotence. Po rozhodnutí návrh vyřídí exekutor
  * (`Execution\ProposalExecutor`) z logu událostí, ne volající.
  *
- * @phpstan-import-type View from AgreementChoice
+ * @phpstan-import-type View from ShowsAgreements
  */
 final readonly class Proposals
 {

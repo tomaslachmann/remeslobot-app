@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources\Proposals;
 
-use App\Domain\Proposals\Types\Approval\Agreements\AgreementChoice;
+use App\Domain\Proposals\Types\ShowsAgreements;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -13,7 +13,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * do odpovědi a do dalšího náhledu, `decision` je dosavadní odpověď (`act` = „Jednej sama“, `ask` = „Ptej se dál“, `null` = chybí).
  * Souhlas nese `parts`, `crossings` a `basis` právě téhle karty; potvrdit jde, až má odpověď každý střet.
  *
- * @phpstan-import-type View from AgreementChoice
+ * @phpstan-import-type View from ShowsAgreements
  *
  * @property View $resource
  */

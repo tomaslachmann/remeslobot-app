@@ -5,7 +5,6 @@ namespace App\Http\Resources\Proposals;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\OpenProposal;
-use App\Domain\Proposals\Types\Approval\Agreements\AgreementChoice;
 use App\Domain\Proposals\Types\ShowsAgreements;
 
 /**
@@ -13,7 +12,7 @@ use App\Domain\Proposals\Types\ShowsAgreements;
  * řemeslníkovi ukáže (#867), a poptávka, kterou karta nese (karta poptávky nebo karta termínu, #1198),
  * se zápisem poptávky: částí pro zákazníka a zápisem firmy (každý `null`, dokud nevznikl, #1580). Která to jsou, skládá {@see ProposalCards}. `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje ({@see MessageRecipients}). `asksBecause` je věta, že se Bára ptá kvůli střetu dvou dohod (#2537).
  *
- * @phpstan-import-type View from AgreementChoice
+ * @phpstan-import-type View from ShowsAgreements
  */
 final readonly class ProposalCard
 {

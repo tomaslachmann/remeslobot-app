@@ -71,7 +71,7 @@ function combinedCall(mixed $test, array $parts, array $more = []): string
 /** @return list<array{id: string, status: string, text: string, input: array<string, mixed>, signed: bool}> karty dohod od nejstarší */
 function combinedCards(mixed $test, string $command = AgreeRulesCommand::NAME): array
 {
-    return CompanyContext::run($test->company->id, fn (): array => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [$command])->orderBy('created_at')->get()
+    return CompanyContext::run($test->company->id, fn (): array => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [$command])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card): array => ['id' => $card->id, 'status' => $card->status, 'text' => json_decode($card->payload, true)['text'], 'input' => json_decode($card->payload, true)['command']['input'], 'signed' => $card->requires_signature])->all());
 }
 

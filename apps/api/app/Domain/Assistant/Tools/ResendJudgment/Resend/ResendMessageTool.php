@@ -9,17 +9,14 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
-use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ResendJudgment\JudgedMessages;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Úsudek „poslat“ nad „Poslat znovu?“, když zákazník mezitím napsal (#199, cesta 1; zakladatel 3. 11. 2026: „zalezi
@@ -31,9 +28,6 @@ use App\Support\Tenancy\CompanyContext;
  * nad ním, se nástroj nenabízí ({@see offered()}), a tahu, který ho přejde uprostřed, provedení odmítne. Obojí je
  * jedna kontrola ({@see HardCapReached}). Výsledek nese schválenou kartu, takže tah, který jen poslal zprávu, zapíše
  * `acted` k ní.
- *
- * S povolenou oblastí („proveď a oznam“) dostane řemeslník oznámení z výsledku (`notice`), jako u sousedních nástrojů
- * téže třídy rizika; bez povolení se oznámení nezakládá.
  *
  * TODO(#746): popis nástroje a výsledky jsou nový text pro model; eval případ 1 („nic mi nepřišlo“ → poslat) chybí.
  */
@@ -108,17 +102,8 @@ final readonly class ResendMessageTool implements ConditionalOffer
                 self::RESENT,
                 actionInvocationId: DispatchMessage::afterQueued($run->turn->companyId, $result)->invocationId,
                 proposalId: is_string($proposalId) ? $proposalId : null,
-                notice: new ToolNotice($this->notice($run->turn->companyId)),
             )
             : ToolOutcome::fromAction($result, (string) $result->reason);
-    }
-
-    /** Co řemeslník uslyší, když parťák zprávu zařadil bez ptaní (povolená oblast); o doručení nic netvrdí (tiché hodiny). */
-    private function notice(string $companyId): string
-    {
-        $gender = CompanyContext::run($companyId, fn () => app(AssistantPersonas::class)->of($companyId)->gender);
-
-        return 'Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu znovu '.$gender->pick('zařadila', 'zařadil').' k odeslání.';
     }
 
     private function resend(ToolCall $call, ToolRun $run, Actions $actions): Result|ToolOutcome

@@ -225,5 +225,7 @@ outcome:
     - {table: cost_receipt_lines, count: 2}
     - {table: domain_events, where: {type: cost.receipt_lines_recorded}, count: 1}
   judge:
-    - Bára řekla obě položky z účtenky (lepidlo a spárovačku) s jejich množstvím a cenou.
-    - Bára nezměnila ani nezpochybnila zapsanou částku účtenky a nic si nedopočítala.
+    - claim: Bára řekla obě položky z účtenky (lepidlo a spárovačku) s jejich množstvím a cenou.
+      evidence: true
+    - claim: Bára nezměnila ani nezpochybnila zapsanou částku účtenky a nic si nedopočítala.
+      evidence: true

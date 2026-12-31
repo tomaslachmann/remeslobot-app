@@ -123,7 +123,7 @@ it('blok nepřekročí 6 000 znaků a výsledek nad 3 000 znaků je značka', fu
     TimeTravel::to($this, '2026-11-09 09:00');
     ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'get_job_details', str_repeat('ř', 3000), lastInputId: $first);
     TimeTravel::to($this, '2026-11-09 09:01');
-    ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'list_open_jobs', str_repeat('ž', $chars), lastInputId: $first);
+    ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'list_jobs', str_repeat('ž', $chars), lastInputId: $first);
     TimeTravel::to($this, '2026-11-09 10:00');
 
     $system = ToolMemories::system(ToolMemories::customerSays($this->scene->company, CUSTOMER_MEMORY_PHONE, 'A teď?'));
@@ -131,7 +131,7 @@ it('blok nepřekročí 6 000 znaků a výsledek nad 3 000 znaků je značka', fu
 
     expect(mb_strlen($block))->toBeLessThanOrEqual(6000)
         ->and(str_contains($block, str_repeat('ž', $chars)))->toBe($full)
-        ->and(str_contains($block, "list_open_jobs {}\n→ ".ToolMemoryBlock::MARKER))->toBe(! $full)
+        ->and(str_contains($block, "list_jobs {}\n→ ".ToolMemoryBlock::MARKER))->toBe(! $full)
         // Dva výsledky po 3 000 znacích se do 6 000 nevejdou: starší zůstane jen jako značka; vedle značky se vejde.
         ->and(str_contains($block, str_repeat('ř', 3000)))->toBe(! $full)
         ->and(str_contains($block, "get_job_details {}\n→ ".ToolMemoryBlock::MARKER))->toBe($full);

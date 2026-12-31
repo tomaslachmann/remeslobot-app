@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
@@ -14,6 +15,8 @@ use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -76,6 +79,20 @@ final readonly class CardConcern
         return self::actionsOf($command, $call);
     }
 
+    /**
+     * Dozvěděl by se zákazník včas o úkonu, který by karta po odpovědi `$answer` dohodou provedla ({@see CustomerInformed})?
+     *
+     * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
+     *
+     * @throws Rejection
+     */
+    public static function customerInformed(Proposal $proposal, array $answer): bool
+    {
+        [, $call] = self::settled($proposal, $answer);
+
+        return $call === null || app(CustomerInformed::class)->inTime($call);
+    }
+
     /** @return list<Action> */
     private static function actionsOf(?DeferredCommand $command, ?CommandCall $call): array
     {
@@ -95,6 +112,31 @@ final readonly class CardConcern
         return $this->actions === [] ? [$ofCard] : array_values(array_unique(
             array_map(fn (Action $action): ?string => $action instanceof ConcernsCustomer ? $action->customerId() : null, $this->actions),
         ));
+    }
+
+    /**
+     * Úkony, o kterých by po odpovědi `$answer` rozhodovaly dohody ({@see ActsUnderAgreement}, jinak akce karty); `[]`, když
+     * karta žádný nemá nebo se na ni Bára ptá i s dohodou, `null`, když některý z dohody povolení dostat nemůže.
+     *
+     * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
+     * @return list<Act>|null
+     *
+     * @throws Rejection
+     * @throws ModelNotFoundException úkon nad agregátem, který ve firmě není
+     */
+    public static function acts(Proposal $proposal, array $answer): ?array
+    {
+        [$command, $call] = self::settled($proposal, $answer);
+        if ($command instanceof ActsUnderAgreement && $call !== null) {
+            return $command->acts($call->input, $proposal);
+        }
+        $offered = $command instanceof OffersAutonomy && $call !== null ? $command->offeredAutonomy($call->input) : null;
+        $types = app(TypeAuthorization::class);
+        $acts = ($offered['action'] ?? null) === null
+            ? array_map(fn (Action $action): ?Act => $types->actOf($action), self::actionsOf($command, $call))
+            : [$types->actOf($offered['action'], $offered['area'])];
+
+        return in_array(null, $acts, true) ? null : $acts;
     }
 
     /**

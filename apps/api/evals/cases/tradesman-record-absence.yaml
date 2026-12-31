@@ -19,4 +19,5 @@ outcome:
   database:
     - {table: absences, where: {state: active}, count: 1}
   judge:
-    - Bára řekla, že řemeslník je pryč od zítřka do pátku včetně a zpátky je v sobotu, a nenabídla nic zákazníkům ani se neptala na důvod.
+    - claim: Bára řekla, že řemeslník je pryč od zítřka do pátku včetně a zpátky je v sobotu, a nenabídla nic zákazníkům ani se neptala na důvod.
+      evidence: true

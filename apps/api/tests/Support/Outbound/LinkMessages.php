@@ -33,7 +33,7 @@ final class LinkMessages
     {
         $link ??= self::issue($company, $person, "test:{$room}:link");
         $content = app(MessageTemplates::class)->renderLinked(PortalLinkTemplate::NAME, new MessageLinkRef(PortalMessageLink::NAME, $link));
-        $result = app(CustomerOutbox::class)->send(Outbound::tradesman($company), $room, $content, InitiatedBy::Tradesman, "test:{$room}:{$link}:message", via: $channel, reachableOnly: true);
+        $result = app(CustomerOutbox::class)->send(Outbound::tradesman($company), $room, $content, InitiatedBy::Tradesman, null, "test:{$room}:{$link}:message", via: $channel, reachableOnly: true);
 
         return Outbound::queued($company, $result);
     }

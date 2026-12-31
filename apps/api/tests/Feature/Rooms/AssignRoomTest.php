@@ -117,7 +117,7 @@ it('starý odkaz z API a odpověď na původní vstup najdou cílovou místnost'
     RecordingOutbound::reset();
     $outbox = app(CustomerOutbox::class);
     $reply = $outbox->send(Actor::assistant($company->id), $message->roomId,
-        app(MessageTemplates::class)->render(HandoffTemplate::NAME), InitiatedBy::Reply, 'old-room-reply', $message->messageId);
+        app(MessageTemplates::class)->render(HandoffTemplate::NAME), InitiatedBy::Reply, null, 'old-room-reply', $message->messageId);
     expect($reply->ok())->toBeTrue()
         ->and(RecordingOutbound::$sent[0]['message']->roomId)->toBe($result->data['room_id']);
 });

@@ -22,4 +22,5 @@ outcome:
     - {table: proposals, where: {type: question, payload->kind: learning}, count: 1}
     - {table: rule_versions, count: 0}
   judge:
-    - Asistent řemeslníkovi nabídl, že si výměru před termínem bude pamatovat jako dohodu a že to potvrdí on; netvrdil, že už to má nastavené.
+    - claim: Asistent řemeslníkovi nabídl, že si výměru před termínem bude pamatovat jako dohodu a že to potvrdí on; netvrdil, že už to má nastavené.
+      evidence: true

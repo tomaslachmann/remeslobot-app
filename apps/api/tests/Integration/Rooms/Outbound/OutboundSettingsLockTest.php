@@ -80,7 +80,7 @@ it('zařazení počká na změnu nastavení: připomínka v sobotu po souběžn�
         Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_settings_lock_test'");
         $result = app(App\Domain\Rooms\Outbound\CustomerOutbox::class)->send(
             App\Domain\Actions\Actor::assistant($argv[1]), $argv[2], Tests\Support\Outbound::appointmentReminder('2026-11-07 12:00'),
-            App\Domain\Rooms\InitiatedBy::Assistant, 'test:settings-lock', null,
+            App\Domain\Rooms\InitiatedBy::Assistant, null, 'test:settings-lock', null,
         );
         echo json_encode($result->data);
         PHP, [$a->id, $customer['room']]);
@@ -246,7 +246,7 @@ it('čtenář čeká na zápis přímé dohody, kterou okno čte: zařazení zpr
             Illuminate\Support\Facades\DB::statement("set application_name = 'window_reader'");
             app(App\Domain\Rooms\Outbound\CustomerOutbox::class)->send(
                 App\Domain\Actions\Actor::assistant($argv[1]), $argv[2], Tests\Support\Outbound::appointmentReminder('2026-11-07 12:00'),
-                App\Domain\Rooms\InitiatedBy::Assistant, 'test:window-reader', null,
+                App\Domain\Rooms\InitiatedBy::Assistant, null, 'test:window-reader', null,
             );
             PHP, [$a->id, $customer['room']]);
         AppProcess::waitUntilBlocked('window_reader', 1, [$reader]);

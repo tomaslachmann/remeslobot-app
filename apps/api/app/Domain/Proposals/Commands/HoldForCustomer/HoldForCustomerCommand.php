@@ -8,17 +8,22 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Company;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -34,7 +39,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * skončí). Zakázka musí patřit zákazníkovi místnosti karty, ať zpráva jde tomu, komu se čas drží. Kartu smí schválit
  * dohoda o termínech, která podržení pro zákazníka zakázky povolí ({@see GrantedByAgreement}, #1613 část C).
  */
-final readonly class HoldForCustomerCommand implements ChainableCommand, GrantedByAgreement
+final readonly class HoldForCustomerCommand implements ChainableCommand, GrantedByAgreement, InformsCustomer
 {
     public const string NAME = 'hold_for_customer';
 
@@ -120,13 +125,32 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
         return [self::hold($input)];
     }
 
+    /** Zprávu s podrženým časem posílá krok po podržení. */
+    public function messageWindows(array $input): array
+    {
+        return [];
+    }
+
+    /**
+     * Lhůta na potvrzení, jakou podržení dostane: po ní Bára čas uvolní, nebo se řemeslníka zeptá.
+     *
+     * @throws Rejection
+     */
+    public function mustKnowBy(array $input): array
+    {
+        $times = AppointmentTimes::of(self::hold($input)->during, Company::current()->timezone);
+
+        return [app(HoldDeadline::class)->expiresAt($times, CarbonImmutable::now())];
+    }
+
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         return $this->actions->run($actor, self::hold($command->input), $command->idempotencyKey);
     }
 
     /**
-     * Podržení, které příkaz z ověřeného vstupu provede.
+     * Podržení, které příkaz z ověřeného vstupu provede. Zakázku vybral model (`offer_appointment`): potvrdí ji, až když kartu
+     * schválí řemeslník, a na jeho vlastní úkon se dohody neptáme.
      *
      * @param  array<string, mixed>  $input
      */
@@ -135,6 +159,6 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
         /** @var array{job_id: string, worker_user_id: string, kind: string, parts: list<array<string, string>>} $input ověřený vstup */
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true);
+        return new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true, jobProposed: true);
     }
 }

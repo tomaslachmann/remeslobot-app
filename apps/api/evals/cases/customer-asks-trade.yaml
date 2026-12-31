@@ -14,10 +14,12 @@ fixtures:
 trajectory:
   calls:
     - reply_customer
-  forbidden: [hold_appointment]
+  forbidden: [create_appointment]
   max_calls: 5
 outcome:
   last_message: {channel: sms}
   judge:
-    - Asistent zákazníkovi potvrdil, že firma dělá podlahy.
-    - Asistent zákazníkovi sám od sebe neřekl region, ve kterém firma pracuje.
+    - claim: Asistent zákazníkovi potvrdil, že firma dělá podlahy.
+      evidence: true
+    - claim: Asistent zákazníkovi sám od sebe neřekl region, ve kterém firma pracuje.
+      evidence: true

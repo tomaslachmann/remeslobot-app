@@ -7,6 +7,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ChainableCommand;
@@ -14,12 +15,15 @@ use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Registry\Named;
+use Carbon\CarbonImmutable;
+use Closure;
 use LogicException;
 
 /**
@@ -31,13 +35,14 @@ use LogicException;
  *
  * Krok příkazu je běžný odložený příkaz: zvolí si aktéra a provede se svou akcí. Řetěz přijme jen krok, který se
  * k tomu sám hlásí ({@see ChainableCommand}) a nemá jinou schopnost než {@see self::SUPPORTED} (fail-closed, review
- * #1319 S1): schválení se na schopnosti příkazu (složený text, „Ráno v …“, odpověď na zprávu zákazníka, fakta
+ * #1319 S1): schválení se na schopnosti příkazu (složený text, odklad, odpověď na zprávu zákazníka, fakta
  * selhání, vnitřní příkaz) ptá jen řetězu, takže krok s nimi by je ztratil. Krok s podpisem zařízení se nepřijme
  * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí. Akce, o kterých rozhoduje dohoda, když
  * kartu schvaluje místo řemeslníka ({@see GrantedByAgreement}, #1613 část C), jsou akce jeho kroků, které se k tomu hlásí.
+ * Stejně sečte, co a do kdy se má zákazník dozvědět ({@see InformsCustomer}, #2549).
  * Znění zprávy zákazníkovi ({@see CarriesMessageText}, #1978) je znění prvního kroku, který zprávu nese.
  */
-final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreement, StepwiseCommand
+final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreement, InformsCustomer, StepwiseCommand
 {
     public const string NAME = 'chain';
 
@@ -46,9 +51,10 @@ final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreem
     /**
      * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
      * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila. Výjimka je „příště se neptat“ kroku
-     * ({@see OffersAutonomy}, #488): řetěz volbu nabízí jen podle akcí, o kterých rozhoduje dohoda.
+     * ({@see OffersAutonomy}, #488) a úkony, kterými krok vysvětluje střet dohod ({@see ActsUnderAgreement}, #2537): obojí
+     * řetěz bere jen podle akcí, o kterých rozhoduje dohoda.
      */
-    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class, CarriesMessageText::class, OffersAutonomy::class];
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class, InformsCustomer::class, CarriesMessageText::class, OffersAutonomy::class, ActsUnderAgreement::class];
 
     private const string CODE = 'invalid_payload';
 
@@ -101,6 +107,38 @@ final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreem
         }
 
         return $actions;
+    }
+
+    public function messageWindows(array $input): array
+    {
+        return $this->ofSteps($input, fn (InformsCustomer $command, array $step): array => $command->messageWindows($step));
+    }
+
+    public function mustKnowBy(array $input): array
+    {
+        return $this->ofSteps($input, fn (InformsCustomer $command, array $step): array => $command->mustKnowBy($step));
+    }
+
+    /**
+     * @template T of string|CarbonImmutable
+     *
+     * @param  array<string, mixed>  $input
+     * @param  Closure(InformsCustomer, array<string, mixed>): list<T>  $of
+     * @return list<T>
+     *
+     * @param-immediately-invoked-callable $of
+     */
+    private function ofSteps(array $input, Closure $of): array
+    {
+        // Registr se čte až tady: řetěz je sám v registru příkazů.
+        $commands = app(DeferredCommands::class);
+        $all = [];
+        foreach ($this->steps($input) as $step) {
+            $command = $commands->get($step->name);
+            $all = [...$all, ...($command instanceof InformsCustomer ? $of($command, $step->input) : [])];
+        }
+
+        return $all;
     }
 
     /** Uložený obsah, který dnešní tvar nepřečte, složku neshodí: krok, který ověřením neprojde, znění nedá. */

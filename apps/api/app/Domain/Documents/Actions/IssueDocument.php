@@ -13,6 +13,10 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\PersonalReason;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
@@ -57,7 +61,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea, PersonalReason
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, HasTargets, InMoneyArea, PersonalReason
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích
@@ -111,6 +115,18 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     public function customerId(): string
     {
         return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
+    }
+
+    /** Vystavení mění jen stav ve firmě; zprávu s fakturou posílá jiný úkon. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky dokladu, bez ní jeho člověka; čte je ze záznamu dokladu. */
+    public function targets(): array
+    {
+        return [new Target(DocumentCustomer::subject(AggregateLookup::find(Document::class, $this->documentId)), Relation::Subject)];
     }
 
     /** Odběratel z karty; na vystaveném dokladu zůstává ve snímku. */

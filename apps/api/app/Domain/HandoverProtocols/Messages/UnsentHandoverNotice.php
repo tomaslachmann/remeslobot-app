@@ -31,6 +31,7 @@ final readonly class UnsentHandoverNotice
         PortalMessageOutcome::NO_CONTACT => 'Podepsaný předávací protokol zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
         PortalMessageOutcome::UNREACHABLE => 'Podepsaný předávací protokol zákazníkovi neodešel'.PortalLinkSharing::NOT_SENT,
         ClaimMessage::AGREEMENT_FORBIDS => 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu z vlastní iniciativy nepíšu.',
+        ClaimMessage::AGREEMENT_ASKS => 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody se tě mám nejdřív zeptat.',
         ClaimMessage::SILENT_MODE => 'Podepsaný předávací protokol zákazníkovi neodešel: je v režimu „mluvím jen já“.',
         ClaimMessage::INITIATION_CLOSED => 'Podepsaný předávací protokol zákazníkovi neodešel: psaní zákazníkům z vlastní iniciativy mám vypnuté.',
         RefuseOutbound::UNREACHABLE_CHANNEL => 'Podepsaný předávací protokol zákazníkovi neodešel: teď mu ho nejde doručit.',

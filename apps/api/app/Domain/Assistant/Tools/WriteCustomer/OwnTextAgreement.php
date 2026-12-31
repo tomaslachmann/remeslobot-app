@@ -2,13 +2,20 @@
 
 namespace App\Domain\Assistant\Tools\WriteCustomer;
 
-use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Jobs\Job;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
+use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Inform;
-use App\Domain\Rules\Authorization\TypeAuthorization;
+use App\Domain\Rules\Authorization\Reason;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Dohoda o vlastním textu, který Bára zákazníkovi zahajuje sama ({@see InitiatedText}, #2023): smí ho, a má pak dát
@@ -20,15 +27,16 @@ use App\Domain\Rules\Authorization\TypeAuthorization;
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
  * - Jinak platí nejkonkrétnější dohoda, která se tématu zprávy týká (zakladatel 25. 12. 2026:
- *   „Platí nejkonkrétnější dohoda“), a kde se dohody kříží, přísnější; rozhodují dohody na jednom místě ({@see TypeAuthorization}).
- * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
- *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
+ *   „Platí nejkonkrétnější dohoda“), a kde se dohody kříží, přísnější; rozhodují dohody na jednom místě ({@see Authorization}).
+ * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda o komunikaci říká jinak (ADR 0051).
+ *   Vlastní text odejde jen při „jednej sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
- * Čte z rozhodnutí jen samostatnost a informování. Zákaz („nikdy nezahajuj“) tu nerozhoduje: drží ho pojistka nástroje
- * před touhle otázkou a fronta, které znají zakázku zprávy a všechny dotčené lidi.
+ * Zákaz („nikdy nezahajuj“) drží pojistka nástroje před touhle otázkou. Zákaz, který se střetl s jinou dohodou, už
+ * zákazem není: Bára se zeptá kartou jako u „zeptej se“.
  *
- * Rozhodnutí z dohod zná téma i to, jestli dát vědět. Když o zprávě žádná dohoda nemluví, platí port brány
- * ({@see AreaPermissions}; v testech ho zastoupí fake).
+ * Když o zprávě žádná dohoda nemluví, Bára se zeptá kartou.
+ *
+ * @phpstan-import-type Target from CustomerWriting
  */
 final readonly class OwnTextAgreement
 {
@@ -38,41 +46,69 @@ final readonly class OwnTextAgreement
     /** Kód odmítnutí: firma dohodu, která by se zprávy týkala, nemá (třeba ji zrušila). */
     public const string UNAGREED = 'unagreed';
 
-    public function __construct(private AreaPermissions $permissions, private TypeAuthorization $agreements, private AnsweringMember $members) {}
+    public function __construct(private AnsweringMember $members, private MessageActs $acts, private Authorization $authorization, private StopPeople $people, private ContactThread $thread) {}
 
     /**
-     * Proč vlastní text do místnosti `$room` zákazníka `$personId` s tématem `$topic` neodejde: kód ({@see ASKS},
-     * {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním.
+     * Jak o vlastním textu příjemci `$target` s tématem `$topic` rozhodují dohody: jednou pro souhlas, kartu i její dovětek.
+     * Rozhoduje se o témž úkonu, o jakém pojistka nástroje a fronta ({@see MessageActs::initiated()}). Zakázku, kterou Bára
+     * jen navrhla (`job_proposed`), pojistka bere, jako by byla jistá; tady není, takže zpráva, kterou drží dohoda jiné
+     * otevřené zakázky nebo pouští jen povolení té navržené, jde na kartu.
+     *
+     * @param  Target  $target
      */
-    public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic): ?string
+    public function of(ToolRun $run, array $target, ?string $topic): Decision
     {
-        if ($this->relaysMember($run, $room)) {
-            return null;
-        }
-        $decision = $this->decision($run, InitiatedText::class, $personId, $topic);
-        if ($decision->reason(Execution::RequireApproval) !== null) {
-            return self::ASKS;
-        }
+        return $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, $target['job_id'], $target['job_proposed']);
+    }
 
-        return $decision->reason(Execution::Allow) !== null || $this->permissions->granted($run->actor(), InitiatedText::class, $personId) ? null : self::UNAGREED;
+    /**
+     * Proč vlastní text, o kterém dohody rozhodly `$decision`, do místnosti `$room` neodejde: kód ({@see ASKS},
+     * {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním. Zákaz drží i předání
+     * slov řemeslníka.
+     */
+    public function refusal(ToolRun $run, string $room, Decision $decision): ?string
+    {
+        return match (true) {
+            $decision->allowed(), $decision->denial() === null && $this->relaysMember($run, $room) => null,
+            $decision->holding() !== null => self::ASKS,
+            default => self::UNAGREED,
+        };
+    }
+
+    /**
+     * Zákazy, na jejichž puštění se karta zeptá (ADR 0051: jednorázová výjimka), nebo `null`. Zákaz, který se zprávy týká
+     * jistě, smí karta pustit, jen když to dovolí modul psaní (`$refusal`, {@see CustomerWriting::liftable()}); jen na zakázce,
+     * u které se to neví, vždycky (scénář 14; zakladatel 30. 12. 2026: „jednu kartu s jednorázovým souhlasem“).
+     */
+    public function liftable(Decision $decision, ?string $refusal): ?LiftableBan
+    {
+        $bans = $decision->execution === Execution::Deny ? $decision->bans() : [];
+
+        return match (true) {
+            $bans === [] => null,
+            array_all($bans, fn (Reason $ban): bool => $ban->target->possible) => new LiftableBan($bans),
+            default => $refusal === null ? null : new LiftableBan($bans, $refusal),
+        };
     }
 
     /**
      * Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohody říkají,
-     * že stačí deník ({@see Decision::$inform}). `$type` je typ, jehož oblast rozhoduje: vlastní text, nebo oblast šablony
-     * (připomenutí nabídky, #56).
-     *
-     * @param  class-string  $type
+     * že stačí deník ({@see Decision::$inform}). Se šablonou `$template` jde o zprávu z ní (připomenutí nabídky, #56),
+     * jinak o vlastní text s tématem `$topic`.
      */
-    public function notifies(ToolRun $run, string $room, ?string $personId, ?string $topic, string $type = InitiatedText::class): bool
+    public function notifies(ToolRun $run, string $room, ?string $personId, ?string $topic, ?string $template = null): bool
     {
-        return ! $this->relaysMember($run, $room) && $this->decision($run, $type, $personId, $topic)->inform === Inform::Alert;
+        return ! $this->relaysMember($run, $room) && $this->decision($run, $room, $personId, $template, $topic, null, false)->inform === Inform::Alert;
     }
 
-    /** @param  class-string  $type */
-    private function decision(ToolRun $run, string $type, ?string $personId, ?string $topic): Decision
+    /** Rozhodnutí o téže zprávě, jakou zařadí fronta ({@see MessageActs::initiated()}): všichni lidé, jejichž zákazy ji drží ({@see StopPeople::ofText()}). */
+    private function decision(ToolRun $run, string $room, ?string $personId, ?string $template, ?string $topic, ?string $jobId, bool $proposed): Decision
     {
-        return $this->agreements->decide($run->actor(), $type, $personId, initiatedMessage: true, topic: $topic);
+        return CompanyContext::run($run->turn->companyId, function () use ($room, $personId, $template, $topic, $jobId, $proposed): Decision {
+            $also = $this->people->ofText($room, $this->thread->inputOf($room, $personId));
+
+            return $this->authorization->decide($this->acts->initiated($room, $also, $template, $topic, $jobId === null ? null : Job::ref($jobId), ownText: $template === null, confirmed: ! $proposed));
+        });
     }
 
     private function relaysMember(ToolRun $run, string $room): bool

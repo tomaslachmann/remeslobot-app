@@ -2,29 +2,70 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Internal\RuleDraft;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
+use App\Support\Memo\ScopedMemo;
+use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use UnexpectedValueException;
 
 /**
  * Která dohoda daného druhu pro cíl platí (ADR 0044, #259): ze všech platných verzí aktivních
- * dohod, jejichž rozsah cíl pokrývá, vyhraje ta nejkonkrétnější (zakázka > člověk > skupina >
- * role > firma). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
+ * dohod, do jejichž rozsahu cíl patří, vyhraje ta nejkonkrétnější (pořadí dává registr typů rozsahu). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  *
- * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool}
+ * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool, settles: string}
  */
 final readonly class RulesInEffect
 {
+    /** @param  VersionRow|null  $assumed  dohoda, která ještě zapsaná není ({@see self::assuming()}) */
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
+        private ?object $assumed = null,
     ) {}
+
+    /**
+     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule` ({@see self::assumed()}), bez těch, které by nahradila nebo
+     * ukončila. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo dohodu teprve
+     * nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
+     *
+     * @throws Rejection dohodu by nešlo zapsat
+     */
+    public function assuming(AgreeRule $rule): self
+    {
+        $draft = RuleDraft::from($rule, CompanyContext::active());
+
+        return new self($this->kinds, $this->scopes, (object) [
+            'id' => (string) Str::uuid7(),
+            'rule_id' => (string) Str::uuid7(),
+            'kind' => $draft->kind->name(),
+            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
+            'scope_type' => $draft->scopeType,
+            'scope_id' => $draft->scopeId,
+            'canonical_sentence' => $draft->sentence,
+            'origin' => $draft->origin->value,
+            'origin_ref' => $draft->originRef,
+            'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
+            'signed' => RuleDraft::needsSignature($draft->kind, $draft->params),
+            'settles' => json_encode($draft->settles, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    /** Dohoda, se kterou se počítá navíc ({@see self::assuming()}); jinak `null`. */
+    public function assumed(): ?RuleInEffect
+    {
+        return $this->assumed === null ? null : $this->agreement($this->assumed);
+    }
 
     /**
      * Jedna dohoda druhu pro cíl: nejkonkrétnější, na stejné úrovni novější; bez dohody výchozí
@@ -118,6 +159,46 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
+     * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function ranked(): array
+    {
+        return $this->mostSpecificFirst($this->withAssumed($this->candidates(null, null)));
+    }
+
+    /**
+     * Přidá předpokládanou dohodu a vynechá ty, které by její zápis nahradil nebo ukončil.
+     *
+     * @param  list<VersionRow>  $rows
+     * @return list<VersionRow>
+     */
+    private function withAssumed(array $rows): array
+    {
+        $assumed = $this->assumed;
+        if ($assumed === null) {
+            return $rows;
+        }
+        $kind = $this->kinds->get($assumed->kind);
+        $stays = array_filter($rows, fn (object $row): bool => $row->kind !== $assumed->kind || $row->scope_type !== $assumed->scope_type || $row->scope_id !== $assumed->scope_id
+            || AgreementRelation::between($kind, self::paramsOf($assumed), self::paramsOf($row)) === null);
+
+        return [...array_values($stays), $assumed];
+    }
+
+    /**
+     * @param  VersionRow  $row
+     * @return array<string, mixed>
+     */
+    private static function paramsOf(object $row): array
+    {
+        /** @var array<string, mixed> */
+        return json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * @param  array<array-key, VersionRow>  $rows
      * @return list<RuleInEffect>
      */
@@ -138,26 +219,36 @@ final readonly class RulesInEffect
         $covering = [];
 
         foreach ($this->candidates($module->name(), $at) as $row) {
-            $scope = $this->scopes->get($row->scope_type);
-            if (! $scope->covers($row->scope_id, $target)) {
-                continue;
+            if ($target->covers($row->scope_type, $row->scope_id)) {
+                $covering[] = $row;
             }
-            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)];
         }
-        usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
-        return array_column($covering, 'rule');
+        return $this->mostSpecificFirst($covering);
+    }
+
+    /**
+     * @param  list<VersionRow>  $rows
+     * @return list<RuleInEffect>
+     */
+    private function mostSpecificFirst(array $rows): array
+    {
+        $ranked = array_map(fn (object $row): array => ['rank' => [$this->scopes->get($row->scope_type)->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)], $rows);
+        usort($ranked, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+
+        return array_column($ranked, 'rule');
     }
 
     /** @param  VersionRow  $row */
     private function agreement(object $row): RuleInEffect
     {
-        /** @var array<string, mixed> $params */
-        $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
         $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
             ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
 
-        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed);
+        /** @var list<string> $settles */
+        $settles = json_decode($row->settles, true, flags: JSON_THROW_ON_ERROR);
+
+        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, self::paramsOf($row), $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed, $settles);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect
@@ -169,13 +260,21 @@ final readonly class RulesInEffect
 
     /**
      * Jediné místo, které říká, co „platí“: verze platné v okamžiku `$at` (bez něj teď) u aktivních dohod,
-     * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text.
+     * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text. Dohody
+     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}).
      *
      * @return list<VersionRow>
      */
     private function candidates(?string $kind, ?CarbonInterface $at): array
     {
-        $bindings = [RuleState::Active->value, ($at ?? CarbonImmutable::now())->toIso8601ZuluString('microsecond')];
+        return $at !== null ? $this->read($kind, $at)
+            : ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now()));
+    }
+
+    /** @return list<VersionRow> */
+    private function read(?string $kind, CarbonInterface $at): array
+    {
+        $bindings = [RuleState::Active->value, $at->toIso8601ZuluString('microsecond')];
         $kindFilter = $kind === null ? '' : 'and v.kind = ?';
         if ($kind !== null) {
             $bindings[] = $kind;
@@ -184,7 +283,7 @@ final readonly class RulesInEffect
         /** @var list<VersionRow> */
         return DB::select(<<<SQL
             select v.id, v.rule_id, v.kind, v.params, v.scope_type, v.scope_id, v.canonical_sentence, v.origin, v.origin_ref,
-                   v.signed_key_fingerprint is not null as signed,
+                   v.signed_key_fingerprint is not null as signed, v.settles,
                    to_char(lower(v.valid_during) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as valid_from
             from rule_versions v
             join rules r on r.company_id = v.company_id and r.id = v.rule_id

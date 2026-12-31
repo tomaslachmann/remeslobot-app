@@ -9,6 +9,10 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
@@ -18,6 +22,7 @@ use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Job;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
@@ -37,7 +42,7 @@ use Closure;
  * termínů ({@see InAppointmentsArea}; zakladatel 8. 12. 2026: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu
  * zrušení hned schválí dohoda (#1613 část C).
  */
-final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, InAppointmentsArea
+final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, HasTargets, InAppointmentsArea
 {
     /** Termín už začal nebo proběhl. */
     public const string STARTED = 'appointment_started';
@@ -61,6 +66,18 @@ final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob
     public function jobId(): string
     {
         return AppointmentJob::ofAppointment($this->appointmentId);
+    }
+
+    /** Termín jen mění stav ve firmě; zprávu o něm zákazníkovi posílá jiný úkon. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky, ke které termín patří; čte ji ze záznamu termínu. */
+    public function targets(): array
+    {
+        return [new Target(Job::ref($this->jobId()), Relation::Subject)];
     }
 
     /**

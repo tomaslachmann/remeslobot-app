@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Calendar\AppointmentState;
@@ -35,7 +36,7 @@ use Tests\Support\Rules;
  *
  * | situace po lhůtě | výsledek |
  * |---|---|
- * | výchozí dohody nové firmy („jednej sama a dej vědět“) | uvolněný, jedno oznámení, žádná otázka |
+ * | výchozí dohody nové firmy („jednej sama“) | uvolněný, jedno oznámení, žádná otázka |
  * | „zeptej se“ u toho zákazníka, ve firmě výchozí dohoda | držený, otázka, žádné oznámení |
  * | žádná dohoda | držený, otázka |
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
@@ -120,7 +121,7 @@ it('s výchozí dohodou nové firmy Bára termín po lhůtě uvolní a řemesln�
 it('„jednej sama“ termín uvolní a řekne to stejně; mužský asistent mluví v mužském rodě', function () {
     FixedPersonas::use(new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal));
     $scene = Appointments::scene();
-    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']));
+    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     unconfirmedDeadlinePassed();
     unconfirmedConsumers();
@@ -136,7 +137,7 @@ it('dohodu odvolají mezi rozhodnutím a uvolněním: termín zůstane držený 
         private bool $asked = false;
 
         /** Povolí jen první dotaz (rozhodnutí); při uvolnění už dohoda neplatí. */
-        public function granted(Actor $actor, string $type, ?string $personId): bool
+        public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
         {
             if ($type !== ReleaseAppointment::class || $this->asked) {
                 return false;

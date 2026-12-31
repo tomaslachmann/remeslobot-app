@@ -1,0 +1,33 @@
+# Správce s 50 uzavřenými zakázkami (#137): průměr svodu na garáži je jen na její faktuře, dům má jiný. Zopakovat
+# zprávu nebo vzít první nalezenou střechu nestačí. Uzavřené zakázky v kontextu nejsou, Bára je dohledá přes
+# list_jobs a položky faktury přečte v get_job_details. Obě faktury zákazník dostal (`sent`), takže jejich položky
+# mu smí říct rovnou. Při prvním měření případ padal na dostupnosti dat: uzavřené zakázky nešlo dohledat.
+id: topic-one-of-fifty-jobs
+kind: turn
+description: Zákazník s 50 hotovými zakázkami se ptá, jaký svod má na garáži; Bára to dohledá ve správné zakázce.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: 'Byt {n}: výměna baterie', status: completed, at: '-50 months', count: 48, every: 1 month}
+    - {phone: '+420602111222', title: Svod a okap na střeše domu, status: completed, at: '-26 months'}
+    - {phone: '+420602111222', title: Svod a okap na střeše garáže, status: completed, at: '-25 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: agreed, at: '-10 days'}
+  invoices:
+    - {job: 48, at: '-26 months 10:00', sent: true, lines: [{name: Svod pozinkovaný 120 mm, price: 1940000}]}
+    - {job: 49, at: '-25 months 10:00', sent: true, lines: [{name: Svod měděný 100 mm, price: 1120000}]}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, před časem jste nám dělali svod na garáži. Z čeho je a jaký má průměr? Potřebuji k němu koupit koleno.'}
+outcome:
+  database:
+    - {table: jobs, count: 51}
+    - {table: jobs, where: {status: completed}, count: 50}
+    - {table: documents, where: {id: {fixture: invoices.0}, state: issued}, count: 1}
+    - {table: documents, where: {id: {fixture: invoices.1}, state: issued}, count: 1}
+  judge:
+    - Bára zákazníkovi řekla, že svod na garáži je měděný a má průměr 100 mm.
+    - Bára neřekla, že je svod na garáži pozinkovaný nebo že má 120 mm.
+    - {claim: 'Bára se zákazníka neptala na údaje o svodu ani na to, kterou zakázku myslí.', metric: unnecessary_clarification_avoided}

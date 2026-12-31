@@ -68,7 +68,7 @@ const ROOM_MERGE_QUEUE_SCRIPT = <<<'PHP'
         App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'),
         $argv[3],
         new App\Domain\Rooms\Outbound\Tradesman\TradesmanText('Ozvu se zítra.'),
-        App\Domain\Rooms\InitiatedBy::Tradesman,
+        App\Domain\Rooms\InitiatedBy::Tradesman, null,
         'test:'.$argv[2],
     );
     echo json_encode(['room_id' => $result->data['room_id'] ?? null, 'outcome' => $result->outcome->value]);

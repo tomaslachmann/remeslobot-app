@@ -140,6 +140,7 @@ const TEXT_WITHOUT_PERSON = [
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
         'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['template'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
+        'Scheduling\PlanActivity' => ['activity'],
         'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
     'otisk, klíč, odkaz na záznam nebo verze programu' => [
@@ -161,7 +162,7 @@ const TEXT_WITHOUT_PERSON = [
         // ID termínu s novým začátkem, u přeskočeného stálá věta z kódu; jména zákazníků v nich nejsou (#1611).
         'Proposals\RecordAppointmentMoves' => ['moved', 'skipped'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef', 'resendOf'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
-        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
+        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'settles'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
     // Slevy, jak je řemeslník řekl (#2563): druh, výše, s DPH nebo bez a cíl (celá faktura nebo klíč řádku). Název položky v nich není.
@@ -179,6 +180,7 @@ const TEXT_WITHOUT_PERSON = [
         'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
         'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
         'Rooms\Outbound\Settings\SetInitiationWindow' => ['week'],
+        'Scheduling\PlanActivity' => ['scheduledFor', 'runAt'],
         'Subscriptions\RecordFailedPayment' => ['failedAt'], 'Subscriptions\RecordPeriodPayment' => ['paidAt'],
     ],
     'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [

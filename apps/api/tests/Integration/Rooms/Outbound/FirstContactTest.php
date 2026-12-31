@@ -76,7 +76,7 @@ function firstContactAssistant(mixed $test, string $room, string $via = 'email')
 {
     $content = new MessageTemplates([new HandoffTemplate])->render((new HandoffTemplate)->name());
 
-    return Outbound::queued($test->company, app(CustomerOutbox::class)->send(Actor::assistant($test->company->id), $room, $content, InitiatedBy::Assistant, 'bara:'.Str::uuid7(), via: $via, reachableOnly: true));
+    return Outbound::queued($test->company, app(CustomerOutbox::class)->send(Actor::assistant($test->company->id), $room, $content, InitiatedBy::Assistant, null, 'bara:'.Str::uuid7(), via: $via, reachableOnly: true));
 }
 
 /** Řemeslník schválí kartu se zprávou `$text`: jeho diktát (`$dictated`), nebo slova Báry. */
@@ -85,7 +85,7 @@ function firstContactCard(mixed $test, string $room, string $text, bool $dictate
     $proposal = Proposals::approval($test->company, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => $text], 'reply_to_input_id' => null]]);
     $reply = new ApprovedReply($proposal, ['text' => $text], (string) $test->tradesman->id, writtenByTradesman: $dictated);
 
-    return Outbound::queued($test->company, app(CustomerOutbox::class)->send(Actor::assistant($test->company->id), $room, $reply, InitiatedBy::Tradesman, 'card:'.Str::uuid7(), via: 'email', reachableOnly: true));
+    return Outbound::queued($test->company, app(CustomerOutbox::class)->send(Actor::assistant($test->company->id), $room, $reply, InitiatedBy::Tradesman, null, 'card:'.Str::uuid7(), via: 'email', reachableOnly: true));
 }
 
 it('zpráva Báry člověku, který nikdy nepsal: oznámení AI se jménem řemeslníka a firmou, další zpráva jen pozdrav', function () {

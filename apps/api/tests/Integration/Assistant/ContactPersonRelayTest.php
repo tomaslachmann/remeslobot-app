@@ -319,19 +319,40 @@ it('zákazník „mluvím jen já“: ani jí Bára nenapíše, ať už psala ne
     FollowUpTurns::assertNoJob();
 })->with(['psala' => true, 'ještě nepsala' => false]);
 
-it('zákaz zákazníka zastaví i zprávu jí a výsledek řekne, čí je', function (Closure $ban, string $text, bool $wrote) {
+it('„nepište mi“ od zákazníka zastaví i zprávu jí a výsledek řekne, čí je', function (bool $wrote) {
     Rules::messagesDefault($this->company);
     $wrote ? ($this->handoff)() : null;
-    $ban($this);
+    relayRefuses($this, 'zákazník');
 
     [$result] = ($this->ask)([($this->write)()]);
 
-    expect($result)->toBe([$text.CustomerBans::CONTACT_TOO.($this->owner)(), true])
+    expect($result)->toBe([TradesmanWriting::REFUSED.CustomerBans::CONTACT_TOO.($this->owner)(), true])
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
-})->with([
-    'nepište mi' => [fn (object $test) => relayRefuses($test, 'zákazník'), TradesmanWriting::REFUSED],
-    'nikdy nezahajuj' => [fn (object $test) => relayNever($test, 'zákazník'), TradesmanWriting::NEVER],
-])->with(['psala' => true, 'ještě nepsala' => false]);
+})->with(['psala' => true, 'ještě nepsala' => false]);
+
+it('dohoda „nikdy nezahajuj“ se zákazníkem drží i zprávu jí: z vlastní iniciativy Báry ji zastaví, na pokyn se zeptá karta a pošle ji jí', function (bool $instructed) {
+    Rules::messagesDefault($this->company);
+    ($this->handoff)();
+    relayNever($this, 'zákazník');
+    $instructed ? null : app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, Reply::withText(json_encode(['checked' => [], InstructedMessageChannel::INSTRUCTED => false], JSON_THROW_ON_ERROR)));
+
+    [$result] = ($this->ask)([($this->write)()]);
+    $cards = ($this->approvals)();
+    if (! $instructed) {
+        expect($result)->toBe([TradesmanWriting::NEVER.CustomerBans::CONTACT_TOO.($this->owner)(), true])
+            ->and($cards)->toBe([])
+            ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
+
+        return;
+    }
+    Proposals::answer($this->company, $this->scene->workerId, (string) $cards[0]['id'], ['decision' => 'approve']);
+    WriteCustomerScene::drain();
+    Outbound::dispatch('2026-11-09 10:15');
+
+    expect($result[1])->toBeFalse()
+        ->and(WriteCustomerScene::cardText($cards[0]))->toStartWith('Komu: Jana Nováková')->toEndWith('sama nepíšu. Mám poslat jen tuhle jednu zprávu?')
+        ->and(array_map($this->recipient, WriteCustomerScene::sent($this->scene)))->toBe([$this->contact]);
+})->with(['na pokyn' => true, 'z vlastní iniciativy' => false]);
 
 it('zákaz, který přijde až po zprávě nebo kartě, ji zastaví, ať patří jí nebo zákazníkovi', function (Closure $ban, bool $wrote, bool $card) {
     $card ? WriteCustomerScene::asks($this->scene) : Rules::messagesDefault($this->company);
@@ -368,7 +389,7 @@ it('kontaktní osoba tichého zákazníka, která je sama zákazník: vlastní t
     Outbound::silent($this->company, $this->scene->customerId);
 
     [$result] = ($this->ask)([($this->write)(['person_id' => $both->customerId])]);
-    $own = app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), (string) ($this->in)(fn () => RoomCustomer::roomIdOfPerson($both->customerId)), (new CheckedReply('Váš termín platí.'))->initiated(), InitiatedBy::Assistant, 'test:own');
+    $own = app(CustomerOutbox::class)->send(Actor::assistant($this->company->id), (string) ($this->in)(fn () => RoomCustomer::roomIdOfPerson($both->customerId)), (new CheckedReply('Váš termín platí.'))->initiated(), InitiatedBy::Assistant, null, 'test:own');
 
     expect($result)->toBe([TradesmanWriting::SILENT_CONTACT.($this->owner)(), true])->and($own->ok())->toBeTrue();
 });

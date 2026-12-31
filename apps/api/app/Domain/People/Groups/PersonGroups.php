@@ -28,13 +28,27 @@ final class PersonGroups
     /** @return list<PersonGroup> */
     public static function of(Person $person): array
     {
-        if (! $person->roles->contains(fn (RoleAssignment $role) => $role->role === PersonRole::Customer)) {
-            return [];
-        }
-        $jobs = array_values(Job::query()->where('customer_person_id', $person->id)->get(['id'])->map(fn (Job $job): string => $job->id)->all());
-        $states = DocumentBilling::ofJobs($jobs, Company::current()->today());
-        $paid = count(array_filter($states, fn (BillingState $state) => $state === BillingState::Paid));
+        return self::ofAll([$person])[$person->id];
+    }
 
-        return [$paid >= self::REGULAR_PAID_JOBS ? PersonGroup::Regular : PersonGroup::New];
+    /**
+     * Skupiny lidí `$people` podle ID, zakázky i doklady všech načtené najednou.
+     *
+     * @param  list<Person>  $people
+     * @return array<string, list<PersonGroup>>
+     */
+    public static function ofAll(array $people): array
+    {
+        $customers = array_filter($people, fn (Person $person): bool => $person->roles->contains(fn (RoleAssignment $role) => $role->role === PersonRole::Customer));
+        /** @var array<string, string> $owners zákazník podle ID zakázky */
+        $owners = $customers === [] ? [] : Job::query()->whereIn('customer_person_id', array_map(fn (Person $person): string => $person->id, $customers))->pluck('customer_person_id', 'id')->all();
+        $states = $owners === [] ? [] : DocumentBilling::ofJobs(array_keys($owners), Company::current()->today());
+        $paid = array_count_values(array_intersect_key($owners, array_filter($states, fn (BillingState $state) => $state === BillingState::Paid)));
+        $groups = array_fill_keys(array_map(fn (Person $person): string => $person->id, $people), []);
+        foreach ($customers as $person) {
+            $groups[$person->id] = [($paid[$person->id] ?? 0) >= self::REGULAR_PAID_JOBS ? PersonGroup::Regular : PersonGroup::New];
+        }
+
+        return $groups;
     }
 }

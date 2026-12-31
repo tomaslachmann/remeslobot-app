@@ -5,7 +5,6 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Outcome;
 use App\Domain\Rules\Actions\AdoptRuleTemplates;
 use App\Domain\Rules\RuleState;
-use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Templates\RuleTemplate;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Database\TransactionLock;
@@ -114,7 +113,7 @@ it('po potvrzení řemeslníkem se šablona uloží jako dohody firmy s původem
             'kind' => $row[0], 'origin' => 'template', 'origin_ref' => $template, 'confirmed_by' => $tradesman->id,
             'scope_type' => 'company', 'scope_id' => $a->id, 'canonical_sentence' => $row[1],
         ], $templates, TEMPLATE_FLOORING))
-        ->and(array_column(Rules::allInEffect($a, 'free', new RuleTarget), 1))->toEqualCanonicalizing(array_column(TEMPLATE_FLOORING, 1))
+        ->and(array_column(Rules::allInEffect($a, 'free'), 1))->toEqualCanonicalizing(array_column(TEMPLATE_FLOORING, 1))
         ->and(CompanyActions::events($a, 'rule.'))->toHaveCount(4);
 });
 
@@ -193,5 +192,5 @@ it('dohody ze šablony má jen firma, která ji potvrdila', function () {
 
     expect(Rules::count($a))->toBe(4)
         ->and(Rules::count($b))->toBe(0)
-        ->and(Rules::allInEffect($b, 'free', new RuleTarget))->toBe([]);
+        ->and(Rules::allInEffect($b, 'free'))->toBe([]);
 });

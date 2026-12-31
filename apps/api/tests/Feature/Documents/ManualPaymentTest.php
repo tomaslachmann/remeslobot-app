@@ -6,6 +6,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -154,12 +155,12 @@ it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne
     {
         public function __construct(private bool $granted) {}
 
-        public function granted(Actor $actor, string $type, ?string $personId): bool
+        public function granted(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): bool
         {
             return $this->granted;
         }
     };
-    $decision = app()->make(RiskPolicy::class, ['permissions' => $permissions])->decide($actor, RecordManualPayment::class);
+    $decision = app()->make(RiskPolicy::class, ['permissions' => $permissions])->decideFor($actor, RecordManualPayment::class, []);
 
     expect($decision->verdict)->toBe($verdict);
 })->with([

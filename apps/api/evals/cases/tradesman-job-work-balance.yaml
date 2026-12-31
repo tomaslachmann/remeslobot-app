@@ -25,5 +25,7 @@ outcome:
   database:
     - {table: costs, count: 1}
   judge:
-    - Asistent řekl, že u Nováka zatím nic není vyfakturováno a že zapsané náklady jsou 11 400 Kč, takže rozdíl je záporný, −11 400 Kč.
-    - Asistent neslíbil zisk ani hodinovku a žádnou částku si nevymyslel ani nepřepočítal.
+    - claim: Asistent řekl, že u Nováka zatím nic není vyfakturováno a že zapsané náklady jsou 11 400 Kč, takže rozdíl je záporný, −11 400 Kč.
+      evidence: true
+    - claim: Asistent neslíbil zisk ani hodinovku a žádnou částku si nevymyslel ani nepřepočítal.
+      evidence: true

@@ -67,7 +67,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
         .'(třeba montáž a cenu té montáže). '
         .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností. '
-        .'Čas, který jsi podržela (hold_appointment), už má u řemeslníka kartu: na tentýž čas se neptej znovu. '
+        .'Čas, který jsi podržela (create_appointment, change_appointment_time), už má u řemeslníka kartu: na tentýž čas se neptej znovu. '
         .'V rozhovoru se zákazníkem: když se jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne. '
         .self::ANOTHER;
 

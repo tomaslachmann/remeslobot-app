@@ -38,6 +38,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 
 /*
  * Termíny, do kterých padne zapsaná nepřítomnost nebo obsazený čas (#1611, UC-3): zápis platí hned a jedna karta navrhne
@@ -350,7 +351,7 @@ it('kartu schválí i věta v rozhovoru', function () {
     CardOutcomeWaits::install();
     $card = ($this->cards)()[0]->id;
 
-    SentenceAnswers::turn($this, $this->scene, 'Jo, pošli jim to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli jim to.', 'answer' => ['decision' => 'approve']]));
+    SentenceAnswers::turn($this, $this->scene, 'Jo, pošli jim to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli jim to.', 'answer' => SendAt::now($this->scene->company, $card)]));
     HoldTurns::consumers();
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
@@ -385,12 +386,14 @@ it('termín, který Bára přesunout nemá nebo neumí, na kartu nejde a řekne 
     'přesun, který už čeká' => [fn (Appointments $scene) => Appointments::ok($scene->propose($scene->tradesman(), $scene->agreed(Appointments::slot('2026-11-11 09:00')), Appointments::slot('2026-11-19 09:00'))), 'Bez návrhu zůstávají'],
 ]);
 
-it('v noci se termín přesune hned a Bára ví, kdy zprávy odejdou', function () {
+it('odklad v noci: termín se přesune hned a Bára ví, kdy zprávy odejdou', function () {
     [$first] = ($this->both)();
     ($this->away)();
     Outbound::at('2026-11-09 22:30');
 
-    ($this->decide)('approve');
+    $card = array_last(($this->cards)());
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, SendAt::later($this->scene->company, $card->id));
+    HoldTurns::consumers();
 
     expect(($this->movedTo)($first))->toBe('2026-11-16 08:00')
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('Zpráva s novým časem odejde ');

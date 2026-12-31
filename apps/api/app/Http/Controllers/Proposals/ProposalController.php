@@ -14,6 +14,7 @@ use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
 use App\Http\Resources\Proposals\ProposalCards;
 use App\Http\Responses\ActionFailure;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,8 @@ final class ProposalController extends Controller
      */
     public function index(Proposals $proposals, ProposalCards $cards): OpenProposalsResource
     {
-        return new OpenProposalsResource($cards->of($proposals->waiting(listing: Listing::Everything)));
+        // Jeden běh pro čtení i složení karet: čas odeslání, volby i příjemce se opírají o totéž ověření zprávy.
+        return new OpenProposalsResource(ScopedMemo::run(fn (): array => $cards->of($proposals->waiting(listing: Listing::Everything))));
     }
 
     /**
@@ -42,7 +44,8 @@ final class ProposalController extends Controller
      * („Už vyřízeno.“). Pokud byla otázka nahrazena, nese odmítnutí i `successor_id`. Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
      * a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
      * a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
-     * Souhlas s volbou „Ráno v …“ (`morning`) u firmy, která vypnula okno zpráv, je `initiation_closed`.
+     * Souhlas, po kterém odejde zpráva zákazníkovi, nese `send_at`: `now`, nebo okamžik odkladu z `answer_options`. Okamžik, který
+     * už neplatí, je `send_time_changed`, souhlas bez něj, když je na výběr, `send_time_missing`; nic se neprovede.
      *
      * @throws Rejection
      */

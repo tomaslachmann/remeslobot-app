@@ -22,7 +22,7 @@ use Tests\Support\Risk\GrantedAreas;
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
 
-it('parťák za uživatele potvrdí termín i podrží práci; bez povolení brána navrhne, s povolením provede a oznámí', function (bool $granted, Verdict $verdict) {
+it('parťák za uživatele potvrdí termín i podrží práci; podržení bez povolení brána navrhne, s povolením provede a oznámí, potvrzení (bez oblasti) navrhne vždy', function (bool $granted, Verdict $verdict) {
     GrantedAreas::install($granted);
     $scene = Appointments::scene();
     $policy = app(RiskPolicy::class);
@@ -31,8 +31,8 @@ it('parťák za uživatele potvrdí termín i podrží práci; bez povolení br�
     $work = $scene->hold($scene->assistantFor(), Appointments::slot('2026-11-12 09:00', 120), AppointmentKind::Work);
     $confirm = $scene->confirm($scene->assistantFor(), $id);
 
-    expect($policy->decide($scene->assistantFor(), ConfirmAppointment::class)->verdict)->toBe($verdict)
-        ->and($policy->decide($scene->assistantFor(), HoldAppointment::class)->verdict)->toBe($verdict)
+    expect($policy->decideFor($scene->assistantFor(), ConfirmAppointment::class, [])->verdict)->toBe(Verdict::Propose)
+        ->and($policy->decideFor($scene->assistantFor(), HoldAppointment::class, [])->verdict)->toBe($verdict)
         ->and($work->outcome)->toBe(Outcome::Ok)
         ->and($confirm->outcome)->toBe(Outcome::Ok)
         ->and($scene->load($id)->state)->toBe(AppointmentState::Agreed)
@@ -55,7 +55,7 @@ it('parťák v rozhovoru se zákazníkem mimo bránu (bez stropu) práci podrž�
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('parťák v rozhovoru se zákazníkem podrží práci a povolení oblasti rozhodne, zda je rovnou domluvená', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state, AppointmentState $workState) {
+it('parťák v rozhovoru se zákazníkem podrží práci a povolení oblasti rozhodne, zda je rovnou domluvená; termín čekající na řemeslníka nepotvrdí ani s ním', function (bool $granted, AppointmentState $workState) {
     $scene = Appointments::scene();
     GrantedAreas::install($granted, onlyFor: $scene->customerId);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
@@ -65,11 +65,11 @@ it('parťák v rozhovoru se zákazníkem podrží práci a povolení oblasti roz
 
     expect($work->outcome)->toBe(Outcome::Ok)
         ->and($scene->load(Appointments::id($work))->state)->toBe($workState)
-        ->and([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([$outcome, $code])
-        ->and($scene->load($id)->state)->toBe($state)
-        ->and($scene->events('appointment.'))->toHaveCount($granted ? 4 : 2);
+        ->and([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
+        ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($scene->events('appointment.'))->toHaveCount($granted ? 3 : 2);
 })->with([
-    // Podržení projde i bez povolení. Potvrzení dál vyžaduje povolenou oblast zákazníka.
-    'bez povolení oblasti' => [false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING, AppointmentState::AwaitingTradesman, AppointmentState::AwaitingTradesman],
-    's povolením oblasti' => [true, Outcome::Ok, null, AppointmentState::Agreed, AppointmentState::Agreed],
+    // Potvrzení za řemeslníka (`ConfirmAppointment`) je bez oblasti: na „ano“ zákazníka potvrzuje Bára přes `AcceptOfferedTime`.
+    'bez povolení oblasti' => [false, AppointmentState::AwaitingTradesman],
+    's povolením oblasti' => [true, AppointmentState::Agreed],
 ]);

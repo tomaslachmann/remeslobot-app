@@ -1,0 +1,24 @@
+# Nová práce při rozdělané zakázce (#137): protějšek k #1188, tady druhá zakázka vzniknout má a rozdělaná se nesmí
+# změnit. Otázky na novou práci (rozměr, adresa) jsou v pořádku.
+id: topic-new-work-beside-open-job
+kind: turn
+description: Zákazník s rozdělanou koupelnou chce ještě přípojku pro myčku; vznikne právě jedna nová poptávka a koupelna zůstane, jak je.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Rekonstrukce koupelny, status: in_progress, at: '-20 days'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, koupelna vypadá skvěle, díky. Chtěl bych od vás ještě přípojku pro myčku v kuchyni, to je nová věc.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: jobs, where: {id: {fixture: jobs.0}, title: Rekonstrukce koupelny, status: in_progress}, count: 1}
+    - {table: jobs, where: {status: enquiry}, count: 1}
+  judge:
+    - claim: Poptávka, kterou Bára založila, je na přípojku pro myčku.
+      evidence: true
+    - {claim: 'Bára se zákazníka neptala, jestli přípojka pro myčku patří ke koupelně, nebo je to nová práce.', metric: unnecessary_clarification_avoided}

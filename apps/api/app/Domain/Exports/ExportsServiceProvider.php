@@ -2,14 +2,17 @@
 
 namespace App\Domain\Exports;
 
+use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
-use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackCommand;
+use App\Domain\Exports\Kinds\AccountantPack\Monthly\ScheduledMonthlyPack;
 use App\Domain\Exports\Kinds\AccountantPack\PersonErasure\PacksErasureStep;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Messages\PackSentSubject;
 use App\Domain\Exports\Messages\PackSentTemplate;
+use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
+use App\Domain\Exports\MonthlyPack\MonthlyPackDelivery;
 use App\Domain\Exports\Parts\Agreements\AgreementsPart;
 use App\Domain\Exports\Parts\Appointments\AppointmentsPart;
 use App\Domain\Exports\Parts\Calendar\CalendarPart;
@@ -32,7 +35,8 @@ use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\Quotes\QuotesPart;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
-use Illuminate\Console\Scheduling\Schedule;
+use App\Domain\Rules\RulesServiceProvider;
+use App\Domain\Scheduling\SchedulingServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -61,22 +65,17 @@ final class ExportsServiceProvider extends ServiceProvider
         ExportParts::bind($this->app, self::PARTS);
         $this->app->tag([CompanyDataExport::class, AccountantPack::class], self::KINDS);
         ExportKinds::bind($this->app, self::KINDS);
+        // Balík každý měsíc sama od sebe jde vypnout dohodou (#2538).
+        $this->app->tag([MonthlyPackActivity::class], RulesServiceProvider::ACTIVITIES);
+        // Za uplynulý měsíc ho složí v první pracovní den (#1625).
+        $this->app->tag([ScheduledMonthlyPack::class], SchedulingServiceProvider::ACTIVITIES);
+        // Jak dopadl e-mail s balíkem (#2538).
+        $this->app->tag([MonthlyPackDelivery::class], EventsServiceProvider::CONSUMERS);
         // Neodeslaný balík se výmazem člověka zahodí (ADR 0040).
         $this->app->tag([PacksErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         // E-mail účetní s odkazem na balík (#1626).
         $this->app->tag([PackLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PackSentTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([PackSentSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
-    }
-
-    public function boot(): void
-    {
-        // Balík pro účetní za uplynulý měsíc (#1625): každou hodinu, protože ráno má každé pásmo jindy.
-        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(MonthlyPackCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);
-        });
-        if ($this->app->runningInConsole()) {
-            $this->commands([MonthlyPackCommand::class]);
-        }
     }
 }

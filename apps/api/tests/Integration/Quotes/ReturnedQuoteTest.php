@@ -37,6 +37,7 @@ use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Quotes;
 
 /*
@@ -87,11 +88,11 @@ function returnedQuoteCard(Company $company, string $quote): string
 }
 
 /** Řemeslník kartě řekne ano (s podpisem, kde ho chce) nebo ne; konzumenti doběhnou, i pravidlo vrácené změny v dalším průchodu. */
-function returnedQuoteAnswer(Company $company, string $card, string $decision, array $answer = []): string
+function returnedQuoteAnswer(Company $company, string $card, string $decision, bool $later = false): string
 {
     $proposal = Proposals::load($company, $card);
     $signed = $decision === 'approve' && $proposal->requires_signature ? new DeviceSignature($proposal->payload_hash, Quotes::SIGNED) : null;
-    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => $decision, ...$answer], $signed);
+    Proposals::answer($company, Proposals::tradesman($company), $card, $decision === 'approve' ? SendAt::chosen($company, $card, $later) : ['decision' => $decision], $signed);
     while (app(EventConsumers::class)->run() > 0);
 
     return $card;
@@ -227,19 +228,19 @@ it('otázka, která už neplatí: po „ano“ nový pokus nevznikne a karta ře
     }
 })->with(['mezitím odešla nová verze' => [true], 'úprava čeká na odeslání' => [false]]);
 
-it('„ano“ v noci: „Poslat“ pustí zprávu hned po okně na vrácení, „Ráno v …“ ji podrží do rána', function (array $answer, OutboundStatus $atNight) {
+it('„ano“ v noci: „hned“ pustí zprávu hned po okně na vrácení, odklad ji podrží do rána', function (bool $later, OutboundStatus $atNight) {
     $queued = returnedQuoteStopped($this->company, $this->quote);
     returnedQuoteAnswer($this->company, returnedQuoteCard($this->company, $this->quote), 'decline');
     Outbound::at('2026-11-24 22:30');
 
-    returnedQuoteAnswer($this->company, returnedQuoteOffers($this->company)[0]->id, 'approve', $answer);
+    returnedQuoteAnswer($this->company, returnedQuoteOffers($this->company)[0]->id, 'approve', $later);
     Outbound::dispatch('2026-11-24 22:40');
     $night = Outbound::message($this->company, $queued->id)->status;
     Outbound::dispatch('2026-11-25 08:00');
 
     expect($night === OutboundStatus::Queued)->toBe($atNight === OutboundStatus::Queued)
         ->and(Outbound::message($this->company, $queued->id)->status)->not->toBe(OutboundStatus::Queued)->not->toBe(OutboundStatus::Withdrawn);
-})->with(['Poslat' => [[], OutboundStatus::Sent], 'Ráno v 8:00' => [['morning' => true], OutboundStatus::Queued]]);
+})->with(['hned' => [false, OutboundStatus::Sent], 'odklad' => [true, OutboundStatus::Queued]]);
 
 // Review #2447 S3: zprávu pravidlo zamkne, než rozhodne, takže druhé vrácení otázku prvního už vidí.
 it('dvě vrácení téže nabídky zpracovaná naráz založí jednu otázku', function () {

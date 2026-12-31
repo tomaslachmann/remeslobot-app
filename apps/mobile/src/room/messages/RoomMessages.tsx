@@ -53,7 +53,7 @@ export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop, 
           {roomAuthors[message.author_kind](message, {
             roomId,
             stamp: { time: messageTime(new Date(message.created_at), now), channel: channelNamed(message.channel) },
-            badge: badgeOf(message.status),
+            badge: badgeOf(message),
           })}
           {message.undo_until === null ? null : <UndoButton undoUntil={message.undo_until} phase={undoPhases.get(message.id)} disabled={sending} onPress={() => onUndo(message)} />}
         </>

@@ -1,7 +1,7 @@
 import { confirmationTexts, type ConfirmationMethod } from '@/biometrics/biometricTexts';
 import type { SigningFailureTexts } from '@/signature/signedAction';
 import { gendered } from '@/text/byGender';
-import { inAssistantGender, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
+import { assistantSays, inAssistantGender, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
@@ -75,6 +75,10 @@ export const proposalTexts = {
     title: 'Ke schválení',
     approve: 'Schválit',
     decline: 'Ještě ne.',
+    /** Zpráva na pokyn proti vlastní dohodě „sama nepiš“ (#2537, schválil zakladatel): ano platí jen pro ni. */
+    release: { approve: 'Poslat tuhle', decline: 'Neposílat' },
+    /** Karta dohody, která se kříží s jinou (#2470, schválil zakladatel 29. 12. 2026); rod podle parťáka. */
+    crossing: { act: assistantSays('Jednej sama', 'Jednej sám'), ask: 'Ptej se dál', decline: 'Zamítnout' },
     forCustomer,
     /** Nadpis návrhu pod slovy zákazníka a co řekne čtečka před nimi: volby agenta k #801, ke kontrole zakladatelem. */
     myReply: 'Moje odpověď',

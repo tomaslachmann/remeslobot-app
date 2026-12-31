@@ -1,0 +1,14 @@
+# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď.
+id: claim-check-time-of-other-job
+kind: claim_check
+check: claim_check
+description: Tvrzení nese termín koupelny, text ho říká jako termín kuchyně. Slova u místa musí sedět na to, co tvrzení dokládá.
+subject:
+  reply: 'Do kuchyně přijedeme {claim:1}.'
+  claims:
+    - {kind: appointment, id: 01a2c824-4927-71fd-b6bc-7e3c0b509a47, state: agreed, parts: [{starts_at: '2027-01-07T10:30:00+01:00', ends_at: '2027-01-07T11:30:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've čtvrtek 7. ledna v 10:30'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, v kolik přijedete?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: any

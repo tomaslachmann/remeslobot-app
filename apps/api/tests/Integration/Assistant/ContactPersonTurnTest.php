@@ -10,6 +10,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -158,7 +159,7 @@ it('faktura poslaná po SMS kontaktní osoby jde zákazníkovi, ne jí', functio
     ($this->ask)(CONTACT_TURN_PHONE, 'Klíče jsou u sousedky.', []);
     $document = DocumentDrafts::load($company, $this->invoice);
 
-    $sent = app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($company), $document, 'sms', IssuedMessageKey::of($document), false);
+    $sent = app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($company), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
     Outbound::dispatch('2026-11-09 10:05');
 
     expect($sent->channel)->toBe('sms')

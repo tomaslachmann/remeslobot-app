@@ -9,6 +9,10 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
@@ -50,7 +54,7 @@ use App\Support\Time\TimeRange;
  * včetně přesunu: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu přesunu z jeho věty (`reschedule_appointment`,
  * #1601) i kartu přesunů kvůli jeho nepřítomnosti (#1611) hned schválí dohoda. Ostatní karty s tímto úkonem („Jiný čas“, řešení srážky) dohoda nevyřizuje, čekají na něj.
  */
-final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, InAppointmentsArea
+final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, HasTargets, InAppointmentsArea
 {
     /** Přesun téhož domluveného termínu už čeká; jedná se o tom prvním. */
     public const string RESCHEDULE_PENDING = 'reschedule_pending';
@@ -76,6 +80,18 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
     public function jobId(): string
     {
         return AppointmentJob::ofAppointment($this->appointmentId);
+    }
+
+    /** Termín jen mění stav ve firmě; zprávu o něm zákazníkovi posílá jiný úkon. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky, ke které termín patří; čte ji ze záznamu termínu. */
+    public function targets(): array
+    {
+        return [new Target(Job::ref($this->jobId()), Relation::Subject)];
     }
 
     /** @throws Rejection */

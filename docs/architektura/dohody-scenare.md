@@ -19,19 +19,19 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 11 | „Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.“ | jedna karta: `customer_replies` rovnou, `autonomy` termíny `ask`; víkend v pilotu jako volná dohoda s přiznáním „hlídám jen já při přemýšlení“ |
 | 12 | Zprávy sama; peníze zeptat; Novákovi nabídky připomínat; na jeho zakázce nepsat. Vlastní zpráva o nabídce té zakázky | E `deny`: zákaz zakázky (nabídka ji nese), vlastní text drží každý zákaz. Důvody jmenují všechny čtyři dohody |
 | 13 | Totéž bez zákazu na zakázce | E `allow`, I `alert`: v penězích vyhrává konkrétnější Novák, se zprávami se kříží a obě dovolují |
-| 14 | Vlastní zpráva Novákovi bez záznamu; jedna jeho otevřená zakázka má zákaz | E `deny(scope_question)`: nic neodejde, Bára se zeptá, které zakázky se zpráva týká |
-| 15 | Totéž, zakázka má jen „zeptej se“ | E `require_approval`: karta se zněním |
+| 14 | Vlastní zpráva Novákovi bez záznamu; jedna jeho otevřená zakázka má zákaz | E `deny` z možné zakázky (`Reason::$possible`): bez řemeslníka nic neodejde. Vznikne jedna karta se zněním, zakázkou, dohodou a tím, že Bára neví jistě, jestli se zpráva týká právě jí. Stejně, když zakázku navrhla Bára a zákaz je na jiné; karta pak řekne obě. „Poslat tuhle“ = `one_message` jen proti dohodám, které karta řekla; dohoda platí dál (zakladatel 30. 12. 2026). Úkon, který potřebuje konkrétní záznam (změna nebo zrušení termínu), tím schválený není |
+| 15 | Totéž, zakázka má jen „zeptej se“ | E `require_approval`: karta se zněním a důvodem; jmenuje i zakázku, kterou Bára navrhla. „Jednej sama“ jen na zakázce, kterou vybrala Bára, zprávu ani termín nepustí; zakázka ze záznamu (nabídnutý čas, faktura) nebo potvrzená řemeslníkem je jistá |
 | 16 | „O termínech mě neruš“ + termíny `ask`; zákazník chce termín, podržení propadne za 2 h | karta vznikne; zákazník čeká s lhůtou → I `alert` |
 | 17 | Totéž, karta z iniciativy Hlídače | karta vznikne, I `quiet`; večerní porada ji zmíní |
 | 18 | `notify` `log` u balíku; e-mail účetní dočasně neprošel | Bára zkouší znovu, I `log`; nikoho nebudí |
-| 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík se nepodařilo odeslat“ |
+| 19 | Totéž, pokusy vyčerpané | I `alert`: „Balík za listopad 2026 se účetní nepodařilo doručit. …“ |
 | 20 | Sobota, víkendové připomínky ne, nabídky `ask`; řemeslník v sobotu zvolí „Poslat hned“ | odejde hned jako zpráva z rozhovoru; vedle je volba „Poslat v pondělí v 8:00“ |
-| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, `notBefore` pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
+| 21 | Sobota, víkendové připomínky ne, nabídky `act` (Bára sama, i když kartu vyřídí dohoda); v neděli přibude zákaz | E `allow`, zpráva čeká do pondělí 8:00; pondělní `decide`: `deny`, zpráva neodejde a Bára řekne proč |
 | 22 | Souhlas s nabídkou v revizi 3, mezitím revize 4 | otisk nesedí → `require_approval` znovu |
-| 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow` |
+| 23 | Zákaz na zakázce J, povolení na člověku | o J `deny`; o jiné jeho zakázce `allow`, když ji řekl záznam; vlastní zprávu o zakázce, kterou jen navrhla Bára, schválí řemeslník na kartě, která řekne obě zakázky (zakladatel 30. 12. 2026: „Zeptat se“) |
 | 24 | „Napiš Novákovi“ proti jeho vlastnímu zákazu | `deny(releasable)`: Bára dohodu řekne, „ano“ = `one_message` |
 | 25 | Totéž, zákaz si vyžádal zákazník | `deny`, pustit nejde |
-| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: provede se jednou (`one_activity`); dohoda trvá |
+| 26 | „Připrav mi balík za listopad.“ při vypnuté aktivitě | pokyn jmenuje činnost: balík se jednou připraví, `Authorization` se na aktivitu neptá; dohoda trvá. Odeslání čeká na kartě, i když platí „posílej sama“ (zakladatel 30. 12. 2026: „Ne, připraví a zeptá se (Recommended)“) |
 | 27 | Úsporný režim, scénáře 1 až 6 | stejné výsledky, model se nevolá |
 | 28 | Úsporný režim, volná dohoda | neplatí; karta dohody to řekla předem |
 | 29 | Hovor: zákazník chce termín, termíny `act` | nástroj backendu → E `allow`, I `alert` |
@@ -39,7 +39,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 31 | „Týdenní shrnutí nechci“ | `activity` vypnuta: příkaz nic nezapíše |
 | 32 | „Shrnutí nech v Šuplíku, nepiš mi ho“ | I `quiet`: do rozhovoru se nepřipíše |
 | 33 | „O počasí mi nepiš“ | `free`; karta i Šuplík: „hlídám jen já při přemýšlení“ |
-| 34 | „U peněz se ptej“, pak „nabídky připomínej sama“, pak „o penězích nepiš“ | platí poslední slovo na témž rozsahu; karta řekne, co ukončuje |
+| 34 | „U peněz se ptej“, pak „nabídky připomínej sama“, pak „o penězích nepiš“ | druhá věta je užší a platí poslední slovo: připomínky jdou. Třetí je zákaz širší než povolení, které řemeslník řekl: karta řekne střet; „Jednej sama“ nechá připomínky běžet a ostatní peníze zákaz drží, „Ptej se dál“ je dá na kartu, „Zamítnout“ nic nezmění (#2548). Výchozí povolení firmy zákaz přebije beze slova |
 | 35 | „O balíku mi dávej vědět“, později „o balíku mi nepiš“ | táž dimenze, týž rozsah: novější nahradí starší; I `quiet` |
 | 36 | „Balík posílej sama“ + aktivita vypnutá | nic se neskládá ani neposílá; karta dohody na to upozorní |
 | 37 | Povolení peněz bez podpisu, vystavení faktury | `require_approval` s podpisem |
@@ -52,7 +52,9 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 44 | Řemeslník ve 23:00 zvolí „Poslat ráno v 8:00“; do rána přibude zákaz | čeká do 8:00; pak nové `decide`: `deny`, neodejde a Bára řekne proč |
 | 44b | Řemeslník ve 23:00 zvolí „Poslat hned“ | odejde hned; noc drží jen Báru samu |
 | 45 | „Kolik jsem měl v listopadu nákladů?“ při vypnuté aktivitě balíku | odpověď na otázku; balík se nepřipraví ani nenabídne, i kdyby se hodil |
-| 46 | Platí „na zprávy se ptej“; řemeslník potvrzuje „termíny vyřizuj sama“ | karta dohody řekne, že zprávy o termínech budou dál na kartu, a nabídne řešení; bez odpovědi platí přísnější |
+| 46 | Platí „na zprávy se ptej“; řemeslník potvrzuje „termíny vyřizuj sama“ | karta dohody řekne střet; „Jednej sama“ platí i pro zprávu vlastními slovy, u které téma určil model, „Ptej se dál“ ji dá na kartu. Každý zákaz takovou zprávu drží dál. „Zeptej se“, o kterém takhle nerozhodl, ji drží, jen když o ní mluví: zprávu o penězích, kterou model označí za termín, „u peněz se ptej“ nezachytí. To riziko rozhodnutí přijímá (ADR 0051, invariant 3; #2470) |
+| 46a | Platí „zprávy piš sama“; řemeslník potvrzuje „u peněz se ptej“ (nebo v opačném pořadí) | karta dohody řekne střet; „Jednej sama“ pustí zprávy o penězích vlastními slovy i upomínku faktury, „Ptej se dál“ je dá na kartu, která řekne obě dohody a nabídne „u tohoto zákazníka se příště neptat“. Volba na kartě zprávy platí u toho zákazníka i pro vlastní text, u kterého téma určil model (#2470) |
+| 46b | Platí „běžné zprávy zákazníkům sama nepiš“; řemeslník potvrzuje „u Novákové ve všem jednej sama“ (nebo v opačném pořadí) | karta dohody řekne střet a zeptá se; po „Jednej sama“ platí v tomhle střetu povolení a běžné zprávy Novákové jdou bez karty, po „Ptej se dál“ jde každá na kartu, „Zamítnout“ nezapíše nic. Volba platí jen pro tu dvojici, kterou karta řekla: jiný zákaz, dřívější i pozdější, drží dál a Bára se u něj zeptá (#2470) |
 | 47 | „Balík mi nepřipomínej“; balík, který vznikl sám, se nepodařilo připravit | I `quiet`: vidět v aplikaci a v deníku, bez push |
 | 48 | Totéž, o balík si řemeslník řekl | I `alert` vždy |
 | 49 | Na firmě platí `activity` balík zapnuto a `activity` týdenní shrnutí vypnuto | obě platí vedle sebe (různý `topic`); druhá dohoda o téže činnosti nahradí první |
@@ -82,6 +84,8 @@ Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „�
 | Č16 | Č6 a v sobotu řemeslník přidá sobotu do doby zpráv | odejde v sobotu v 8:00 |
 | Č17 | Odklad se zprávou platnou jen do rána | odklad se nenabídne; jen „Poslat hned“ a věta proč |
 | Č18 | Út 23:00, hlasem „jo, pošli“ | jako Č4; „pošli to hned“ jako Č5 |
+| Č19 | Řemeslník dobu zpráv vypnul a kartu by vyřídila dohoda | úkon neproběhne, nic neodejde; karta čeká na řemeslníka |
+| Č20 | Út 20:00, dohoda by zrušila středeční termín v 7:00 | jako Č19: zpráva by přišla až v 8:00 |
 
 ## Kde se scénáře zavádějí
 
@@ -89,7 +93,7 @@ Regresní scénáře modelu „Tlačítko říká čas“ (ADR 0051, oddíl „�
 |---|---|
 | 1 (charakterizace dnešního chování) | 12, 13, 20–25, 34, 37 |
 | 2 (kontrakt, dvě úrovně, nejistý rozsah, převod `alone`) | 12–15, 20–25, 34, 37, 46, 50 |
-| Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č18 |
+| Čas odeslání (#2549, #2550, #2551) | 20, 21, 44, 44b, Č1–Č20 |
 | 3 (balík pro účetní) | 1–11, 18, 19, 26, 27, 36, 45, 47–49 |
 | 4 (komunikace všude) | 16, 17, 28, 32, 33, 35, 41 |
 | 5 (ostatní činnosti, push, telefon) | 29–31, 38–40, 42, 43 |

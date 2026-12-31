@@ -29,7 +29,7 @@ final readonly class PersonNameAsk
 
     private const string SCHEMA_NAME = 'person_name_forms';
 
-    /** Šest krátkých řetězců; víc nikdy nepotřebuje. */
+    /** Šest krátkých řetězců a rod; víc nikdy nepotřebuje. */
     private const int MAX_TOKENS = 400;
 
     public function __construct(private Container $container) {}
@@ -41,7 +41,7 @@ final readonly class PersonNameAsk
     }
 
     /**
-     * Tvary jména, nebo `null`, když model odpověděl mimo tvar.
+     * Tvary jména i s rodem (jeden dotaz pro obojí), nebo `null`, když model odpověděl mimo tvar.
      *
      * @throws ModelFailed
      */
@@ -52,7 +52,7 @@ final readonly class PersonNameAsk
             messages: [Message::user(json_encode(['name' => $displayName, 'kind' => $kind->value], StrictSchema::JSON_FLAGS))],
             purpose: self::PURPOSE,
             maxTokens: self::MAX_TOKENS,
-            outputSchema: new OutputSchema(self::SCHEMA_NAME, json_encode(StrictSchema::object(NameForms::schemaProperties()), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema(self::SCHEMA_NAME, json_encode(StrictSchema::object(NameForms::personProperties()), StrictSchema::JSON_FLAGS)),
             effort: self::EFFORT,
             thinking: self::THINKING,
         );

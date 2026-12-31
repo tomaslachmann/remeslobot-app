@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -26,10 +27,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
-use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomsServiceProvider;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTarget;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -77,7 +75,7 @@ use Tests\Support\Rules;
  * Téma vlastního textu (`topic`) označí Bára u `write_customer` (zakladatel 22. 11. 2026: „Bára oblast označí“); zpráva
  * bez tématu nebo s tématem mimo seznam oblastí se drží každým zákazem (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
  * Vlastní text drží do karty schválení (#1281 A4) jakýkoli zákaz bez ohledu na označené téma (orchestrátor 23. 11. 2026,
- * `CustomerStop::agreementTopic()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
+ * `CustomerStop::agreement()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
  * Výklad: tabulka jmenuje `ask_tradesman`; ten je
  * jen v rozhovoru se zákazníkem, otázka řemeslníkovi z myšlení je `ask_for_decision`. Upomínka na hranici je testovací
  * šablona v oblasti zpráv bez tvrzení (`ReminderTemplate`); skutečnou připomínku faktury (#53) se zákazem peněz hlídá
@@ -90,7 +88,7 @@ uses(CleanDatabase::class);
 /** Kanonická věta zákazu peněz, kterou skládá druh z parametrů (#260 b3); věta volajícího se nepoužije. */
 const MONEY_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const OTHER_BAN = 'Sama nezahajuj zprávy o ostatním.';
+const OTHER_BAN = 'Běžné zprávy zákazníkům sama nepiš.';
 
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
@@ -191,7 +189,7 @@ it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jak�
     [$a, $customer] = outboxCustomer();
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
-    $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, 'test:'.$topic, $customer['input']);
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, null, 'test:'.$topic, $customer['input']);
 
     expect($result->data['code'] ?? null)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and(Outbound::outgoing($a, $customer['room']))->toBe([]);
@@ -203,7 +201,7 @@ it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jak�
 it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s jakýmkoli tématem i bez něj', function (?string $area, string $outcome) {
     [$a, $customer] = outboxCustomer();
     $content = (new CheckedReply(INVOICE_REMINDER, topic: $area))->initiated();
-    $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.($area ?? 'none'), $customer['input']);
+    $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, null, 'test:'.($area ?? 'none'), $customer['input']);
     $message = Outbound::queued($a, $queued);
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
@@ -234,7 +232,7 @@ it('šablona zařazená před zákazem peněz se řídí svým tématem: převze
 it('téma mimo seznam oblastí drží každý zákaz (review #1405 S1)', function () {
     [$a, $customer] = outboxCustomer();
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    $forbidding = fn (?string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($customer['room'])), $topic)?->sentence);
+    $forbidding = fn (?string $topic) => Rules::ban($a, $customer['person'], $topic)?->sentence;
 
     expect([$forbidding('warranty'), $forbidding(null), $forbidding('appointments')])->toBe([MONEY_BAN, MONEY_BAN, null]);
 });

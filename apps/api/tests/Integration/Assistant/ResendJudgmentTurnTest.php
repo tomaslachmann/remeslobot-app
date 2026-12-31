@@ -62,7 +62,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | mlčení modelu, záloha `no_decision` | zpráva neodejde, řemeslník dostane jedno oznámení, že čeká na jeho slovo; úsudek se uzavře |
  * | pozdější tah po oznámení | `resend_message` zprávu nepošle (úsudek nečeká) |
  * | mlčící tah začal před zastavením | oznámení nevznikne, úsudek čeká na tah z podnětu zastavení |
- * | povolená oblast („proveď a oznam“) | zpráva odejde a řemeslník má oznámení z výsledku nástroje |
+ * | povolené oblasti | zpráva odejde jako bez nich: úkon je bez oblasti, řemeslník o něm už rozhodl a oznámení nedostane |
  * | zpráva, nad kterou úsudek nečeká, prázdný důvod | chyba nástroje, nic se nestane |
  * | tah přejde přes tvrdý strop | `resend_message` zprávu nezařadí, mlčení úsudek uzavře oznámením |
  * | obnovené volání (stejný klíč) | původní výsledek, druhý pokus ani druhý krok nevznikne |
@@ -281,7 +281,7 @@ it('mlčící tah, který začal před zastavením, oznámení nezaloží: o zpr
         ->and(judgedFolder($company, $scene['room']))->toHaveCount(1);
 });
 
-it('s povolenou oblastí resend_message zprávu pošle a řemeslník dostane oznámení, co Bára udělala', function () {
+it('povolené oblasti na resend_message nic nemění: zpráva odejde a oznámení nevznikne, řemeslník o ní už rozhodl', function () {
     GrantedAreas::install(granted: true);
 
     $scene = judgedTurn(fn (Company $c, string $message) => [
@@ -290,7 +290,7 @@ it('s povolenou oblastí resend_message zprávu pošle a řemeslník dostane ozn
 
     expect(judgedFirstResult($scene['model']))->toBe([ResendMessageTool::RESENT, false])
         ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)
-        ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu znovu zařadila k odeslání.']);
+        ->and(judgedNotices($scene['company']))->toBe([]);
 });
 
 /** Vymyšlené id zprávy pro test chyby. */

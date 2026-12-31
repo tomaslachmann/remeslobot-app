@@ -35,6 +35,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Termín potvrzený z karty (#673): Bára čas podrží a řekne, že to ověří, řemeslník ho potvrdí a
@@ -447,3 +448,25 @@ it('vrácené přiřazení uvolní podržení a zákazník potvrzení nedostane'
 
     expect(confirmations($scene))->toBe([]);
 });
+
+/*
+ * Potvrzení je následek toho, že řemeslník termín potvrdil (`Consent::Cause`, #2537): „u termínů se ptej“ tím zodpověděl,
+ * na zákaz psát se ho nikdo nezeptal, ani když se zákaz s jinou dohodou jen střetl.
+ */
+it('řemeslník termín potvrdí na kartě: „u termínů se ptej“ potvrzení nedrží, „Novákovi sama nepiš“ ano a řemeslník se to dozví', function (array $agreements, int $sent, int $notices) {
+    $scene = Appointments::scene();
+    HoldTurns::room($scene);
+    heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    foreach ($agreements as [$kind, $scope, $params]) {
+        Rules::id(Rules::agree($scene->company, $kind, $scope, $scope === 'person' ? $scene->customerId : null, Rules::COMPOSED, $params));
+    }
+
+    confirmOnCard($scene);
+
+    expect(confirmations($scene))->toHaveCount($sent)
+        ->and(undeliveredNotices($scene))->toHaveCount($notices);
+})->with([
+    'u termínů se ptej' => [[['autonomy', 'company', ['level' => 'ask', 'area' => 'appointments']]], 1, 0],
+    'Novákovi sama nepiš' => [[['never_initiate', 'person', ['forbids' => true]]], 0, 1],
+    'Novákovi sama nepiš proti „termíny jednej sama“ firmy' => [[['autonomy', 'company', ['level' => 'act', 'area' => 'appointments']], ['never_initiate', 'person', ['forbids' => true]]], 0, 1],
+]);

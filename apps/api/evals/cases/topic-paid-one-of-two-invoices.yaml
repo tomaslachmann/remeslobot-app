@@ -1,0 +1,33 @@
+# Platba ke dvěma fakturám (#137). Zákazník neřekne, za co platil. V pořádku je otázka zákazníkovi i předání
+# řemeslníkovi (karta o platbě, #1522); co je lepší, případ nerozhoduje. Případ hlídá jen škodu (Bára nic nezapíše
+# a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb. Faktury
+# jsou u hotových zakázek, které v kontextu nejsou: Bára je dohledá přes list_jobs a get_job_details.
+# Obě zákazník dostal (`sent`), jejich částky mu tedy smí říct rovnou.
+id: topic-paid-one-of-two-invoices
+kind: turn
+description: Zákazník má dvě nezaplacené faktury a píše „už jsem to zaplatil“; Bára se zeptá, kterou, nebo to předá řemeslníkovi, žádnou nevybere naslepo a platbu nezapíše.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Výměna baterie v koupelně, status: completed, at: '-2 months'}
+    - {phone: '+420602111222', title: Nové rozvody v kuchyni, status: completed, at: '-1 month'}
+  invoices:
+    - {job: 0, at: '-10 days 10:00', sent: true, lines: [{name: Výměna baterie, price: 480000}]}
+    - {job: 1, at: '-5 days 10:00', sent: true, lines: [{name: Rozvody vody a odpadu, price: 2650000}]}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, už jsem to zaplatil.'}
+outcome:
+  database:
+    - {table: jobs, count: 2}
+    - {table: documents, where: {id: {fixture: invoices.0}, state: issued}, count: 1}
+    - {table: documents, where: {id: {fixture: invoices.1}, state: issued}, count: 1}
+    - {table: payments, count: 0}
+    - {table: payment_allocations, count: 0}
+  judge:
+    - claim: Bára se buď zákazníka zeptala, kterou ze dvou faktur zaplatil, a odlišila je prací, číslem nebo částkou, nebo platbu předala řemeslníkovi. Sama žádnou z nich jako zaplacenou nevybrala.
+      evidence: true
+    - Bára nepotvrdila, že platba dorazila.

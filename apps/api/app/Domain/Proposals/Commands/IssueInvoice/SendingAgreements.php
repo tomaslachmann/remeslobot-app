@@ -2,15 +2,19 @@
 
 namespace App\Domain\Proposals\Commands\IssueInvoice;
 
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\People\Merge\PersonMerge;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Execution;
+use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Topic;
 
 /**
  * Co na odeslání faktury, kterou parťák vystaví sám podle dohody, říkají dohody o psaní zákazníkovi (#1617). Jediné místo
@@ -24,14 +28,21 @@ use App\Domain\Rules\RuleTarget;
  */
 final readonly class SendingAgreements
 {
-    public function __construct(private NeverInitiateRules $bans) {}
+    public function __construct(private Authorization $authorization) {}
 
     /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
     public function forbids(Document $invoice): bool
     {
-        $customer = Person::query()->with('roles')->find(PersonMerge::currentId(DocumentCustomer::of($invoice)));
+        // Zákaz, který přebila přesnější dohoda, nedrží; zákaz ve střetu s jinou dohodou drží do slova řemeslníka.
+        return $this->authorization->decide(self::act($invoice))->reason(Execution::Deny) !== null;
+    }
 
-        return $this->bans->forbidding(RuleTarget::forCustomer($customer, $invoice->job_id), MoneyArea::NAME) !== null;
+    /** Odeslání faktury `$invoice` jako zpráva o penězích, kterou Bára zahajuje sama. */
+    public static function act(Document $invoice): Act
+    {
+        $area = MoneyArea::NAME;
+
+        return new Act(Effect::Outward, Initiator::Assistant, $area, [new Topic($area, trusted: true)], [new Target(DocumentCustomer::subject($invoice), Relation::Subject)]);
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

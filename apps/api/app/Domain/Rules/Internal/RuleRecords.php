@@ -248,6 +248,7 @@ final class RuleRecords
             'valid_during' => '['.$now->toIso8601ZuluString('microsecond').',)',
             'supersedes_id' => $supersedes,
             'signed_key_fingerprint' => $draft->signedKeyFingerprint,
+            'settles' => $draft->settles,
         ]);
 
         $context->record(RuleAgreed::class, $rule->id, [

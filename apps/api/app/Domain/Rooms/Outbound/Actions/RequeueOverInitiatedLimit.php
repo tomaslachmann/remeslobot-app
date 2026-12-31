@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
@@ -49,15 +50,17 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
         // Nový pokus má okno na vrácení jako první zařazení (#752). Stáří se dál počítá od původního
         // okamžiku (`age_since`), nové okno ho nevynuluje. Dřívější „Poslat i tak“ (`confirmed_at`)
         // platí dál jako v `RequeueMessage`: řemeslník teď povolil výjimku ze stropu, nic neodvolal.
+        $now = app(RoomTimeline::class)->clock();
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
-            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, app(RoomTimeline::class)->clock()),
+            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, $now),
             // Dřívější tiché hodiny už uplynuly (stažení stropem přichází až při převzetí); znovu je ověří převzetí.
             'held_until' => null,
             'age_since' => $message->ageSince(),
             'status_reason' => null,
             'limit_waiver' => InitiatedLimit::NAME,
+            'act' => MessageActs::releasedByMember($message->act, RequeueMessage::confirmedSince($this->proposalId, $now)),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];

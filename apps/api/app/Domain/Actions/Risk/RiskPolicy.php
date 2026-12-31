@@ -6,9 +6,11 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\PersonCustomer;
 use Closure;
@@ -28,19 +30,19 @@ final readonly class RiskPolicy
     ) {}
 
     /**
-     * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje.
+     * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje, pro akci s cíli `$targets`.
      *
      * @param  class-string  $type
-     * @param  string|null  $personId  zákazník, kterého se akce týká (rozsah povolení oblasti)
+     * @param  list<Target>  $targets
      *
      * @throws LogicException typ bez třídy rizika (chyba nasazení; architektonický test ji hlídá)
      */
-    public function decide(Actor $actor, string $type, ?string $personId = null): RiskDecision
+    public function decideFor(Actor $actor, string $type, array $targets, Effect $effect = Effect::Internal): RiskDecision
     {
         $known = null;
 
-        return $this->fold($actor, $type, function () use ($actor, $type, $personId, &$known): bool {
-            return $known ??= $this->permissions->granted($actor, $type, $personId);
+        return $this->fold($actor, $type, function () use ($actor, $type, $targets, $effect, &$known): bool {
+            return $known ??= $this->permissions->granted($actor, $type, $targets, $effect);
         });
     }
 
@@ -58,11 +60,10 @@ final readonly class RiskPolicy
 
     /**
      * Odmítnutí akce, kterou nepustí strop verdiktu aktéra ({@see VerdictCeiling}), nebo `null`
-     * (aktér bez stropu). Rozhodne třídu rizika pro skutečný typ akce v rozsahu jejího zákazníka
-     * ({@see ConcernsCustomer}; i akce bez zákazníka je mimo rozsah zákazníka,
-     * {@see VerdictCeiling::scopeRefusal()}), ne pro typ a zákazníka, kterého brána dostala od
-     * nástroje. Akce, která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení
-     * oblasti nedostane (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
+     * (aktér bez stropu). Rozhodne třídu rizika pro skutečnou akci ({@see self::decideAction()}), ne pro typ a zákazníka,
+     * kterého brána dostala od nástroje, a ověří, že zákazník akce ({@see ConcernsCustomer}) je v rozsahu stropu (i
+     * akce bez zákazníka je mimo rozsah zákazníka, {@see VerdictCeiling::scopeRefusal()}). Akce, která dohodám neřekne, čeho se týká ({@see HasTargets}), povolení oblasti nedostane
+     * (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
      *
      * Rozsah stropu sloučeného člověka (brána rozhodla před sloučením) vede na výsledného, stejně jako zákazník akce
      * ({@see PersonCustomer}): akci se starým ID pak odmítne až stráž kódem `person_merged` s výsledným, ne
@@ -81,31 +82,27 @@ final readonly class RiskPolicy
         if ($outsideJob !== null) {
             return $outsideJob;
         }
+        $decision = $this->decideAction($actor, $action);
         if ($action instanceof ConcernsCustomer) {
-            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu.
             $customerId = $action->customerId();
-            $decision = $this->decide($actor, $action::class, $customerId);
             $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
             $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
 
             return $ceiling->scopeRefusal($decision, $inScope) ?? $ceiling->refusal($decision);
         }
 
-        return $ceiling->refusal($this->decideAction($actor, $action));
+        return $ceiling->refusal($decision);
     }
 
     /**
-     * Rozhodnutí pro skutečnou akci: povolení oblasti v rozsahu jejího zákazníka ({@see ConcernsCustomer}), akce
-     * výslovně bez zákazníka ({@see ConcernsNoCustomer}) jen s povoleními pro všechny. Akce, která neřekne ani jedno,
+     * Rozhodnutí pro skutečnou akci: povolení oblasti pro cíle, které sama říká ({@see HasTargets}). Akce, která je neřekne,
      * povolení oblasti nedostane (fail-closed, review #348 S3). Čte ho strop verdiktu i schválení karty dohodou.
      */
     public function decideAction(Actor $actor, Action $action): RiskDecision
     {
-        return match (true) {
-            $action instanceof ConcernsCustomer => $this->decide($actor, $action::class, $action->customerId()),
-            $action instanceof ConcernsNoCustomer => $this->decide($actor, $action::class),
-            default => $this->fold($actor, $action::class, fn (): bool => false),
-        };
+        return $action instanceof HasTargets
+            ? $this->decideFor($actor, $action::class, $action->targets(), $action->effect())
+            : $this->fold($actor, $action::class, fn (): bool => false);
     }
 
     /**

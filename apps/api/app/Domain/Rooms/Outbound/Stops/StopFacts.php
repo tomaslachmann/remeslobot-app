@@ -19,6 +19,7 @@ final class StopFacts
     private const array FACTS = [
         ClaimMessage::CONTACT_REFUSED => 'Neodešla, protože zákazník nechce, aby mu parťák sám psal.',
         ClaimMessage::AGREEMENT_FORBIDS => 'Neodešla, protože řemeslník se zákazníkem má dohodu, že mu parťák sám nepíše.',
+        ClaimMessage::AGREEMENT_ASKS => 'Neodešla, protože řemeslník chce být u takové zprávy napřed dotázán. Odejde, až ji pustí svým pokynem.',
         ClaimMessage::SILENT_MODE => 'Neodešla, protože u zákazníka platí „mluvím jen já“: píše mu jen řemeslník.',
         ClaimMessage::REPLY_SHOWN_FIRST => 'Neodešla rovnou, protože řemeslník chce odpovědi zákazníkovi nejdřív vidět; dostane ji ke schválení na kartě.',
     ];

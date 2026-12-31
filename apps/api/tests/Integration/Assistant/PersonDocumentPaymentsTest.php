@@ -44,10 +44,10 @@ use Tests\Support\Risk\GrantedAreas;
  * | zákazník má fakturu u zakázky i bez zakázky | Bára se doptá, kterou (`WHICH` s oběma čísly), karta nevznikne |
  * | storno platby na faktuře bez zakázky | najde ji přes zákazníka, karta storna |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
- * | oblast peníze povolená jen pro zákazníka dokladu | platba se zapíše sama: strop dohod platí pro zákazníka dokladu |
+ * | oblast peníze povolená jen pro zákazníka dokladu | karta: ruční platbu dohoda nepovolí |
  * | `job_id` cizí zakázky a `person_id` jiného zákazníka, dohoda jen pro `person_id` | karta na doklad zakázky: `job_id` má přednost |
  * | neznámé `job_id` a `person_id` s otevřenou fakturou | `NO_JOB`, ne přechod na zákazníka, nic nevznikne |
- * | `job_id` a dohoda jen pro zákazníka té zakázky | platba se zapíše sama |
+ * | `job_id` a dohoda jen pro zákazníka té zakázky | karta: ruční platbu dohoda nepovolí |
  * | `person_id` zákazníka bez dokladu, doklad má jiný | rada bez věty o dokladu bez zakázky, nic nevznikne |
  * | storno s `payment_id` platby jiného zákazníka | `GONE` |
  * | rada „doklad tu není“ u zakázky | nese větu o dokladu bez zakázky, u zákazníka ji nenese |
@@ -153,12 +153,14 @@ it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: platba ani
         ->and(($this->payments)())->toBe(0);
 })->with(['nikdo' => [false], 'cizí firma' => [true]]);
 
-it('oblast peníze povolená jen pro zákazníka dokladu: platba na fakturu bez zakázky se zapíše sama', function () {
+it('oblast peníze povolená jen pro zákazníka dokladu: platba na fakturu bez zakázky je dál karta', function () {
     GrantedAreas::install(true, onlyFor: $this->person, onlyType: RecordManualPayment::class);
-    ($this->invoice)(237500, true);
+    $document = ($this->invoice)(237500, true);
 
-    expect(($this->pay)('Novák zaplatil.', []))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
-        ->and(($this->payments)())->toBe(1);
+    ($this->pay)('Novák zaplatil.', []);
+
+    expect(array_column(($this->cards)(RecordPaymentCommand::NAME), 'document_id'))->toBe([$document])
+        ->and(($this->payments)())->toBe(0);
 });
 
 it('job_id má přednost před person_id: dohoda jen pro person_id strop neprolomí, na doklad zakázky vznikne karta', function () {
@@ -172,12 +174,14 @@ it('job_id má přednost před person_id: dohoda jen pro person_id strop neprolo
         ->and(($this->payments)())->toBe(0);
 });
 
-it('job_id a dohoda jen pro zákazníka té zakázky: platba se zapíše sama', function () {
-    [$job, $customer] = ($this->other)(50000);
+it('job_id a dohoda jen pro zákazníka té zakázky: platba je dál karta', function () {
+    [$job, $customer, $document] = ($this->other)(50000);
     GrantedAreas::install(true, onlyFor: $customer, onlyType: RecordManualPayment::class);
 
-    expect(($this->pay)('Platba k zakázce.', ['job_id' => $job, 'person_id' => null]))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
-        ->and(($this->payments)())->toBe(1);
+    ($this->pay)('Platba k zakázce.', ['job_id' => $job, 'person_id' => null]);
+
+    expect(array_column(($this->cards)(RecordPaymentCommand::NAME), 'document_id'))->toBe([$document])
+        ->and(($this->payments)())->toBe(0);
 });
 
 it('person_id zákazníka bez dokladu, doklad má jiný: rada bez věty o dokladu bez zakázky, žádná karta ani platba', function () {

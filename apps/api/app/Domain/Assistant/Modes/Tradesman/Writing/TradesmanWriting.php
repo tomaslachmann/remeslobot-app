@@ -8,12 +8,13 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
+use App\Domain\Assistant\Tools\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\About\MessageJob;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
@@ -22,7 +23,7 @@ use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableRoom;
-use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Authorization\Decision;
 use LogicException;
 
 /**
@@ -49,7 +50,8 @@ use LogicException;
  * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, {@see held()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
  * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
- * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
+ * zákaz přišel mezitím ({@see OwnTextReply::refusal()}). Výjimkou je zpráva, kterou sám chtěl proti vlastní dohodě „nikdy
+ * nezahajuj“: karta se zeptá, jestli má odejít jen tahle jedna, a dohoda platí dál ({@see liftable()}, scénář 24, #2537).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
@@ -127,6 +129,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ...CustomerRecipient::fields(),
             self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
             PaperAttachment::FIELD => ['type' => 'string', 'description' => PaperAttachment::DESCRIPTION],
+            MessageJob::FIELD => ['type' => 'string', 'description' => MessageJob::DESCRIPTION],
             MessageTimes::FIELD => MessageTimes::schema(),
         ];
     }
@@ -164,11 +167,15 @@ final readonly class TradesmanWriting implements CustomerWriting
                 ? ToolOutcome::error(self::ROOM_NOBODY)
                 : PersonTargets::unresolved(WriteCustomerTool::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
+        $job = app(MessageJob::class)->of($call, $person->id);
+        if ($job instanceof ToolOutcome) {
+            return $job;
+        }
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null
             ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person]))
-            : ['room_id' => app(ContactThread::class)->roomFor($person->id) ?? $room, 'person_id' => $person->id, 'job_id' => null];
+            : ['room_id' => app(ContactThread::class)->roomFor($person->id) ?? $room, 'person_id' => $person->id, 'job_id' => $job, 'job_proposed' => $job !== null];
     }
 
     public function noChannel(): string
@@ -194,6 +201,17 @@ final readonly class TradesmanWriting implements CustomerWriting
         return $this->bans->ofText($room, $person, $target['job_id']);
     }
 
+    /**
+     * Pustit zákaz může jen on a jen když v tomhle tahu něco řekl; druhou zprávu témuž příjemci v tahu drží {@see refusal()} dál.
+     */
+    public function liftable(ToolRun $run, array $target): ?string
+    {
+        ['room_id' => $room, 'person_id' => $person, 'job_id' => $jobId] = $target;
+
+        return $this->stops->handedTo($run, $room, $person) === null && app(TradesmanSaid::class)->spoke($run)
+            ? $this->bans->liftable($room, $person, $jobId) : null;
+    }
+
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */
     public function openingInContext(): bool
     {
@@ -206,13 +224,13 @@ final readonly class TradesmanWriting implements CustomerWriting
      * a každá zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, Decision $decision): bool
     {
         $room = $target['room_id'];
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || $this->stops->withdrawnUnseen($run, $room, $target['person_id'])
-            || array_any(array_unique([$target['person_id'], RoomCustomer::of($room)]), fn (?string $person): bool => app(OwnTextAgreement::class)->refusal($run, $room, $person, $topic) !== null);
+            || app(OwnTextAgreement::class)->refusal($run, $room, $decision) !== null;
     }
 
     /**

@@ -22,6 +22,7 @@ use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
+use Tests\Support\Scheduling\ActivityRuns;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -227,7 +228,8 @@ describe('aplikace', function () {
     it('v týdenním shrnutí je paměť o penězích jen u vlastníka', function () {
         [, $colleague] = moneyColleague($this);
         $this->travelTo('2026-11-13 17:30:00');
-        $this->artisan('memories:learned-week')->assertSuccessful();
+        ActivityRuns::plan($this->firm);
+        $this->artisan('activities:run-due')->assertSuccessful();
         $learned = fn (string $token): array => array_map(
             fn (array $block): array => array_column($block['slots']['memories'], 'text'),
             array_values(array_filter(array_column($this->withToken($token)->getJson("/api/companies/{$this->firm->id}/conversation/day")->assertOk()->json('entries'), 'block'))),

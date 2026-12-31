@@ -9,12 +9,15 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
@@ -58,9 +61,9 @@ it('povolení s rozsahem: jen pro jednoho zákazníka platí u něj, ne u jinéh
     $policy = app(RiskPolicy::class);
     $assistant = Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER);
 
-    expect($policy->decide($assistant, CommitToCustomer::class, 'person-a')->verdict)->toBe(Verdict::ExecuteAndNotify)
-        ->and($policy->decide($assistant, CommitToCustomer::class, 'person-b')->verdict)->toBe(Verdict::Propose)
-        ->and($policy->decide($assistant, CommitToCustomer::class)->verdict)->toBe(Verdict::Propose)
+    expect($policy->decideFor($assistant, CommitToCustomer::class, [new Target(Person::ref('person-a'), Relation::Subject)])->verdict)->toBe(Verdict::ExecuteAndNotify)
+        ->and($policy->decideFor($assistant, CommitToCustomer::class, [new Target(Person::ref('person-b'), Relation::Subject)])->verdict)->toBe(Verdict::Propose)
+        ->and($policy->decideFor($assistant, CommitToCustomer::class, [])->verdict)->toBe(Verdict::Propose)
         ->and(GrantedAreas::$scopes)->toBe(['person-a', 'person-b', null]);
 });
 
@@ -86,7 +89,7 @@ it('typ bez třídy rizika je chyba nasazení, ne tichá výchozí třída', fun
         }
     };
 
-    expect(fn () => app(RiskPolicy::class)->decide(Actor::assistant(ApprovedRiskTable::COMPANY), $untyped::class))->toThrow(LogicException::class, 'nedeklaruje třídu rizika');
+    expect(fn () => app(RiskPolicy::class)->decideFor(Actor::assistant(ApprovedRiskTable::COMPANY), $untyped::class, []))->toThrow(LogicException::class, 'nedeklaruje třídu rizika');
 });
 
 it('každý verdikt třídy rizika má modul rozhodnutí brány a každý nástroj parťáka i druh tvrzení odvozenou třídu', function () {
@@ -107,18 +110,18 @@ it('povolení oblasti se brána ptá, jen když na něm záleží', function () 
     GrantedAreas::install();
     $policy = app(RiskPolicy::class);
 
-    $policy->decide(Actor::tradesman(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class);
-    $policy->decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), GiveDiscount::class);
+    $policy->decideFor(Actor::tradesman(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class, []);
+    $policy->decideFor(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), GiveDiscount::class, []);
     expect(GrantedAreas::$asked)->toBe([]);
 
-    $policy->decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class);
+    $policy->decideFor(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class, []);
     expect(GrantedAreas::$asked)->toBe([CommitToCustomer::class]);
 });
 
 it('oprava zprávy a sleva ze slov řemeslníka: parťák vždy návrh i se vším povoleným, řemeslník provede, na povolení se brána neptá (#1612)', function (string $type) {
     GrantedAreas::install(true);
     $policy = app(RiskPolicy::class);
-    $decide = fn (Actor $actor) => $policy->decide($actor, $type, 'person-a')->verdict;
+    $decide = fn (Actor $actor) => $policy->decideFor($actor, $type, [new Target(Person::ref('person-a'), Relation::Subject)])->verdict;
 
     expect($decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER)))->toBe(Verdict::Propose)
         ->and($decide(Actor::assistant(ApprovedRiskTable::COMPANY)))->toBe(Verdict::Propose)

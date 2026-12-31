@@ -2985,7 +2985,7 @@
         "/companies/{company}/drawer/agreements": {
             "get": {
                 "operationId": "companies.drawer.agreements.show",
-                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama podle dohod firmy o samostatnosti: oblast, \u00farove\u0148 (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes n\u011bco povol\u00ed (oblast, ve kter\u00e9 zat\u00edm \u017e\u00e1dn\u00fd \u00fakon samostatnost nem\u00e1, nepovol\u00ed nic); oblast bez dohody je v p\u0159ehledu s \u00farovn\u00ed `ask` a B\u00e1ra se v n\u00ed zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama podle dohod firmy o samostatnosti: oblast, \u00farove\u0148 (`ask`, `act`) a `allows`, jestli dohoda dnes n\u011bco povol\u00ed (oblast, ve kter\u00e9 zat\u00edm \u017e\u00e1dn\u00fd \u00fakon samostatnost nem\u00e1, nepovol\u00ed nic); oblast bez dohody je v p\u0159ehledu s \u00farovn\u00ed `ask` a B\u00e1ra se v n\u00ed zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
                 "summary": "Dohody v p\u011bti odd\u00edlech v pevn\u00e9m po\u0159ad\u00ed",
                 "tags": [
                     "DrawerAgreements"
@@ -6119,7 +6119,7 @@
         "/companies/{company}/proposals/{proposal}/answer": {
             "post": {
                 "operationId": "companies.proposals.answer",
-                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Pokud byla ot\u00e1zka nahrazena, nese odm\u00edtnut\u00ed i `successor_id`. Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, nese `payload_hash`\na `signature`: bez nich je `signature_required`, s neplatn\u00fdm podpisem `rejected_signature`\na s otiskem jin\u00e9ho obsahu `payload_changed`. Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.\nSouhlas s volbou \u201eR\u00e1no v \u2026\u201c (`morning`) u firmy, kter\u00e1 vypnula okno zpr\u00e1v, je `initiation_closed`.",
+                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Pokud byla ot\u00e1zka nahrazena, nese odm\u00edtnut\u00ed i `successor_id`. Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, nese `payload_hash`\na `signature`: bez nich je `signature_required`, s neplatn\u00fdm podpisem `rejected_signature`\na s otiskem jin\u00e9ho obsahu `payload_changed`. Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.\nSouhlas, po kter\u00e9m odejde zpr\u00e1va z\u00e1kazn\u00edkovi, nese `send_at`: `now`, nebo okam\u017eik odkladu z `answer_options`. Okam\u017eik, kter\u00fd\nu\u017e neplat\u00ed, je `send_time_changed`, souhlas bez n\u011bj, kdy\u017e je na v\u00fdb\u011br, `send_time_missing`; nic se neprovede.",
                 "summary": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh",
                 "tags": [
                     "Proposal"
@@ -7871,7 +7871,7 @@
         "schemas": {
             "AccountGender": {
                 "type": "string",
-                "description": "Rod \u00fa\u010dtu: v jak\u00e9m rod\u011b aplikace o \u010dlenovi firmy mluv\u00ed (\u201e\u0159ekla Jana\u201c, \u201e\u0159ekla jsi\u201c). K\u00f3d ho ze jm\u00e9na neodvozuje (ADR 0041); \u00fa\u010det bez rodu nem\u00e1 \u017e\u00e1dn\u00fd a mluv\u00ed se o n\u011bm jako dosud (\u201e\u0159ekl\u201c).\n",
+                "description": "Rod \u00fa\u010dtu: v jak\u00e9m rod\u011b aplikace o \u010dlenovi firmy mluv\u00ed (\u201e\u0159ekla Jana\u201c, \u201e\u0159ekla jsi\u201c). K\u00f3d ho ze jm\u00e9na neodvozuje (ADR 0041); \u00fa\u010det bez rodu nem\u00e1 \u017e\u00e1dn\u00fd a mluv\u00ed se o n\u011bm jako dosud (\u201e\u0159ekl\u201c). Tent\u00fd\u017e typ m\u00e1 rod \u010dlov\u011bka, se kter\u00fdm \u0159emesln\u00edk jedn\u00e1 (`persons.gender`, #2537): bez rodu v\u011bta z\u00e1jmeno vynech\u00e1.\n",
                 "enum": [
                     "female",
                     "male"
@@ -8001,7 +8001,7 @@
                 "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
                 "properties": {
                     "answer": {
-                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.\nVolba s `allow` (`{\"decision\": \"approve\", \"allow\": {\"area\": \"appointments\", \"for\": \"customer\"}}`) je \u201ep\u0159\u00ed\u0161t\u011b se\nneptat\u201c: kartu potvrd\u00ed a v t\u00e9\u017ee transakci zap\u00ed\u0161e dohodu, \u017ee B\u00e1ra v cel\u00e9 oblasti `area` jedn\u00e1 sama a d\u00e1 v\u011bd\u011bt,\nu z\u00e1kazn\u00edka karty (`customer`), nebo u v\u0161ech (`everyone`). Nab\u00edz\u00ed ji jen v\u00fdpis (`answer_options`); jinak je\n`allow_not_offered` a nezap\u00ed\u0161e se nic, ani odpov\u011b\u010f.",
+                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.\nVolba s `allow` (`{\"decision\": \"approve\", \"allow\": {\"area\": \"appointments\", \"for\": \"customer\"}}`) je \u201ep\u0159\u00ed\u0161t\u011b se\nneptat\u201c: kartu potvrd\u00ed a v t\u00e9\u017ee transakci zap\u00ed\u0161e dohodu, \u017ee B\u00e1ra v cel\u00e9 oblasti `area` jedn\u00e1 sama,\nu z\u00e1kazn\u00edka karty (`customer`), nebo u v\u0161ech (`everyone`). Nab\u00edz\u00ed ji jen v\u00fdpis (`answer_options`); jinak je\n`allow_not_offered` a nezap\u00ed\u0161e se nic, ani odpov\u011b\u010f.",
                         "$ref": "#/components/schemas/JsonObject"
                     },
                     "payload_hash": {
@@ -13191,6 +13191,13 @@
                                     "job_id": {
                                         "type": "string",
                                         "format": "uuid"
+                                    },
+                                    "person_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        }
                                     }
                                 },
                                 "required": [
@@ -13611,9 +13618,49 @@
                         "additionalProperties": false,
                         "description": "Karta \u017e\u00e1d\u00e1 o podpis za\u0159\u00edzen\u00ed (#1810, zpr\u00e1va streamu `signature_requested`): `requested_by` je u\u017eivatel, kter\u00fd o podpis \u017e\u00e1d\u00e1, `requested_at` okam\u017eik \u017e\u00e1dosti (ISO 8601 v UTC), `said` jeho slova, kter\u00fdmi s kartou v rozhovoru souhlasil (`null` u karty, kter\u00e1 si o podpis \u0159ekla sama p\u0159i vzniku z jeho pokynu). \u017d\u00e1dost nen\u00ed schv\u00e1len\u00ed: karta d\u00e1l \u010dek\u00e1, souhlas jde jen podepsanou odpov\u011bd\u00ed jako po \u0165uknut\u00ed a po zru\u0161en\u00ed podpisu karta \u010dek\u00e1 d\u00e1l. Plat\u00ed jen pro obsah karty, ke kter\u00e9mu vznikla; chyb\u00ed bez \u017e\u00e1dosti, po zm\u011bn\u011b karty a u karty bez podpisu."
                     },
-                    "morning_at": {
+                    "asks_because": {
                         "type": "string",
-                        "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."
+                        "description": "Pro\u010d se B\u00e1ra pt\u00e1, kdy\u017e se u karty k\u0159\u00ed\u017e\u00ed dv\u011b dohody a \u017e\u00e1dn\u00e1 nen\u00ed p\u0159esn\u011bj\u0161\u00ed (#2537): cel\u00e1 v\u011bta s ob\u011bma dohodami, kterou aplikace p\u0159ipoj\u00ed za v\u011btu karty kter\u00e9hokoli druhu. U karty dohody, kter\u00e1 by se s jinou platnou teprve k\u0159\u00ed\u017eila (#2470), je to ot\u00e1zka, co v m\u00edst\u011b st\u0159etu plat\u00ed: `answer_options` pak m\u00edsto prost\u00e9ho souhlasu nesou souhlas s `crossing` (`act` = \u201eJednej sama\u201c, `ask` = \u201ePtej se d\u00e1l\u201c) a s dohodou, se kterou se k\u0159\u00ed\u017e\u00ed (`crosses`). V\u017edy podle dne\u0161n\u00edch dohod, stejn\u011b jako volby \u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c v `answer_options`; souhlas, kter\u00fd na dne\u0161n\u00ed st\u0159et neodpov\u00edd\u00e1, server odm\u00edtne (`rule_crossing_changed`). Chyb\u00ed, kdy\u017e se \u017e\u00e1dn\u00e9 nek\u0159\u00ed\u017e\u00ed."
+                    },
+                    "send_time": {
+                        "type": "object",
+                        "properties": {
+                            "later": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "at": {
+                                        "type": "string"
+                                    },
+                                    "spoken": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "at",
+                                    "spoken"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "night": {
+                                "type": "boolean"
+                            },
+                            "too_late": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "later",
+                            "night",
+                            "too_late"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Kdy po souhlasu odejde zpr\u00e1va z\u00e1kazn\u00edkovi (#2550). Ka\u017ed\u00fd takov\u00fd souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okam\u017eik je odklad na za\u010d\u00e1tek doby zpr\u00e1v; po\u0159ad\u00ed souhlas\u016f je po\u0159ad\u00ed tla\u010d\u00edtek (v noci je prvn\u00ed odklad). `later` je ten odklad: `at` jako v odpov\u011bdi a `spoken` zn\u011bn\u00ed pro tla\u010d\u00edtko (\u201er\u00e1no v 8:00\u201c, \u201ev pond\u011bl\u00ed v 8:00\u201c); null = jde jen hned. `night`: je noc (22:00\u201306:00 \u010dasu firmy). `too_late`: odklad nejde, proto\u017ee na tomhle za\u010d\u00e1tku doby zpr\u00e1v (zn\u011bn\u00ed jako `spoken`) by zpr\u00e1va u\u017e neplatila; jinak null. \u00dakon karty prob\u011bhne hned, \u010dek\u00e1 jen zpr\u00e1va a do t\u00e9 doby ji jde vr\u00e1tit. Odklad, kter\u00fd by neode\u0161el v \u010dase z tla\u010d\u00edtka, server odm\u00edtne (`send_time_changed`) a neprovede nic. Chyb\u00ed, kdy\u017e nen\u00ed co vyb\u00edrat: zpr\u00e1va odejde hned, nebo po souhlasu \u017e\u00e1dn\u00e1 nejde."
                     },
                     "recipient": {
                         "type": "object",
@@ -15037,6 +15084,21 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "leaves": {
+                        "type": "object",
+                        "properties": {
+                            "at": {
+                                "type": "string"
+                            },
+                            "spoken": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "at",
+                            "spoken"
                         ]
                     },
                     "created_at": {

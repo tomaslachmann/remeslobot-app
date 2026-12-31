@@ -69,11 +69,12 @@ function demoAgreements(string $company): array
 }
 
 const DEMO_DEFAULT_AGREEMENTS = [
-    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'appointments'], 'default'],
-    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'invoice_facts'], 'default'],
-    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'messages'], 'default'],
-    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'message_receipts'], 'default'],
-    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'quote_follow_ups'], 'default'],
+    ['activity', 'company', ['topic' => 'accountant_pack', 'enabled' => true], 'default'],
+    ['autonomy', 'company', ['level' => 'act', 'topic' => 'appointments'], 'default'],
+    ['autonomy', 'company', ['level' => 'act', 'topic' => 'invoice_facts'], 'default'],
+    ['autonomy', 'company', ['level' => 'act', 'topic' => 'messages'], 'default'],
+    ['autonomy', 'company', ['level' => 'act', 'topic' => 'message_receipts'], 'default'],
+    ['autonomy', 'company', ['level' => 'act', 'topic' => 'quote_follow_ups'], 'default'],
     ['autonomy', 'company', ['level' => 'ask', 'topic' => 'papers'], 'default'],
     ['customer_replies', 'company', ['show_first' => false], 'default'],
 ];

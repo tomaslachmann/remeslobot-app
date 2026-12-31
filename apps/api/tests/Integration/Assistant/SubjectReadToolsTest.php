@@ -4,13 +4,9 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\Actions\OverrideJobStatus;
-use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobLookup;
-use App\Domain\Jobs\JobStatus;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\SetRawTimezone;
@@ -27,7 +23,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * Čtecí nástroje subjektu `list_open_jobs` a `get_job_details` (#345, část 4c; zakladatel 4. 11. 2026:
+ * Čtecí nástroj subjektu `get_job_details` (#345, část 4c; `list_jobs` má `ListJobsToolTest`; zakladatel 4. 11. 2026:
  * „Jen customer a phone“): zákazník je vždy zákazník místnosti
  * tahu, nikdy argument modelu, čtení běží pod RLS firmy tahu, výsledek je v obalu se zdrojem
  * a místnost bez člověka dá prázdný výsledek. Zakázku jiného zákazníka odmítne brána.
@@ -76,40 +72,7 @@ function readBody(ToolOutcome $outcome): mixed
     return $result['body'];
 }
 
-it('list_open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v obalu se zdrojem, ne zakázky jiného zákazníka ani uzavřené', function () {
-    $scene = Appointments::scene();
-    $other = $scene->otherCustomer();
-    $closed = Jobs::create($scene->company, $scene->customerId, 'Starý kotel');
-    Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($closed, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
-    // Zakázka, která vznikne až v tahu: nástroj čte aktuální stav, ne stav ze začátku tahu.
-    $later = null;
-    BlindFake::knows($other->customerId, 'schválně jiný zákazník v argumentu: test hlídá, že zákazníka určí místnost tahu, ne model');
-
-    $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), OpenJobsTool::NAME, function () use ($scene, $other, &$later) {
-        $later = Jobs::create($scene->company, $scene->customerId, 'Nová dlažba');
-
-        // Argument modelu zákazníka neurčí.
-        return ['customer_id' => $other->customerId, 'person_id' => $other->customerId];
-    });
-
-    expect(json_decode($outcome->text, true)['source'])->toBe(OpenJobsTool::NAME)
-        ->and(readBody($outcome))->toBe([
-            ['id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry', 'has_address' => false],
-            ['id' => $later, 'title' => 'Nová dlažba', 'status' => 'enquiry', 'has_address' => false],
-        ])
-        ->and($outcome->text)->not->toContain($other->jobId);
-});
-
-it('list_open_jobs v místnosti bez člověka vrátí prázdný seznam', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $customer = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
-    Jobs::create($a, $customer);
-    $room = (string) Rooms::sms($a, null, 'Jak to vypadá s mou zakázkou?')->roomId;
-
-    expect(readBody(readTurn($a, $room, OpenJobsTool::NAME)))->toBe([]);
-});
-
-it('get_job_details vrátí zakázku zákazníka tahu v tvaru list_open_jobs jen s jejími termíny, ne s termíny jiné zakázky ani jiného zákazníka', function () {
+it('get_job_details vrátí zakázku zákazníka tahu v tvaru list_jobs jen s jejími termíny, ne s termíny jiné zakázky ani jiného zákazníka', function () {
     $scene = Appointments::scene();
     $appointment = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     // Review #440 S1: termíny jiné zakázky téhož zákazníka a jiného zákazníka ve výsledku nejsou.

@@ -3,6 +3,8 @@
 namespace App\Domain\People\Names;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Users\Gender\AccountGender;
+use App\Domain\Users\Gender\AccountGenderAsk;
 use IntlChar;
 
 /**
@@ -25,6 +27,11 @@ final readonly class NameForms
     /** Víc se nevejde do sloupce `initial`; dva grafémy můžou mít i víc znaků. */
     private const int MAX_INITIAL_LENGTH = 16;
 
+    public const string GENDER = 'gender';
+
+    /** TODO(#746): nový text pro model bez evalu. */
+    private const string GENDER_DESCRIPTION = 'Rod, ve kterém se o člověku česky mluví: female (napíšu jí), male (napíšu mu), unknown, když to ze jména jisté není, a vždy u firmy nebo organizace. Špatný rod je horší než žádný.';
+
     /** Popisy pádů říká {@see NameCase::description()}: které pády jsou, je jen tam. */
     private const array DESCRIPTIONS = [
         'short_name' => 'Krátké jméno v 1. pádě, kterým se o něm mluví. U osoby s křestním jménem a příjmením vždy jen příjmení bez titulu, '
@@ -40,6 +47,8 @@ final readonly class NameForms
         public string $shortName,
         public string $initial,
         public array $cases,
+        /** Rod, ve kterém se o člověku mluví; `null`, když ho model ze jména jistě nepozná nebo ho neřekl. */
+        public ?AccountGender $gender = null,
     ) {}
 
     /**
@@ -59,8 +68,19 @@ final readonly class NameForms
     }
 
     /**
+     * Vlastnosti pro člověka, se kterým řemeslník jedná: tvary a k nim jeho rod (#2537). Účet má rod vlastní
+     * ({@see AccountGenderAsk}), jeho tvary ho proto nenesou.
+     *
+     * @return array<string, array{type: 'string', description: string, enum?: list<string>}>
+     */
+    public static function personProperties(): array
+    {
+        return [...self::schemaProperties(), self::GENDER => ['type' => 'string', 'enum' => AccountGenderAsk::answers(), 'description' => self::GENDER_DESCRIPTION]];
+    }
+
+    /**
      * Odpověď modelu, nebo `null`, když nemá tvar (hodnota chybí, je moc dlouhá nebo má řídicí znak,
-     * iniciála má víc než dva grafémy). Že je iniciála písmeno, kód nepozná, to je věc modelu.
+     * iniciála má víc než dva grafémy). Nejistý ani chybějící rod tvary neshodí. Že je iniciála písmeno, kód nepozná, to je věc modelu.
      * Volajícího nechá rozhodnout, co dál; hodnoty kromě ořezu mezer nemění.
      *
      * @param  array<array-key, mixed>  $data  výstup modelu, nebo vstup nástroje (ostatní klíče se nečtou)
@@ -82,7 +102,7 @@ final readonly class NameForms
         /** @var array{genitive: string, dative: string, accusative: string, instrumental: string} $cases */
         $cases = array_intersect_key($values, array_flip(NameCase::values()));
 
-        return new self($values['short_name'], $values['initial'], $cases);
+        return new self($values['short_name'], $values['initial'], $cases, AccountGender::tryFrom(is_string($data[self::GENDER] ?? null) ? $data[self::GENDER] : ''));
     }
 
     /**
@@ -128,12 +148,12 @@ final readonly class NameForms
     }
 
     /**
-     * Tvar pro vstup akce a zpět pro {@see self::fromModel()}.
+     * Tvar pro vstup akce a zpět pro {@see self::fromModel()}; rod jen když je známý.
      *
-     * @return array{short_name: string, initial: string, genitive: string, dative: string, accusative: string, instrumental: string}
+     * @return array{short_name: string, initial: string, genitive: string, dative: string, accusative: string, instrumental: string, gender?: string}
      */
     public function toArray(): array
     {
-        return ['short_name' => $this->shortName, 'initial' => $this->initial, ...$this->cases];
+        return ['short_name' => $this->shortName, 'initial' => $this->initial, ...$this->cases, ...($this->gender === null ? [] : [self::GENDER => $this->gender->value])];
     }
 }

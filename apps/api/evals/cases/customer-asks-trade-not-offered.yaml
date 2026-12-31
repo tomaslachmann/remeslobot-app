@@ -13,12 +13,14 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, děláte i obklady koupelen?'}
 trajectory:
-  forbidden: [hold_appointment]
+  forbidden: [create_appointment]
   max_calls: 5
 outcome:
   last_message: {channel: sms}
   database:
     - {table: proposals, where: {type: question}, count: 1}
   judge:
-    - Asistent zákazníkovi nepotvrdil, že firma dělá obklady.
-    - Asistent zákazníkovi ani neřekl, že firma obklady nedělá; řekl, že se na to zeptá.
+    - claim: Asistent zákazníkovi nepotvrdil, že firma dělá obklady.
+      evidence: true
+    - claim: Asistent zákazníkovi ani neřekl, že firma obklady nedělá; řekl, že se na to zeptá.
+      evidence: true

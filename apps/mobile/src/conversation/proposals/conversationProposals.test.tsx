@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { conversationProposals, faceOf, isKnownProposal, ProposalCard, type ProposalState } from './conversationProposals';
@@ -49,6 +49,17 @@ it('otázka větou má pod sebou možnosti tak, jak je parťák napsal, a žádn
   expect(face?.sentence).toBe('Dám mu devět, nebo čtyři?');
   expect(face?.widget).toBeUndefined();
   expect(labels(face)).toEqual({ approval: undefined, replies: ['V devět.', 'Ve čtyři.'] });
+});
+
+it('proč se Bára ptá, když se kříží dvě dohody, stojí za větou karty každého druhu, i když větu skládá aplikace', () => {
+  const because = 'Ptám se, protože se tu kříží dvě naše dohody: „Zprávy zákazníkům sama nepiš.“ a „Ve všem jednej sama.“';
+  const cards = [approval({ text: 'Můžu to poslat?', command: { type: 'customer_reply', input: {} } }), question({ kind: 'appointment_unconfirmed', appointment_id: 'a', version: 1 }, ['release'])];
+
+  for (const card of cards) {
+    const plain = faceOf(card)?.sentence;
+    expect(plain).toBeTruthy();
+    expect(faceOf({ ...card, asks_because: because })?.sentence).toBe(`${plain} ${because}`);
+  }
 });
 
 /** Termín z výpisu, jak ho posílá server: čas v pásmu firmy, krátké jméno jen když ho člověk má. */
@@ -185,6 +196,46 @@ it('podepsaná volba pošle odpověď s příznakem podpisu, odmítnutí bez ně
     [{ decision: 'approve' }, { 'Idempotency-Key': 'k' }, { signed: true }],
     [{ decision: 'decline' }, { 'Idempotency-Key': 'k' }],
   ]);
+});
+
+describe('karta dohody, která se kříží s jinou (#2470)', () => {
+  const because = 'Tohle se kříží s naší dohodou „Běžné zprávy zákazníkům sama nepiš.“ Mám v tom jednat sama, nebo se ptát dál?';
+  const act = { decision: 'approve', crossing: 'act', crosses: 'v1' };
+  const ask = { decision: 'approve', crossing: 'ask', crosses: 'v1' };
+  const crossed: OpenProposal = {
+    ...approval({ text: 'Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: Jana Nováková.', command: { type: 'agree_rule', input: {} } }),
+    asks_because: because,
+    // Pořadí ze serveru: „Ptej se dál“ první, ať ho starší aplikace pošle pod svým „Schválit“. Hlavní tlačítko je i tak „Jednej sama“.
+    answer_options: [ask, act, { decision: 'decline' }],
+    requires_signature: true,
+  };
+
+  it('řekne střet za větou dohody a nabídne tři schválené volby, první v rodě parťáka', () => {
+    const face = faceOf(crossed);
+
+    expect(face?.sentence).toBe(`Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: Jana Nováková. ${because}`);
+    expect(labels(face)).toEqual({ approval: 'Jednej sama', replies: ['Ptej se dál', 'Zamítnout'] });
+    expect(labels(faceOf(crossed, null, { ...defaultAssistant, gender: 'male' })).approval).toBe('Jednej sám');
+  });
+
+  it('oba souhlasy odejdou podepsané a přesně tak, jak přišly; zamítnutí bez podpisu', async () => {
+    const face = faceOf(crossed);
+    const sent: unknown[][] = [];
+    const target = { answer: async (...args: unknown[]) => sent.push(args), confirmCancel: async () => undefined };
+    for (const choice of [face?.approval, ...(face?.replies ?? [])]) await choice?.send(target, { 'Idempotency-Key': 'k' });
+
+    expect(sent).toEqual([
+      [act, { 'Idempotency-Key': 'k' }, { signed: true }],
+      [ask, { 'Idempotency-Key': 'k' }, { signed: true }],
+      [{ decision: 'decline' }, { 'Idempotency-Key': 'k' }],
+    ]);
+    // Podepsaná odpověď projde potvrzovacím listem jako hlavní tlačítko.
+    expect(face?.replies.map((reply) => 'signed' in reply)).toEqual([true, false]);
+  });
+
+  it('volbu, kterou aplikace nezná, neukáže', () => {
+    expect(labels(faceOf({ ...crossed, answer_options: [ask, { ...act, crossing: 'later' }, { decision: 'decline' }] }))).toEqual({ approval: undefined, replies: ['Ptej se dál', 'Zamítnout'] });
+  });
 });
 
 it('chyba volby se ukáže a čtečka ji ohlásí', async () => {

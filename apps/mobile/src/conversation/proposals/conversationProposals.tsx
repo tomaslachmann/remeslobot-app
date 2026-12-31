@@ -73,16 +73,21 @@ function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites
   ));
 }
 
+/** Za větu karty kteréhokoli druhu připojí, že se Bára ptá kvůli střetu dvou dohod (`asks_because`, #2537). */
+function withCrossing(face: ProposalFace, { asks_because: because }: OpenProposal): ProposalFace {
+  return because === undefined ? face : { ...face, sentence: [face.sentence, because].filter(Boolean).join(' ') };
+}
+
 /**
  * Jak návrh vypadá podle modulu svého druhu, v rodě toho, kdo čte (`reader`, bez něj jako dosud);
- * poptávku, kterou návrh nese, k tomu přidá {@link withEnquiry}. `null`: tahle verze aplikace ho ukázat neumí.
+ * poptávku, kterou návrh nese, k tomu přidá {@link withEnquiry} a střet dohod {@link withCrossing}. `null`: tahle verze aplikace ho ukázat neumí.
  * `assistant` (#457) musí dodat každý, kdo text karty ukazuje; výchozí stačí jen tomu, kdo se ptá na volby.
  */
 export function faceOf(proposal: OpenProposal, reader: ReaderGender = null, assistant: Assistant = defaultAssistant, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
   if (!Object.hasOwn(registry, proposal.type)) return null;
   const module = registry[proposal.type] as (proposal: OpenProposal, reader: ReaderGender, assistant: Assistant) => ProposalFace | null;
   const own = module(proposal, reader, assistant);
-  const face = own && withEnquiry(own, proposal);
+  const face = own && withCrossing(withEnquiry(own, proposal), proposal);
 
   return face && (statusFaces.get(proposal.status)?.(face) ?? face);
 }
@@ -186,7 +191,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
+  const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction, beforeChoices, afterChoices } = face;
   const allowance = approval?.allowance;
   // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
   const writable = (proposal.customer_message ?? null) !== null;
@@ -221,6 +226,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
             arriving={arriving}
             {...(sentence ? {} : { anchor })}
             attachment={attachment}
+            choicesNote={beforeChoices}
             {...(approval
               ? {
                   approval: {
@@ -244,6 +250,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
       ) : options.length > 0 ? (
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
+      {afterChoices ? <Text style={styles.note}>{afterChoices}</Text> : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {failureAction && state.failure === failureAction.message ? (
         <View style={styles.room}>

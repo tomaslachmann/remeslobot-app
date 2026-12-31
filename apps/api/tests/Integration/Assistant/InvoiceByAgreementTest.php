@@ -47,6 +47,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -71,6 +72,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
  * | z konceptu zmizela položka, změnila se cena, množství, jednotka nebo sazba | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
  * | podle dohody vystavená faktura s přidanou položkou | výsledek se na změny položek už neptá |
+ * | dohoda ve čtvrtek ve 20:00 | faktura vystavená hned, zpráva čeká do pátku 8:00 a výsledek to říká (#2549) |
+ * | řemeslník zahajování zpráv vypnul | karta čeká, výsledek řekne proč; po Face ID se faktura vystaví a pošle (#2549) |
  * | dvě faktury z jedněch slov | druhá čeká |
  * | tah obnovený po rozhodnutí dohodou | druhá faktura ani koncept nevznikne |
  * | zákaz psát domluvený mezi souhlasem a odesláním | faktura je vystavená, zpráva neodejde a výsledek řekne proč |
@@ -93,7 +96,7 @@ beforeEach(function () {
     $this->novak = Jobs::load($company, $this->job)->customer_person_id;
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
     // Dohoda o vystavení faktur; vrátí ID verze. Další tah je o minutu později, ať ji jde i nahradit.
-    $this->agree = function (string $scope, ?string $id, string $level = AutonomyKind::DO_AND_TELL, ?string $supersedes = null) use ($company): string {
+    $this->agree = function (string $scope, ?string $id, string $level = AutonomyKind::ACT, ?string $supersedes = null) use ($company): string {
         $version = Rules::id(Rules::agree($company, AutonomyKind::NAME, $scope, $id, Rules::COMPOSED, ['level' => $level, 'area' => 'money'], supersedes: $supersedes));
         $this->travel(1)->minutes();
 
@@ -102,8 +105,9 @@ beforeEach(function () {
     $this->card = fn (): Proposal => CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', IssueInvoiceCommand::NAME)->sole());
     // Řemeslník kartu potvrdí v telefonu Face ID nebo kódem.
     $this->confirm = function (Proposal $card) use ($company): void {
-        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, ['decision' => 'approve']));
-        Proposals::answer($company, $this->scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, $signature));
+        $answer = SendAt::tapped($company, $card->id, ['decision' => 'approve']);
+        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, $answer));
+        Proposals::answer($company, $this->scene->workerId, $card->id, $answer, new DeviceSignature($card->payload_hash, $signature));
         Turns::drainEvents();
     };
     $this->invoices = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->orderBy('created_at')->pluck('state')->all());
@@ -211,7 +215,7 @@ it('bez dohody, která na zákazníka platí, karta čeká na podpis jako dnes',
     'dohoda bez podpisu' => [function (mixed $test): void {
         // Akce dohod ji nezapíše, proto surový řádek.
         $row = Rules::row($test->company, Rules::identity($test->company), AutonomyKind::NAME, 'Faktury vystavuj sama.', '['.now()->toIso8601String().',)', 'person', $test->novak);
-        Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "do_and_tell", "area": "money"}']));
+        Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "act", "area": "money"}']));
     }],
 ]);
 
@@ -417,6 +421,46 @@ it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí
         ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu z vlastní iniciativy nepíšu');
 })->with(['na člověku' => 'person', 'na zakázce faktury (#137)' => 'job']);
 
+it('fakturu mimo dobu zpráv vystaví dohoda hned, zpráva zákazníkovi počká na její začátek a výsledek řekne kdy (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    Outbound::at('2026-11-26 20:00');
+
+    $model = invoiceByAgreementTurn($this);
+    [$message] = InvoiceMessages::sent($this->company);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(Outbound::zulu($message->held_until))->toBe('2026-11-27 07:00')
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('v pátek 27. listopadu v 8:00');
+});
+
+it('řemeslník zahajování zpráv vypnul: fakturu dohoda nevystaví, Bára ví proč a po Face ID se vystaví a pošle (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    $model = invoiceByAgreementTurn($this);
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(($this->card)()->status)->toBe(ProposalStatus::Pending)
+        ->and(($this->card)()->signatureRequest())->not->toBeNull()
+        ->and(invoiceByAgreementResult($model))->toContain(sprintf(IssueByAgreement::HELD, IssueByAgreement::WRITING_OFF))
+        ->and(InvoiceMessages::sent($this->company))->toBe([]);
+    ($this->confirm)(($this->card)());
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('řemeslník zahajování zpráv vypnul a faktura zákazníkovi nejde (nemá kontakt): dohoda ji vystaví (#2549)', function () {
+    ($this->agree)('person', $this->novak);
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->novak]));
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    invoiceByAgreementTurn($this);
+
+    expect(data_get(($this->card)()->payload, 'command.input.channel'))->toBeNull()
+        ->and(($this->invoices)())->toBe([Document::ISSUED]);
+});
+
 it('„nikdy mu sama nepiš“ a povolení na zakázce faktury: dohoda fakturu vystaví a pošle, zpráva zakázku nese (#137)', function () {
     ($this->agree)('person', $this->novak);
     Rules::agree($this->company, NeverInitiateKind::NAME, 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]);
@@ -456,7 +500,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     TradesmanTurns::ask($this->scene, 'Novákovi faktury vystavuj sama.', [
         Reply::withToolCall('propose_rule', [
             'about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Novákovi faktury vystavuj sama.',
-            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->novak), 'params' => ['level' => 'do_and_tell', 'area' => 'money'],
+            'scope' => 'person', 'scope_id' => Rules::knownPerson($this->novak), 'params' => ['level' => 'act', 'area' => 'money'],
         ], id: 'call_rule'),
         Reply::withText('Potvrď mi to.'),
     ]);
@@ -468,7 +512,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     invoiceByAgreementTurn($this);
 
     expect($card->requires_signature)->toBeTrue()
-        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“ Platí pro: ')
+        ->and($card->payload['text'])->toContain('„Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.“ Platí pro: ')
         ->and(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });

@@ -64,20 +64,20 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
     // Zakladatel 9. 12. 2026: oblast bez dohody se ukáže jako „vždy se zeptá“ (úroveň ask), ne jako chybějící.
     expect($agreements->json('autonomy'))->toBe([
-        ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'appointments', 'level' => 'act', 'allows' => true],
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
-        ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
-        ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'invoice_facts', 'level' => 'act', 'allows' => true],
+        ['area' => 'messages', 'level' => 'act', 'allows' => true],
         // Potvrzení přijetí zprávy (#56), zakladatel 25. 12. 2026.
-        ['area' => 'message_receipts', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'message_receipts', 'level' => 'act', 'allows' => true],
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
         // Připomenutí nabídky bez reakce (#56): „sama a dá vědět“, zakladatel 17. 12. 2026.
-        ['area' => 'quote_follow_ups', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'quote_follow_ups', 'level' => 'act', 'allows' => true],
         ['area' => 'papers', 'level' => 'ask', 'allows' => false],
     ])
-        // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohoda o odpovědích zákazníkům (#1446) v nich je.
-        ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'])
+        // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohody o odpovědích zákazníkům (#1446) a o balíku pro účetní (#2538) v nich jsou.
+        ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.', 'Podklady pro účetní chystej každý měsíc.'])
         ->and($agreements->json('rules.0.origin'))->toBe('default')
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
@@ -115,8 +115,8 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
 it('dohoda o samostatnosti firmy je jen v „Co smí Bára sama“; ta pro člověka a běžné pravidlo zůstávají v pravidlech', function () {
     $novak = People::create($this->firm, 'Jan Novák', '777123456');
     $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
-    $forPerson = Rules::id(Rules::agree($this->firm, 'autonomy', 'person', $novak, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
-    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    $forPerson = Rules::id(Rules::agree($this->firm, 'autonomy', 'person', $novak, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
 
     $agreements = drawerAgreements($this)->assertOk();
 
@@ -128,7 +128,7 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     $this->travelTo(now()->addMinute());
     $general = Rules::id(Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
     $this->travelTo(now()->addMinutes(2));
-    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     $this->travelTo(now()->addMinutes(3));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
     $this->travelTo(now()->addMinutes(4));
@@ -141,7 +141,7 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']);
     // Výchozí „zeptej se“ o dokumentech (#2288) obecné „zeptej se“ neukončilo, takže ji novější dohoda musí nahradit.
     $default = array_find(CompanyContext::run($this->firm->id, fn () => app(RulesInEffect::class)->everything()), fn (RuleInEffect $rule): bool => ($rule->params['topic'] ?? null) === 'papers');
-    Rules::id(Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'papers'], supersedes: $default?->versionId));
+    Rules::id(Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'papers'], supersedes: $default?->versionId));
 
     $agreements = drawerAgreements($this)->assertOk();
 
@@ -194,21 +194,21 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 7]);
+    // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288, #2538).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 8]);
 
     $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
     $never = Rules::id(Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]));
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 10]);
 
     // Nahrazená ani ukončená dohoda už neplatí.
     $this->travel(1)->minutes();
     Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům tykám.', supersedes: $tone));
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 10]);
 
     expect(CompanyActions::run($this->firm, new EndRule($never), actor: Rules::tradesman($this->firm))->ok())->toBeTrue()
-        ->and($tile())->toBe(['name' => 'agreements', 'count' => 8]);
+        ->and($tile())->toBe(['name' => 'agreements', 'count' => 9]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

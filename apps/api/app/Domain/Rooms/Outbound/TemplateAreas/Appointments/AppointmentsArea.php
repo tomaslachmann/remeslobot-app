@@ -7,7 +7,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 
 /**
  * Oblast termínů: každá šablona o termínu, ať něco slibuje, nebo ne (potvrzený termín, „ozvu se do …“, připomenutí
- * zítřka, omluva), a úkony s termínem. Na potvrzení, dokud ji nepovolí dohoda; nová firma má výchozí „jednej sama a dej vědět“.
+ * zítřka, omluva), a úkony s termínem. Na potvrzení, dokud ji nepovolí dohoda; nová firma má výchozí „jednej sama“.
  */
 final readonly class AppointmentsArea implements ConfirmUntilGranted, DescribesTopic
 {

@@ -21,7 +21,6 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesKind;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +40,7 @@ use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
@@ -122,7 +122,7 @@ it('výchozí dohoda nové firmy i firma bez dohody: odpověď odejde sama, bez 
     shownReplyTurn($this);
     Outbound::dispatch('2026-11-09 10:02');
 
-    expect(Rules::inEffect($this->company, CustomerRepliesKind::NAME, new RuleTarget)?->params)->toBe($defaults ? ['show_first' => false] : null)
+    expect(Rules::inEffect($this->company, CustomerRepliesKind::NAME)?->params)->toBe($defaults ? ['show_first' => false] : null)
         ->and(Turns::steps($this->company))->toContain('gate_decision:execute')
         ->and(shownCards($this))->toBe([])
         ->and(shownOutbound($this))->toHaveCount(1)
@@ -152,10 +152,10 @@ it('kartu schválí věta řemeslníka: zákazník dostane text z karty a dohoda
     Turns::drainEvents();
     $card = shownCards($this)[0]->id;
 
-    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => ['decision' => 'approve']], id: 'call_answer'));
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => SendAt::now($this->company, $card)], id: 'call_answer'));
     Outbound::dispatch('2026-11-09 10:05');
 
-    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['decision' => 'approve']), 'customer_reply'), false]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['decision' => 'approve', 'send_at' => 'now']), 'customer_reply'), false]])
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_column(shownOutbound($this), 1))->toBe([null, null])
         ->and(shownOutbound($this)[1][0])->toEndWith(SHOWN_REPLY)
@@ -258,6 +258,7 @@ it('„odpovídej rovnou“ nic nemění jen tam, kde „napřed ukaž“ neplat
 ]);
 
 it('zpráva na pokyn řemeslníka odejde bez karty, ať dohoda vznikla před ní, nebo až když čeká ve frontě', function (bool $before) {
+    Rules::messagesDefault($this->company);
     $jana = WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
     if ($before) {
         repliesShownFirst($this, true);

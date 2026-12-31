@@ -9,21 +9,22 @@ use Closure;
 /**
  * Společná pravidla druhů vázaných na oblast ({@see MessageAreas}): „nikdy nezahajuj“ a samostatnost (#260, #1446).
  * Dohoda bez oblasti platí pro všechny oblasti. Na rozsahu platí v každé oblasti jedna dohoda (`EXCLUDE` nad
- * `rule_version_topic()`). Rozhoduje nejkonkrétnější vrstva, která o oblasti mluví; o úzké oblasti mluví i dohoda o širší,
- * do které patří ({@see MessageAreas::covering()}, zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“),
- * takže na témž rozsahu platí poslední slovo řemeslníka ({@see self::onTopics()}, #56).
+ * `rule_version_topic()`). O úzké oblasti mluví i dohoda o širší, do které patří ({@see MessageAreas::covering()},
+ * zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“). O úkonu rozhoduje `Authorization` ze všech
+ * dohod, které o něm mluví ({@see self::speaksOf()}); {@see self::onTopics()} je pro přehledy, které ukazují jednu
+ * dohodu na oblast (co ví model, nabídka povolení, konec dohody).
  */
 final class AreaAgreements
 {
     /**
      * Oblast dohody, `null` bez oblasti. Uložený tvar je `topic` (v SQL `rule_version_topic()`). Druh, který ji z věty
-     * bere jako `area` (samostatnost, jméno `topic` nese „nikdy nezahajuj“), ji tak čte i před ověřením.
+     * bere pod jiným jménem (samostatnost `area`, komunikace `about`; jméno `topic` nese „nikdy nezahajuj“), ji tak čte i před ověřením.
      *
      * @param  array<mixed>  $params
      */
     public static function topicOf(array $params): ?string
     {
-        $topic = $params['topic'] ?? $params['area'] ?? null;
+        $topic = $params['topic'] ?? $params['area'] ?? $params['about'] ?? null;
 
         return is_string($topic) ? $topic : null;
     }
@@ -50,6 +51,20 @@ final class AreaAgreements
     public static function onTopics(array $layers, array $topics): ?RuleInEffect
     {
         return array_find($layers, fn (RuleInEffect $rule): bool => array_any($topics, fn (string $topic): bool => self::overlap(self::topicOf($rule->params), $topic)));
+    }
+
+    /**
+     * Mluví dohoda o úkonu oblasti `$area` s tématy `$topics`? Ano, když je bez oblasti, o oblasti úkonu (i širší, do
+     * které patří), nebo o některém tématu (i širší oblasti, do které téma patří). Jak se dohody, které o úkonu mluví,
+     * složí, tady není: to říká `Precision`.
+     *
+     * @param  list<string>  $topics
+     */
+    public static function speaksOf(RuleInEffect $rule, string $area, array $topics, MessageAreas $areas): bool
+    {
+        $topic = self::topicOf($rule->params);
+
+        return $topic === null || array_any([$area, ...$topics], fn (string $each): bool => in_array($topic, $areas->covering($each), true));
     }
 
     /** Mluví dvě oblasti o téže věci? Dohoda bez oblasti mluví o všech. */

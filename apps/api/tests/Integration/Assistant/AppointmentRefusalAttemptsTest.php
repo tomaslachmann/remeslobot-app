@@ -4,7 +4,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\People\Actions\SetContactRefusal;

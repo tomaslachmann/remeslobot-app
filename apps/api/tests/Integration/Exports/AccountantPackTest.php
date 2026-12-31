@@ -168,7 +168,7 @@ it('měsíc s fakturou, dobropisem a účtenkou: PDF, ISDOC, dvě tabulky a fotk
     expect($entries['uctenky/001.png'])->toBe(FileFixtures::png('hornbach'))
         ->and($entries['doklady/2026000001.pdf'])->toStartWith('%PDF')
         ->and($entries['doklady/D2026000001.isdoc'])->toContain('<ID>D2026000001</ID>')
-        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.');
+        ->and(($this->notice)())->toBe('Poslat balík pro účetní za říjen 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.');
 });
 
 it('hotovost: „Celkem“ je částka dokladu, „K úhradě“ kolik se platí po zaokrouhlení, i u dobropisu', function () {
@@ -328,7 +328,7 @@ it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v d
         ->and($recorded)->toBe([['document', $invoice, $missing]])
         ->and($gaps)->toBe(['doklad 2026000001: chybí '.implode(', ', $missing)])
         ->and(array_values(array_filter(array_keys($october), fn (string $name) => str_starts_with($name, 'doklady/'))))->toBe($files)
-        ->and($notice)->toContain('Něco se do něj nedostalo')
+        ->and($notice)->toContain('Něco v balíku chybí, seznam je v něm přiložený.')
         ->and(packedDocuments(($this->pack)('2026-11-01', render: $damage === null)))->toBe([])
         // Celý ho dá znovu složený balík jeho měsíce.
         ->and(packRows(($this->pack)('2026-10-01', render: false)['vydane-doklady.csv'])[0][9])->toBe($damage === null ? '' : 'chybí '.implode(', ', $missing));
@@ -450,8 +450,8 @@ it('fotka, kterou nejde přečíst, balík nezastaví: řekne to tabulka, co-chy
         ->and(array_column(packRows($entries['naklady.csv']), 6))->toBe(['', 'uctenky/002.png'])
         ->and(array_column(packRows($entries['naklady.csv']), 8))->toBe(['chybí fotka', ''])
         ->and($entries['co-chybi.txt'])->toContain('uctenky/001.png: Fotka se ještě kontroluje, nebo ji nejde přečíst.')
-        ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.'
-            .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, zeptej se mě co.');
+        ->and(($this->notice)())->toBe('Poslat balík pro účetní za říjen 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.'
+            .' Balík vznikl před koncem měsíce, je v něm jen to, co bylo do té doby zapsané. Něco v balíku chybí, seznam je v něm přiložený.');
 });
 
 it('balík, export všech dat a balík jiného měsíce na sebe nečekají, týž balík podruhé nevznikne', function () {

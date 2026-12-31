@@ -330,7 +330,7 @@ it('provedení bez karty nic nezapíše', function () {
     $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Watcher, 'job', $this->job, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $outcome = app(RecordPaymentOnAnswerTool::class)->run(new ToolCall('call_pay', RecordPaymentOnAnswerTool::NAME, (string) json_encode(['card_id' => (string) Str::uuid7(), 'job_id' => $this->job, 'document_number' => null, 'amount' => null])), new ToolRun($turn, 'key', Actor::assistant($this->company->id)));
 
-    expect($outcome->text)->toBe(RecordPaymentOnAnswerTool::CARD_ONLY)
+    expect($outcome->text)->toBe(PaymentTarget::CARD_ONLY)
         ->and($outcome->isError)->toBeTrue()
         ->and(answerPayments($this->company))->toBe([]);
 });

@@ -2,10 +2,13 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -77,6 +80,7 @@ use Tests\Support\Rules;
  * | řetěz přesunů jednoho zákazníka v rozhovoru s Bárou | povolení dostane zákazník termínů |
  * | druhá karta s týmž povolením, i potvrzená zároveň | karta se potvrdí, dohoda jedna (L1) |
  * | v noci u „Ráno v …“ | volba jde dát i s ním |
+ * | žádost o termín a nepotvrzený termín, kde se kříží dvě dohody (#2537; zprávy drží `CrossingCardTest`) | řeknou proč, nabídnou jen zákazníka a po volbě střet není |
  * | karta cizí firmy; Bára větou za uživatele | 404; odmítnuto |
  */
 
@@ -89,7 +93,7 @@ const ALLOW_APPOINTMENTS = ['area' => 'appointments', 'for' => 'customer'];
 const ALLOW_TEXT = 'Dobrý den, pošlete nám prosím fotky koupelny.';
 
 beforeEach(function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     Proposals::registerTestModules();
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -97,17 +101,23 @@ beforeEach(function () {
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->scene = Appointments::scene(Companies::find($this->companyId), workerId: $user->id);
     // Firma bez dohod o samostatnosti: výchozí dohody nové firmy řemeslník zrušil.
-    $this->travel(1)->minutes();
+    allowLater();
     foreach (allowRules($this) as $rule) {
         Appointments::ok(CompanyActions::run($this->scene->company, new EndRule((string) $rule->versionId), actor: $this->scene->tradesman()));
     }
-    $this->travel(1)->minutes();
+    allowLater();
 });
 
 afterEach(function () {
     HoldTurns::repair();
     Outbound::resetClock();
 });
+
+/** O minutu později, na hodinách PHP i databáze: podle databázových se počítá čas odeslání na tlačítku (#2550). */
+function allowLater(): void
+{
+    Outbound::at(now('Europe/Prague')->addMinute()->format('Y-m-d H:i:s'));
+}
 
 /** Platné dohody firmy o samostatnosti. @return list<RuleInEffect> */
 function allowRules(mixed $test): array
@@ -119,7 +129,7 @@ function allowRules(mixed $test): array
 function allowAgreed(mixed $test, string $level, ?string $area, ?string $personId = null): void
 {
     Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, $personId === null ? 'company' : 'person', $personId, Rules::COMPOSED, ['level' => $level, ...($area === null ? [] : ['area' => $area])], actor: $test->scene->tradesman()));
-    $test->travel(1)->minutes();
+    allowLater();
 }
 
 /**
@@ -188,18 +198,18 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
     $rules = allowRules($this);
     expect($rules)->toHaveCount(1)
         ->and($rules[0])->scopeType->toBe('person')->scopeId->toBe($this->scene->customerId)->origin->toBe(RuleOrigin::Proposal)->originRef->toBe($card)
-        ->and($rules[0]->params)->toBe(['level' => 'do_and_tell', 'topic' => 'appointments'])
-        ->and($rules[0]->sentence)->toBe('Ve věcech o termínech jednej sama a dej vědět.')
+        ->and($rules[0]->params)->toBe(['level' => 'act', 'topic' => 'appointments'])
+        ->and($rules[0]->sentence)->toBe('Ve věcech o termínech jednej sama.')
         ->and(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed);
 
-    $this->travel(1)->minutes();
+    allowLater();
     $again = new Appointments($this->scene->company, $this->scene->workerId, $this->scene->customerId, Jobs::create($this->scene->company, $this->scene->customerId));
     Rooms::sms($this->scene->company, '777123456', 'Dobrý den, prosím ještě o zaměření chodby.');
     $other = $this->scene->otherCustomer();
 
     expect(allowHeld($this, $again, '2026-11-12 09:00'))->toBeNull();
     // Termíny se řadí podle vzniku.
-    $this->travel(1)->minutes();
+    allowLater();
     expect(allowHeld($this, $other, '2026-11-13 09:00'))->not->toBeNull()
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($this->scene)))->toBe([AppointmentState::Agreed, AppointmentState::Agreed, AppointmentState::AwaitingTradesman]);
 });
@@ -207,7 +217,7 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
 it('zpráva vlastními slovy potvrzená s povolením pro všechny: příště Bára píše sama všem', function () {
     $card = allowMessageCard($this);
     $other = $this->scene->otherCustomer()->customerId;
-    $granted = fn (string $type, string $person): bool => app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), $type, $person);
+    $granted = fn (string $type, string $person): bool => app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), $type, [new Target(Person::ref($person), Relation::Subject)]);
     expect(allowOffered($this, $card))->toHaveCount(2)
         ->and($granted(InitiatedText::class, $other))->toBeFalse();
 
@@ -234,7 +244,7 @@ it('dohodu „zeptej se“ v téže oblasti povolení nahradí', function (strin
 
     allowAnswer($this, $card, ['option' => 'confirm', 'allow' => ['area' => 'appointments', 'for' => $for]])->assertOk();
 
-    expect(array_map(fn (RuleInEffect $rule) => $rule->params['level'], allowRules($this)))->toBe(['do_and_tell']);
+    expect(array_map(fn (RuleInEffect $rule) => $rule->params['level'], allowRules($this)))->toBe(['act']);
 })->with(['firma' => ['everyone', false], 'zákazník' => ['customer', true]]);
 
 it('povolení projde i vedle dohody firmy „ve všem se zeptej“', function () {
@@ -243,7 +253,7 @@ it('povolení projde i vedle dohody firmy „ve všem se zeptej“', function ()
 
     allowAnswer($this, $card, ['option' => 'confirm', 'allow' => ['area' => 'appointments', 'for' => 'everyone']])->assertOk();
 
-    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->companyId), HoldAppointment::class, [new Target(Person::ref($this->scene->customerId), Relation::Subject)]))->toBeTrue();
 });
 
 it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', function (Closure $given, ?string $topic, array $for) {
@@ -256,27 +266,28 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     'zpráva bez tématu' => [fn () => null, null, ['customer', 'everyone']],
     'firma „zeptej se“' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'messages', ['customer', 'everyone']],
     '„zeptej se“ jen u toho zákazníka' => [fn ($test) => allowAgreed($test, 'ask', 'messages', $test->scene->customerId), 'messages', ['customer']],
-    'už povoleno' => [fn ($test) => allowAgreed($test, 'do_and_tell', 'messages'), 'messages', []],
+    'už povoleno' => [fn ($test) => allowAgreed($test, 'act', 'messages'), 'messages', []],
     '„zeptej se“ v tématu zprávy' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'appointments', []],
     '„zeptej se“ v širší oblasti tématu' => [fn ($test) => allowAgreed($test, 'ask', 'money'), 'quote_follow_ups', []],
     '„zeptej se“ v širší oblasti a potom povolení v tématu' => [function ($test): void {
         allowAgreed($test, 'ask', 'money');
-        allowAgreed($test, 'do_and_tell', 'quote_follow_ups');
+        allowAgreed($test, 'act', 'quote_follow_ups');
     }, 'quote_follow_ups', ['customer', 'everyone']],
     // Potvrzení přijetí patří do zpráv (#56): dohodu o zprávách povolení nahradí. Vlastní „zeptej se“ potvrzení by ukončilo,
     // jeho karta ho proto nenabídne: vzala by řemeslníkovi dohodu, podle které se právě ptá.
     'firma „zeptej se“ o zprávách, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'messages'), 'message_receipts', ['customer', 'everyone']],
     '„zeptej se“ v tématu uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', 'message_receipts'), 'message_receipts', []],
-    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
+    'povolení v širší oblasti tématu' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'money'])), 'quote_follow_ups', ['customer', 'everyone']],
     've všem „zeptej se“, téma uvnitř zpráv' => [fn ($test) => allowAgreed($test, 'ask', null), 'message_receipts', ['customer', 'everyone']],
     // Povolení zpráv „ve všem se zeptej“ u peněz ani termínů nezruší, Bára by se ptala dál (review #2429 kolo 4 S2).
     've všem „zeptej se“, zpráva o penězích' => [fn ($test) => allowAgreed($test, 'ask', null), 'money', []],
     've všem „zeptej se“, zpráva o termínu' => [fn ($test) => allowAgreed($test, 'ask', null), 'appointments', []],
     've všem „zeptej se“, zpráva o ostatním' => [fn ($test) => allowAgreed($test, 'ask', null), 'messages', ['customer', 'everyone']],
     'zprávy „zeptej se“, v tématu mimo ně povoleno' => [function ($test): void {
-        allowAgreed($test, 'do_and_tell', 'appointments');
+        allowAgreed($test, 'act', 'appointments');
         allowAgreed($test, 'ask', 'messages');
-    }, 'appointments', ['customer', 'everyone']],
+        // Dvě dohody se kříží (#2470): střet se řeší jen u toho zákazníka, stejně jako u šablony.
+    }, 'appointments', ['customer']],
     'zprávy i téma mimo ně „zeptej se“' => [function ($test): void {
         allowAgreed($test, 'ask', 'appointments');
         allowAgreed($test, 'ask', 'messages');
@@ -297,7 +308,7 @@ it('volba řekne dohodu, kterou povolení ukončí, a bez ní se nezapíše nic'
     allowNothingWritten($this, $card, rules: 2);
 
     allowAnswer($this, $card, ['decision' => 'approve', 'allow' => $told])->assertOk();
-    expect(array_map(fn (RuleInEffect $rule) => $rule->params, allowRules($this)))->toBe([['level' => 'do_and_tell', 'topic' => 'messages']]);
+    expect(array_map(fn (RuleInEffect $rule) => $rule->params, allowRules($this)))->toBe([['level' => 'act', 'topic' => 'messages']]);
 });
 
 it('karta bez zákazníka nabídne jen povolení pro všechny a povolení pro zákazníka odmítne', function () {
@@ -364,8 +375,8 @@ it('volbu mají jen karty termínů, vlastních zpráv a podkladů pro účetní
 
     // Vystavení faktury se k dohodě hlásí, jeho oblast jsou ale peníze a karta chce podpis.
     expect(array_values($names))->toEqualCanonicalizing(['customer_reply', 'confirm_appointment', 'propose_appointment_time', 'move_appointments', 'hold_for_customer', 'cancel_for_tradesman', 'cancel_without_message', 'chain', 'issue_invoice', 'send_accountant_pack'])
-        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('accountant_pack', $this->scene->customerId)))->toBe(['customer', 'everyone'])
-        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('money', $this->scene->customerId)))->toBe([])
+        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('accountant_pack', Person::ref($this->scene->customerId))))->toBe(['customer', 'everyone'])
+        ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('money', Person::ref($this->scene->customerId))))->toBe([])
         ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('unknown', null)))->toBe([]);
 });
 
@@ -462,7 +473,7 @@ it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je
         $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key('rule_scope', implode(':', [$this->companyId, AutonomyKind::NAME, 'person', $this->scene->customerId]))]);
         $script = <<<'PHP'
             Illuminate\Support\Facades\DB::statement("set application_name = 'allow_card_test'");
-            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
+            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'send_at' => 'now', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
             echo json_encode([$result->outcome->value, $result->data['code'] ?? null]);
             PHP;
         foreach ($cards as $card) {
@@ -478,21 +489,21 @@ it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je
     }
 
     // Procesy píší skutečným časem, ne časem testu.
-    $this->travelBack();
+    Outbound::resetClock();
     expect(allowRules($this))->toHaveCount(1);
 });
 
-it('v noci jde povolení dát i s volbou „Ráno v …“', function () {
+it('v noci jde povolení dát i s odkladem', function () {
     Outbound::at('2026-11-09 23:00');
     FixedTurnOrigins::allow(InitiatedBy::Tradesman);
     $card = allowMessageCard($this);
-    $morning = ['decision' => 'approve', 'morning' => true, 'allow' => ['area' => 'messages', 'for' => 'customer']];
-    expect(allowOffered($this, $card))->toHaveCount(4)->toContain($morning);
+    $later = ['decision' => 'approve', 'send_at' => '2026-11-10T07:00:00Z', 'allow' => ['area' => 'messages', 'for' => 'customer']];
+    expect(allowOffered($this, $card))->toHaveCount(4)->toContain($later);
 
-    allowAnswer($this, $card, $morning)->assertOk();
+    allowAnswer($this, $card, $later)->assertOk();
 
     expect(allowRules($this))->toHaveCount(1)
-        ->and(Answer::given(Proposals::load($this->scene->company, $card)->answer ?? []))->toEqual(['decision' => 'approve', 'morning' => true]);
+        ->and(Answer::given(Proposals::load($this->scene->company, $card)->answer ?? []))->toEqual(['decision' => 'approve', 'send_at' => '2026-11-10T07:00:00Z']);
 });
 
 it('kartu cizí firmy s povolením nepotvrdí', function () {
@@ -503,6 +514,35 @@ it('kartu cizí firmy s povolením nepotvrdí', function () {
 
     allowNothingWritten($this, $card);
 });
+
+it('žádost o termín i dotaz na nepotvrzený termín, kde se kříží dvě dohody: řeknou proč a volba střet u zákazníka vyřeší', function (string $kind) {
+    Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act']));
+    allowLater();
+    allowAgreed($this, 'ask', 'appointments');
+    if ($kind === 'appointment_request') {
+        allowHeld($this, $this->scene);
+    } else {
+        $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 13:00'));
+        Outbound::at('2026-11-10 14:00');
+        foreach (range(1, 2) as $ignored) {
+            Appointments::timers();
+            app(EventConsumers::class)->run();
+        }
+    }
+    $cards = fn (): array => array_values(array_filter($this->withToken($this->token)->getJson("/api/companies/{$this->companyId}/proposals")->assertOk()->json('proposals'), fn (array $card): bool => $card['type'] === 'question'));
+    [$card] = $cards();
+    $offered = allowOffered($this, $card['id']);
+
+    expect($card['payload']['kind'])->toBe($kind)
+        ->and($card['asks_because'])->toBe('Ptám se, protože se tu kříží dvě naše dohody: „Ve všem jednej sama.“ a „Ve věcech o termínech se nejdřív zeptej.“')
+        ->and(array_column($offered, 'allow'))->toBe([ALLOW_APPOINTMENTS]);
+
+    allowAnswer($this, $card['id'], $offered[0])->assertOk();
+
+    $prevailing = array_values(array_filter(allowRules($this), fn (RuleInEffect $rule): bool => $rule->settles !== []));
+    expect($cards())->toBe([])
+        ->and(array_map(fn (RuleInEffect $rule): array => [$rule->scopeId, $rule->params], $prevailing))->toBe([[$this->scene->customerId, ['level' => 'act', 'topic' => 'appointments']]]);
+})->with(['appointment_request', 'appointment_unconfirmed']);
 
 it('Bára povolení za uživatele větou dát nemůže', function () {
     $card = allowMessageCard($this);

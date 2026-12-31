@@ -2,11 +2,13 @@
 
 namespace App\Domain\People;
 
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Names\NameForms;
 use App\Domain\People\Roles\RoleAssignment;
+use App\Domain\Users\Gender\AccountGender;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -25,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $short_name krátké jméno od modelu („Horáková“); chybí, dokud ho nikdo nedodal
  * @property string|null $initial iniciála od modelu („H“)
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
+ * @property AccountGender|null $gender rod od modelu, ve kterém se o něm mluví (#2537); `null`, dokud není jistý, a vždy u firmy
  * @property string|null $vocative potvrzené oslovení v 5. pádě („pane Nováku“, #56): řekl nebo potvrdil ho řemeslník, kód ho neodvozuje
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
@@ -45,6 +48,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Person extends Model
 {
+    /** Jméno typu entity „člověk“ v odkazech na entity ({@see EntityRef}). */
+    public const string ENTITY = 'person';
+
+    public static function ref(string $id): EntityRef
+    {
+        return new EntityRef(self::ENTITY, $id);
+    }
+
     use BelongsToCompany, HasUuids;
 
     protected $table = 'persons';
@@ -56,6 +67,7 @@ final class Person extends Model
         return [
             'kind' => PersonKind::class,
             'name_forms' => 'array',
+            'gender' => AccountGender::class,
             'unverified_contacts' => 'array',
             'reply_mode' => ReplyMode::class,
             'contact_refused' => 'boolean',
@@ -81,17 +93,30 @@ final class Person extends Model
     }
 
     /**
-     * Dosadí krátké jméno, iniciálu a tvary od modelu (#458). Ukládá je akce modulu.
+     * Dosadí krátké jméno, iniciálu, tvary a rod od modelu (#458, #2537). Ukládá je akce modulu.
      */
     public function applyNameForms(NameForms $forms): void
     {
         $this->short_name = $forms->shortName;
         $this->initial = $forms->initial;
         $this->name_forms = $forms->cases;
+        $this->knowGender($forms->gender);
+    }
+
+    /** Dosadí jistý rod osoby. Nejistý nic netvrdí, takže známý rod nemaže; to dělá jen nové jméno ({@see self::rename()}). */
+    public function knowGender(?AccountGender $gender): void
+    {
+        $this->gender = $this->kind === PersonKind::Organization ? null : $gender ?? $this->gender;
+    }
+
+    /** Je to pojmenovaná osoba, jejíž rod zatím neznáme (starší záznam, nejasné jméno)? */
+    public function lacksGender(): bool
+    {
+        return $this->gender === null && $this->display_name !== null && $this->kind !== PersonKind::Organization;
     }
 
     /**
-     * Vyprázdní osobní údaje a uloží kostru (#296, ADR 0040): jméno s tvary a oslovením, neověřené kontakty, fakturační údaje
+     * Vyprázdní osobní údaje a uloží kostru (#296, ADR 0040): jméno s tvary, rodem a oslovením, neověřené kontakty, fakturační údaje
      * a přání kanálu. Že nic z osobních údajů nezůstane, drží i CHECK `persons_erased_empty_check`; nový sloupec s osobním
      * údajem patří sem i do něj. Identifikátory maže akce výmazu.
      */
@@ -99,7 +124,7 @@ final class Person extends Model
     {
         // Údaje prázdného člověka vyprázdní všechna fakturační pole.
         BillingDetails::of(new self)->applyTo($this);
-        $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'vocative' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
+        $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'gender' => null, 'vocative' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
     }
 
     /**
@@ -173,12 +198,14 @@ final class Person extends Model
 
     /**
      * Nové jméno člověka. Potvrzené oslovení patřilo starému jménu („paní Horáková“ po svatbě neplatí) a kód nové
-     * neodvodí (ADR 0041), proto se zruší; kdo jméno mění a oslovení zná, zapíše ho potom. Jediné místo toho pravidla (#56).
+     * neodvodí (ADR 0041), proto se zruší; stejně rod, který model poznal ze starého jména (#2537). Kdo jméno mění
+     * a oslovení nebo rod zná, zapíše je potom. Jediné místo toho pravidla (#56).
      */
     public function rename(string $displayName): void
     {
         $this->display_name = $displayName;
         $this->vocative = null;
+        $this->gender = null;
     }
 
     /**

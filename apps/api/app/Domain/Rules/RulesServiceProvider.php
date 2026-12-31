@@ -7,11 +7,16 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\Commands\AdoptRuleTemplates\AdoptRuleTemplatesCommand;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Rules\Activities\Activities;
+use App\Domain\Rules\Activities\OptionalActivities;
+use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Judge;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
+use App\Domain\Rules\Kinds\Activity\ActivityAgreements;
+use App\Domain\Rules\Kinds\Activity\ActivityKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyJudge;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
@@ -22,6 +27,8 @@ use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateJudge;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\Notify\NotifyJudge;
+use App\Domain\Rules\Kinds\Notify\NotifyKind;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
@@ -51,17 +58,22 @@ final class RulesServiceProvider extends ServiceProvider
     /** Moduly druhů, které rozhodují o úkonech ({@see Judge}), se registrují pod tímto tagem. */
     public const string JUDGES = 'rules.judges';
 
+    /** Volitelné činnosti ({@see OptionalActivity}) se registrují pod tímto tagem v modulu, který je dělá. */
+    public const string ACTIVITIES = 'rules.activities';
+
     /** Typy rozsahu ({@see ScopeType}) se registrují pod tímto tagem. */
     public const string SCOPES = 'rules.scopes';
 
     public function register(): void
     {
-        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, WeekendRemindersKind::class, ToneKind::class, FreeKind::class], self::KINDS);
+        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, NotifyKind::class, ActivityKind::class, BriefingTimeKind::class, CustomerRepliesKind::class, InitiationWindowKind::class, WeekendRemindersKind::class, ToneKind::class, FreeKind::class], self::KINDS);
         $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
 
         RuleKinds::bind($this->app, self::KINDS);
+        OptionalActivities::bind($this->app, self::ACTIVITIES);
+        $this->app->bind(Activities::class, ActivityAgreements::class);
         // Druhy, které rozhodují o úkonech (ADR 0051): jedno místo se jich zeptá a složí, co řekly.
-        $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
+        $this->app->tag([NeverInitiateJudge::class, AutonomyJudge::class, NotifyJudge::class, CustomerRepliesJudge::class], self::JUDGES);
         $this->app->when(Authorization::class)->needs('$judges')->giveTagged(self::JUDGES);
         $this->app->bind(AreaPermissions::class, TypeAuthorization::class);
         $this->app->bind(AreaGrants::class, AutonomyRules::class);

@@ -25,7 +25,7 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Company\Actions\SwitchReducedMode;
@@ -209,14 +209,14 @@ it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka ne
         ->and(DB::connection('pgsql_owner')->table('appointments')->count())->toBe($before)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník se ozve.']);
 })->with([
-    'podržení' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']], 'job_id' => null, 'title' => 'Sleva']],
+    'podržení' => [CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']], 'job_id' => null, 'title' => 'Sleva']],
     'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva', 'separate_job' => false]],
     'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false]],
 ]);
 
 it('navazující tah bez vazby na návrh akci nepustí: rozhoduje podnět tahu', function () {
     $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Customer, 'room', (string) Str::uuid7(), null, (string) Str::uuid7(), 'v', CarbonImmutable::now(), TurnFollowUps::TRIGGER);
-    $tool = app(HoldAppointmentTool::class);
+    $tool = app(CreateAppointmentTool::class);
 
     $verdict = app(SourceStep::class)->decide(new GateCall(new ToolCall('call', $tool->name(), '{}'), $turn, app(TurnModes::class)->of(AssistantMode::Customer), $tool));
 

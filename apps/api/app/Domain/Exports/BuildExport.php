@@ -65,7 +65,7 @@ final class BuildExport implements ShouldQueue
         }
         $export = $this->export();
         if ($begun->data['state'] !== CompanyExport::PREPARING) {
-            // Dřívější pokus archiv dokončil a spadl až na oznámení.
+            // Dřívější pokus archiv dokončil a spadl až na oznámení, nebo oznámení čekalo na ráno.
             $this->announce($export, $announce);
 
             return;
@@ -136,6 +136,8 @@ final class BuildExport implements ShouldQueue
     {
         if ($export->state === CompanyExport::READY) {
             $announce->ready($export);
+        } elseif ($export->state === CompanyExport::FAILED && $export->self_started) {
+            $announce->failed($export);
         }
     }
 

@@ -3,9 +3,9 @@
 namespace App\Domain\Rules\Kinds\Tone;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 
 /**
  * Tón a oslovení zákazníka (#259, #408): volná věta pro model („tykám zákazníkům“), ne vynucený
@@ -32,7 +32,7 @@ final readonly class ToneKind implements RuleKind
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, PersonScopeType::NAME];
+        return [CompanyScopeType::NAME, Person::ENTITY];
     }
 
     public function params(array $params): array

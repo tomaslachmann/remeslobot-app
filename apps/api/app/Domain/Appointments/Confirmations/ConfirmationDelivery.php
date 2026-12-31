@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
+use App\Domain\Rules\Authorization\Consent;
 use Carbon\CarbonImmutable;
 
 /**
@@ -41,15 +42,15 @@ final readonly class ConfirmationDelivery
 
     /**
      * Potvrzení termínu `$appointment` šablonou do místnosti `$roomId` pod klíčem `$key`; řemeslníkovi řekne, když do
-     * začátku neodejde. Vrátí, jestli do začátku odejde.
+     * začátku neodejde. Kdo potvrzení pustil, řekne volající v `$released`. Vrátí, jestli do začátku odejde.
      */
-    public function send(string $companyId, Appointment $appointment, string $roomId, string $key): bool
+    public function send(string $companyId, Appointment $appointment, string $roomId, string $key, Consent $released): bool
     {
         $start = $appointment->startsAt();
         $template = $this->templates->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $start));
         // Zákazníkovi, který sám ještě nenapsal (psala jen kontaktní osoba), jde na zapsaný kontakt (#1921, #137).
         $via = $this->contact->firstChannel($roomId);
-        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, $key, via: $via, reachableOnly: $via !== null, jobId: $appointment->job_id);
+        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, $released, $key, via: $via, reachableOnly: $via !== null, jobId: $appointment->job_id);
 
         if ($sent->ok() && ! $this->tooLate($template->sendWindow(), $sent, $start)) {
             return true;

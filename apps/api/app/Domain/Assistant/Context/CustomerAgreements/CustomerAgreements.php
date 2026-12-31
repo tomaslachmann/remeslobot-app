@@ -2,13 +2,16 @@
 
 namespace App\Domain\Assistant\Context\CustomerAgreements;
 
+use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -21,7 +24,7 @@ use Illuminate\Support\Str;
  * dohody jen pro tohoto zákazníka (jeho role, jeho skupina stálý/nový zákazník, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
  * pro všechny zákazníky stejný. Každý řádek nese ID verze, o které se odpověď opře tvrzením `agreement`
  * (modul tvrzení v registru, jádro na něj neodkazuje). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
- * ke kontrole a její dohody tu nejsou. Cíl je cíl zákazníka s rolemi a skupinami ({@see RuleTarget::forCustomer()}),
+ * ke kontrole a její dohody tu nejsou. Cíl je cíl zákazníka s rolemi a skupinami ({@see RuleTargets::of()}),
  * stejný jako ve složce místnosti. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final readonly class CustomerAgreements
@@ -30,7 +33,7 @@ final readonly class CustomerAgreements
     public const string CUSTOMER_HEADING = 'Dohody s řemeslníkem jen pro tohoto zákazníka, jeho roli, jeho skupinu (stálý nebo nový zákazník) nebo jeho zakázky '
         .'(platí vedle dohod pro všechny zákazníky; když si odporují, platí ta pro konkrétnější rozsah, na stejném rozsahu ta novější):';
 
-    public function __construct(private DossierAgreements $dossier, private CustomerJobs $jobs) {}
+    public function __construct(private DossierAgreements $dossier, private CustomerJobs $jobs, private RuleTargets $targets) {}
 
     /**
      * Bloky dohod pro tah zákazníka `$personId` k okamžiku `$at`: pro všechny zákazníky (vrstva 4) a jen pro tohoto
@@ -63,7 +66,7 @@ final readonly class CustomerAgreements
     /** @return list<RuleInEffect> */
     private function everyone(CarbonImmutable $at): array
     {
-        return $this->agreements(new RuleTarget, $at);
+        return $this->agreements($this->targets->company(), $at);
     }
 
     /**
@@ -78,8 +81,7 @@ final readonly class CustomerAgreements
         if ($person === null) {
             return [];
         }
-        $customer = RuleTarget::forCustomer($person);
-        $targets = [...array_map(fn (array $job) => $customer->forJob($job['id']), $this->jobs->open($person->id)), $customer];
+        $targets = $this->targets->ofAll([...array_map(fn (array $job): EntityRef => Job::ref($job['id']), $this->jobs->open($person->id)), Person::ref($person->id)]);
         $shared = array_map(fn (RuleInEffect $rule) => $rule->versionId, $everyone);
         $found = [];
         foreach ($targets as $target) {

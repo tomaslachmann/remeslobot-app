@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Authorization\Decision;
 use App\Support\Registry\Named;
 
 /**
@@ -17,7 +18,7 @@ use App\Support\Registry\Named;
  * nevětví: komu zpráva jde, s jakým původem, co ji zastaví, kolik zpráv tah unese, jestli jím tah končí, co pak
  * řemeslník dostane i věty pro model k režimu říká modul. Text, kontrola tvrzení a doručení jsou pro všechny režimy stejné.
  *
- * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string}
+ * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string, job_proposed: bool}
  */
 interface CustomerWriting extends Named
 {
@@ -60,19 +61,27 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
 
     /**
+     * Smí řemeslník kartou pustit zákaz ze své dohody, který se zprávy týká jistě a který by ji odmítl v {@see refusal()}? Vrátí
+     * odmítnutí pro případ, že zprávu nechtěl: to řekne až kontrola ({@see origin()}); `null`, když pustit nejde. Čte ve firmě tahu.
+     *
+     * @param  Target  $target
+     */
+    public function liftable(ToolRun $run, array $target): ?string;
+
+    /**
      * Má model v kontextu tahu větu o představení pro výchozí kanál místnosti (`OpeningBrief::ofRoom()` bez kanálu)? Jinou
      * větu (jiný kanál z volání, nebo žádnou v kontextu) dostane od nástroje (`OpeningCheck`, review #2070 S3).
      */
     public function openingInContext(): bool;
 
     /**
-     * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
+     * Potřebuje zpráva příjemci `$target`, o které dohody rozhodly `$decision`, souhlas řemeslníka? Pak z textu, který projde kontrolou
      * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
      * a před kontrolou: zákaz zadaný během ní zprávu zastaví v odchozích zprávách a karta z ní nevznikne.
      *
      * @param  Target  $target
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, Decision $decision): bool;
 
     /**
      * Drží zprávu příjemci `$target` okno zpráv nebo denní strop? Pak z ní vznikne karta jako u {@see needsApproval()}. Ptá se až po

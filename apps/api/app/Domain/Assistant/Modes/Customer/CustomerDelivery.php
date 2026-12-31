@@ -83,7 +83,7 @@ final readonly class CustomerDelivery
         $reply = $outcome->handover->reply;
         $sender = $actor->under(VerdictCeiling::explicit());
         // Kanál na přání zákazníka (#1593) jen z nabídky: nedosažitelný je odmítnutí, ne tiché přepnutí.
-        $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
+        $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, null, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
 
         if ($result->ok()) {
             $this->withdrawStale($actor, $turn, $callKey);
@@ -229,7 +229,7 @@ final readonly class CustomerDelivery
         $rendered = $this->templates->renderWith($template, $link, ...$claims);
         $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
 
-        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);
+        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, null, $key, $replyTo);
     }
 
     /**

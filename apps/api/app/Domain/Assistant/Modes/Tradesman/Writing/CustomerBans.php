@@ -20,7 +20,8 @@ use LogicException;
  * 21. 12. 2026: „Ano, vše Bářino (Doporučeno)“). Platí při volání, ještě než cokoli vznikne: zpráva neodejde, karta ani
  * úkon nevzniknou a Bára řemeslníkovi řekne proč (zakladatel 17. 12. 2026: „Nic, řekne Vám to (Doporučeno)“; zákaz se
  * ruší změnou pravidla, ne schválením karty). Výjimkou je zrušení termínu: proběhne bez zprávy a u zákazu řemeslníka se
- * ho Bára po zrušení zeptá, jestli má jedna zpráva o něm odejít (zakladatel 21. a 22. 12. 2026, {@see CancelAppointmentTool}).
+ * ho Bára po zrušení zeptá, jestli má jedna zpráva o něm odejít (zakladatel 21. a 22. 12. 2026, {@see CancelAppointmentTool}),
+ * a vlastní text na výslovný pokyn proti vlastní dohodě: jestli má odejít jen ten, se zeptá karta ({@see liftable()}, #2537).
  * Zákaz kontaktu má přednost jako v {@see CustomerStop::of()}: „nepište mi“ řekl zákazník ({@see SetContactRefusal} volá
  * jen jeho rozhovor a telefon), takže ho řemeslníkovo „ano“ nepustí. Pravidla sama nemá: ptá se {@see CustomerStop::silent()} a
  * {@see TradesmanStops::forbidden()}. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
@@ -34,6 +35,8 @@ final readonly class CustomerBans
     public const string REFUSED = 'Zákazník sám požádal, abys mu nepsala, a změnit to může jen on, řemeslník ne. Nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
+
+    public const string ASKS = 'U téhle zprávy chce být řemeslník podle dohody napřed dotázán, nic neodešlo. Řekni mu to a zeptej se, jestli ji máš poslat.';
 
     /**
      * Kontaktní osoba zákazníka v režimu „mluvím jen já“ (#137, zakladatel 22. 12. 2026: „Platí i pro kontaktní osobu, vynutit
@@ -54,6 +57,7 @@ final readonly class CustomerBans
     private const array BANS = [
         ClaimMessage::CONTACT_REFUSED => ['text' => self::REFUSED, 'releasable' => false],
         ClaimMessage::AGREEMENT_FORBIDS => ['text' => self::NEVER, 'releasable' => true],
+        ClaimMessage::AGREEMENT_ASKS => ['text' => self::ASKS, 'releasable' => true],
         ClaimMessage::SILENT_MODE => ['text' => self::SILENT, 'releasable' => true],
     ];
 
@@ -63,7 +67,7 @@ final readonly class CustomerBans
      * Zákaz, kvůli kterému Bára zákazníkovi místnosti `$room` nepíše, nebo `null`: `text` pro model a `releasable`, jestli ho
      * smí řemeslník pro jednu zprávu pustit. `$jobId` je zakázka zprávy, ať drží
      * i „nikdy nezahajuj“ na jejím rozsahu (#260 b2). Téma tu není: vlastní text drží zákaz na jakékoli téma
-     * ({@see CustomerStop::agreementTopic()}).
+     * ({@see CustomerStop::agreement()}).
      *
      * @return array{text: string, releasable: bool}|null
      */
@@ -76,14 +80,35 @@ final readonly class CustomerBans
 
     /**
      * Totéž pro vlastní text příjemci `$recipient` v místnosti `$room` (#137): drží ho i lidé z {@see StopPeople::ofText()},
-     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je.
+     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je. Zákaz jen na zakázce, u které se neví,
+     * jestli se jí zpráva týká, neodmítá: zeptá se karta ({@see OwnTextAgreement::liftable()}).
      */
     public function ofText(string $room, ?string $recipient, ?string $jobId): ?string
     {
-        $stop = $this->stop($room, $jobId, app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient)));
-        if ($stop === null) {
-            return null;
-        }
+        $stop = $this->textStop($room, $recipient, $jobId);
+
+        return $stop === null || $stop->possible ? null : self::textBan($stop, $recipient);
+    }
+
+    /**
+     * Text zákazu „nikdy nezahajuj“, který smí řemeslník pro jednu vlastní zprávu pustit (scénář 24), nebo `null`. Zákaz kontaktu
+     * a „mluvím jen já“ mají přednost a karta je nepustí.
+     */
+    public function liftable(string $room, ?string $recipient, ?string $jobId): ?string
+    {
+        $stop = $this->textStop($room, $recipient, $jobId);
+
+        return $stop?->reason === ClaimMessage::AGREEMENT_FORBIDS && ! $stop->possible ? self::textBan($stop, $recipient) : null;
+    }
+
+    private function textStop(string $room, ?string $recipient, ?string $jobId): ?CustomerStop
+    {
+        return $this->stop($room, $jobId, app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient)));
+    }
+
+    /** Text pro model k zákazu `$stop` u vlastního textu příjemci `$recipient`. */
+    private static function textBan(CustomerStop $stop, ?string $recipient): string
+    {
         $owner = $stop->personId === null || $recipient === null || $stop->personId === $recipient ? null : Person::query()->with('identifiers')->find($stop->personId);
         if ($owner === null) {
             return self::ban($stop)['text'];

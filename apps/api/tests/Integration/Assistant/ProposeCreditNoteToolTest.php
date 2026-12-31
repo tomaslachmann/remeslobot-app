@@ -52,6 +52,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -114,8 +115,9 @@ beforeEach(function () {
     $this->credits = fn (): array => CompanyContext::run($this->scene->company->id, fn () => Document::query()->whereNotNull('original_document_id')->get(['id', 'state'])->map(fn (Document $document) => $document->state)->all());
     // Řemeslník kartu schválí skutečným klíčem zařízení: souhlas i vystavení ověří tentýž podpis zprávy souhlasu.
     $this->approve = function (array $card): void {
-        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($this->scene->company->id, $card['id'], $card['hash'], ['decision' => 'approve']));
-        Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], ['decision' => 'approve'], new DeviceSignature($card['hash'], $signature));
+        $answer = SendAt::tapped($this->scene->company, $card['id'], ['decision' => 'approve']);
+        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($this->scene->company->id, $card['id'], $card['hash'], $answer));
+        Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], $answer, new DeviceSignature($card['hash'], $signature));
         Turns::drainEvents();
     };
     // Zákazník zakázky píše SMS: Bára se dozví, že dobropis po souhlasu odejde SMS (#1447).

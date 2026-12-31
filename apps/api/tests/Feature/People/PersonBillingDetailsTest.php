@@ -4,9 +4,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\RunStatement;
@@ -146,8 +149,8 @@ it('zákazník údaje nezmění ani přes odkaz, ani přes text zprávy; Bára j
     ]);
 
     expect($outcomes)->each->toBe('forbidden_for_customer')
-        ->and(app(RiskPolicy::class)->decide(Actor::assistantFor($company->id, $member->id), SetPersonBillingDetails::class, $person)->verdict)->toBe(Verdict::Propose)
-        ->and(app(RiskPolicy::class)->decide(Actor::tradesman($company->id, $member->id), SetPersonBillingDetails::class, $person)->verdict)->toBe(Verdict::Execute)
+        ->and(app(RiskPolicy::class)->decideFor(Actor::assistantFor($company->id, $member->id), SetPersonBillingDetails::class, [new Target(Person::ref($person), Relation::Subject)])->verdict)->toBe(Verdict::Propose)
+        ->and(app(RiskPolicy::class)->decideFor(Actor::tradesman($company->id, $member->id), SetPersonBillingDetails::class, [new Target(Person::ref($person), Relation::Subject)])->verdict)->toBe(Verdict::Execute)
         ->and(array_filter(billingColumns($company, $person)))->toBe([]);
 });
 

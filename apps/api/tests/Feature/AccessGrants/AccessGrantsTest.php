@@ -188,7 +188,7 @@ it('udělit smí jen člověk sám; udělení parťák za něj jen navrhne karto
         ->and($grant->rejectionCode('rejected'))->toBe(GrantAccess::PERSON_ONLY)
         ->and(accessGrantRow($company, 'calendar'))->toBe([])
         ->and(accessRun($company, $user->id, $assistant, new DeclineAccess('calendar'))->data['state'])->toBe('declined');
-    $verdicts = array_map(fn (string $type) => app(RiskPolicy::class)->decide($assistant, $type)->verdict, [GrantAccess::class, RevokeAccess::class, DeclineAccess::class]);
+    $verdicts = array_map(fn (string $type) => app(RiskPolicy::class)->decideFor($assistant, $type, [])->verdict, [GrantAccess::class, RevokeAccess::class, DeclineAccess::class]);
     expect($verdicts)->toBe([Verdict::Propose, Verdict::Execute, Verdict::Execute]);
 });
 

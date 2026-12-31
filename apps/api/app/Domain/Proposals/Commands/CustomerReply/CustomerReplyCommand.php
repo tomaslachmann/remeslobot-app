@@ -2,17 +2,21 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\LiftsBans;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
@@ -21,11 +25,13 @@ use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
-use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Commands\RoutesMessage;
+use App\Domain\Proposals\Commands\SendsApprovedMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
@@ -33,11 +39,16 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
+use App\Domain\Rooms\Outbound\SendTime;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -78,12 +89,11 @@ use Throwable;
  * Registr se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz drží registr, který žije celý běh
  * workeru (`TurnToolsGraphTest`).
  *
- * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465): odpověď pak počká na začátek
- * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno odejde, i když
+ * Odpověď, kterou řemeslník odložil (#2550), počká na začátek doby zpráv a do té doby jde vrátit. Odejde, i když
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, ReleasesBans, RoutesMessage, SendsApprovedMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -187,18 +197,20 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $reply);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
+        $consent = Answer::byAgreement($command->answer) ? Consent::Agreement : $delivery['consent'] ?? Consent::Member;
 
         return $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
-            $origin,
+            $origin, $consent,
             $delivery['key'],
             $input['reply_to_input_id'],
             $via,
             reachableOnly: $via !== null,
-            waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
+            when: $command->sendWhen(),
             jobId: $this->replyRoute->jobId($input, $turnId),
+            jobConfirmed: ReplyRoute::jobConfirmed($input, $consent),
         );
     }
 
@@ -234,50 +246,81 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
     }
 
+    public function unseenBans(array $input, Proposal $proposal): array
+    {
+        $content = self::content($input);
+
+        return $content instanceof LiftsBans ? $content->unseenBans($input, $proposal->subject_id, $proposal->turn_id) : [];
+    }
+
     /**
      * Kudy by odpověď odešla teď ({@see ReplyRoute::of()}), a tím kanál a adresu na kartě (#788); `null` i tehdy, když by
      * ji schválení odmítlo už podle obsahu ({@see ReplyRoute::delivery()}).
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
-        $delivery = $this->replyRoute->delivery($input, $proposal);
+        $outgoing = $this->outgoing($input, $proposal);
 
-        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false));
+        return $outgoing === null ? null : $this->replyRoute->of($input, $proposal, ...$outgoing);
     }
 
     /**
-     * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
-     * řemeslníka, i z myšlení): zprávu s původem `assistant` drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
-     * ráno už neplatí (`valid_until` obsahu, #2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě.
-     * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
-     * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
+     * Zpráva, akce obsahu před ní (poslání dokumentu) a údaje, o kterých mluví (částka faktury): o každém rozhoduje dohoda
+     * zvlášť. `null`, když by ji schválení odmítlo už podle obsahu. Zprávu, kterou řemeslník pouští proti vlastní dohodě,
+     * by žádná dohoda sama neposlala: karta se ptá jen na ni, důvod má ve své větě a trvalé povolení nenabízí.
      */
-    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
+    public function acts(array $input, Proposal $proposal): ?array
     {
-        $origin = $this->replyRoute->origin($input, $proposal->turn_id);
-        $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
-        if ($at === null || $origin === null || $this->messageOrigins->of($origin)->heldByQuietHours()) {
+        $outgoing = $this->outgoing($input, $proposal);
+        if ($outgoing === null) {
             return null;
         }
+        [$reply, $consent] = $outgoing;
+        if ($consent === Consent::MemberException) {
+            return [];
+        }
+        $types = app(TypeAuthorization::class);
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $claims = app(ApprovedClaims::class)->acts(JsonObjects::listed($input['reply']['claims'] ?? null), RoomCustomer::of($proposal->subject_id));
 
-        return MorningSend::tooLate($at, $this->replyRoute->validUntil($input, $proposal)) ? null : $at;
+        return array_values(array_filter([$this->replyRoute->act($input, $proposal, $reply, $proposal->subject_id, topic: is_string($input['reply']['topic'] ?? null) ? $input['reply']['topic'] : null), ...array_map(fn (Action $action): ?Act => $types->actOf($action), $this->grantedActions($input)), ...$claims]));
     }
 
     /**
-     * Ráno, na které v noci počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu,
-     * {@see MorningSend::holdsFollowUp()}); `null` = odejde hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     * Zpráva a souhlas, jak by je schválení teď předalo odchozím zprávám; `null`, když by ji odmítlo podle obsahu ({@see ReplyRoute::delivery()}).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{ApprovedReply, Consent}|null
      */
-    public static function followUpMorning(string $companyId): ?CarbonImmutable
+    private function outgoing(array $input, Proposal $proposal): ?array
     {
-        return app(MorningSend::class)->forCompany($companyId, ApprovedReply::WINDOW);
+        $delivery = $this->replyRoute->delivery($input, $proposal);
+
+        return $delivery === null ? null : [new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member];
     }
 
-    public function ensureMorningPossible(array $input, Proposal $proposal): void
+    /** Do kdy platí obsah odpovědi (#2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě. */
+    public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
-        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW, $this->replyRoute->validUntil($input, $proposal));
+        return $this->replyRoute->validUntil($input, $proposal);
     }
 
-    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */
+    /**
+     * Kdy odejde odpověď, kterou schválený příkaz `$command` pošle; `null` = hned. Na začátek doby zpráv čeká zpráva, kterou
+     * řemeslník odložil nebo pustila dohoda ({@see SendTime}). Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     */
+    public static function leavesAt(ApprovedCommand $command): ?CarbonImmutable
+    {
+        if ($command->sendWhen() !== SendWhen::WindowOpens && ! Answer::byAgreement($command->answer)) {
+            return null;
+        }
+        $now = app(RoomTimeline::class)->clock();
+        $opensAt = app(SendTime::class)->windowOpensAt(Company::query()->findOrFail($command->companyId), ApprovedReply::WINDOW, $now);
+
+        return $opensAt !== null && $opensAt > $now ? $opensAt : null;
+    }
+
+    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na dobu zpráv. */
     public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         return app(ApprovedMessages::class)->heldUntil($proposal->id);
@@ -313,6 +356,17 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $content = self::content($input);
 
         return $content instanceof GrantedContent ? $content->grantedActions($input['reply']) : [];
+    }
+
+    public function messageWindows(array $input): array
+    {
+        return [ApprovedReply::WINDOW];
+    }
+
+    /** Karta, kterou smí vyřídit dohoda ({@see self::grantedActions()}), nese vlastní text Báry a ten platnost nemá. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

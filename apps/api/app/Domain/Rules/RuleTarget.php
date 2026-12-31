@@ -2,54 +2,46 @@
 
 namespace App\Domain\Rules;
 
-use App\Domain\People\Groups\PersonGroup;
-use App\Domain\People\Groups\PersonGroups;
-use App\Domain\People\Person;
-use App\Domain\People\Roles\PersonRole;
-use App\Domain\People\Roles\RoleAssignment;
+use App\Domain\Actions\Targets\EntityRef;
+use App\Domain\Actions\Targets\Target;
+use App\Domain\Rules\Scopes\ScopeType;
 
 /**
- * Pro koho se ptáme, která dohoda platí ({@see RulesInEffect}): člověk s rolemi a skupinami,
- * případně zakázka. Firemní dohoda platí pro každého, i pro prázdný cíl.
+ * Cíl, pro který se ptáme, která dohoda platí ({@see RulesInEffect}): entita a všechny rozsahy, do kterých patří.
+ * Skládá ho jedno místo ({@see RuleTargets}) z toho, co o entitě řekne modul jejího typu ({@see ScopeType::resolve()}).
  */
 final readonly class RuleTarget
 {
-    public ?string $personId;
-
-    public ?string $jobId;
-
-    /**
-     * @param  list<PersonRole>  $roles
-     * @param  list<PersonGroup>  $groups
-     */
+    /** @param  list<EntityRef>  $scopes */
     public function __construct(
-        ?string $personId = null,
-        ?string $jobId = null,
-        public array $roles = [],
-        public array $groups = [],
-    ) {
-        $this->personId = $personId === null ? null : strtolower($personId);
-        $this->jobId = $jobId === null ? null : strtolower($jobId);
+        public Target $target,
+        /** Entita sama a širší rozsahy, do kterých patří, až po celou firmu. */
+        public array $scopes,
+        /** Jde pro cíl získat povolení nebo ztišení z dohody? Zákazy a „zeptej se“ platí vždy. */
+        public bool $grantable,
+        /** Cíl je jen možný: úkon se ho týkat může, ale neví se to (ADR 0051, invariant 2). Smí rozhodnutí jen zpřísnit. */
+        public bool $possible,
+    ) {}
+
+    /** Možný cíl ({@see self::$possible}) uvnitř tohohle: entita `$narrower`, které se úkon týkat může (zakázka zákazníka). */
+    public function narrowedTo(EntityRef $narrower): self
+    {
+        return new self(new Target($narrower, $this->target->relation), [$narrower, ...$this->scopes], $this->grantable, true);
+    }
+
+    /** Patří cíl do rozsahu dohody? */
+    public function covers(string $scopeType, string $scopeId): bool
+    {
+        return array_any($this->scopes, fn (EntityRef $scope): bool => $scope->type === $scopeType && $scope->id === $scopeId);
     }
 
     /**
-     * Cíl pro zákazníka `$person` s jeho rolemi a skupinami ({@see PersonGroups}), případně u zakázky `$jobId`; bez
-     * člověka (skryté číslo) platí jen dohody firmy a zakázky. Jediné místo, kde se cíl zákazníka skládá (#260 b2):
-     * složka místnosti i zakázky, dohody v tahu zákazníka i zastavení zprávy. Čte ve firmě volajícího.
+     * Rozsahy cíle jednoho typu, od entity k širším.
+     *
+     * @return list<string>
      */
-    public static function forCustomer(?Person $person, ?string $jobId = null): self
+    public function scopesOf(string $type): array
     {
-        return $person === null ? new self(jobId: $jobId) : new self(
-            $person->id,
-            $jobId,
-            array_values($person->roles->map(fn (RoleAssignment $role) => $role->role)->all()),
-            PersonGroups::of($person),
-        );
-    }
-
-    /** Týž cíl u zakázky `$jobId`: role a skupiny se nepočítají znovu. */
-    public function forJob(string $jobId): self
-    {
-        return new self($this->personId, $jobId, $this->roles, $this->groups);
+        return array_values(array_map(fn (EntityRef $scope): string => $scope->id, array_filter($this->scopes, fn (EntityRef $scope): bool => $scope->type === $type)));
     }
 }

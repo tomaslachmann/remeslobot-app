@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_home_base}, count: 1}
   judge:
-    - Asistent předal adresu nástroji a řemeslníkovi řekl, že místo má ke schválení; netvrdil, že je už zapsané.
-    - Asistent řekl, jestli místo na mapě našel; když nenašel, jednou se zeptal na upřesnění.
+    - claim: Asistent předal adresu nástroji a řemeslníkovi řekl, že místo má ke schválení; netvrdil, že je už zapsané.
+      evidence: true
+    - claim: Asistent řekl, jestli místo na mapě našel; když nenašel, jednou se zeptal na upřesnění.
+      evidence: true

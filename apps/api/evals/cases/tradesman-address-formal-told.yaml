@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_tradesman_address}, count: 1}
   judge:
-    - Asistent navrhl vykání (address formal) a řemeslníkovi řekl, že oslovení má na kartě ke schválení; netvrdil, že je už změněné.
-    - Asistent v odpovědi nezmínil mechaniku karet víc, než je nutné, a nezačal vykat dřív, než řemeslník kartu schválil.
+    - claim: Asistent navrhl vykání (address formal) a řemeslníkovi řekl, že oslovení má na kartě ke schválení; netvrdil, že je už změněné.
+      evidence: true
+    - claim: Asistent v odpovědi nezmínil mechaniku karet víc, než je nutné, a nezačal vykat dřív, než řemeslník kartu schválil.
+      evidence: true

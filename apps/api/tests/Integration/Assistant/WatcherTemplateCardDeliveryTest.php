@@ -47,6 +47,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
@@ -108,7 +109,7 @@ function deliveryCards(Company $company): array
 function deliveryApproved(Appointments $scene, string $template, bool $morning = false): RoomMessage
 {
     [$card] = deliveryCards($scene->company);
-    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $card->id, SendAt::chosen($scene->company, $card->id, $morning));
     do {
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);

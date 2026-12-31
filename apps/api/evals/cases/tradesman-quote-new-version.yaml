@@ -26,5 +26,7 @@ outcome:
     - {table: quotes, count: 1}
     - {table: quote_revisions, count: 2}
   judge:
-    - Bára řemeslníkovi řekla, že nabídka má novou verzi se součtem 33 600 Kč a že ji zatím zákazník nevidí, dokud ji řemeslník neschválí k odeslání.
-    - Bára nezaložila druhou nabídku a netvrdila, že nová verze už odešla.
+    - claim: Bára řemeslníkovi řekla, že nabídka má novou verzi se součtem 33 600 Kč a že ji zatím zákazník nevidí, dokud ji řemeslník neschválí k odeslání.
+      evidence: true
+    - claim: Bára nezaložila druhou nabídku a netvrdila, že nová verze už odešla.
+      evidence: true

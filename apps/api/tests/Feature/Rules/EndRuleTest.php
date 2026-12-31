@@ -15,7 +15,7 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -69,7 +69,7 @@ it('ukončená dohoda o tónu přestane platit, verze zůstane s časem ukončen
         ->valid_from->toStartWith('2026-12-08 08:00:00')
         ->valid_until->toStartWith('2026-12-08 09:00:00')
         ->and(Rules::count($a))->toBe(1)
-        ->and(Rules::allInEffect($a, 'tone', new RuleTarget))->toBe([[null, ToneKind::FALLBACK, RuleSource::Default->value]])
+        ->and(Rules::allInEffect($a, 'tone'))->toBe([[null, ToneKind::FALLBACK, RuleSource::Default->value]])
         ->and(CompanyContext::run($a->id, fn () => app(RuleBook::class)->count()))->toBe(0)
         ->and(CompanyActions::events($a, 'rule.ended'))->toEqual([[
             'type' => 'rule.ended',
@@ -82,7 +82,7 @@ it('po ukončení výchozí dohody o samostatnosti se Bára u termínů zase pt�
     $a = Companies::create('Hájek podlahy');
     $defaults = array_map(fn ($agreement) => Rules::id(CompanyActions::run($a, $agreement, actor: Rules::tradesman($a))), app(DefaultAgreements::class)->forNewCompany());
     $autonomy = array_values(array_filter($defaults, fn (string $id) => Rules::version($a, $id)->kind === AutonomyKind::NAME))[0];
-    $granted = fn () => app(AreaPermissions::class)->granted(Actor::assistant($a->id), HoldAppointment::class, null);
+    $granted = fn () => app(AreaPermissions::class)->granted(Actor::assistant($a->id), HoldAppointment::class, []);
     $before = $granted();
 
     $result = endRuleRun($a, $autonomy);
@@ -92,7 +92,7 @@ it('po ukončení výchozí dohody o samostatnosti se Bára u termínů zase pt�
         ->and(Rules::stored($a, $autonomy)['origin'])->toBe('default')
         ->and($granted())->toBeFalse()
         // Výchozí dohoda o částce a splatnosti faktury (#1930) platí dál, termíny jsou zase „zeptá se“.
-        ->and(CompanyContext::run($a->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget))[0])->toBe(['area' => 'appointments', 'level' => AutonomyKind::ASK, 'allows' => false, 'version_id' => null]);
+        ->and(CompanyContext::run($a->id, fn () => app(AutonomyRules::class)->overviewWithVersions(app(RuleTargets::class)->company()))[0])->toBe(['area' => 'appointments', 'level' => AutonomyKind::ASK, 'allows' => false, 'version_id' => null]);
 });
 
 it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function () {
@@ -103,12 +103,12 @@ it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function
     $new = Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false]);
 
     expect($new->outcome)->toBe(Outcome::Ok)
-        ->and(Rules::inEffect($a, 'never_initiate', new RuleTarget)?->versionId)->toBe(Rules::id($new));
+        ->and(Rules::inEffect($a, 'never_initiate')?->versionId)->toBe(Rules::id($new));
 });
 
 it('odporující dohoda končí celá stejně jako ukončení řemeslníkem', function () {
     $a = Companies::create('Hájek podlahy');
-    $old = Rules::id(Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+    $old = Rules::id(Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ACT, 'area' => 'appointments']));
 
     $new = Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK]);
 
@@ -127,7 +127,7 @@ it('dohodu ze šablony další potvrzení šablony znovu nepřidá', function ()
 
     expect($again->outcome)->toBe(Outcome::Ok)
         ->and($again->data['rule_version_ids'] ?? null)->toBe([])
-        ->and(array_column(Rules::allInEffect($a, 'free', new RuleTarget), 1))
+        ->and(array_column(Rules::allInEffect($a, 'free'), 1))
         ->toEqualCanonicalizing(array_slice(array_column(app(RuleTemplates::class)->ofTrade('flooring'), 'sentence'), 1));
 });
 

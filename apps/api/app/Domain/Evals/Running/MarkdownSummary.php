@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\File;
  * Souhrn sady v Markdownu pro shrnutí běhu v CI (`$GITHUB_STEP_SUMMARY`): úspěšnost pass^k,
  * pass@1, útrata celé sady (i běhu, který přerušil rozpočet) a cena započtených běhů po
  * případech. S verdikty soudce (`evals:conclude`) i soudce, „neposouzeno“ a útrata OpenAI.
+ * Pod tím měření případů ({@see CaseMeasurements}).
  * Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
  */
 final class MarkdownSummary
@@ -51,6 +52,16 @@ final class MarkdownSummary
                 self::cost($case['cost_microusd']),
                 str_replace(['|', "\n"], ['\|', ' '], $failure),
             );
+        }
+
+        array_push($lines, '', '### Měření (průměr na běh)', '', '| Případ | Volání nástrojů | Nálezy kontroly | Volání modelu | Tokeny vstup | Tokeny výstup | Latence modelu s | Metriky (splněno/posouzeno) |', '|---|---|---|---|---|---|---|---|');
+        foreach ($report->cases() as $case) {
+            $measured = $case['measurements'];
+            $metrics = array_map(fn (string $name, array $metric): string => "{$name} {$metric['held']}/{$metric['judged']}", array_keys($measured['metrics']), $measured['metrics']);
+            $lines[] = '| '.implode(' | ', [
+                $case['id'], self::number($measured['tools_used']), self::number($measured['check_findings']), self::number($measured['model_calls']), self::number($measured['tokens_in'], 0), self::number($measured['tokens_out'], 0),
+                self::number($measured['latency_ms'] === null ? null : $measured['latency_ms'] / 1000), $metrics === [] ? '–' : implode(', ', $metrics),
+            ]).' |';
         }
 
         return implode("\n", $lines)."\n";
@@ -109,6 +120,11 @@ final class MarkdownSummary
     private static function percent(?float $ratio): string
     {
         return $ratio === null ? '–' : round($ratio * 100, 1).' %';
+    }
+
+    private static function number(?float $value, int $decimals = 1): string
+    {
+        return $value === null ? '–' : number_format($value, $decimals, ',', ' ');
     }
 
     private static function cost(?int $microUsd): string

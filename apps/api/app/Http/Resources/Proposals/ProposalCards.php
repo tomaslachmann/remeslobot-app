@@ -11,6 +11,7 @@ use App\Domain\Jobs\JobLookup;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Memo\ScopedMemo;
@@ -28,11 +29,13 @@ use App\Support\Memo\ScopedMemo;
  * podle dnešního stavu, takže se karta doplňuje na místě.
  *
  * Souhlas nabídne i s volbou „příště se neptat“ ({@see CardAllowances}, #488), jen tady: Bára ji ve své složce nemá.
+ * Karta, na kterou se Bára ptá, protože se kříží dvě dohody, to řekne ({@see CardAllowances::because()}, #2537); karta dohody,
+ * která by se s jinou teprve křížila, taky ({@see AnswerOptions::$because}, #2470).
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
  * pět dotazů: zákazníci a zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek; k tomu dohody
- * o samostatnosti jednou na zákazníka karty s volbou.
+ * o úkonech každé karty, na kterou se Bára ptá podle nich (karty s týmiž úkony jednou).
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
@@ -41,16 +44,27 @@ final readonly class ProposalCards
     public function __construct(private JobLookup $jobs, private ProposalTypes $types, private MessageRecipients $recipients, private CardAllowances $allowances) {}
 
     /**
+     * Celý výpis je jeden běh {@see ScopedMemo}: volby, důvod dotazu i příjemce karty se opírají o totéž ověření zprávy.
+     *
      * @param  list<OpenProposal>  $proposals
      * @return list<ProposalCard> ve stejném pořadí
      */
     public function of(array $proposals): array
     {
-        $proposals = ScopedMemo::run(function () use ($proposals): array {
-            AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+        return ScopedMemo::run(fn (): array => $this->composed($proposals));
+    }
 
-            return array_map($this->allowing(...), $proposals);
-        });
+    /**
+     * @param  list<OpenProposal>  $proposals
+     * @return list<ProposalCard>
+     */
+    private function composed(array $proposals): array
+    {
+        $appointments = array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals))));
+        AppointmentCustomer::preload($appointments);
+        AppointmentJob::preload($appointments);
+        $because = array_map(fn (OpenProposal $open): ?string => $open->options->because ?? $this->allowances->because($open->proposal, $open->options), $proposals);
+        $proposals = array_map($this->allowing(...), $proposals);
         $appointmentIds = [];
         $customerIds = [];
         foreach ($proposals as $open) {
@@ -68,7 +82,7 @@ final readonly class ProposalCards
         $companyBriefs = EnquiryBrief::ofJobs($briefIds, BriefSide::Company);
         $recipients = $this->recipients->of($proposals);
 
-        return array_map(fn (OpenProposal $open) => new ProposalCard(
+        return array_map(fn (OpenProposal $open, ?string $asksBecause) => new ProposalCard(
             $open,
             $open->appointments === []
                 ? $enquiries[$open->customer->id ?? ''] ?? []
@@ -77,7 +91,8 @@ final readonly class ProposalCards
             $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $recipients[$open->proposal->id] ?? null,
-        ), $proposals);
+            $asksBecause,
+        ), $proposals, $because);
     }
 
     /** Karta s volbami „příště se neptat“ mezi odpověďmi; `customer` je zákazník, u kterého karta čeká. */

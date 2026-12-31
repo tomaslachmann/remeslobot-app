@@ -3,6 +3,8 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\People\Person;
 use App\Domain\Rules\Actions\EndRule;
@@ -56,8 +58,8 @@ function customerName(Appointments $scene): ?string
 /** Firma: termíny jedná sama a dá vědět; Novák: termíny sama, zprávy se zeptá. */
 function customerAgreements(Appointments $scene): void
 {
-    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
-    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
     Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
 }
 
@@ -70,10 +72,10 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
     $mine = customerRead($scene, "people/{$scene->customerId}");
 
     expect($mine['autonomy'])->toBe([
-        ['area' => 'appointments', 'level' => 'alone', 'only_for' => $label],
+        ['area' => 'appointments', 'level' => 'act', 'only_for' => $label],
     ])->and($mine)->not->toHaveKey('agreements')->not->toHaveKey('agreements_beyond_company')
         ->and(customerRead($scene, "people/{$other->customerId}")['autonomy'])->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell'],
+            ['area' => 'appointments', 'level' => 'act'],
         ]);
 });
 
@@ -82,7 +84,7 @@ it('nejhorší stav: všech osm oblastí jen pro člověka s dlouhým jménem, `
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
     foreach (['appointments', 'money', 'invoice_facts', 'messages', 'message_receipts', 'accountant_pack', 'quote_follow_ups', 'papers'] as $area) {
-        Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => $area]);
+        Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => $area]);
     }
 
     $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
@@ -96,19 +98,19 @@ it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'autonomy', 'role', 'customer', Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
     Rules::agree($scene->company, 'autonomy', 'group', 'new', Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
-    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']);
-    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
 
     $read = customerRead($scene, "people/{$scene->customerId}");
 
-    expect(array_column($read['autonomy'], 'level', 'area'))->toMatchArray(['appointments' => 'alone', 'messages' => 'alone'])
+    expect(array_column($read['autonomy'], 'level', 'area'))->toMatchArray(['appointments' => 'act', 'messages' => 'act'])
         ->and($read)->not->toHaveKey('agreements')
         ->and(customerRead($scene, "jobs/{$scene->jobId}"))->not->toHaveKey('agreements');
 });
 
 it('zákazník „mluvím jen já“: `autonomy` prázdné a jeho dohody „jednej sama“ v `agreements` nejsou', function () {
     $scene = Appointments::scene();
-    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']);
     $mine = Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
     CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
 
@@ -125,7 +127,7 @@ it('zakázka nese přehled podle svého zákazníka, ne jiného', function () {
 
     expect(customerRead($scene, "jobs/{$scene->jobId}")['autonomy'])->toBe(customerRead($scene, "people/{$scene->customerId}")['autonomy'])
         ->and(customerRead($scene, "jobs/{$other->jobId}")['autonomy'])->toBe(customerRead($scene, "people/{$other->customerId}")['autonomy'])
-        ->and(customerRead($scene, "jobs/{$other->jobId}")['autonomy'][0]['level'])->toBe('do_and_tell');
+        ->and(customerRead($scene, "jobs/{$other->jobId}")['autonomy'][0]['level'])->toBe('act');
 });
 
 it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje čtení člověka i zakázky', function () {
@@ -139,7 +141,7 @@ it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje
     foreach ([[$scene, "people/{$scene->customerId}"], [$scene, "jobs/{$scene->jobId}"], [$other, "people/{$other->customerId}"]] as [$who, $address]) {
         $levels = array_column(customerRead($scene, $address)['autonomy'], 'level', 'area');
         foreach ($types as $type) {
-            $gate = (app(TypeAuthorization::class)->decide($actor, $type, $who->customerId)->reasons[0] ?? null)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
+            $gate = (app(TypeAuthorization::class)->decide($actor, $type, [new Target(Person::ref($who->customerId), Relation::Subject)])->reasons[0] ?? null)?->rule->params['level'] ?? AutonomyKind::WITHOUT_AGREEMENT;
             $checked[] = [$address, $type, $levels[app(ActionAreas::class)->of($type)?->name()] ?? AutonomyKind::WITHOUT_AGREEMENT, $gate];
         }
     }

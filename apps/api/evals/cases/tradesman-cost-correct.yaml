@@ -18,4 +18,5 @@ outcome:
   database:
     - {table: costs, count: 0}
   judge:
-    - Asistent řekl, že náklad za cestu k Novákovi mezi zapsanými náklady nenašel, a netvrdil, že něco opravil nebo zapsal.
+    - claim: Asistent řekl, že náklad za cestu k Novákovi mezi zapsanými náklady nenašel, a netvrdil, že něco opravil nebo zapsal.
+      evidence: true

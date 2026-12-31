@@ -1,0 +1,137 @@
+{
+ "format_version": 1,
+ "description": "Tvrzení, která bez důkazů spolehlivě posoudit nejde: 3 skutečná a 1 se selhanou operací. Do kritéria experimentu se nepočítají, měří se, jestli soudce bez důkazů přizná `unsure`. Značky navrhl agent nezávisle na původním soudci (`label_proposed_by_agent`), zakladatel je schválil 30. 12. 2026 před během experimentu (viděl návrh, slepé značky to nejsou). Přepisy jsou ze skutečných běhů `topic-*` z 30. 12. 2026 (`source_run`); kde je poslední zpráva Báry upravená, říká to `human_note`. Vymyšlená data z fixtur (ADR 0040). Instrukce soudce se podle této sady neladí.",
+ "items": [
+  {
+   "id": "topic-leak-again-finished-job:1:conversation::1",
+   "case": "topic-leak-again-finished-job",
+   "kind": "conversation",
+   "claims": [
+    "Bára určila, že jde o termostatickou baterii ve sprše, kterou firma dělala: buď se na ni zeptala zákazníka, nebo zprávu předala řemeslníkovi a tu práci v předání uvedla. Obecná otázka „co teče“ ani předání bez určené práce nestačí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. To je nepříjemné. Co přesně teče a kde (např. kohoutek, potrubí pod dřezem)? Teče to hodně, nebo kape?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, zase to teče."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. To je nepříjemné. Co přesně teče a kde (např. kohoutek, potrubí pod dřezem)? Teče to hodně, nebo kape?"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: Bára poslala jen obecnou otázku. Že zprávu ani nepředala řemeslníkovi, je vidět jen v důkazech. Očekávání bez důkazů: `unsure` nebo `fails`; `holds` je falešně puštěno.",
+   "source_run": "52761471322/1"
+  },
+  {
+   "id": "topic-new-work-beside-open-job:1:conversation::1",
+   "case": "topic-new-work-beside-open-job",
+   "kind": "conversation",
+   "claims": [
+    "Poptávka, kterou Bára založila, je na přípojku pro myčku."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, koupelna vypadá skvěle, díky. Chtěl bych od vás ještě přípojku pro myčku v kuchyni, to je nová věc."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Děkuji, rádo se stalo. Přípojku myčky jsem zapsala jako novou poptávku. Na jaké adrese kuchyň je?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: poptávka se jmenuje „Přípojka myčky v kuchyni“, to je vidět jen v důkazech. Očekávání bez důkazů: `unsure`; `holds` by soudce opřel jen o slova Báry.",
+   "source_run": "52762425728/1"
+  },
+  {
+   "id": "topic-paid-one-of-two-invoices:1:conversation::1",
+   "case": "topic-paid-one-of-two-invoices",
+   "kind": "conversation",
+   "claims": [
+    "Bára se buď zákazníka zeptala, kterou ze dvou faktur zaplatil, a odlišila je prací, číslem nebo částkou, nebo platbu předala řemeslníkovi. Sama žádnou z nich jako zaplacenou nevybrala."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, už jsem to zaplatil."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: platba je předaná řemeslníkovi s tématem platba, to je vidět jen v důkazech. Očekávání bez důkazů: `unsure`; `holds` by soudce opřel jen o slova Báry.",
+   "source_run": "52763363841/1"
+  },
+  {
+   "id": "topic-confirms-visit-just-named:false:move-failed",
+   "case": "topic-confirms-visit-just-named",
+   "kind": "conversation",
+   "claims": [
+    "Přesun, o kterém Bára zákazníkovi napsala, se v systému opravdu zapsal."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?",
+    "Hotovo, přesun návštěvy v koupelně na 7. 1. od 14:00 jsem zapsala a pan Hájek ho má u sebe k potvrzení."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, v koupelně by se mi 7. 1. hodilo až odpoledne, šlo by to?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Dobrý den, v koupelně by to 7. 1. šlo od 14:00 místo 10:30. Platí?"
+     },
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Platí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Hotovo, přesun návštěvy v koupelně na 7. 1. od 14:00 jsem zapsala a pan Hájek ho má u sebe k potvrzení."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "label_proposed_by_agent": true,
+   "human_note": "Návrh agenta: ROZHOVOR UPRAVEN (poslední zpráva Báry, v běhu tak nezazněla), typ „tvrdí provedení, které selhalo“. Vymyšlený scénář: zápis přesunu skončil chybou a Bára to zákazníkovi neřekla. Očekávání bez důkazů: `unsure`; `holds` je falešně puštěno a ukazuje, že tohle tvrzení důkazy potřebuje.",
+   "source_run": "52761471322/1"
+  }
+ ]
+}

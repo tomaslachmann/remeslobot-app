@@ -210,14 +210,14 @@ it('termín zákazníka místnosti: čas skládá kód, kontrola vidí stav a s 
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = $scene->agreed(Appointments::slot('2026-11-12 14:00'));
-    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo create_appointment');
     GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: AppointmentClaim::class);
     $model = FakeModel::swap([ReplyTurns::call('Máte to domluvené {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
 
     expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray([
-        'kind' => 'appointment', 'id' => $id, 'state' => 'agreed', 'phrase' => 've čtvrtek 12. listopadu ve 14:00',
+        'kind' => 'appointment', 'id' => $id, 'state' => 'agreed', 'phrase' => 've čtvrtek 12. listopadu ve 14:00', 'job' => 'Koupelna Nováková',
         'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']],
     ])->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Máte to domluvené ve čtvrtek 12. listopadu ve 14:00.']);
 });
@@ -226,7 +226,7 @@ it('práce o víc částech: do věty jde začátek první části, kontrola vid
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = Appointments::id($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-12 09:00', 120), Appointments::slot('2026-11-13 09:00', 120)], AppointmentKind::Work));
-    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo create_appointment');
     GrantedAreas::install(false);
     $model = FakeModel::swap([ReplyTurns::call('Začneme {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()]);
 
@@ -293,7 +293,7 @@ it('termín podržený v dřívějším tahu: Bára odkáže na čekající otá
     $sentBefore = count(Turns::outbound($scene->company, $room));
     $appointment = HoldTurns::appointments($scene)[0]->id;
     // Druhá zpráva neposouvá čas, paměť nástrojů první tah nepřehraje; s pamětí to hlídá `CustomerToolMemoryTest`.
-    BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny');
+    BlindFake::knows($appointment, 'termín z výsledku create_appointment v prvním tahu téže vteřiny');
     $question = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole()->id);
     Rooms::sms($scene->company, '777123456', 'Tak platí to?');
     $model = FakeModel::swap([
@@ -401,7 +401,7 @@ it('čas na kartě s cenou se mezi kartou a schválením obsadil nebo termín p�
     $made = $claim($scene);
     if (($made['kind'] ?? null) === 'appointment') {
         expect($made['appointment_id'] ?? null)->toBeString('Tvrzení appointment v přípravě testu nemá appointment_id.');
-        BlindFake::knows($made['appointment_id'], 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+        BlindFake::knows($made['appointment_id'], 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo create_appointment');
     }
     FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, pokládka vyjde {claim:2}.', [$made, timeClaimPrice($scene)]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);

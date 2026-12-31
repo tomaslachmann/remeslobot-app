@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Exports\MonthlyPack\MonthlyPackDelivery;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\RoomMessage;
@@ -25,7 +26,7 @@ use Carbon\CarbonImmutable;
  * píše i Bára, review #2070 S1), zkrácený text a kanály, kterými jde člověku teď napsat (`reachable_channels`, stejné
  * jméno i zdroj jako ve faktu {@see ContactFact}). Zpráva s odkazem (třeba do portálu) nese druh odkazu (`link`, sloupec
  * `link_kind`; text má jen zástupné místo, odkaz vlastním textem znovu poslat nejde, review #2070 S2). Nedoručená odpověď,
- * o které řemeslník už dostal oznámení od kódu ({@see UnsentReplyNotice}), nese `tradesman_notified` jako změna termínu
+ * o které řemeslník už dostal oznámení od kódu ({@see UnsentReplyNotice}), i nedoručený balík pro účetní ({@see MonthlyPackDelivery}), nese `tradesman_notified` jako změna termínu
  * ve složce (review #2070 S4). Jiným kanálem ji Bára pošle beze změny podle `message_id` ({@see WriteCustomerTool} s polem
  * `resend` a `channel`, {@see UndeliveredResend}); prázdný seznam znamená, že člověku teď nejde napsat nijak.
  */
@@ -50,7 +51,7 @@ final readonly class UndeliveredItems implements OpenItemSource
         $timezone = Company::current()->timezone;
         // Kontakt z kontejneru až při čtení: registr otevřených věcí žije celý běh workeru.
         $reachable = app(PersonContact::class)->ofRoom($roomId)->channels;
-        $notified = UnsentReplyNotice::told($messages);
+        $notified = UnsentReplyNotice::told($messages) + MonthlyPackDelivery::told($messages);
 
         return array_map(fn (RoomMessage $message): array => [
             'message_id' => $message->id,

@@ -9,14 +9,17 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleVersion;
+use App\Domain\Rules\ScopeCustomer;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -32,7 +35,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * v `supersedes` ji nahradí. Odporující volné věty posoudí model a nahrazení navrhne sám (#261).
  *
  * Dohoda pro člověka nebo zakázku se týká jejího zákazníka ({@see ConcernsCustomer}, #261): zákazníka
- * říká typ rozsahu z načteného agregátu. Firma, role a skupina žádného jednoho zákazníka nemají.
+ * říká {@see ScopeCustomer}. Firma, role a skupina žádného jednoho zákazníka nemají.
  * Parťák ji navrhuje nástrojem `propose_rule` a po souhlasu ji provede odložený příkaz `agree_rule`.
  * Dohodu, která chce podpis zařízení (povolení peněz, #1617), zapíše jen {@see AgreeSignedRule}; sama skončí `signature_required`.
  */
@@ -43,6 +46,9 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
      * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
+     * @param  list<string>  $settles  ID platných verzí, se kterými se tahle dohoda kříží a u kterých řemeslník na kartě řekl
+     *                                 „jednej sama“: v tom střetu platí ta z dvojice, která povoluje ({@see Crossings}, #2470).
+     *                                 Skládá je kód z odpovědi na kartu, model je nastavit nemůže
      */
     public function __construct(
         public string $kind,
@@ -54,6 +60,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $originRef = null,
         public ?string $supersedes = null,
         public ?array $ends = null,
+        public array $settles = [],
     ) {}
 
     public static function personalInput(): array
@@ -64,7 +71,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
     /** Neznámý typ rozsahu žádného zákazníka nemá; odmítne ho až {@see handle()}. */
     public function customerId(): ?string
     {
-        return app(ScopeTypes::class)->find($this->scopeType)?->customerId($this->scopeId);
+        return app(ScopeCustomer::class)->of($this->scopeType, $this->scopeId);
     }
 
     /**
@@ -87,7 +94,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
      * Ve firmě z kontextu.
      *
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>, note: ?string}
      *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
@@ -111,6 +118,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             'replaces' => $replaced?->sentence,
             'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
             'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
+            'note' => $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params) : null,
         ];
     }
 

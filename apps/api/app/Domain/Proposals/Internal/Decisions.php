@@ -131,6 +131,9 @@ final class Decisions
             }
         }
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
+        if ($accepted->incomplete !== null && ! Answer::byAgreement($beside) && in_array($proposal->status, ProposalStatus::open(), true)) {
+            throw $accepted->incomplete;
+        }
 
         if ($proposal->requires_signature && $accepted->binding && $signature === null && ! $signatureReplaced) {
             throw new Rejection('signature_required', Actions::CONFIRM_IN_PHONE);

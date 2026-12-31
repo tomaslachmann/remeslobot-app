@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\ReportsOutcome;
@@ -26,6 +27,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -57,7 +59,7 @@ use App\Support\Time\SpokenTime;
  * {@see ReturnedChanges} se bere z kontejneru až při použití: sahá na svátky, scoped službu, a příkaz drží katalog
  * nástrojů celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, PayloadForModel, ReportsOutcome, UndoesOnRefusal
+final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, InformsCustomer, LabelsKind, PayloadForModel, ReportsOutcome, UndoesOnRefusal
 {
     public const string NAME = 'send_quote';
 
@@ -213,6 +215,20 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         }
 
         return self::lapsed($revision);
+    }
+
+    public function messageWindows(array $input): array
+    {
+        return ($input['channel'] ?? null) === null ? [] : [QuoteSentMessage::window()];
+    }
+
+    /** Zpráva slibuje, že nabídku jde přijmout: musí odejít do konce její platnosti. */
+    public function mustKnowBy(array $input): array
+    {
+        $revision = QuoteCardTarget::quote($input['quote_id'] ?? null)?->latestRevision();
+        $expiresAt = $revision === null ? null : QuoteMessageClaim::ofRevision($revision, Company::current()->timezone)->expiresAt;
+
+        return $expiresAt === null ? [] : [$expiresAt];
     }
 
     public function requiresSignature(): bool

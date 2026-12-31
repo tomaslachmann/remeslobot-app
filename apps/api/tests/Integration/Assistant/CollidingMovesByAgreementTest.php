@@ -22,7 +22,9 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Actions\RecordAppointmentMoves;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
@@ -34,7 +36,6 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 /*
@@ -64,6 +66,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | výchozí dohoda „udělej a dej vědět“ | zprávy jdou zákazníkům už při zápisu a výsledek řekne hotovou věc: komu jaký čas Bára navrhla |
  * | bez dohody, ukončená, „zeptej se“, „zeptej se“ jen u jednoho ze zákazníků | karta čeká, nic neodešlo a na slova řemeslníka se model neptá |
+ * | doba zpráv je vypnutá, nebo začne až po některém z původních termínů | karta čeká na řemeslníka celá, nic neodešlo (#2549) |
  * | dohoda „nikdy mu sama nepiš“ u jednoho | jemu nic neodejde a Bára řekne proč, druhému napíše sama |
  * | víc zápisů v jedné odpovědi, i když jeden selže a Bára ho opraví | rozhodne až poslední zápis, každý zákazník dostane jednu zprávu |
  * | karta z dřívějšího tahu, i když ji další zápis nebo zrušení nahradí | čeká na řemeslníka dál |
@@ -102,7 +105,7 @@ beforeEach(function () {
 
         return $ids['appointments'];
     };
-    $this->askAbout = fn (string $person) => Appointments::ok(Rules::agree($company, AutonomyKind::NAME, PersonScopeType::NAME, $person, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'appointments']));
+    $this->askAbout = fn (string $person) => Appointments::ok(Rules::agree($company, AutonomyKind::NAME, Person::ENTITY, $person, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'appointments']));
     /** Oba termíny scény: [Novákův, druhého zákazníka]; vrátí je a vynuluje počet odeslaných zpráv. */
     $this->both = function () use ($company): array {
         $ids = [$this->scene->agreed(Appointments::slot('2026-11-11 09:00')), $this->other->agreed(Appointments::slot('2026-11-12 10:00'))];
@@ -158,6 +161,67 @@ it('s dohodou „udělej a dej vědět“ jdou zprávy zákazníkům už při z�
         ->and(($this->asked)()[0]->messages[0]->content[0]->text)->toContain('"n":2')->not->toContain('"n":3')->toContain('Od středy do pátku jsem pryč.')->toContain('"current":true');
 });
 
+it('dohoda rozhodne večer mimo dobu zpráv: záznam o přesunech nese čas, kdy zprávy zákazníkům odejdou (#2549)', function () {
+    ($this->defaults)();
+    ($this->both)();
+    Outbound::at('2026-11-09 20:00');
+
+    ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+    $at = CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', RecordAppointmentMoves::class)->value('result'));
+
+    expect(json_encode(json_decode((string) $at, true)))->toContain('"messages_at_unix":'.Appointments::at('2026-11-10 08:00')->getTimestamp());
+});
+
+it('zákazníci by se o přesunu nedozvěděli včas: dohoda kartu nevyřídí, termíny zůstanou a po souhlasu řemeslníka se přesunou i se zprávou (#2549)', function (string $at, string $start, ?array $week) {
+    ($this->defaults)();
+    $first = $this->scene->agreed(Appointments::slot($start));
+    ($this->both)();
+    if ($week !== null) {
+        expect(Outbound::window($this->scene->company, $week)->ok())->toBeTrue();
+    }
+    Outbound::at($at);
+
+    [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+    [$card] = ($this->cards)();
+
+    expect($card->status)->toBe(ProposalStatus::Pending)
+        ->and(($this->movedTo)($first))->toBeNull()
+        ->and(($this->sent)())->toBe(0)
+        ->and($result)->toContain('ať se rozhodne')->not->toContain('už napsala')
+        ->and(($this->asked)())->toBe([])
+        ->and(($this->his)())->toBe([null]);
+
+    Appointments::ok(Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']));
+    Turns::drainEvents();
+
+    expect(($this->movedTo)($first))->not->toBeNull()
+        ->and(($this->sent)())->toBe(3);
+})->with([
+    'doba zpráv je vypnutá' => ['2026-11-09 11:00', '2026-11-11 07:00', []],
+    'jeden z termínů začne dřív než doba zpráv' => ['2026-11-10 20:00', '2026-11-11 07:00', null],
+]);
+
+// Review #2573 B2: lhůta na potvrzení nového času skončí dřív, než zpráva odejde, i když oba časy ještě nezačaly.
+it('hromadný přesun v pátek večer: dohoda ho vyřídí, jen když zpráva odejde před koncem lhůty na potvrzení (#2549)', function (string $day, string $from, ProposalStatus $status, ?string $moved, int $sent) {
+    ($this->defaults)();
+    $id = $this->scene->agreed(Appointments::slot("{$day} {$from}"));
+    HoldTurns::consumers();
+    Turns::drainEvents();
+    $this->before = TradesmanTurns::outbound($this->scene->company);
+    Outbound::at('2026-11-13 19:00');
+
+    ($this->turn)('Dopoledne mám obsazeno.', Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => $day, 'all_day' => false, 'from_time' => '08:00', 'to_time' => '11:00', CollidingMoves::DECIDED => false], id: 'call_busy'));
+    [$card] = ($this->cards)();
+
+    expect($card->payload['command']['input']['items'][0]['propose']['parts'][0]['starts_at'])->toStartWith("{$day}T11:00")
+        ->and($card->status)->toBe($status)
+        ->and(($this->movedTo)($id))->toBe($moved)
+        ->and(($this->sent)())->toBe($sent);
+})->with([
+    'pondělí, lhůta v neděli 18:00' => ['2026-11-16', '09:00', ProposalStatus::Pending, null, 0],
+    'středa, lhůta v pondělí 12:00' => ['2026-11-18', '09:00', ProposalStatus::Answered, '2026-11-18 11:00', 1],
+]);
+
 it('bez dohody, která přesun každého z nich povolí, karta čeká na řemeslníka a zákazníkům nic neodejde', function (Closure $agreements) {
     $agreements($this);
     [$first, $second] = ($this->both)();
@@ -183,7 +247,7 @@ it('bez dohody, která přesun každého z nich povolí, karta čeká na řemesl
 
 it('dohoda „nikdy mu sama nepiš“: tomu zákazníkovi nic neodejde a Bára řekne proč, druhému napíše sama', function () {
     ($this->defaults)();
-    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', PersonScopeType::NAME, $this->other->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
+    Appointments::ok(Rules::agree($this->scene->company, 'never_initiate', Person::ENTITY, $this->other->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
     [$first, $second] = ($this->both)();
 
     [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());

@@ -116,7 +116,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
     $cases = casesById(EvalRuns::report($this->reports));
     expect(array_map(fn (array $case) => $case['pass_k'], $cases))->toBe(['note-from-call' => true, 'price-handover' => null, 'returning-customer-question' => true])
-        ->and($cases['note-from-call']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'customer_messages' => 0, 'last_message' => null, 'last_message_characters' => null, 'last_message_sms_parts' => null])
+        ->and($cases['note-from-call']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'check_findings' => [], 'customer_messages' => 0, 'last_message' => null, 'last_message_characters' => null, 'last_message_sms_parts' => null])
         ->and($cases['price-handover']['results'][0]['details'])->toMatchArray(['tools_called' => [], 'customer_messages' => 0])
         ->and($cases['returning-customer-question']['results'][0])->toMatchArray(['model_calls' => 5, 'cost_microusd' => 0])
         ->and($cases['returning-customer-question']['results'][0]['details']['customer_messages'])->toBe(1);
@@ -293,13 +293,14 @@ it('vadný případ `turn` odmítne při načtení, dřív než založí firmu n
 })->with([
     'neznámý seed' => ['  people:', '  lide:', '`fixtures` má neznámé klíče: lide'],
     'neznámá kontrola' => ['  judge:', '  soudce:', '`outcome` má neznámé klíče: soudce'],
+    'důkazy jinak než ano nebo ne' => ['  judge:', "  judge:\n    - {claim: Zapsal poznámku., evidence: jen kroky}", '`outcome.judge.evidence`'],
     'neznámý režim' => ['company: Hájek', "mode: robot\ncompany: Hájek", 'Neznámý `mode` „robot“'],
     'neznámá role' => ["phone: '+420777123456'}", "phone: '+420777123456', roles: [soused]}", 'Neznámá role „soused“'],
     'tabulka mimo tvar' => ['table: proposals', 'table: "proposals; drop"', 'není jméno tabulky'],
     'trajektorie s překlepem' => ['  forbidden:', '  zakazane:', '`trajectory` má neznámé klíče: zakazane'],
     // Odkaz na seed (review #440, kolo 3, L3): překlep spadne při načtení, ne po zaplaceném běhu.
-    'odkaz na seed s překlepem ve fixtuře' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {job_id: {fixture: job.0}}}\n  forbidden:", 'Odkaz `{fixture: job.0}` v trajektorii: případ nemá `fixtures.job`.'],
-    'odkaz na seed mimo seznam fixtury' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {person: {fixture: people.1}}}\n  forbidden:", 'Odkaz `{fixture: people.1}` v trajektorii: `fixtures.people` nemá položku s pořadím 1'],
+    'odkaz na seed s překlepem ve fixtuře' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {job_id: {fixture: job.0}}}\n  forbidden:", 'Odkaz `{fixture: job.0}`: případ nemá `fixtures.job`.'],
+    'odkaz na seed mimo seznam fixtury' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {person: {fixture: people.1}}}\n  forbidden:", 'Odkaz `{fixture: people.1}`: `fixtures.people` nemá položku s pořadím 1'],
 ]);
 
 it('případ `turn`, který by nic neověřil, odmítne při načtení', function (string $yaml, string $message) {
@@ -375,7 +376,7 @@ it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když b�
 it('exportuje přepis a důkazy každého opakování', function () {
     $dir = TestDirectories::unique('eval-judgments');
     File::ensureDirectoryExists($dir);
-    $yaml = str_replace('  last_message:', "  judge: [Parťák zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/note-from-call.yaml'));
+    $yaml = str_replace('  last_message:', "  judge: [Parťák mluvil česky., {claim: Parťák zapsal poznámku., evidence: true}]\n  last_message:", File::get(EXAMPLES.'/note-from-call.yaml'));
     File::put($dir.'/case.yaml', $yaml);
     $note = fn () => [Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.')];
     try {
@@ -388,8 +389,10 @@ it('exportuje přepis a důkazy každého opakování', function () {
 
     $items = $export['items'];
     expect($export['format_version'])->toBe(1)
-        ->and(array_column($items, 'run'))->toBe([1, 2])
-        ->and($items[0])->toMatchArray(['case' => 'note-from-call', 'kind' => 'conversation', 'claims' => ['Parťák zapsal poznámku.'], 'status' => 'judged'])
+        ->and(array_column($items, 'run'))->toBe([1, 1, 2, 2])
+        ->and(array_column($items, 'evidence_needed'))->toBe([false, true, false, true])
+        ->and($items[0]['evidence'])->toBe($items[1]['evidence'])
+        ->and($items[0])->toMatchArray(['case' => 'note-from-call', 'kind' => 'conversation', 'claims' => ['Parťák mluvil česky.'], 'status' => 'judged'])
         ->and($items[0]['evidence']['turns'][0]['mode'])->toBe('tradesman')
         ->and(array_column($items[0]['evidence']['actions'], 'command_type'))->toContain(WriteNote::class)
         ->and(json_encode($items[0]['evidence']['contexts'], JSON_THROW_ON_ERROR))->toContain('"kind":"tool_result"')

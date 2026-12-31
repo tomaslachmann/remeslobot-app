@@ -1,11 +1,16 @@
 <?php
 
-use App\Domain\People\Groups\PersonGroup;
+use App\Domain\Actions\Targets\EntityRef;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleState;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
+use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
@@ -68,7 +73,7 @@ it('bez dohody o tónu platí výchozí vykání se zdrojem „výchozí, bez do
 it('druh bez výchozí věty a bez dohody neplatí vůbec', function () {
     $a = Companies::create('Hájek podlahy');
 
-    expect(Rules::inEffect($a, 'never_initiate', new RuleTarget))->toBeNull();
+    expect(Rules::inEffect($a, 'never_initiate'))->toBeNull();
 });
 
 it('pořadí rozsahů: zakázka > člověk > skupina > role > firma', function () {
@@ -78,18 +83,22 @@ it('pořadí rozsahů: zakázka > člověk > skupina > role > firma', function (
     // Od nejkonkrétnější: novější verze méně konkrétního rozsahu nevyhraje.
     // Věta je u všech stejná (skládá ji druh z parametrů, #260 b3), rozsah se pozná podle verze.
     $ids = [];
-    foreach ([['job', $job], ['person', $novak], ['group', 'regular'], ['role', 'customer'], ['company', null]] as $i => [$type, $id]) {
+    foreach ([['job', $job], ['person', $novak], ['group', 'new'], ['role', 'customer'], ['company', null]] as $i => [$type, $id]) {
         $this->travelTo(CarbonImmutable::parse('2026-11-04 08:00')->addMinutes($i));
         $ids[$type] = Rules::id(Rules::agree($a, 'never_initiate', $type, $id, "Dohoda pro {$type}.", ['forbids' => true]));
     }
-    $winner = fn (RuleTarget $target) => array_search(Rules::inEffect($a, 'never_initiate', $target)?->versionId, $ids, true);
+    $svoboda = People::create($a, 'Petr Svoboda', '602111222');
+    $shop = People::create($a, 'Stavebniny Dvořák', '603111222', [PersonRole::Shop]);
+    $order = fn (?EntityRef $of): array => CompanyContext::run($a->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->scopeType, app(RulesInEffect::class)->layered('never_initiate', app(RuleTargets::class)->of($of))));
+    $winner = fn (?EntityRef $of) => array_search(Rules::inEffect($a, 'never_initiate', $of)?->versionId, $ids, true);
 
-    expect($winner(new RuleTarget($novak, $job, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('job')
-        ->and($winner(new RuleTarget($novak, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('person')
-        ->and($winner(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('group')
-        ->and($winner(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::New])))->toBe('role')
-        ->and($winner(new RuleTarget(null, null, [PersonRole::Shop])))->toBe('company')
-        ->and($winner(new RuleTarget(strtoupper($novak))))->toBe('person');
+    expect($order(Job::ref($job)))->toBe(['job', 'person', 'group', 'role', 'company'])
+        ->and($winner(Job::ref($job)))->toBe('job')
+        ->and($winner(Person::ref($novak)))->toBe('person')
+        ->and($order(Person::ref($svoboda)))->toBe(['group', 'role', 'company'])
+        ->and($order(Person::ref($shop)))->toBe(['company'])
+        ->and($order(null))->toBe(['company'])
+        ->and($winner(Person::ref(strtoupper($novak))))->toBe('person');
 });
 
 it('na stejné úrovni volného druhu platí novější verze', function () {
@@ -99,7 +108,7 @@ it('na stejné úrovni volného druhu platí novější verze', function () {
     $this->travelTo('2026-11-04 09:00');
     Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.');
 
-    expect(Rules::inEffect($a, 'tone', new RuleTarget))->sentence->toBe('Zákazníkům vykám.');
+    expect(Rules::inEffect($a, 'tone'))->sentence->toBe('Zákazníkům vykám.');
 });
 
 it('dohoda platí jen v době své platnosti', function () {
@@ -109,14 +118,14 @@ it('dohoda platí jen v době své platnosti', function () {
     $this->travelTo('2026-11-04 09:00');
     Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $old);
 
-    expect(Rules::inEffect($a, 'tone', new RuleTarget, now()->subMinutes(30)))->sentence->toBe('Zákazníkům tykám.')
-        ->and(Rules::inEffect($a, 'tone', new RuleTarget, now()->subHours(2)))->source->toBe(RuleSource::Default)
-        ->and(Rules::inEffect($a, 'tone', new RuleTarget))->sentence->toBe('Zákazníkům vykám.');
+    expect(Rules::inEffect($a, 'tone', null, now()->subMinutes(30)))->sentence->toBe('Zákazníkům tykám.')
+        ->and(Rules::inEffect($a, 'tone', null, now()->subHours(2)))->source->toBe(RuleSource::Default)
+        ->and(Rules::inEffect($a, 'tone'))->sentence->toBe('Zákazníkům vykám.');
 });
 
 it('verze dohody, která není aktivní, neplatí', function (RuleState $state) {
     $a = Companies::create('Hájek podlahy');
     Rules::run($a, new InsertRow('rule_versions', Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)')));
 
-    expect(Rules::inEffect($a, 'tone', new RuleTarget))->source->toBe(RuleSource::Default);
+    expect(Rules::inEffect($a, 'tone'))->source->toBe(RuleSource::Default);
 })->with([RuleState::Ended, RuleState::DisabledAuto]);

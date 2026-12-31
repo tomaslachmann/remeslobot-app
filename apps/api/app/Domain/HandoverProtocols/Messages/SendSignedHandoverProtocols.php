@@ -66,7 +66,7 @@ final readonly class SendSignedHandoverProtocols implements Consumer
             return;
         }
         $recipient = PortalMessageRecipient::ofJob($protocol->job_id, $protocol->id);
-        $outcome = $this->messages->send(Actor::system($event->companyId), $recipient, HandoverSignedTemplate::NAME, self::key($protocol->id), $this->messages->defaultChannel($recipient), fn (): array => [], initiatedBy: InitiatedBy::Assistant);
+        $outcome = $this->messages->send(Actor::system($event->companyId), $recipient, HandoverSignedTemplate::NAME, self::key($protocol->id), $this->messages->defaultChannel($recipient), fn (): array => [], initiatedBy: InitiatedBy::Assistant, consent: null);
         if ($outcome->code !== null) {
             $this->notice->tell($event->companyId, $protocol, $outcome->code);
         }

@@ -57,7 +57,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | výchozí dohoda ve zprávách „jednej sama a dej vědět“ (jen vlastní slova) | karta s textem připomínky, zákazníkovi nic |
+ * | výchozí dohoda ve zprávách „jednej sama“ (jen vlastní slova) | karta s textem připomínky, zákazníkovi nic |
  * | řemeslník kartu schválí | připomínka odejde; klíč nese fakturu; složka ji ukáže v `reminders_sent` |
  * | zaplaceno 5 000 z 12 400 | text chce zbývajících 7 400 Kč |
  * | zaplaceno mezi kartou a schválením | zpráva se nezařadí |
@@ -137,7 +137,7 @@ function invoiceReminderOutcomeEntries(mixed $company, string $tradesman): array
 }
 
 it('výchozí dohoda ve zprávách pouští jen vlastní slova: připomínka jde na kartu s textem z faktury a zákazníkovi nic neodejde', function () {
-    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages'], origin: 'default');
+    Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages'], origin: 'default');
     Outbound::at('2026-11-23 09:00');
 
     InvoiceReminders::thought($this->company, $this->job, $this->invoice);

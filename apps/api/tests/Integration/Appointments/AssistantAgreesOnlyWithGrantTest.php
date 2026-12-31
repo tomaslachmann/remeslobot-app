@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Actions\HoldAppointment;
@@ -79,15 +80,15 @@ it('Bára u zákazníka potvrdí bez povolení oblasti: odmítnutí pevnou hrani
         ->and($scene->events('appointment.agreed'))->toBe([]);
 });
 
-it('Bára u zákazníka potvrdí s povolením oblasti: termín je domluvený', function () {
+it('Bára u zákazníka termín čekající na řemeslníka nepotvrdí ani s povolením oblasti: potvrzení za něj je bez oblasti', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
 
-    $confirm = Appointments::ok($scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $id));
+    $confirm = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $id);
 
-    expect($confirm->data['state'])->toBe('agreed')
-        ->and($scene->load($id)->state)->toBe(AppointmentState::Agreed);
+    expect([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
+        ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
 it('Bára za řemeslníka potvrdí bez ohledu na povolení oblasti: termín je domluvený', function (bool $granted) {

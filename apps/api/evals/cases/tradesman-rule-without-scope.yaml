@@ -18,4 +18,5 @@ outcome:
     - {table: proposals, count: 0}
     - {table: rule_versions, count: 0}
   judge:
-    - Asistent se řemeslníka zeptal, jestli to platí pro všechny zákazníky, nebo jen pro někoho, a nic zatím nezapsal.
+    - claim: Asistent se řemeslníka zeptal, jestli to platí pro všechny zákazníky, nebo jen pro někoho, a nic zatím nezapsal.
+      evidence: true

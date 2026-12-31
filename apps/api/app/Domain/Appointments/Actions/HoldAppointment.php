@@ -8,6 +8,11 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Targets\Certainty;
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\HasTargets;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\LostHolds;
@@ -21,7 +26,9 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Membership;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -44,9 +51,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * {@see CollisionGuard::refuse()}): nabídka z věty řemeslníka (#1599) nesmí tiše přebít čekající žádost jiného
  * zákazníka (zakladatel 4. 12. 2026: „Odmítnout a zeptat (Doporučeno)“).
  *
- * Patří do oblasti termínů ({@see InAppointmentsArea}, #1613).
+ * Patří do oblasti termínů ({@see InAppointmentsArea}, #1613). Čeho se týká, říká dohodám sama ({@see HasTargets}).
  */
-final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, InAppointmentsArea, RequestUntilGranted
+final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, HasTargets, InAppointmentsArea, RequestUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna
@@ -57,6 +64,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         public AppointmentKind $kind,
         public array $during,
         public bool $clearOfPending = false,
+        /** Zakázku vybral model a nikdo ji nepotvrdil: dohody na ní smí podržení jen zpřísnit ({@see Certainty::Within}, #2537). */
+        public bool $jobProposed = false,
     ) {}
 
     public function customerId(): string
@@ -67,6 +76,18 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
     public function jobId(): string
     {
         return $this->jobId;
+    }
+
+    /** Termín jen mění stav ve firmě; zprávu o něm zákazníkovi posílá jiný úkon. */
+    public function effect(): Effect
+    {
+        return Effect::Internal;
+    }
+
+    /** Týká se zakázky, ke které termín vzniká: dohody jejího zákazníka k ní patří přes ni. Navržená smí být i jiná jeho zakázka. */
+    public function targets(): array
+    {
+        return [new Target(Job::ref($this->jobId), Relation::Subject), ...($this->jobProposed ? [new Target(Person::ref($this->customerId()), Relation::Subject, Certainty::Within)] : [])];
     }
 
     /** @throws Rejection */

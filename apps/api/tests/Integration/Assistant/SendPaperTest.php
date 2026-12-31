@@ -72,6 +72,7 @@ use Tests\Support\Rules;
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | po schválení zprávu odmítne hranice odchozích zpráv | nic neodejde, nezůstane ani odkaz do portálu a zákazníka zakázky jde dál změnit |
  * | „nikdy nezahajuj“ na zakázce dokumentu nebo na člověku, před kartou / po ní (#137) | karta nevznikne / po schválení nic neodejde |
+ * | totéž s dohodou o dokumentech „sama“ | nic neodejde ani podle dohody |
  * | „nikdy nezahajuj“ na člověku a povolení na zakázce dokumentu (#137) | po schválení odejde a nese zakázku |
  * | znovu poslat nedoručenou zprávu (`resend`) a k ní dokument | odmítnuto s důvodem, dokument se tiše neztratí |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
@@ -197,9 +198,24 @@ it('bez dohody o dokumentech: karta s dokumentem, po schválení zpráva s odkaz
     $this->get("/p/{$token}?pdf={$reply['claims'][0]['version_id']}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
 })->with(['firma bez dohody' => [false], 'dohoda „zeptej se“' => [true]]);
 
+it('řemeslník zahajování zpráv vypnul: dohoda dokument nepošle, karta čeká a po jeho souhlasu zpráva odejde (#2549)', function () {
+    Rules::messagesDefault($this->company);
+    sendPaperAgrees($this, 'papers', 'act');
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+
+    $result = sendPaperTurn($this, ($this->paper)());
+    [$card] = sendPaperCards($this);
+
+    expect($result)->toStartWith(CustomerCard::PENDING)
+        ->and($card->status)->toBe(ProposalStatus::Pending)
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
+        ->and(sendPaperApprove($this, $card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(WriteCustomerScene::sent($this->scene))->toHaveCount(1);
+});
+
 it('s dohodou „sama“ dokument odejde bez čekání na řemeslníka, po návratu k „zeptej se“ zase čeká karta', function () {
     Rules::messagesDefault($this->company);
-    $agreement = sendPaperAgrees($this, 'papers', 'do_and_tell');
+    $agreement = sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
 
     expect(sendPaperTurn($this, $paper))->toStartWith(CardByAgreement::REPORTED)
@@ -239,7 +255,7 @@ it('karta s dokumentem nabízí „příště se neptat“: řemeslník ji schv�
 it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy nebo PDF ještě není hotové', function (bool $asksMessages) {
     $messages = Rules::messagesDefault($this->company);
     $asksMessages ? sendPaperAgrees($this, 'messages', 'ask', $messages) : null;
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
 
     expect(sendPaperTurn($this, ($this->paper)(rendered: $asksMessages)))->toStartWith(CustomerCard::PENDING)
         ->and(sendPaperCards($this)[0]->status)->toBe(ProposalStatus::Pending)
@@ -248,7 +264,7 @@ it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy 
 
 it('zprávu, která by sama neodešla, dohoda o dokumentech nepustí: karta čeká na řemeslníka', function (string $at, array $verdict, string $sentence) {
     Rules::messagesDefault($this->company);
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
     Outbound::at($at);
 
@@ -290,6 +306,19 @@ it('dohoda „nikdy nezahajuj“ na zakázce dokumentu rozhodne i na výslovný 
     'zákaz na člověku' => [['person' => true], false],
     'zákaz na člověku, povolení na zakázce' => [['person' => true, 'job' => false], true],
 ]);
+
+it('„nikdy nezahajuj“ drží dokument i s dohodou „sama“ o dokumentech, a kartu založenou před zákazem dohoda sama nepošle', function (string $scope, bool $waiting) {
+    Rules::messagesDefault($this->company);
+    $paper = ($this->paper)();
+    $waiting ? sendPaperTurn($this, $paper) : null;
+    sendPaperAgrees($this, 'papers', 'act');
+    Rules::id(Rules::agree($this->company, 'never_initiate', $scope, $scope === 'job' ? $this->job : $this->novakova['person'], Rules::COMPOSED, ['forbids' => true]));
+
+    sendPaperTurn($this, $paper);
+
+    expect(array_filter(sendPaperCards($this), fn (Proposal $card) => ($card->answer['by_agreement'] ?? false) === true && $card->outcome === SettlementOutcome::Approved))->toBe([])
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
+})->with(['zakázka dokumentu' => ['job'], 'člověk' => ['person']])->with(['bez karty' => [false], 'karta už čeká' => [true]]);
 
 it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change, string $reason) {
     Rules::messagesDefault($this->company);
@@ -363,7 +392,7 @@ it('dokument, který poslat nejde, kartu nezaloží a Bára dostane důvod', fun
 
 it('po převodu zakázky nejde dokument psaný pro původního zákazníka poslat novému, ani z karty', function () {
     Rules::messagesDefault($this->company);
-    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    sendPaperAgrees($this, 'papers', 'act');
     $paper = ($this->paper)();
     $dvorak = WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420602555999');
     [$version, $jobVersion] = CompanyContext::run($this->company->id, fn () => [Paper::query()->findOrFail($paper)->latestVersion()->id, Paper::query()->findOrFail($paper)->job->version]);

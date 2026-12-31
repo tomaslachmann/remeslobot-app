@@ -14,13 +14,13 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\PaymentMethod;
-use App\Domain\People\Person;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -262,7 +262,7 @@ it('výběr dohod se řídí předaným časem tahu, ne hodinami', function () {
     $id = ($this->agree)();
     $inEffect = fn (CarbonImmutable $at): array => CompanyContext::run($this->scene->company->id, fn () => array_map(
         fn ($rule) => $rule->versionId,
-        app(DossierAgreements::class)->inEffect(RuleTarget::forCustomer(Person::query()->findOrFail($this->customer), $this->job), $at),
+        app(DossierAgreements::class)->inEffect(app(RuleTargets::class)->of(Job::ref($this->job)), $at),
     ));
 
     expect($inEffect(CarbonImmutable::now()->subDays(2)))->toBe([])

@@ -41,8 +41,9 @@ final class CardOutcomeWaits
     }
 
     /**
-     * Během čekání doběhnou konzumenti, jako by běžel worker. `$meanwhile` se pustí před prvním kolem (třeba ťuknutí
-     * na jinou kartu během čekání).
+     * Během čekání doběhnou konzumenti, dokud mají co zpracovat, jako by běžel worker: výsledek karty potřebuje víc kol a
+     * strop čekání běží ve skutečném čase, takže by na pomalém stroji po jednom kole vypršel. `$meanwhile` se pustí před
+     * prvním kolem (třeba ťuknutí na jinou kartu během čekání).
      */
     public static function worker(?Closure $meanwhile = null): void
     {
@@ -52,7 +53,12 @@ final class CardOutcomeWaits
                 $run();
             }
 
-            return app(EventConsumers::class)->run() > 0;
+            $processed = 0;
+            while (($round = app(EventConsumers::class)->run()) > 0) {
+                $processed += $round;
+            }
+
+            return $processed > 0;
         });
     }
 

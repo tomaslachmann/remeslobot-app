@@ -7,9 +7,11 @@ use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
 use App\Domain\Evals\Kinds\AccountGender\AccountGenderKind;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
+use App\Domain\Evals\Kinds\ClaimCheck\ClaimCheckKind;
 use App\Domain\Evals\Kinds\Dossier\DossierKind;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Agreements\AgreementsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Changes\ChangesFixture;
@@ -18,7 +20,9 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Cue\CueFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\DecidedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
+use App\Domain\Evals\Kinds\Turn\Fixtures\History\HistoryFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Holds\HoldsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Invoices\InvoicesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\JobReminders\JobRemindersFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\JobSubject\JobSubjectFixture;
@@ -27,6 +31,7 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Memories\MemoriesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Profile\ProfileFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Quotes\QuotesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Returned\ReturnedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Seen\SeenFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages\TradesmanMessagesFixture;
@@ -65,13 +70,13 @@ final class EvalsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class], self::KINDS);
-        // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími a zprávami,
+        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class, ClaimCheckKind::class], self::KINDS);
+        // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími, nabídkami, fakturami a zprávami, historie před novými zprávami,
         // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, připomínky zakázky až po termínech, Minule až po zprávách, změny po Minule,
         // podnět až nad hotovou složkou.
         $this->app->tag([
-            MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, JobRemindersFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
+            MemberFixture::class, AgreementsFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, MemoriesFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, QuotesFixture::class, InvoicesFixture::class, HistoryFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, JobRemindersFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);

@@ -23,7 +23,7 @@ use App\Support\Time\LocalDate;
  * útraty a hlídání, které doběhne až v dalším měsíci, větu nedostanou.
  *
  * Oznámení je jedno na hranici, člena, firmu a měsíc: ID záznamu je z nich odvozené, takže další
- * hlídání v témže měsíci nic nepřidá (vzor `LearnedWeekCommand`). Člen, který přibude později,
+ * hlídání v témže měsíci nic nepřidá (vzor `LearnedWeekActivity`). Člen, který přibude později,
  * oznámení dostane po dalším placeném volání, dokud hranice platí.
  *
  * Bez kurzu ČNB je útrata neznámá: nic se neoznámí ani nepřepne, alarm už odeslal převod (#1117).

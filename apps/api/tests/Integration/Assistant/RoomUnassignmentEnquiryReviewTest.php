@@ -11,12 +11,12 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
@@ -110,12 +110,12 @@ function reviewRead(mixed $test, string $tool, array $input = []): ToolOutcome
     return RecordingDecision::output('call_read');
 }
 
-/** @return list<string> ID zakázek, které Bára u Jany vidí v `list_open_jobs` */
+/** @return list<string> ID zakázek, které Bára u Jany vidí v `list_jobs` */
 function reviewVisible(mixed $test): array
 {
-    $outcome = reviewRead($test, OpenJobsTool::NAME);
+    $outcome = reviewRead($test, ListJobsTool::NAME);
 
-    return array_column(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'], 'id');
+    return array_column(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body']['jobs'], 'id');
 }
 
 it('případ 1 a 2: poptávka ze smíšeného tahu zůstane Janě, řemeslník dostane kartu a Bára ji do rozhodnutí nevidí', function () {
@@ -254,7 +254,7 @@ it('případ 6: poptávku, kterou ve smíšeném tahu založilo podržení term�
     $hours = [['08:00', '16:00']];
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     GrantedAreas::install(false);
-    reviewTurn($this, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
+    reviewTurn($this, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
     reviewUndo($this);
 
     $held = array_values(array_filter(reviewJobs($this), fn (array $job) => $job['customer_person_id'] === $this->person));
@@ -347,7 +347,7 @@ it('případ 9: zakázka, kterou řemeslník před vrácením dal jinému člov�
 
 it('případ 8: poptávka z tahu čeká na zámek místnosti, který drží vrácení, a po jeho commitu nevznikne', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenJobsTool::NAME, []);
+    reviewTurn($this, ListJobsTool::NAME, []);
     $turn = array_values(array_filter(Turns::all($this->company), fn (object $turn) => $turn->subject_id === $this->jana->roomId))[0];
     $owner = DB::connection(Connections::OWNER);
     // Zámek, pod kterým vrácení přiřazení zapisuje do Janiny místnosti.
@@ -384,7 +384,7 @@ it('případ 10: termín zakázky ke kontrole Báře oporu tvrzení nedá, po ro
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     // S povolenou oblastí termínů je podržení rovnou domluvené, takže by oporu dalo.
     GrantedAreas::install(true);
-    reviewTurn($this, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
+    reviewTurn($this, CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
     reviewUndo($this);
     [$appointment] = CompanyContext::run($this->company->id, fn () => Appointment::query()->get()->all());
     [$card] = reviewCards($this);

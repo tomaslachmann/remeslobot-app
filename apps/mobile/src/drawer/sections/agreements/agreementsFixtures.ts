@@ -47,8 +47,8 @@ export const emptyAgreements: DrawerAgreements = { autonomy: [], rules: [], lear
 /** Firma se vším: samostatnost, pravidla, naučené a návrh, který čeká. */
 export const fullAgreements: DrawerAgreements = {
   autonomy: [
-    { area: 'appointments', level: 'do_and_tell', allows: true },
-    { area: 'messages', level: 'alone', allows: true },
+    { area: 'appointments', level: 'act', allows: true },
+    { area: 'messages', level: 'act', allows: true },
     { area: 'money', level: 'ask', allows: false },
   ],
   rules: [

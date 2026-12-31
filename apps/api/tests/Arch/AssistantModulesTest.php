@@ -133,7 +133,7 @@ test('nástroj, který zakládá poptávku, říká její klíč: po vrácení p
     $silent = array_values(array_filter($openers, fn (string $path) => ! is_subclass_of(PhpFiles::classOf($path), OpensEnquiry::class)));
 
     expect($openers)->toContain(
-        'app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php',
+        'app/Domain/Assistant/Tools/CreateAppointment/CreateAppointmentTool.php',
         'app/Domain/Assistant/Tools/OpenEnquiry/OpenEnquiryTool.php',
         'app/Domain/Assistant/Tools/SaveJobAddress/SaveJobAddressTool.php',
     )

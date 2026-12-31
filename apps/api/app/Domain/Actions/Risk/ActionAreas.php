@@ -3,6 +3,7 @@
 namespace App\Domain\Actions\Risk;
 
 use App\Domain\Actions\ActionsServiceProvider;
+use App\Domain\Actions\Targets\Effect;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
 
@@ -45,6 +46,19 @@ final class ActionAreas extends NamedRegistry
     public function declared(): array
     {
         return array_values(array_map(fn (ActionArea $area) => $area->name(), array_filter($this->all(), fn (ActionArea $area) => $area->markers() !== [])));
+    }
+
+    /**
+     * Účinky toho, co povolení oblasti `$area` pouští: zpráva ven, a má-li oblast akce, které nic neposílají
+     * ({@see ActsInternally}), i zápis.
+     *
+     * @return list<Effect>
+     */
+    public function effects(string $area): array
+    {
+        $internal = array_any($this->get($area)->markers(), fn (string $marker): bool => is_a($marker, ActsInternally::class, true));
+
+        return $internal ? [Effect::Outward, Effect::Internal] : [Effect::Outward];
     }
 
     protected function kind(): string

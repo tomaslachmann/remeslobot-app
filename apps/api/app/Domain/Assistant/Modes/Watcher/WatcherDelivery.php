@@ -6,9 +6,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\Internal\TurnStop;
+use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Rules\Authorization\Consent;
 
 /**
  * Co Hlídač předá zákazníkovi z výsledku volání ({@see WatcherMode::handOver()}, ADR 0044): šablonu nebo vlastní text
@@ -24,7 +26,7 @@ final readonly class WatcherDelivery
 
     public const string STOPPED = 'Mezitím se to změnilo, zpráva zákazníkovi neodešla.';
 
-    public function __construct(private InitiatedDelivery $delivery, private SendCustomerTemplateTool $tool, private TemplateGuards $guards) {}
+    public function __construct(private InitiatedDelivery $delivery, private SendCustomerTemplateTool $tool, private TemplateGuards $guards, private AnsweringMember $members) {}
 
     /**
      * Pošle šablonu nebo vlastní text z výsledku `$outcome`; výsledek bez nich vrátí beze změny. Tah, který přestal
@@ -40,7 +42,10 @@ final readonly class WatcherDelivery
             return ToolOutcome::endingError(self::STOPPED);
         }
 
-        return $this->delivery->handOver($actor, $turn, $room, $callKey, $outcome);
+        // Vlastní text, kterým Bára předává odpověď člena na svou kartu, pustil on; jinak dohoda.
+        $relayed = $outcome->handover->reply !== null && $this->members->ofRoom($turn, $room) !== null;
+
+        return $this->delivery->handOver($actor, $turn, $room, $callKey, $outcome, released: $relayed ? Consent::Member : Consent::Agreement);
     }
 
     /** Předal tah zákazníkovi zprávu? Rozhoduje, co odchozí zprávy přijaly, ne výsledek volání. */

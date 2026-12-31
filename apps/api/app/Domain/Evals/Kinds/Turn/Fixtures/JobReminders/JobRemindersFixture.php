@@ -90,7 +90,7 @@ final readonly class JobRemindersFixture implements Fixture
             return AppointmentTime::in(Company::current()->timezone, $appointment->startsAt());
         });
         $reminder = $this->templates->render(TomorrowConfirmTemplate::NAME, $time)->initiated();
-        $result = $this->outbox->send(Actor::assistant($world->companyId), $roomId, $reminder, InitiatedBy::Assistant, 'eval:'.Str::uuid7(), jobId: $jobId);
+        $result = $this->outbox->send(Actor::assistant($world->companyId), $roomId, $reminder, InitiatedBy::Assistant, null, 'eval:'.Str::uuid7(), jobId: $jobId);
         if (! $result->ok()) {
             throw new RuntimeException("Připomínka z `fixtures.job_reminders` se nezařadila: {$result->reason}");
         }

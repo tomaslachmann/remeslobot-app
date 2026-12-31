@@ -26,6 +26,7 @@ use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Rechecks\RechecksEveryOrigin;
+use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -42,7 +43,8 @@ use LogicException;
 /**
  * Dispečer bere zralou zprávu z fronty k odeslání (`queued → dispatching`). Těsně předtím,
  * pod zámkem místnosti a zprávy, znovu zkontroluje pevné hranice:
- * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`);
+ * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`), i u zprávy,
+ *   kterou odložil řemeslník nebo ji místo něj pustila dohoda ({@see SendTime});
  * - platnost obsahu (`valid_until`): zpráva čeká nejdéle do ní a po ní se stáhne
  *   (`past_valid_until`) bez „Poslat i tak?“; připomínka nabídky po lhůtě nedává smysl
  *   (rozhodnutí manažera k review #186, kolo 3). Když ji okno, které by řemeslník mohl rozšířit
@@ -58,7 +60,7 @@ use LogicException;
  * - zákaz kontaktu (#1038) zapnutý po zařazení: zpráva s původem, který ho drží, se stáhne s důvodem
  *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop}), hned, ještě před tichými hodinami; stejně dohoda
  *   „nikdy nezahajuj“ uzavřená po zařazení ({@see self::AGREEMENT_FORBIDS}, #260); zprávu, kterou zahajuje Bára sama
- *   (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou s „Ráno v …“), oba drží jako původ `assistant` (#2064);
+ *   (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou s odkladem), oba drží jako původ `assistant` (#2064);
  * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
  *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
  *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
@@ -109,6 +111,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     public const string AGREEMENT_FORBIDS = 'agreement_forbids';
 
     /**
+     * Zprávu, kterou zahajuje Bára sama, dohody nezakazují, ale ani nedovolují: řemeslník řekl „zeptej se“, dohody se
+     * střetly, nebo dohoda, která ji pustila, mezitím skončila ({@see CustomerStop}).
+     */
+    public const string AGREEMENT_ASKS = 'agreement_asks';
+
+    /**
      * Řemeslník chce odpověď zákazníkovi nejdřív vidět (dohoda uzavřená po zařazení, #1446): důvod stažení i jméno otázky,
      * která z odpovědi udělá kartu ({@see CustomerStop::unshown()}).
      */
@@ -151,13 +159,13 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zákaz kontaktu (#1038) zapnutý po zařazení: hned, pro každý původ, který ho drží, a bez otázky; stáří, přeověření
         // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
         // Dohoda „nikdy nezahajuj“ uzavřená po zařazení (#260) stejně: hned a bez otázky; zprávu se zakázkou drží i dohoda
-        // na rozsahu té zakázky (b2). Zprávu, kterou zahajuje Bára sama (i schválenou s „Ráno v …“), drží jako původ `assistant` (#2064).
+        // na rozsahu té zakázky (b2). Zprávu, kterou zahajuje Bára sama (i schválenou s odkladem), drží jako původ `assistant` (#2064).
         $refused = CustomerStop::forbidding($message, $origin);
         if ($refused !== null) {
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }
         $window = app(MessageWindows::class)->get((string) $message->send_window);
-        $opensAt = $origin->heldByQuietHours() ? app(QuietHours::class)->opensAt(Company::current(), $now, $window->of(Company::current())) : $now;
+        $opensAt = app(SendTime::class)->opensAt($message, $now);
 
         if ($opensAt === null) {
             return $this->withdraw($context, $message, self::INITIATION_CLOSED, null, $today);

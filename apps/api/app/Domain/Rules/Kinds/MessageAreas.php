@@ -17,10 +17,31 @@ interface MessageAreas
     public function about(string $name): ?string;
 
     /**
+     * Věta zákazu, aby parťák v oblasti `$name` sám zahajoval zprávy („Sama nezahajuj zprávy o penězích.“), nebo `null`,
+     * když oblast není. Oblast, které složená věta nesedí, řekne vlastní (#2537).
+     */
+    public function banSentence(string $name): ?string;
+
+    /** Věta zrušení takového zákazu („O penězích psát můžeš.“), nebo `null`, když oblast není. */
+    public function liftedBanSentence(string $name): ?string;
+
+    /**
      * O čem je dohoda o samostatnosti v oblasti `$name` (věta dohody a její popis pro model), nebo `null`, když oblast
      * není. Většinou totéž co {@see about()}; oblast, jejíž samostatnost pokrývá užší okruh zpráv, ho řekne sama (#2023).
      */
     public function autonomyAbout(string $name): ?string;
+
+    /**
+     * O čem je dohoda o komunikaci v oblasti `$name` (začátek její věty malým písmenem a popis pro model: „o termínech“),
+     * nebo `null`, když oblast není. Většinou totéž co {@see about()}; oblast, které to nesedí, řekne vlastní tvar (#2537).
+     */
+    public function notifyAbout(string $name): ?string;
+
+    /**
+     * Začátek věty dohody o komunikaci zúžené na zprávy, které parťák v oblasti `$name` zahajuje sám, malým písmenem až
+     * po sloveso („o zprávách o termínech, které zákazníkům píšeš“), nebo `null`, když oblast není (#2537).
+     */
+    public function notifyInitiatedAbout(string $name): ?string;
 
     /**
      * Výčet oblastí `$names` s tím, o čem je dohoda o samostatnosti v nich, pro model: „appointments = věci o termínech, …“.
@@ -48,4 +69,7 @@ interface MessageAreas
      * @return non-empty-list<string>
      */
     public function covering(string $name): array;
+
+    /** Oblast zpráv, které parťák zákazníkům zahajuje vlastními slovy, nebo `null`, když ji registr nemá. */
+    public function ownTexts(): ?string;
 }

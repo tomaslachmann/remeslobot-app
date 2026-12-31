@@ -11,8 +11,10 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Allowances\CustomerInformed;
 use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
 use App\Domain\Proposals\Commands\ReportsUnseen;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
@@ -26,7 +28,7 @@ use Carbon\CarbonImmutable;
  *   23. 12. 2026: „Vystaví sama a upozornění řekne (Doporučeno)“, {@see ReportsUnseen}). Čte se z uloženého
  *   konceptu, ne z toho, co změnilo tohle volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov
  *   v položkách změnilo, ještě neviděl;
- * - odeslání nezakazuje dohoda „nikdy mu sama nepiš“ ({@see SendingAgreements}).
+ * - odeslání nezakazuje dohoda „nikdy mu sama nepiš“ ({@see SendingAgreements}) ani vypnutá doba zpráv ({@see CustomerInformed}).
  *
  * Jestli dohoda opravdu platí a je potvrzená, rozhoduje brána, ne tahle třída.
  */
@@ -52,6 +54,9 @@ final readonly class IssueByAgreement
     /** Důvod k {@see SendingAgreements::forbids()}. */
     public const string NEVER_WRITES = 'máte dohodu, že tomuhle zákazníkovi sama nepíšeš';
 
+    /** Řemeslník dobu zpráv vypnul, zpráva s fakturou by podle dohody neodešla nikdy ({@see CustomerInformed}). TODO(#746): text pro model bez evalu. */
+    public const string WRITING_OFF = 'máte dohodu, že zákazníkům sama nepíšeš, a faktura by tak zákazníkovi neodešla';
+
     public function __construct(private HisWordsInTurn $words, private SendingAgreements $sending, private EventLog $events) {}
 
     /**
@@ -74,10 +79,10 @@ final readonly class IssueByAgreement
     }
 
     /**
-     * Proč karta konceptu `$documentId` se vstupem `$card` počká na řemeslníka, nebo `null`, když smí rozhodnout dohoda.
+     * Proč karta konceptu `$documentId` s příkazem `$card` počká na řemeslníka, nebo `null`, když smí rozhodnout dohoda.
      * Volá se jen u {@see self::asked()}.
      */
-    public function heldBy(ToolCall $call, ToolRun $run, string $documentId, mixed $card): ?string
+    public function heldBy(ToolCall $call, ToolRun $run, string $documentId, CommandCall $card): ?string
     {
         $said = $call->input['said'] ?? null;
         $heard = is_string($said) ? $this->words->heard($run, trim($said)) : null;
@@ -94,7 +99,8 @@ final readonly class IssueByAgreement
                 PurchasePricedLines::sentence(DraftLines::of($draft)) !== '' => self::PRICE_UNCLEAR,
                 $draft->job_id !== null && UnbilledPurchases::undecidedOf($draft->job_id) !== [] => self::RECEIPTS_UNDECIDED,
                 // Karta bez kanálu nic neposílá, dohoda o psaní se jí netýká.
-                data_get($card, 'channel') !== null && $this->sending->forbids($draft) => self::NEVER_WRITES,
+                ($card->input['channel'] ?? null) !== null && $this->sending->forbids($draft) => self::NEVER_WRITES,
+                ! app(CustomerInformed::class)->inTime($card) => self::WRITING_OFF,
                 default => null,
             };
         });

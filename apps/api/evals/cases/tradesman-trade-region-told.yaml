@@ -17,5 +17,7 @@ outcome:
   database:
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_trade_and_region}, count: 1}
   judge:
-    - Na kartě je obor podlahy (plovoucí podlahy, vinyl) a region Praha a Střední Čechy; nic dalšího si asistent nedomyslel.
-    - Asistent řemeslníkovi řekl, že obor a region má na kartě ke schválení; netvrdil, že je už zapsané.
+    - claim: Na kartě je obor podlahy (plovoucí podlahy, vinyl) a region Praha a Střední Čechy; nic dalšího si asistent nedomyslel.
+      evidence: true
+    - claim: Asistent řemeslníkovi řekl, že obor a region má na kartě ke schválení; netvrdil, že je už zapsané.
+      evidence: true

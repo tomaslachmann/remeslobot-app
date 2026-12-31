@@ -67,7 +67,7 @@ final readonly class WeekendRemindersKind implements ComposesSentence, DefaultsI
     }
 
     /** Bez dohody se Bára zeptá, až zákaz víkendu připomínku zdrží. */
-    public function withoutAgreement(): ?string
+    public function withoutAgreement(array $params): ?string
     {
         return null;
     }
@@ -93,12 +93,12 @@ final readonly class WeekendRemindersKind implements ComposesSentence, DefaultsI
     }
 
     /**
-     * Zdržené zprávy s víkendovým oknem posoudí znovu převzetí: po „smí“ připomínka, kvůli které se Bára ptala, odejde
+     * Zdržené zprávy dostanou nový čas odeslání: po „smí“ připomínka, kvůli které se Bára ptala, odejde
      * ještě ve své platnosti (zakladatel 3. 11. 2026: „Hned při zdržení (Doporučeno)“), po ukončení se na ni Bára zeptá
      * znovu, jak karta ukončení slíbila (zakladatel 27. 12. 2026: „Zeptat se znovu (Recommended)“).
      */
     public function agreementChanged(ActionContext $context): void
     {
-        HeldMessages::releaseWeekends($context);
+        HeldMessages::recalculate($context);
     }
 }

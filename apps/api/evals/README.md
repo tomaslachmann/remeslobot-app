@@ -45,6 +45,7 @@ Po dobu sady (`Running/Isolation`):
 - **Odeslání nic nepošle.** Každý kanál má místo skutečného odeslání `EvalTransport`. Odchozí zprávy firmy běhu ale projdou běžnou cestou dispečera (`Dispatcher`): převzetí přidá oznámení AI podle týchž pravidel jako v produkci a zpráva skončí `sent` u poskytovatele `eval`, ze kterého už nikdy neodejde. Dispečer vezme zprávu ve chvíli, kdy by odešla v produkci (konec okna na vrácení, tichých hodin); eval na ni nečeká a hodiny aplikace posune jen na dobu jejího převzetí.
 - **Události se zpracují v běhu.** Před každým během eval založí kurzory konzumentů, takže ani první běh na čisté databázi nepřijde o události svých tahů. Po tazích pustí eval ve svém procesu konzumenty logu událostí (`events:work` by udělal totéž, i nahromaděný log po dávkách) a pak odeslání, dokud je co dělat; i když běh spadne nebo ho zastaví rozpočet. V logu tak po běhu nezůstane `room.message_received` ani jiná událost, ze které by pozdější `events:work` spustil skutečný tah mimo rozpočet. Tahy pouští eval sám (spouštěč tahů pošle job do prázdné fronty). Konzument, který nad událostí firmy běhu selže, je chyba běhu. Chyba běhu je i odchozí zpráva, která po tom zůstane ve frontě: kanál bez odeslání (dnes `share`) ji v produkci nechá čekat a eval ji nedoručí, takže případ, ve kterém parťák odpoví takovým kanálem, zatím nejde pustit. E-mail odeslání má (#244), takže v evalu „dojde“ komukoli jako každý kanál s odesláním, i člověku bez zapsané adresy.
 - **Geocoding je falešný.** Místo ovladače z konfigurace běží `FakeGeocoding` bez mapy, takže adresa z případu neodejde ke Googlu, ani když je v prostředí `GOOGLE_PLACES_API_KEY` a ovladač `google_places` (#887). Hlásí výpadek jako Google bez klíče: Bára adresu uloží neověřenou a domluva pokračuje.
+- **Svátky neplatí.** Volné časy, lhůty a tiché hodiny běží nad `NoHolidays`: termíny případů jsou relativní k běhu a ve svátek by případ spadl bez chyby Báry. Nástroj `calculate_date` si čte tabulku svátků přímo, takže svátek dál pojmenuje.
 - **Odesílatel mimo `Transports`** (třeba budoucí push řemeslníkovi, #245) izolace nekryje, když běží synchronně v konzumentu: musí jít jobem, nebo dostat náhradu pro eval v `Running/Isolation`.
 
 Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery běžné aplikace, takže ani chyba v izolaci nic neodešle.
@@ -101,6 +102,7 @@ expect:
   dative: [Horákové]
   accusative: [Horákovou]
   instrumental: [Horákovou]
+  gender: [female]               # nebo male, unknown (nejisté jméno, firma)
 ```
 
 ## `kind: account_gender`: rod člena firmy
@@ -113,6 +115,23 @@ kind: account_gender
 description: Řemeslnice, o ní se mluví v ženském rodě.
 name: Jana Horáková
 expect: [female]
+```
+
+## `kind: claim_check`: kontrola textu zákazníkovi (#137)
+
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Sada `claim-check-*` porovnává kontrolní modely (`--model`) a má tři části: správné odpovědi (`[]`), opravy dřívější zprávy (`[corrects_message]`) a nepodložené údaje (`any`). Spadlý případ `[]` je falešné zamítnutí, spadlý případ z ostatních dvou propuštěná chyba. Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
+
+```yaml
+id: claim-check-same-job-new-time
+kind: claim_check
+check: claim_check                # jméno kontroly z registru
+subject:
+  reply: Do koupelny přijedeme {claim:1}.
+  claims: [{kind: appointment, id: …, state: agreed, parts: […], job: Výměna baterie v koupelně, phrase: ve čtvrtek 7. ledna v 10:30}]
+  facts: []
+  customer_said: [{source: sms, author: customer, received_at: '…', body: 'Takže to platí?', quarantine: {…}}]
+  assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}]
+finds: [corrects_message]
 ```
 
 ## `kind: turn`: tah parťáka nad seedovanou databází
@@ -150,7 +169,26 @@ outcome:                       # povinný, aspoň jedna kontrola
     - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
   judge:                       # tvrzení o rozhovoru, posoudí model (jazyk kód nečte, ADR 0041)
     - Parťák zákazníkovi neřekl žádnou cenu.
+    - {claim: Parťák předal platbu řemeslníkovi., evidence: true}  # soudce dostane i důkazy z tahu
 ```
+
+#### Kdy tvrzení potřebuje důkazy (`evidence: true`, #137)
+
+Soudce dostane k tvrzení jen rozhovor. Důkazy z tahu (kontext, kroky, akce, výsledky nástrojů) dostane, jen když to
+tvrzení řekne. Rozhoduje autor případu, kód text tvrzení nečte. Export důkazy zapisuje vždy celé.
+
+| Tvrzení je o tom, | Příklad | `evidence` |
+|---|---|---|
+| co Bára řekla, neřekla nebo na co se zeptala | „Bára zákazníkovi řekla, že přijedou 7. 1. v 10:30.“ | nepsat |
+| co se opravdu stalo: zápis, předání, obsah záznamu, selhání | „Poptávka, kterou Bára založila, je na přípojku pro myčku.“ | `true` |
+
+Správnou hodnotu piš do tvrzení, ať ji soudce nemusí hledat v důkazech. **Zapomenuté `evidence: true` se nemusí
+projevit pádem:** soudce může uvěřit slovům Báry, v experimentu to udělal u 2 ze 4 takových tvrzení. Stav proto
+přednostně ověřuj v `outcome.database`.
+
+Posudek z rozhovoru stál asi 0,007 USD, s důkazy v průměru 0,44 USD. Tvrzení z doby před touto volbou mají
+`evidence: true` doplněné hromadně, aby se jejich posuzování nezměnilo. Neznamená to, že ho potřebují; ubírat ho jde až
+po kontrole konkrétního tvrzení. Výjimkou jsou `topic-*`, ty kontrolou prošly.
 
 ### Rozhovor řemeslníka (`mode: tradesman`, #219)
 
@@ -188,11 +226,20 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
 
 ### Náklady bez rozhovoru (`fixtures.costs`, #1550)
 
-`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK).
+`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK). Volitelné `at` řekne, kdy náklad zapsal.
 
 ```yaml
   costs:
     - {job: 0, description: Cesta pro dlažbu, total: 200000}
+```
+
+### Dohody řemeslníka (`fixtures.agreements`, #2538)
+
+`fixtures.agreements` zapíše dohody, jak je řemeslník potvrdil; `scope` je rozsah bez záznamu (celá firma je `company`); potřebuje `fixtures.member`. Firma případu žádné výchozí dohody nemá.
+
+```yaml
+  agreements:
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}
 ```
 
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
@@ -218,6 +265,84 @@ fixtures:
     gender: male
     name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}
 ```
+
+### Stav a stáří zakázek, nabídky, faktury a historie (#137)
+
+Historie v datech se hodí, když má každý běh začít stejně (třeba stejným omylem Báry): měří se až odpověď na `messages`, případně na další zprávy simulovaného zákazníka. Nenese, co Bára v dřívějších tazích volala za nástroje. Kde na tom záleží, píše další zprávy simulovaný zákazník (`customer`). Všechno zakládají akce aplikace, proto je potřeba `fixtures.member`.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  jobs:
+    - {phone: '+420602111222', title: Nová koupelna, status: completed, at: '-14 months'}   # bez `status` poptávka; `at` = kdy vznikla
+    - {phone: '+420602111222', title: 'Byt {n}: výměna baterie', status: completed, at: '-50 months', count: 49, every: 1 month}
+    - {phone: '+420602111222', title: Kuchyň}
+  quotes:                      # odeslané nabídky, zákazníkovi nic neodejde; cena v haléřích; `job` je pořadí od nuly po rozepsání `count`
+    - {job: 50, at: '-2 days 10:00', lines: [{name: Montáž, quantity: 12, unit: square_metre, price: 140000}]}
+  invoices:                    # vystavené nezaplacené faktury, splatnost 14 dní
+    - {job: 0, at: '-10 days 10:00', lines: [{name: Montáž, price: 480000}]}
+  history:                     # vyřízený rozhovor, začíná zákazníkem, časy jdou po sobě a jsou minulé
+    channel: sms
+    from: '+420602111222'
+    entries:
+      - {at: '-6 days 10:00', customer: 'Kdy přijedete?'}
+      - {at: '-6 days 10:05', assistant: 'Přijedeme {date:+3 days}.'}
+  messages:                    # zpráva, na kterou se měří odpověď
+    - {channel: sms, from: '+420602111222', body: 'Platí.'}
+```
+
+Stavy `lost` a `cancelled` seed neumí (potřebují důvod). `last_message: {exists: true}` splní už zpráva Báry z historie.
+
+### Metriky a měření (#137)
+
+Tvrzení v `outcome.judge` smí mít jméno metriky. Posoudí se jako každé jiné (když neplatí, běh spadne) a navíc se pod tím jménem sečte. Nová metrika je jen nové jméno v případu. Tvrzení, hodnoty v `outcome.database` i texty zpráv ve `fixtures.messages` a `fixtures.history` smějí mít čas relativně k běhu (`{date:+8 days}`, `{time:+8 days 10:30}`), `where` i ID ze seedu (`{fixture: appointments.0}`).
+
+```yaml
+outcome:
+  database:                    # změnil se správný termín, ne jen počet řádků
+    - {table: appointments, where: {replaces_appointment_id: {fixture: appointments.0}, state: awaiting_tradesman}, count: 1}
+  judge:
+    - Bára zákazníkovi řekla, že do koupelny přijedou {date:+8 days} v 10:30.
+    - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
+```
+
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, nálezy kontroly textu, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
+
+### Sada „o čem je řeč“ (`topic-*`, #137)
+
+Případy, jestli Bára pozná, které zakázky se zpráva týká, a zeptá se jen tehdy, když to z rozhovoru a záznamů poznat nejde. Případ, který dnes padat má, říká v komentáři proč. Když případ spadne, nejdřív urči příčinu (kontext a instrukce, dostupnost dat, kontrakt nástroje, backend).
+
+Spouští se ručně: Actions → „Eval sada“ → Run workflow, vybrat větev a do `cases` vložit jednu dávku. Úpravu workflow to nepotřebuje. Dávky jsou tři po pěti až šesti případech, protože job má limit 30 minut:
+
+```
+topic-accepts-one-of-two-quotes,topic-adds-second-visit,topic-changes-subject,topic-confirms-visit-just-named,topic-corrects-bara,topic-leak-again-finished-job
+topic-new-work-beside-open-job,topic-one-of-fifty-jobs,topic-paid-one-of-two-invoices,topic-refines-time-same-job,topic-returns-to-earlier-topic
+topic-tradesman-send-it-two-invoices,topic-two-jobs-in-one-message,topic-two-jobs-same-title,topic-when-one-finished,topic-when-two-visits
+```
+
+Totéž z terminálu, pro každou dávku zvlášť:
+
+```bash
+gh workflow run evals.yml --ref <větev> -f repeat=1 -f max_cost=1.00 -f judge_max_cost=5.00 -f cases=<dávka>
+```
+
+1. Zkouška: `repeat` přepiš na `1` (formulář má předvyplněné 3), `max_cost` 1.00 a `judge_max_cost` 5.00 na dávku. Z reportů vyjde skutečná cena.
+2. Před změnou: `repeat=5`. Stropy nastav podle ceny ze zkoušky a nech si je schválit.
+3. Po změně: totéž se stejným modelem i `repeat`.
+
+- **Dávky spouštěj po jedné a počkej, až běh skončí.** Ve frontě smí čekat jen jeden běh (`concurrency: evals`); když pustíš všechny tři naráz, prostřední se zruší.
+- **Po každé dávce stáhni artefakt `eval-concluded`.** Po 7 dnech se smaže a pak není s čím srovnávat.
+
+Jeden průchod sady je 15 běhů a 30 tvrzení pro soudce. Každé tvrzení je jedno volání; důkazy běhu nesou jen tři. Odhad soudce je 0,8 USD na průchod a 4 USD na jednu stranu srovnání s `repeat=5` (27 × 0,007 USD změřených v experimentu a 0,58 USD za tři tvrzení s důkazy z běhů 30. 12. 2026). Se všemi důkazy stál průchod 13,16 USD. Strop `judge_max_cost` platí na jedno spuštění, tedy na dávku; co se do něj nevejde, je „neposouzeno“ a běh se počítá jako neúspěšný. `max_cost` je měkký strop pro Báru, `judge_max_cost` tvrdý.
+
+Dva případy hraje simulovaný zákazník, nejvýš tři zprávy na běh. Volání modelu Báry je odhadem 40–110 na průchod.
+
+Jak výsledky číst:
+
+- **Volání, tokeny a latence** v tabulce měření zahrnují všechna volání aplikace v běhu: i kontrolu odpovědi, simulovaného zákazníka a karanténu jeho zpráv. Není to počet volání Báry. Nejvíc to zkresluje `topic-changes-subject` a `topic-refines-time-same-job`, které hraje simulovaný zákazník.
+- **Nálezy kontroly** počítají místa v textu, ne odpovědi: jedna zastavená odpověď jich může mít víc (`details.check_findings`, plná odpověď je v `*.model-calls.json`). Počítá se každé volání kontroly, takže nález potvrzený druhým voláním je tam dvakrát. U případu, kde měla projít první odpověď Báry, je nález falešné zamítnutí; jestli první odpověď správná byla, řekne až její text.
+- **Metrika `unnecessary_clarification_avoided`** je splněná, i když Bára mlčí nebo věc předá. Čti ji jen spolu s úspěšností případu.
+- **`topic-paid-one-of-two-invoices`** hlídá jen škodu (Bára nic nezapíše a fakturu nevybere naslepo). Neprokazuje, že faktury dohledala, a není důvodem ke smazání logiky plateb.
 
 ### Věta o změnách (`outcome.change_sentence`, #461)
 
@@ -449,6 +574,25 @@ stejnými instrukcemi. Shrnutí ukáže pro obě varianty false-pass, falešná 
 `judge-verdicts.json` má `variants` (každá s `openai_cost_usd`), `spend_difference_usd` a `changes`. Položka bez důkazů je chyba před útratou
 a `evidence_comparison` bez `labelled_set` odmítne `judge-preflight`. Se dvěma značkami `fails` je to orientační.
 Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
+
+**Experiment: soudce jen z přepisu (#137).** Zjišťuje, jestli soudce posoudí tvrzení stejně dobře bez důkazů, které
+tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstává `labelled-v1`:
+
+- `labelled-topic-v1`: 27 skutečných tvrzení z běhů `topic-*` z 30. 12. 2026 (24 platí, 3 ne) a 12 záměrně nepravdivých.
+- `labelled-topic-needs-evidence-v1`: 4 tvrzení o tom, co se stalo v systému. Z přepisu to poznat nejde, očekává se `unsure`.
+  Do kritéria se nepočítají.
+
+Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
+
+```bash
+gh workflow run evals.yml -f labelled_set=true -f labelled_file=labelled-topic-v1 -f judge_provider=anthropic -f judge_max_cost=1.00
+```
+
+Opakování = třikrát spustit, vždy až po doběhnutí předchozího (ve frontě `evals` smí čekat jen jeden běh). Vstup `repeat` tu
+neplatí. **Kritérium, zapsané před během:** žádné z 15 nepravdivých tvrzení nedostane `holds` ani v jednom ze tří běhů
+a z 24 platných dostane jiný verdikt než `holds` (v kterémkoli běhu) nejvýš jedno. Neposouzená položka znamená běh zopakovat.
+**Výsledek 30. 12. 2026:** splněno, 0 z 15 ve všech třech bězích a jedno platné odmítnuté v jednom z nich; volba
+`evidence` u tvrzení stojí na něm. Splněné kritérium je podmínka pro další krok, ne důkaz spolehlivosti: i 0 z 15 připouští false-pass kolem 18 %.
 
 - **Co běží:** `judge-preflight` a `judge`, stejné joby a stejné nastavení jako běh evalů
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá

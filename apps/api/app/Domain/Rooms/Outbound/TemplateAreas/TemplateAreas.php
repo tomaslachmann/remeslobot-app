@@ -6,6 +6,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Support\Registry\NamedRegistry;
+use Illuminate\Support\Str;
 
 /**
  * Registr oblastí zpráv ({@see TemplateArea}, pod {@see RoomsServiceProvider::TEMPLATE_AREAS}). Z něj berou oblasti
@@ -22,11 +23,48 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $this->find($name)?->about();
     }
 
+    public function banSentence(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesBan) {
+            return $area->banSentence();
+        }
+
+        return $area === null ? null : "Sama nezahajuj zprávy {$area->about()}.";
+    }
+
+    public function liftedBanSentence(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesBan) {
+            return $area->liftedBanSentence();
+        }
+
+        return $area === null ? null : Str::ucfirst($area->about()).' psát můžeš.';
+    }
+
     public function autonomyAbout(string $name): ?string
     {
         $area = $this->find($name);
 
         return $area instanceof DescribesAutonomy ? $area->autonomyAbout() : $area?->about();
+    }
+
+    public function notifyAbout(string $name): ?string
+    {
+        $area = $this->find($name);
+
+        return $area instanceof DescribesNotify ? $area->notifyAbout() : $area?->about();
+    }
+
+    public function notifyInitiatedAbout(string $name): ?string
+    {
+        $area = $this->find($name);
+        if ($area instanceof DescribesInitiatedNotify) {
+            return $area->notifyInitiatedAbout();
+        }
+
+        return $area === null ? null : "o zprávách {$area->about()}, které zákazníkům píšeš";
     }
 
     public function described(array $names): string
@@ -75,6 +113,12 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         $area = $this->find($name);
 
         return $area === null || $area instanceof SignsAutonomy;
+    }
+
+    /** Oblast zprávy, kterou parťák zahajuje vlastními slovy ({@see HoldsOwnTexts}), nebo `null`, když ji registr nemá. */
+    public function ownTexts(): ?string
+    {
+        return array_find($this->all(), fn (TemplateArea $area): bool => $area instanceof HoldsOwnTexts)?->name();
     }
 
     /**

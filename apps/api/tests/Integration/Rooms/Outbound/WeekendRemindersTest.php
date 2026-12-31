@@ -10,7 +10,6 @@ use App\Domain\Rooms\Outbound\Questions\Weekend\WeekendQuestion;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\Outbound\Settings\SetWeekendReminders;
 use App\Domain\Rules\Actions\EndRule;
-use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\WeekendReminderAgreement;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -69,7 +68,7 @@ function answerWeekendQuestion(Company $company, string $option): void
 function endWeekendAgreement(Company $company, string $at): void
 {
     Outbound::at($at);
-    $agreement = Rules::inEffect($company, 'weekend_reminders', new RuleTarget);
+    $agreement = Rules::inEffect($company, 'weekend_reminders');
     expect(CompanyActions::run($company, new EndRule((string) $agreement?->versionId), actor: Rules::tradesman($company))->ok())->toBeTrue();
 }
 
@@ -180,7 +179,7 @@ it('řemeslník dohodu z odpovědi ukončí: další připomínka o zakázaném 
     app(EventConsumers::class)->run();
     Proposals::answer($a, Proposals::tradesman($a), Outbound::proposals($a)[0]->id, ['option' => $answer]);
     app(EventConsumers::class)->run();
-    $agreement = Rules::inEffect($a, 'weekend_reminders', new RuleTarget);
+    $agreement = Rules::inEffect($a, 'weekend_reminders');
 
     Outbound::at('2026-11-07 11:00');
     CompanyActions::run($a, new EndRule((string) $agreement?->versionId), actor: Rules::tradesman($a));

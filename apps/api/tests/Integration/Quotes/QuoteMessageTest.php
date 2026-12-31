@@ -52,6 +52,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Quotes;
 
 /*
@@ -107,9 +108,9 @@ beforeEach(function () {
         return ['quote_id' => $found->id, 'expected_version' => $found->version, ...app(QuoteSentMessage::class)->input($found)];
     });
     $this->card = fn (?string $quote = null, ?array $input = null): string => Proposals::id(Proposals::raise($this->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input ?? ($this->input)($quote)]], Quotes::load($this->company, $quote ?? $this->quote)->job_id, subjectType: 'job'));
-    $this->approve = function (string $proposal): void {
+    $this->approve = function (string $proposal, bool $later = false): void {
         $hash = Proposals::load($this->company, $proposal)->payload_hash;
-        Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, ['decision' => 'approve'], new DeviceSignature($hash, Quotes::SIGNED));
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, SendAt::chosen($this->company, $proposal, $later), new DeviceSignature($hash, Quotes::SIGNED));
         app(EventConsumers::class)->run();
     };
     $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
@@ -118,7 +119,7 @@ beforeEach(function () {
     // Podpis ve 22:30, zpráva čeká na ráno; pak se nabídka ve 23:00 upraví (verze agregátu je potom 3).
     $this->editedOvernight = function (): RoomMessage {
         Outbound::at('2026-11-23 22:30');
-        ($this->approve)(($this->card)());
+        ($this->approve)(($this->card)(), later: true);
         [$queued] = InvoiceMessages::sent($this->company);
         Outbound::at('2026-11-23 23:00');
         expect(Quotes::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
@@ -263,11 +264,11 @@ it('exekutor odpověď zpracuje znovu: druhou zprávu ani odkaz nevydá', functi
     expect([count(InvoiceMessages::sent($this->company)), InvoiceMessages::portalLinks($this->company)])->toBe([1, 1]);
 });
 
-it('podpis v noci verzi odešle hned a zpráva s odkazem počká na ráno', function () {
+it('podpis v noci s odkladem verzi odešle hned a zpráva s odkazem počká na ráno', function () {
     Outbound::at('2026-11-23 23:00');
     $proposal = ($this->card)();
 
-    ($this->approve)($proposal);
+    ($this->approve)($proposal, later: true);
     [$message] = InvoiceMessages::sent($this->company);
 
     expect(Quotes::revision($this->company, $this->quote)->sent_at)->not->toBeNull()
@@ -302,7 +303,7 @@ it('zpráva řekne název zakázky z karty, i když se zakázka mezi kartou a so
 
 it('podpis v noci a pak stažení nabídky: zpráva čekající na ráno se stáhne a zákazníkovi nic neodejde', function () {
     Outbound::at('2026-11-23 22:30');
-    ($this->approve)(($this->card)());
+    ($this->approve)(($this->card)(), later: true);
     [$queued] = InvoiceMessages::sent($this->company);
     Outbound::at('2026-11-23 23:00');
     $input = ['quote_id' => $this->quote, 'expected_version' => Quotes::load($this->company, $this->quote)->version];
@@ -347,7 +348,7 @@ it('opakování zprávy, o které se neví, jestli došla: stará cena neodejde 
 
 it('podpis v noci a do rána přijatá nabídka: zpráva neodejde a řemeslníkovi se nic neříká', function () {
     Outbound::at('2026-11-23 22:30');
-    ($this->approve)(($this->card)());
+    ($this->approve)(($this->card)(), later: true);
     [$queued] = InvoiceMessages::sent($this->company);
     Quotes::setState($this->company, $this->quote, Quote::ACCEPTED);
 
@@ -415,7 +416,7 @@ it('podpis v noci a pak odeslaná nová verze: ráno odejde jen zpráva s ní, s
 
 it('podpis v noci a pak ztracená zakázka: nabídka je odmítnutá a zpráva čekající na ráno se stáhne', function () {
     Outbound::at('2026-11-23 22:30');
-    ($this->approve)(($this->card)());
+    ($this->approve)(($this->card)(), later: true);
     [$queued] = InvoiceMessages::sent($this->company);
     $job = Quotes::load($this->company, $this->quote)->job_id;
     Outbound::at('2026-11-23 23:00');
@@ -429,7 +430,7 @@ it('podpis v noci a pak ztracená zakázka: nabídka je odmítnutá a zpráva č
 
 it('podpis v noci a pak výmaz zákazníka: nabídka i zpráva čekající na ráno zmizí', function () {
     Outbound::at('2026-11-23 22:30');
-    ($this->approve)(($this->card)());
+    ($this->approve)(($this->card)(), later: true);
     expect(InvoiceMessages::sent($this->company))->toHaveCount(1);
     Outbound::at('2026-11-23 23:00');
 

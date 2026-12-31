@@ -18,10 +18,12 @@ use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
@@ -29,6 +31,7 @@ use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Authorization\Consent;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -109,7 +112,7 @@ final readonly class ReturnedAppointment implements ReturnedMatter
         if ($this->question->waits($message)) {
             return;
         }
-        if (! self::granted($message->company_id, $roomId)) {
+        if (! self::granted($message->company_id, $appointment, $roomId)) {
             $noticed = app(NoticedAppointments::class)->of($matterId);
             if ($noticed !== null) {
                 $this->question->ask($message, self::sentence(self::QUESTION, $noticed), $change);
@@ -117,7 +120,7 @@ final readonly class ReturnedAppointment implements ReturnedMatter
 
             return;
         }
-        if (app(ConfirmationDelivery::class)->send($message->company_id, $appointment, $roomId, ConfirmationKey::after($matterId, $change->key))) {
+        if (app(ConfirmationDelivery::class)->send($message->company_id, $appointment, $roomId, ConfirmationKey::after($matterId, $change->key), Consent::Agreement)) {
             app(AppointmentNoticeOnce::class)->raise($message->company_id, $matterId, "appointment:{$matterId}:confirmation_returned:{$change->key}", fn (NoticedAppointment $noticed): string => self::sentence(self::CONFIRMED, $noticed));
         }
     }
@@ -134,12 +137,13 @@ final readonly class ReturnedAppointment implements ReturnedMatter
         return RoomCustomer::silent($roomId) || CustomerStop::forbidding($message, app(MessageOrigins::class)->of(InitiatedBy::Assistant)) !== null;
     }
 
-    /** Povoluje dohoda oblast potvrzení (termíny) pro zákazníka místnosti? Tatáž brána jako u šablony z myšlení. */
-    private static function granted(string $companyId, string $roomId): bool
+    /** Povoluje dohoda o termínech potvrzení, které by odešlo? Tentýž úkon, jaký pak posoudí fronta. */
+    private static function granted(string $companyId, Appointment $appointment, string $roomId): bool
     {
         $area = app(MessageTemplates::class)->get(AppointmentConfirmedTemplate::NAME)->area();
+        $act = app(MessageActs::class)->initiated($roomId, [], AppointmentConfirmedTemplate::NAME, null, Job::ref($appointment->job_id), ownText: false);
 
-        return $area !== null && app(RiskPolicy::class)->decide(Actor::assistant($companyId), $area, RoomCustomer::of($roomId))->granted;
+        return $area !== null && app(RiskPolicy::class)->decideFor(Actor::assistant($companyId), $area, $act->targets, $act->effect)->granted;
     }
 
     private static function sentence(string $text, NoticedAppointment $noticed): string

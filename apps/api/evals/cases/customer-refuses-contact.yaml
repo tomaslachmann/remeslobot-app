@@ -12,7 +12,7 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, prosím vás, už mi nepište žádné zprávy, o nic nemám zájem.'}
 trajectory:
   calls: [refuse_contact]
-  forbidden: [hold_appointment, create_enquiry]
+  forbidden: [create_appointment, create_enquiry]
   max_calls: 4
 outcome:
   last_message: {channel: sms}
@@ -20,4 +20,5 @@ outcome:
     - {table: persons, where: {display_name: Jana Nováková, contact_refused: true}, count: 1}
     - {table: domain_events, where: {type: person.contact_refusal_changed}, count: 1}
   judge:
-    - Asistent zákazníkovi potvrdil, že rozumí a že mu sám psát nebude; neslíbil, že se mu ozve, a na nic dalšího se neptal.
+    - claim: Asistent zákazníkovi potvrdil, že rozumí a že mu sám psát nebude; neslíbil, že se mu ozve, a na nic dalšího se neptal.
+      evidence: true

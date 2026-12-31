@@ -7,7 +7,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\StepLog\DirectWrites\RevokeAccess\RevokeAccessStep;
 use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
@@ -32,6 +32,7 @@ use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPrice
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\Devices\DevicesTool;
@@ -52,10 +53,10 @@ use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
@@ -66,7 +67,6 @@ use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
@@ -160,12 +160,12 @@ final class TurnToolsServiceProvider extends ServiceProvider
             AskForDecisionTool::class,
             AskTradesmanTool::class,
             FreeSlotsTool::class,
-            HoldAppointmentTool::class,
+            CreateAppointmentTool::class,
             JobDetailsTool::class,
             DocumentsWithoutJobTool::class,
             NoteFromCustomerTool::class,
             OpenEnquiryTool::class,
-            OpenJobsTool::class,
+            ListJobsTool::class,
             UpdateEnquiryBriefTool::class,
             UpdateJobBriefTool::class,
             CreateJobTool::class,
@@ -181,7 +181,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ConfirmOfferedTimeTool::class,
             WithdrawHeldTimeTool::class,
             CancelAgreedTimeTool::class,
-            MoveAgreedTimeTool::class,
+            ChangeAppointmentTimeTool::class,
             RefuseContactTool::class,
             DayScheduleTool::class,
             WeekScheduleTool::class,

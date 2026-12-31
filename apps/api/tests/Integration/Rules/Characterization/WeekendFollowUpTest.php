@@ -29,7 +29,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Dnes | Cíl | Tiket |
  * |---|---|---|---|
- * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00 | stejně: `notBefore` pondělí 8:00 (DRŽÍ) | #2549 |
+ * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00 | stejně, počítá `SendTime` (DRŽÍ) | #2549 |
  * | věta oznámení o čekající zprávě | „Sama jsem připravila …; odejde, jakmile to dovolí okno zpráv, …“ | věta řekne den a hodinu („Odejde v pondělí v 8:00“) | #2551 |
  * | totéž a v neděli přibude zákaz (scénář 21) | v pondělí se stáhne (`agreement_forbids`); kód řemeslníkovi nic neřekne (žádná karta, záznam v rozhovoru ani push), jen Bára dostane podnět k zamyšlení nad místností | nové rozhodnutí před odesláním zůstává (#2549); Bára řekne, že zpráva neodešla a proč | #2551 (zavírá #2547) |
  * | „zeptej se“, řemeslník schválí v sobotu (scénář 20) | odejde hned v sobotu (zakladatel 23. 12. 2026) | stejně: výslovné „Poslat hned“ (DRŽÍ); vedle přibude volba „Poslat v pondělí v 8:00“ | #2549, #2550 |
@@ -129,7 +129,7 @@ it('sobota večer schválené „Ráno v …“: čeká na pondělní okno, ne n
     QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
     Outbound::at('2026-11-28 23:00');
-    QuoteFollowUps::approve($this->company, morning: true);
+    QuoteFollowUps::approve($this->company, later: true);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
     Outbound::dispatch('2026-11-29 09:00');
     $sunday = Outbound::message($this->company, $queued->id)->status;

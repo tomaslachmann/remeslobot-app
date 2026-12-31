@@ -33,8 +33,9 @@ use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use Carbon\CarbonImmutable;
 use Closure;
 
@@ -79,6 +80,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private KnownAboutMember $knownAboutMember,
         private InitiatedDelivery $initiated,
         private AutonomyRules $autonomy,
+        private Activities $activities,
     ) {}
 
     public function name(): string
@@ -105,7 +107,9 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     {
         $known = json_encode([
             'known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))],
-            ...$this->autonomy->forModel(new RuleTarget),
+            ...$this->autonomy->forModel(app(RuleTargets::class)->company()),
+            // Co sama od sebe nedělá, ať to nenabídne (#2538, scénář 45).
+            ...$this->activities->forModel(),
             'access' => $this->access->overview(ConversationOwner::of($turn), CarbonImmutable::now()),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 

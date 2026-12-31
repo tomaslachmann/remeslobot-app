@@ -23,9 +23,9 @@ use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
@@ -42,8 +42,8 @@ use Illuminate\Support\Str;
  * souhlasu se skládají přes {@see PortalMessageWording}. Zpráva běží v uloženém bodě až po odeslání verze a odeslání
  * nikdy nevrací: když neodejde, verze zůstane odeslaná a věta souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review
  * #1950). Klíč zprávy je z odeslané verze ({@see self::key()}): opakované provedení téhož souhlasu nic nového nevydá,
- * nová verze je nová zpráva s novým odkazem a starý platí dál. Zpráva je následek úkonu karty, v noci proto počká
- * na ráno ({@see MorningSend::holdsFollowUp()}) a po konci platnosti nabídky se stáhne ({@see QuoteSentTemplate}).
+ * nová verze je nová zpráva s novým odkazem a starý platí dál. Zpráva je následek úkonu karty, odejde, kdy
+ * řekl řemeslník na kartě (#2550), a po konci platnosti nabídky se stáhne ({@see QuoteSentTemplate}).
  */
 final readonly class QuoteSentMessage
 {
@@ -60,7 +60,7 @@ final readonly class QuoteSentMessage
     /** Zpráva je zařazená, ne nutně doručená: „odchází“. */
     private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
 
-    /** Zpráva podepsaná v noci čeká na ráno: kanál a kdy odejde. */
+    /** Zpráva čeká na dobu zpráv: kanál a kdy odejde. */
     private const string HELD = ' Odkaz na ni odejde zákazníkovi %s %s.';
 
     /** Proč odkaz na odeslanou nabídku neodešel, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
@@ -127,10 +127,16 @@ final readonly class QuoteSentMessage
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
             $title = ApprovedJobTitle::approved($command);
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], when: $command->sendWhen());
         }
 
         return $sent;
+    }
+
+    /** Okno zpráv, se kterým zpráva o nabídce odejde. */
+    public static function window(): string
+    {
+        return app(MessageTemplates::class)->get(QuoteSentTemplate::NAME)->sendWindow();
     }
 
     /** Věta souhlasu o zprávě s odkazem na verzi z výsledku `$sent` firmy `$companyId`; prázdná, když se neposílala. */

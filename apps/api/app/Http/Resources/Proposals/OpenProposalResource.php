@@ -8,6 +8,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Http\Resources\Rooms\RoomJobResource;
 use App\Http\Resources\Rooms\RoomResource;
 use Illuminate\Http\Request;
@@ -36,14 +37,17 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * toho termínu v jakémkoli stavu, u návrhu bez termínu poptávky toho člověka od nejstarší; vždy jen
  * zakázky, které místo mají, s `site` ve stejném tvaru jako u zakázky v místnosti. Chybí, když
  * žádná taková není. Které to jsou, skládá {@see ProposalCards}.
- * `morning_at` je okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ odešla (#465): je jen v noci
- * u karty, která tu volbu mezi `answer_options` nabízí, jinak chybí.
+ * `send_time` říká, kdy po souhlasu odejde zpráva zákazníkovi (#2550): `later` je odklad na začátek doby zpráv (`at` je týž
+ * okamžik jako `send_at` v `answer_options`, `spoken` je znění pro tlačítko), `night` a `too_late` (začátek, na kterém by zpráva už neplatila). Chybí, když není co vybírat.
  * `enquiry` je poptávka, kterou karta nese (CONTEXT: Karta poptávky, #1198): u karty poptávky ta její, u karty s termínem
  * zakázka jejího prvního termínu v jakémkoli stavu, i ruční. Fakta ze záznamů jsou zakázka, místo realizace (`site`, `null` = adresa není) a vedle nich
  * `customer` a `appointments` karty; pod nimi zápis poptávky: část pro zákazníka (`brief`) a zápis firmy (`company_brief`), každý `null`, dokud žádný není. Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
  * `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje (#788, karta stropu zpráv a karta schválení zprávy zákazníkovi): `channel` a v něm `address`, vždy podle dnešního stavu stejnou cestou jako odeslání (při schválení se spočítá znovu); `name` jen když je příjemce jiný člověk než zákazník místnosti. Chybí tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje), a u karty schválení i tam, kde by schválení zprávu odmítlo (nastavení zákazníka, změněný obsah).
+ * `asks_because` je věta, že se Bára ptá, protože se kříží dvě dohody (#2537), u karty dohody otázka, co ve střetu
+ * s jinou platí (#2470); vždy podle dnešních dohod; aplikace ji připojí
+ * k větě karty každého druhu. Chybí, když se žádné nekříží.
  * `signature_request` je žádost o podpis karty (#1810): kdo, kdy a jeho slova; chybí bez platné žádosti.
  * `informs_only` je oznámení, které jen informuje (#1822): na nic nečeká, nemá odpověď, do počtu čekajících se
  * nepočítá a aplikace ho ukáže jako zprávu bez tlačítka. Chybí u návrhu, na kterém něco visí.
@@ -54,7 +58,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, recipient?: array{channel: string, address?: string, name?: string}, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, send_time?: array{later: array{at: string, spoken: string}|null, night: bool, too_late: string|null}, recipient?: array{channel: string, address?: string, name?: string}, asks_because?: string, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $open = $this->resource->open;
@@ -80,7 +84,8 @@ final class OpenProposalResource extends JsonResource
             ...($this->resource->enquiry === null ? [] : ['enquiry' => self::enquiry($this->resource->enquiry, $this->resource->brief, $this->resource->companyBrief)]),
             'answer_options' => $open->options->choices,
             'free_text_field' => $open->options->freeTextField,
-            ...($open->options->morningAt === null ? [] : ['morning_at' => $open->options->morningAt->toIso8601ZuluString('microsecond')]),
+            ...self::sendTime($open->options->sendTime),
+            ...($this->resource->asksBecause === null ? [] : ['asks_because' => $this->resource->asksBecause]),
             'requires_signature' => $proposal->requires_signature,
             ...(($signature = $proposal->signatureRequest()) === null ? [] : ['signature_request' => $signature]),
             ...($this->resource->recipient === null ? [] : ['recipient' => ['channel' => $this->resource->recipient->channel, ...($this->resource->recipient->address === null ? [] : ['address' => $this->resource->recipient->address]), ...($this->resource->recipient->name === null ? [] : ['name' => $this->resource->recipient->name])]]),
@@ -90,6 +95,18 @@ final class OpenProposalResource extends JsonResource
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
             ...($proposal->supersedes_id === null ? [] : ['supersedes_id' => $proposal->supersedes_id]),
         ];
+    }
+
+    /** @return array{send_time?: array{later: array{at: string, spoken: string}|null, night: bool, too_late: string|null}} */
+    private static function sendTime(?SendTimeOffer $offer): array
+    {
+        $later = $offer?->later();
+
+        return $offer === null || ($later === null && ! $offer->tooLate && ! $offer->night) ? [] : ['send_time' => [
+            'later' => $later === null ? null : ['at' => $later->toIso8601ZuluString(), 'spoken' => (string) $offer->spoken],
+            'night' => $offer->night,
+            'too_late' => $offer->tooLate ? $offer->spoken : null,
+        ]];
     }
 
     /** Jen informuje návrh, nebo na něm něco visí ({@see InformsOnly})? */

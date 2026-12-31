@@ -76,7 +76,7 @@ function greetingCard(Company $company, string $room, array $reply): ApprovedRep
 
 it('druhá zpráva v kanálu: pozdrav lepí kód jen před šablonu', function (Closure $content, InitiatedBy $origin, bool $replies, string $body) {
     [$company, $customer] = greetingIntroduced();
-    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], $content($company, $customer['room']), $origin, 'test:'.Str::uuid7(), $replies ? $customer['input'] : null);
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], $content($company, $customer['room']), $origin, null, 'test:'.Str::uuid7(), $replies ? $customer['input'] : null);
     $message = Outbound::queued($company, $result);
 
     Outbound::dispatch('2026-11-03 10:04');
@@ -95,7 +95,7 @@ it('představení při prvním kontaktu beze změny: vlastní text modelu dostan
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($company, 'sms');
     $text = 'Jen připomínám fotky koupelny. Pošlete je prosím sem.';
-    $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], (new CheckedReply($text, topic: 'messages'))->initiated(), InitiatedBy::Assistant, 'test:'.Str::uuid7()));
+    $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], (new CheckedReply($text, topic: 'messages'))->initiated(), InitiatedBy::Assistant, null, 'test:'.Str::uuid7()));
 
     Outbound::dispatch('2026-11-03 10:02');
 
@@ -108,7 +108,7 @@ const GREETING_FORMS = ['short_name' => 'Novák', 'initial' => 'N', 'genitive' =
 it('šablona pozdraví potvrzeným oslovením příjemce a bez něj neutrálně; text modelu se nemění', function () {
     [$company, $customer] = greetingIntroduced();
     $body = function (string $at, Closure $content) use ($company, $customer): string {
-        $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], $content(), InitiatedBy::Assistant, 'test:'.Str::uuid7()));
+        $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], $content(), InitiatedBy::Assistant, null, 'test:'.Str::uuid7()));
         Outbound::dispatch($at);
 
         return Outbound::message($company, $message->id)->body;
@@ -132,7 +132,7 @@ it('představení při prvním kontaktu oslovení nenese ani u šablony', functi
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($company, 'sms');
     expect(People::run($company, new NamePerson($customer['person'], null, GREETING_FORMS, 'pane Nováku'))->ok())->toBeTrue();
-    $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], Outbound::rendered((new ReminderTemplate)->name()), InitiatedBy::Assistant, 'test:'.Str::uuid7()));
+    $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], Outbound::rendered((new ReminderTemplate)->name()), InitiatedBy::Assistant, null, 'test:'.Str::uuid7()));
 
     Outbound::dispatch('2026-11-03 10:02');
 
@@ -145,7 +145,7 @@ it('šablona kontaktní osobě nese její oslovení, ne oslovení zákazníka m�
     expect(People::run($company, new NamePerson($customer['person'], null, GREETING_FORMS, 'pane Nováku'))->ok())->toBeTrue();
     $contact = Rooms::receive($company, new IncomingMessage('sms', 'telnyx', (string) Str::uuid7(), 'Tady manželka, kdy přijedete?', senderAddress: '+420731000222', roomPersonId: $customer['person']));
     $body = function (string $at) use ($company, $customer, $contact): string {
-        $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], Outbound::rendered((new ReminderTemplate)->name()), InitiatedBy::Assistant, 'test:'.Str::uuid7(), (string) $contact->messageId));
+        $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], Outbound::rendered((new ReminderTemplate)->name()), InitiatedBy::Assistant, null, 'test:'.Str::uuid7(), (string) $contact->messageId));
         Outbound::dispatch($at);
 
         return Outbound::message($company, $message->id)->body;

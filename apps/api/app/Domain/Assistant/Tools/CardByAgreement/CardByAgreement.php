@@ -92,12 +92,12 @@ final readonly class CardByAgreement
         return is_string($card) ? $this->told($run, $card, null) : null;
     }
 
-    /** Pustila by kartu `$card` dohoda, kdyby se na ni nástroj zeptal? Jen čte. */
+    /** Povolují dohody úkon karty `$card`, i když ji z jiného důvodu nevyřídí? Jen čte. */
     public function wouldDecide(ToolRun $run, string $card): bool
     {
         return CompanyContext::run($run->turn->companyId, function () use ($run, $card): bool {
             try {
-                return AnswerCardByAgreement::consent($run->actor(), Proposal::query()->findOrFail($card)) !== null;
+                return AnswerCardByAgreement::granted($run->actor(), Proposal::query()->findOrFail($card));
             } catch (Rejection) {
                 return false;
             }

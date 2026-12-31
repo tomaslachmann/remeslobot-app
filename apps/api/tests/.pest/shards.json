@@ -58,7 +58,7 @@
         "Tests\\Integration\\Assistant\\HandoffCustomerMessageTest": 0.5105,
         "Tests\\Integration\\Assistant\\HoldAppointmentCollisionTest": 1.9764,
         "Tests\\Integration\\Assistant\\HoldAppointmentReplayTest": 3.4084,
-        "Tests\\Integration\\Assistant\\HoldAppointmentToolTest": 9.8121,
+        "Tests\\Integration\\Assistant\\CreateAppointmentToolTest": 9.8121,
         "Tests\\Integration\\Assistant\\ModeCapabilitiesTest": 7.441,
         "Tests\\Integration\\Assistant\\NamePersonToolTest": 6.6061,
         "Tests\\Integration\\Assistant\\NoteFromCustomerTest": 2.9436,

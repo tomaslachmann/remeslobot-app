@@ -227,3 +227,14 @@ it('zákazník s místností ve výloze dostane protokol kanálem místnosti', f
 
     expect(array_map(fn ($message) => [$message->room_id, $message->channel, $message->template], InvoiceMessages::sent($this->company)))->toBe([[$room, 'storefront', HandoverSignedTemplate::NAME]]);
 });
+
+// Protokol podepsal zákazník, zprávu tedy nikdo z firmy neschválil: „zeptej se“ ji drží (#2537).
+it('dohoda „na zprávy se ptej“: protokol sám neodejde a řemeslník se dozví proč', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+
+    $id = ($this->signed)();
+    ($this->rendered)($id);
+
+    expect(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(($this->notices)())->toBe([['job', $this->job, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody se tě mám nejdřív zeptat.']]);
+});

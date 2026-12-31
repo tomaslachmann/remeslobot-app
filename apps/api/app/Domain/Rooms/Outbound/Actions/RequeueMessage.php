@@ -14,13 +14,14 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
-use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
+use App\Domain\Rooms\Outbound\SendTime;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\UndoWindow;
@@ -50,7 +51,7 @@ use LogicException;
  * ({@see UndoWindow}, #752); tiché hodiny a strop platí dál. Akci smí provést jen odložený příkaz
  * schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama, `not_approved`).
  *
- * S volbou „Ráno v …“ (`waitsForWindow`, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
+ * S odkladem ({@see SendWhen}, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
  * ({@see QueueMessage}) a do té doby jde vrátit; firma s vypnutým oknem ho odmítne `initiation_closed`.
  *
  * Zákazník mezitím napsal (#199, zakladatel 3. 11. 2026: „zalezi co napsal“): u zprávy `unknown` nový pokus
@@ -65,9 +66,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
-     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
+     * @param  SendWhen  $when  kdy má nový pokus odejít
      */
-    public function __construct(public string $messageId, public string $proposalId, public bool $waitsForWindow = false) {}
+    public function __construct(public string $messageId, public string $proposalId, public SendWhen $when = SendWhen::ByRules) {}
 
     /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
     public function customerId(): ?string
@@ -129,7 +130,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
 
-        return self::confirmedAttempt($context, $message, $now, $reason === null ? $message->confirmed_at : self::confirmedSince($this->proposalId, $now), $this->waitsForWindow);
+        $said = self::confirmedSince($this->proposalId, $now);
+
+        return self::confirmedAttempt($context, $message, $now, $said, $reason === null ? $message->confirmed_at : $said, $this->when);
     }
 
     /**
@@ -137,20 +140,22 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
      * #752), tiché hodiny a otázka na širší okno jako zařazení ({@see QueueMessage}). Sdílí ho „Poslat znovu?“ a puštění
      * připomínky platby po odpovědi řemeslníka (#1522). Volající drží sdílený zámek nastavení ({@see OutboundSettingsLock}).
      *
+     * @param  CarbonImmutable  $saidAt  kdy řemeslník řekl „ano“: od té chvíle platí jeho souhlas proti dohodám ({@see MessageActs::releasedByMember()})
      * @param  CarbonImmutable|null  $confirmedAt  od kdy souhlas platí: přeověření počítá jen to, co přišlo potom (#685)
-     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
+     * @param  SendWhen  $when  kdy má nový pokus odejít
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
+    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, CarbonImmutable $saidAt, ?CarbonImmutable $confirmedAt, SendWhen $when = SendWhen::ByRules): array
     {
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
-        // Zprávu, kterou tiché hodiny drží (zpráva Báry), podrží už nový pokus stejně jako zařazení ({@see QueueMessage}),
-        // ne až převzetí po okně na vrácení: věta souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
-        $held = $waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
-        $heldUntil = $held ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
+        // Od téhle chvíle zprávu pouští člen, ne dohoda, takže bez odkladu už na dobu zpráv nečeká.
+        $message->act = MessageActs::sentNow(MessageActs::releasedByMember($message->act, $saidAt), $when === SendWhen::Now);
+        // Zprávu, která čeká, podrží už nový pokus stejně jako zařazení, ne až převzetí po okně na vrácení: věta
+        // souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
+        $heldUntil = app(SendTime::class)->heldUntil($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."), $message->act, $when === SendWhen::WindowOpens, (string) $message->send_window, $now, $message->valid_until);
         $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $confirmedAt);
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);

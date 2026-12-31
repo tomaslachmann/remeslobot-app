@@ -133,6 +133,7 @@ it('potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu ho
     // Původní čas se uvolnil přesunem téhož termínu: nový termín ani uvolnění nevznikly (rozhodnutí orchestrátora k #1073).
     expect(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(2)
         ->and($next->proposalId)->toBe($card->id)
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => AcceptedTimeClaim::NAME, 'job' => 'Koupelna Nováková'])
         ->and($input)->toMatchArray(['body' => 'confirm', 'from' => 'tradesman_answer'])
         ->and(Proposals::load($this->scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Answered)
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
@@ -212,7 +213,7 @@ it('accepted_time u nabídky mimo potvrzený čas z karty nemá oporu: rada, nic
     'běžný tah zákazníka' => [function (mixed $test, Closure $replies): FakeModel {
         [$appointment, $job] = otherTimeRequested($test);
         offerConfirmed($test, $job);
-        BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
+        BlindFake::knows($appointment, 'termín z výsledku create_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
         Rooms::sms($test->scene->company, '777123456', 'Tak jak to tedy bude?');
         $model = FakeModel::swap($replies($appointment));
         Turns::run($test->scene->company, $test->room);
@@ -229,7 +230,7 @@ it('accepted_time u nabídky mimo potvrzený čas z karty nemá oporu: rada, nic
         [$appointment, $job] = otherTimeRequested($test);
         Appointments::ok($test->scene->propose($test->scene->tradesman(), $appointment, Appointments::slot('2026-11-12 09:00')));
         Turns::drainEvents();
-        BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
+        BlindFake::knows($appointment, 'termín z výsledku create_appointment v prvním tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá stav termínu bez potvrzeného času z karty');
 
         return FollowUpTurns::run($job, $replies($appointment));
     }, AcceptedTimeClaim::NOT_AGREED],

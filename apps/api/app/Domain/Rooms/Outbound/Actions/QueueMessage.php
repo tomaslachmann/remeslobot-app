@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
@@ -17,6 +18,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
@@ -24,8 +26,8 @@ use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\Outbound\UndoWindow;
@@ -37,14 +39,14 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Authorization\Consent;
 use Carbon\CarbonImmutable;
 
 /**
  * Zařadí odchozí zprávu parťáka, nebo řemeslníka, který píše sám (#180), do místnosti ve stavu
  * `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení ({@see UndoWindow}: mail a SMS 1 minuta,
- * jinak hned) a u zahajované zprávy po konci tichých hodin. Stejně počká zpráva, kterou řemeslník
- * v noci poslal „Ráno v …“ (`waitsForWindow`, #465), a do té doby jde vrátit.
+ * jinak hned) a u zprávy, která čeká na dobu zpráv, na jejím začátku ({@see SendTime}); do té doby jde vrátit.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Zákazníkovi se zákazem kontaktu (#1038) neodejde zpráva s původem, který zákaz drží: odmítnutí
@@ -83,7 +85,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $approvedBy = null,
         /** Za koho zpráva mluví: parťák, nebo řemeslník, který píše sám (#180). */
         public AuthorKind $author = AuthorKind::Assistant,
-        /** Počká na okno zpráv a zeď i bez původu, který tiché hodiny drží: řemeslník zvolil „Ráno v …“ (#465). */
+        /** Řemeslník odeslání odložil (#465): zpráva počká na začátek doby zpráv ({@see SendTime}). */
         public bool $waitsForWindow = false,
         /** Člen firmy, který zprávu napsal sám; výloha ho podepíše (#1211). */
         public ?string $authorUserId = null,
@@ -100,6 +102,12 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $resendOf = null,
         /** Zakázka, o které zpráva mluví (ze záznamu nebo z myšlení nad zakázkou, #137); zákaz na jejím rozsahu ji pak drží při zařazení i převzetí. */
         public ?string $jobId = null,
+        /** Řekl zakázku vlastního textu záznam nebo řemeslník? Bez toho ji jen navrhla Bára ({@see MessageActs::initiated()}). */
+        public bool $jobConfirmed = false,
+        /** Kdo zprávu pustil, když to odesílatel ví; úkon zprávy ho nese ({@see MessageActs::queued()}). */
+        public ?Consent $consent = null,
+        /** Řekl člen na kartě „hned“ ({@see MessageActs::sentNow()})? */
+        public bool $sentNow = false,
     ) {}
 
     public function customerId(): ?string
@@ -145,7 +153,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         $topic = CustomerStop::storedTopic($this->template, $this->topic);
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId, $this->jobId);
+        $about = $this->jobId === null ? null : Job::ref($this->jobId);
+        $act = app(MessageActs::class)->queued($room->id, $origin, $this->heldAsAssistant, CustomerStop::released($this->heldAsAssistant, $this->allowedWhenSilent), $this->template, $this->topic, $this->replyToId, $about, $this->consent, $this->jobConfirmed);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->replyToId, $act);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }
@@ -157,9 +167,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $heldUntil = $this->waitsForWindow || $origin->heldByQuietHours()
-            ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $this->validUntil)
-            : null;
+        $stored = $act === null ? null : MessageActs::sentNow(MessageActs::stored($act), $this->sentNow);
+        $heldUntil = app(SendTime::class)->heldUntil($this->initiatedBy, $stored, $this->waitsForWindow, $this->sendWindow, $now, $this->validUntil);
 
         $message = RoomMessage::query()->create([
             'room_id' => $room->id,
@@ -186,6 +195,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
             'topic' => $topic,
+            'act' => $stored,
             'link_kind' => $this->linkKind,
             'link_ref' => $this->linkRef,
         ]);

@@ -48,7 +48,6 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Rooms/Outbound/ApprovedReply.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno schválené odpovědi.',
         'Rooms/Outbound/CheckedReply.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno odpovědi po kontrole.',
         'Rooms/Outbound/Templates/MessageTemplate.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno šablony; specializovaná šablona může klíč přepsat.',
-        'Rooms/Outbound/HeldMessages.php: Outbound/Windows/Weekends/WeekendWindow' => 'WeekendWindow::NAME omezuje nové posouzení zdržených zpráv na víkendové připomínky, když se jejich dohoda změní.',
         'Rooms/Outbound/Tradesman/TradesmanText.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno pro text, který řemeslník napsal sám.',
         'Rules/Kinds/CompanyAgreement.php: Scopes/Company/CompanyScopeType' => 'CompanyScopeType::NAME je pevný rozsah: zápis je jen pro dohody, které jsou pro celou firmu jedny.',
     ];

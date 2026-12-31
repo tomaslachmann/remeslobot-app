@@ -356,7 +356,7 @@ it('místnost, kterou člověku založila karta, než napsal (#1921, #1926): nab
     $sent = Outbound::message($company, $default->json('id'));
 
     // Vybraný kanál bez „jen doručitelným“ (odpověď z karty) do místnosti bez vstupu nejde: první zprávu má jen výslovná volba.
-    $unchecked = app(CustomerOutbox::class)->send(Actor::tradesman($company->id, Proposals::tradesman($company)), $room['room'], new TradesmanText('Bez kontroly.'), InitiatedBy::Tradesman, 'bez-kontroly', via: 'sms');
+    $unchecked = app(CustomerOutbox::class)->send(Actor::tradesman($company->id, Proposals::tradesman($company)), $room['room'], new TradesmanText('Bez kontroly.'), InitiatedBy::Tradesman, null, 'bez-kontroly', via: 'sms');
 
     expect($offer)->toBe(['channels' => ['sms'], 'reply_channel' => 'sms'])
         ->and($unchecked->rejectionCode(''))->toBe('no_reply_channel')

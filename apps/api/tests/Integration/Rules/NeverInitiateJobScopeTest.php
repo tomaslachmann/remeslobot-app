@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
@@ -21,6 +22,8 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -29,14 +32,14 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
@@ -49,6 +52,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -68,7 +72,8 @@ use Tests\Support\Rules;
  * | karta z myšlení nad zakázkou schválená na ráno, v noci zákaz na té zakázce | ráno se stáhne `agreement_forbids` |
  * | karta z myšlení nad zakázkou, zákaz na té zakázce ještě před schválením | schválení nic nezařadí |
  * | čekající karta z myšlení nad zakázkou, zákaz na té zakázce | karta už neukáže, kudy zpráva půjde |
- * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona i vlastní text z myšlení nad ní | odejde i při převzetí, i schválená z karty |
+ * | zákaz na člověku, povolení na zakázce (`forbids: false`), šablona z myšlení nad ní | odejde i při převzetí, i schválená z karty |
+ * | totéž, vlastní text | karta: zakázku Bára jen navrhuje; po schválení odejde (`WatcherOwnTextJobScopeTest`) |
  * | totéž, ale vlastní text bez záznamu z myšlení nad jinou zakázkou / nad místností | drží zákaz člověka |
  * | zákaz na člověku a povolení na zakázce, zpráva jde kontaktní osobě, která má vlastní zákaz | drží zákaz kontaktní osoby |
  * | karta s vlastním textem z myšlení nad místností | po schválení odejde bez zakázky |
@@ -88,7 +93,7 @@ const JOB_SCOPE_TEXT = 'Dobrý den, prosím o fotky podlahy, ať víme, co s seb
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
     RecordingOutbound::reset();
-    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class, messages: false);
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
 });
 
 afterEach(function () {
@@ -97,6 +102,8 @@ afterEach(function () {
 });
 
 it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', function (string $tool, array $input) {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     $ban = 'Sama nezahajuj zprávy.';
@@ -114,6 +121,8 @@ it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', functio
 ]);
 
 it('zákaz na zakázce drží i zprávu o jejím termínu z myšlení nad místností; o termínu jiné zakázky zpráva odejde', function (bool $banned) {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install(granted: ! $banned);
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'never_initiate', 'job', $banned ? $scene->jobId : Jobs::create($scene->company, $scene->customerId), Rules::COMPOSED, ['forbids' => true]);
@@ -134,10 +143,9 @@ it('zpráva zařazená před zákazem na zakázce: převzetí ji podle její zak
     $customer = Outbound::customer($a, 'sms');
     $banned = Jobs::create($a, $customer['person']);
     $other = Jobs::create($a, $customer['person']);
-    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
     $jobId = ['zakázka se zákazem' => $banned, 'jiná zakázka' => $other, 'bez zakázky' => null][$carries];
-    // Zakázku zprávě nastaví test: tady jde jen o to, co s ní udělá převzetí.
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['job_id' => $jobId]);
+    $content = new MessageTemplates([new ReminderTemplate])->render(ReminderTemplate::NAME);
+    $message = Outbound::queued($a, app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, null, 'test:'.Str::uuid7(), $customer['input'], jobId: $jobId));
     Rules::agree($a, 'never_initiate', 'job', $banned, Rules::COMPOSED, ['forbids' => true]);
 
     Outbound::at('2026-11-03 10:02');
@@ -183,7 +191,7 @@ function jobScopeApprove(Appointments $scene, bool $morning = false): Proposal
 {
     $cards = array_values(array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => $card->type === 'approval'));
     expect($cards)->toHaveCount(1);
-    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $cards[0]->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $cards[0]->id, SendAt::chosen($scene->company, $cards[0]->id, $morning));
     Turns::drainEvents();
 
     return Proposals::load($scene->company, $cards[0]->id);
@@ -204,7 +212,7 @@ it('zprávu z myšlení nad zakázkou zařazenou před zákazem na té zakázce 
 });
 
 it('karta z myšlení nad zakázkou schválená na ráno a v noci zákaz na té zakázce: ráno se stáhne', function (string $tool) {
-    GrantedAreas::install(messages: false);
+    GrantedAreas::install();
     [$scene, $appointment] = jobScopeQueue('2026-11-08 21:00');
     $appointment = $tool === WriteCustomerTool::NAME ? $appointment : $scene->agreed(Appointments::slot('2026-11-09 15:00'));
     jobScopeThought($scene, $tool, $appointment);
@@ -219,7 +227,7 @@ it('karta z myšlení nad zakázkou schválená na ráno a v noci zákaz na té 
 })->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME]);
 
 it('karta z myšlení nad zakázkou a zákaz na té zakázce před schválením: schválení nic nezařadí', function (string $tool) {
-    GrantedAreas::install(messages: false);
+    GrantedAreas::install();
     [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
     jobScopeThought($scene, $tool, $appointment);
     Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
@@ -231,7 +239,7 @@ it('karta z myšlení nad zakázkou a zákaz na té zakázce před schválením:
 })->with([SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME]);
 
 it('čekající karta z myšlení nad zakázkou ukáže, kudy zpráva půjde, a po zákazu na té zakázce už žádnou cestu', function () {
-    GrantedAreas::install(messages: false);
+    GrantedAreas::install();
     [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
     jobScopeThought($scene, SendCustomerTemplateTool::NAME, $appointment);
     $route = function () use ($scene): ?MessageRoute {
@@ -248,13 +256,18 @@ it('čekající karta z myšlení nad zakázkou ukáže, kudy zpráva půjde, a 
 });
 
 it('zákaz na člověku a povolení na zakázce: zpráva z myšlení nad ní odejde, pojistka, zařazení i převzetí rozhodnou stejně', function (string $tool, bool $card) {
-    GrantedAreas::install(granted: ! $card, messages: ! $card);
+    GrantedAreas::install(granted: ! $card);
     [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
+    if (! $card) {
+        Rules::messagesDefault($scene->company);
+    }
     Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
     Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => false]);
 
     jobScopeThought($scene, $tool, $appointment);
-    if ($card) {
+    // Zakázku vlastního textu Bára jen navrhuje: povolení na ní ho nepustí, dokud ji řemeslník nepotvrdí (#2537).
+    if ($card || $tool === WriteCustomerTool::NAME) {
+        expect(jobScopeMessages($scene))->toBe([]);
         jobScopeApprove($scene);
     }
     Outbound::dispatch('2026-11-09 10:10');
@@ -280,6 +293,8 @@ it('povolení na zakázce nepustí vlastní text z myšlení nad jinou zakázkou
 })->with(['jiná zakázka' => true, 'místnost' => false]);
 
 it('zákaz na zakázce jen o penězích: připomínku termínu z myšlení nad ní zastaví zákaz člověka', function () {
+    // Bez dohody o termínech: s ní by se zákaz všech zpráv střetl a Bára by se zeptala (mix, #2537).
+    GrantedAreas::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
@@ -302,14 +317,16 @@ it('povolení na zakázce platí pro zákazníka místnosti, ne pro kontaktní o
         Rules::agree($scene->company, 'never_initiate', 'person', $contact, Rules::COMPOSED, ['forbids' => true]);
     }
 
-    $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, app(MessageOrigins::class)->of(InitiatedBy::Assistant), true, false, null, 'appointments', $received->messageId, $scene->jobId));
+    $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
+    $stop = CompanyContext::run($scene->company->id, fn () => CustomerStop::queued($received->roomId, $origin, true, false, $received->messageId,
+        app(MessageActs::class)->queued($received->roomId, $origin, true, false, null, 'appointments', $received->messageId, Job::ref($scene->jobId), confirmed: true)));
 
     expect($received->roomId)->toBe(WatcherThoughts::room($scene))
         ->and($stop?->personId)->toBe($contactBanned ? $contact : null);
 })->with(['kontaktní osoba má zákaz' => true, 'kontaktní osoba zákaz nemá' => false]);
 
 it('karta s vlastním textem z myšlení nad místností zakázku nenese', function () {
-    GrantedAreas::install(messages: false);
+    GrantedAreas::install();
     [$scene] = jobScopeQueue('2026-11-09 10:00');
     WatcherThoughts::cue($scene);
     app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
@@ -333,8 +350,11 @@ it('zakázku karty určuje tah, který ji založil: myslící nad zakázkou tu s
 });
 
 it('zpráva z myšlení nad zakázkou: složka zakázky i místnosti ukáže i odpověď zákazníka', function (string $tool, bool $card) {
-    GrantedAreas::install(granted: ! $card, messages: ! $card);
+    GrantedAreas::install(granted: ! $card);
     [$scene, $appointment] = jobScopeQueue('2026-11-09 10:00');
+    if (! $card) {
+        Rules::messagesDefault($scene->company);
+    }
     jobScopeThought($scene, $tool, $appointment);
     if ($card) {
         jobScopeApprove($scene);
@@ -367,7 +387,7 @@ function jobScopeMoveJob(Appointments $scene, string $job): void
 }
 
 it('zakázka přešla na jiného zákazníka před schválením karty: zpráva původního ji nese dál a rozhodnou zákazy obou', function (?bool $jobForbids, bool $customerForbids, bool $queued) {
-    GrantedAreas::install(messages: false);
+    GrantedAreas::install();
     [$scene] = jobScopeQueue('2026-11-09 10:00');
     $job = jobScopeMovable($scene);
     jobScopeMoveJob($scene, $job);
@@ -388,8 +408,11 @@ it('zakázka přešla na jiného zákazníka před schválením karty: zpráva p
 ]);
 
 it('zákaz na zakázce drží zprávu o ní i po převodu na jiného zákazníka a řemeslník se to dozví', function (bool $banFirst, bool $card) {
-    $card ? GrantedAreas::install(messages: false) : GrantedAreas::install();
+    GrantedAreas::install();
     [$scene] = jobScopeQueue('2026-11-09 10:00');
+    if (! $card) {
+        Rules::messagesDefault($scene->company);
+    }
     $job = jobScopeMovable($scene);
     if ($card) {
         jobScopeApprove($scene);
@@ -412,10 +435,12 @@ it('zákaz na zakázce drží zprávu o ní i po převodu na jiného zákazníka
 it('zakázka přešla na jiného zákazníka po zařazení: povolení na ní zprávu původního při převzetí nepustí', function (bool $moved, OutboundStatus $status) {
     GrantedAreas::install();
     [$scene] = jobScopeQueue('2026-11-09 10:00');
+    Rules::messagesDefault($scene->company);
     $job = jobScopeMovable($scene, function (string $job) use ($scene): void {
         Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
         Rules::agree($scene->company, 'never_initiate', 'job', $job, Rules::COMPOSED, ['forbids' => false]);
     });
+    jobScopeApprove($scene);
     expect(array_map(fn (RoomMessage $message) => $message->job_id, jobScopeMessages($scene)))->toBe([$job]);
     if ($moved) {
         jobScopeMoveJob($scene, $job);

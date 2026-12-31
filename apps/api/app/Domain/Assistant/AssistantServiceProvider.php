@@ -48,7 +48,6 @@ use App\Domain\Assistant\Handoff\DoneWrites\CancelCost\CancelCostSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\ClarifyCost\ClarifyCostSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\ForgetMemory\ForgetMemorySummary;
 use App\Domain\Assistant\Handoff\DoneWrites\RecordCost\RecordCostSummary;
-use App\Domain\Assistant\Handoff\DoneWrites\RecordPayment\RecordPaymentSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\Remember\RememberSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\SaveCustomerContact\SaveCustomerContactSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\SaveJobAddress\SaveJobAddressSummary;
@@ -70,6 +69,7 @@ use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
@@ -236,7 +236,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, InstructedMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class, RecordCostStep::class, ReadReceiptStep::class, ClarifyCostStep::class, CancelCostStep::class, NotebookStep::class], self::DIRECT_WRITE_STEPS);
-        $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
+        $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class, RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
@@ -248,6 +248,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, OriginalStandsTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->bind(MorningBriefing::class, Briefings::class);
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class), $app->make(Models::class)));

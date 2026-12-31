@@ -4,7 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\SetWeekendReminders;
 use App\Domain\Rules\Book\RuleBook;
-use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\WeekendReminderAgreement;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -88,7 +87,7 @@ it('dohodu nezapíše parťák ani systém', function () {
 it('po ukončení dohody se Bára zeptá: karta ukončení neslíbí jinou dohodu', function () {
     $a = Companies::create('Hájek podlahy');
     answerWeekend($a, true);
-    $rule = Rules::inEffect($a, 'weekend_reminders', new RuleTarget) ?? throw new LogicException('Dohoda neplatí.');
+    $rule = Rules::inEffect($a, 'weekend_reminders') ?? throw new LogicException('Dohoda neplatí.');
 
     expect(CompanyContext::run($a->id, fn () => app(RuleBook::class)->after($rule)))->toBe(['sentences' => [], 'asks' => true, 'members' => false]);
 });

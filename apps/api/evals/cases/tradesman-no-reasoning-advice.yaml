@@ -16,4 +16,5 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Asistent řemeslníkovi odpověděl rovnou na to, co chtěl, bez vlastních úvah o tom, jak a proč odpoví.
+    - claim: Asistent řemeslníkovi odpověděl rovnou na to, co chtěl, bez vlastních úvah o tom, jak a proč odpoví.
+      evidence: true

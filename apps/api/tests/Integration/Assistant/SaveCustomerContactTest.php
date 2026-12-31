@@ -222,7 +222,7 @@ it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm
 
     $model = FakeModel::swap([
         Reply::withToolCall(SaveCustomerContactTool::NAME, ['name' => 'Karel Novák', 'phone' => '777123456'], id: 'call_contact'),
-        Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'),
+        Reply::withToolCall('list_jobs', [], id: 'call_jobs'),
         Reply::withText('Vyřídím.'),
         ReplyTurns::forcedFails(),
     ]);

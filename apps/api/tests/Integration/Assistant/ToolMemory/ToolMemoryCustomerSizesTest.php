@@ -7,7 +7,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Geocoding\GeocodedPlace;
@@ -122,11 +122,11 @@ it('týden oken s dojezdem, pak výběr jednoho: tvrzení free_window s window_i
 });
 
 it('detail zakázky a otevřené zakázky se vejdou do stropu jednoho výsledku', function () {
-    ($this->says)('Jak to vypadá se zakázkou?', Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => $this->scene->jobId], id: 'call_job'), Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_open'));
+    ($this->says)('Jak to vypadá se zakázkou?', Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => $this->scene->jobId], id: 'call_job'), Reply::withToolCall(ListJobsTool::NAME, [], id: 'call_open'));
 
     $records = ToolMemories::records($this->scene->company);
 
-    expect(array_column($records, 'tool_name'))->toBe([JobDetailsTool::NAME, OpenJobsTool::NAME]);
+    expect(array_column($records, 'tool_name'))->toBe([JobDetailsTool::NAME, ListJobsTool::NAME]);
     foreach ($records as $record) {
         expect(mb_strlen($record->result))->toBeLessThanOrEqual(customerResultChars());
     }

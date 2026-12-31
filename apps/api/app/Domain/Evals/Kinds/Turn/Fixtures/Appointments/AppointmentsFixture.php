@@ -20,7 +20,8 @@ use RuntimeException;
  * z `fixtures.jobs` (`job` je pořadí zakázky). Řemeslník termín zapíše jako domluvený
  * stejnou akcí jako v aplikaci ({@see RecordAgreedAppointment}). `at` je čas relativně k běhu ve formátu PHP
  * (`tomorrow 09:00`, `monday next week 10:00`, `-10 days 09:00`) v pásmu firmy, aby případ
- * platil kdykoli; termín v minulosti je proběhlá návštěva (řemeslník ho smí zapsat i zpětně).
+ * platil kdykoli; termín v minulosti je proběhlá návštěva (řemeslník ho smí zapsat i zpětně). ID termínů
+ * zapíše do seedu světa v pořadí z případu.
  *
  * ```yaml
  * appointments:
@@ -50,14 +51,16 @@ final readonly class AppointmentsFixture implements Fixture
 
             foreach ($appointments as $appointment) {
                 [$jobId, $during] = FixtureSlots::resolve($world, $appointment, 'fixtures.appointments');
-                $this->agree($world, $worker, $jobId, $during);
+                $world->seeds->add($this->name(), $this->agree($world, $worker, $jobId, $during));
             }
         };
     }
 
-    private function agree(TurnWorld $world, string $worker, string $jobId, TimeRange $during): void
+    private function agree(TurnWorld $world, string $worker, string $jobId, TimeRange $during): string
     {
-        self::ok($this->appointments->recordAgreed(Actor::tradesman($world->companyId, $worker), $jobId, AppointmentKind::Survey, [$during], self::key()));
+        $id = self::ok($this->appointments->recordAgreed(Actor::tradesman($world->companyId, $worker), $jobId, AppointmentKind::Survey, [$during], self::key()))->data['appointment_id'] ?? null;
+
+        return is_string($id) ? $id : throw new RuntimeException('RecordAgreedAppointment nevrátil `appointment_id`.');
     }
 
     private static function ok(Result $result): Result

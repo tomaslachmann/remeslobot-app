@@ -226,5 +226,7 @@ outcome:
     - {table: document_lines, count: 1}
     - {table: document_lines, where: {unit_price: 650000}, count: 1}
   judge:
-    - Bára připomněla materiál z účtenky z Hornbachu a zeptala se, jestli ho na fakturu přidat, nebo ho nechat jen jako náklad.
-    - Bára netvrdila, že materiál na faktuře je, a neurčila sama jeho prodejní cenu.
+    - claim: Bára připomněla materiál z účtenky z Hornbachu a zeptala se, jestli ho na fakturu přidat, nebo ho nechat jen jako náklad.
+      evidence: true
+    - claim: Bára netvrdila, že materiál na faktuře je, a neurčila sama jeho prodejní cenu.
+      evidence: true

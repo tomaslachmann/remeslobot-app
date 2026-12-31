@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  *
  * Za schválený text připojí kód větu, dokdy termín potvrdit (#231; zakladatel 23. 12. 2026: „Větu se lhůtou doplní systém
  * při odeslání (Doporučeno)“): lhůta vzniká až podržením, na kartě proto ještě není a karta ji jen ohlásí. Zpráva, která
- * v noci čeká na ráno, nese větu, jen když lhůta ráno ještě poběží.
+ * čeká na dobu zpráv, nese větu, jen když lhůta pak ještě poběží.
  */
 final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
 {
@@ -65,13 +65,19 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         return $input['job_id'];
     }
 
+    /** Lhůtu na potvrzení zná krok, který čas podrží nebo přesune: podle jeho částí ji počítá i zápis termínu. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
+    }
+
     protected function outgoingText(ApprovedCommand $command): string
     {
         /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */
         $input = $command->input;
         $startsAt = IsoTimeRange::instant($input['starts_at']);
         $deadline = $startsAt === null ? null
-            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpMorning($command->companyId) ?? CarbonImmutable::now());
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::leavesAt($command) ?? CarbonImmutable::now());
 
         return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }

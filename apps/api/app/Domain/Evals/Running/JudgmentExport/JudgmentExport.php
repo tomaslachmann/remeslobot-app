@@ -23,6 +23,9 @@ final class JudgmentExport
 
     private const string SECRET_NAME = '/(^|_)(key|token|secret|password)$/i';
 
+    /** Pole, která na tajemství jen vypadají: identifikátory, podle kterých soudce pozná, čeho se volání nástroje týká. */
+    private const array IDENTIFIERS = ['line_key'];
+
     /** @var array<string, array{case: string, run: int, status: string}> */
     private array $runs = [];
 
@@ -117,11 +120,12 @@ final class JudgmentExport
      * @param  list<string>  $text
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
+     * @param  bool  $evidenceNeeded  `false` = soudce důkazy nedostane, export je nese i tak
      */
-    public function submit(string $kind, string $companyId, array $claims, array $text, array $context, ?array $shownText = null, ?string $sameAs = null): void
+    public function submit(string $kind, string $companyId, array $claims, array $text, array $context, ?array $shownText = null, ?string $sameAs = null, bool $evidenceNeeded = true): void
     {
         $id = $sameAs === null ? null : ($this->itemIds[$sameAs] ?? null);
-        $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
+        $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText, $evidenceNeeded);
         if ($sameAs !== null) {
             $this->itemIds[$sameAs] = $id;
         }
@@ -155,7 +159,7 @@ final class JudgmentExport
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText
      */
-    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): string
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null, bool $evidenceNeeded = true): string
     {
         // Export je povinný: položka mimo běh by zmizela a běh by tiše neměl co čekat na soudce.
         if ($this->current === null) {
@@ -186,7 +190,7 @@ final class JudgmentExport
             'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
             'status' => $status, 'claims' => $claims, 'text' => $text, 'shown_text' => $shownText ?? $text,
             'context' => $context,
-            'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
+            'evidence' => $evidence, 'evidence_status' => $evidenceStatus, 'evidence_needed' => $evidenceNeeded,
         ];
 
         return $id;
@@ -209,7 +213,7 @@ final class JudgmentExport
     {
         $safe = [];
         foreach ($value as $key => $item) {
-            if (is_string($key) && (in_array(strtolower($key), ['authorization', 'headers', 'signature'], true) || preg_match(self::SECRET_NAME, $key) === 1)) {
+            if (is_string($key) && self::isSecret($key)) {
                 continue;
             }
             $key = is_string($key) ? Secrets::text($key) : $key;
@@ -222,6 +226,12 @@ final class JudgmentExport
         }
 
         return $safe;
+    }
+
+    private static function isSecret(string $name): bool
+    {
+        return in_array(strtolower($name), ['authorization', 'headers', 'signature'], true)
+            || (preg_match(self::SECRET_NAME, $name) === 1 && ! in_array($name, self::IDENTIFIERS, true));
     }
 
     public function reset(): void

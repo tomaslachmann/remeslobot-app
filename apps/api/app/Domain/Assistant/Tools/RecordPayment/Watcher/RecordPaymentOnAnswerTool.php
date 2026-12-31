@@ -46,9 +46,6 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
 {
     public const string NAME = 'record_payment_on_answer';
 
-    /** Provedení bez karty nenastane (akce je bez oblasti); kdyby ano, nic se nezapíše. */
-    public const string CARD_ONLY = PaymentTarget::NOT_RECORDED.'platba jde jen přes souhlas řemeslníka.';
-
     /** TODO(#1525): eval, že „ne“ ani odpověď na jinou otázku kartu nezaloží; změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník na tvou otázku z přemýšlení (je v settled_cards) odpověděl, že zákazník zaplatil, celé nebo část. '
         .'Holé „ne“, „ještě ne“ ani odpověď na jinou otázku k tomu nestačí. Do card_id dej id té otázky a do job_id zakázku dokladu; když doklad zakázku nemá, job_id null a do person_id zákazníka. '
@@ -127,6 +124,6 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return ToolOutcome::error(self::CARD_ONLY);
+        return ToolOutcome::error(PaymentTarget::CARD_ONLY);
     }
 }

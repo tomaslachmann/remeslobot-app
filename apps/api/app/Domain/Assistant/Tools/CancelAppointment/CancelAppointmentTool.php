@@ -18,7 +18,7 @@ use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;

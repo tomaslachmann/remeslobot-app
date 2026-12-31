@@ -8,6 +8,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rules\Authorization\Consent;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -38,7 +39,7 @@ final class Undelivered
     /** Zpráva Báry do místnosti `$room` ve stavu `$status` (doručenka `$reason`); vrátí její ID. */
     public static function message(Company $company, string $room, OutboundStatus $status = OutboundStatus::Failed, ?string $reason = 'undeliverable', string $channel = 'sms'): string
     {
-        $message = Outbound::queued($company, Outbound::send($company, $room, new ReminderTemplate, InitiatedBy::Assistant));
+        $message = Outbound::queued($company, Outbound::send($company, $room, new ReminderTemplate, InitiatedBy::Assistant, consent: Consent::Member));
         Dossiers::patchMessage($message->id, ['status' => $status->value, 'status_reason' => $reason, 'channel' => $channel]);
 
         return $message->id;

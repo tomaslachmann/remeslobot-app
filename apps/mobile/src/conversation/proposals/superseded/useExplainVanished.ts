@@ -8,7 +8,7 @@ import type { DayTraces, DecidedProposal } from './useSupersededToday';
 /**
  * Stopa karty, kterou vyřídil řemeslník sám a která zmizela z výpisu (#1811): stejná věta jako po ťuknutí, „Tvoje odpověď:
  * <popisek volby>“, když kartu vyřídil větou nebo dohodou. Volba je ta, jejíž odpověď server uložil (výběr dělá
- * modul druhu, `faceOf`); vlastní slova bez volby říká tak, jak je napsal. Dohoda neodpovídala on: má vlastní větu.
+ * modul druhu, `faceOf`); vlastní slova bez volby říká tak, jak je napsal. Odložená zpráva má větu s časem (#2550). Dohoda neodpovídala on: má vlastní větu.
  * `null`: server o kartě nic neví nebo odpověď nepoznáme, platí „Už vyřízeno.“.
  */
 function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | undefined, reader: ReaderGender): string | null {
@@ -17,9 +17,10 @@ function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | unde
   const face = faceOf(proposal, reader);
   const choices = [...(face?.approval ? [face.approval] : []), ...(face?.replies ?? [])];
   const said = decision.answer as Record<string, unknown>;
-  const chosen = choices.find(({ answer }) => sameAnswer(answer, said))?.label;
+  const chosen = choices.find(({ answer }) => sameAnswer(answer, said));
+  if (chosen?.outcome !== undefined) return chosen.outcome;
   const words = [said['option'], said['text']].find((value) => typeof value === 'string');
-  const label = chosen ?? (typeof words === 'string' ? words : undefined);
+  const label = chosen?.label ?? (typeof words === 'string' ? words : undefined);
 
   return label === undefined ? null : proposalTexts.answered(label);
 }

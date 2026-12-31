@@ -92,7 +92,7 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
                 return [self::RELEASED => true, 'message_id' => $message->id];
             }
 
-            return [self::RELEASED => true, ...RequeueMessage::confirmedAttempt($context, $message, $now, $since)];
+            return [self::RELEASED => true, ...RequeueMessage::confirmedAttempt($context, $message, $now, $since, $since)];
         }
 
         return [self::RELEASED => false, self::STOPPED => $this->stop($context, app(InvoiceStillOpenRecheck::class)->name())];

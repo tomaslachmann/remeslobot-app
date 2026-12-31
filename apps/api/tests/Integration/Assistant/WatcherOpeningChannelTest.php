@@ -33,6 +33,7 @@ use Tests\Support\People;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\WriteOutbound;
+use Tests\Support\Rules;
 
 /*
  * Věta o představení u Hlídače platí pro kanál, kterým jeho zpráva opravdu odejde (#2033, review S1): zahajovaná zpráva
@@ -67,6 +68,7 @@ afterEach(function () {
 function openingChannelJana(string $wrote): array
 {
     $company = Companies::create('Hájek podlahy');
+    Rules::messagesDefault($company);
     $jana = (string) People::run($company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: [['type' => 'phone', 'value' => '+420777123456'], ['type' => 'email', 'value' => 'jana@example.cz']]))->data['person_id'];
     $room = (string) Rooms::sms($company, '+420777123456', 'Dobrý den, kdy přijdete?')->roomId;
     app(Actions::class)->run(Actor::assistant($company->id), new WriteOutbound($room, $wrote, 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Zjistím to.', 'reply'), 'test:outbound:'.Str::uuid7());

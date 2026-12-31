@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\RejectedMissingAggregate;
@@ -20,26 +21,29 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\CardPreview\SpokenCardPreview;
+use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsUnseen;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\SpokenTime;
 
@@ -65,10 +69,10 @@ use App\Support\Time\SpokenTime;
  * {@see IssuedDocumentMessage::send()} v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
  * neodejde (zákaz kontaktu, žádný kontakt; `preview.unsent`); věta souhlasu řekne, kudy odkaz odchází, nebo proč
  * neodešel, podle výsledku uloženého při odeslání ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná
- * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
- * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
+ * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Faktura se vystaví
+ * hned a zpráva odejde, kdy řekl řemeslník na kartě (#2550); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
+final readonly class IssueInvoiceCommand implements ActsUnderAgreement, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, InformsCustomer, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
 {
     use IssuesDraftInPlace;
 
@@ -97,7 +101,7 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
     /** Zpráva je zařazená, ne nutně doručená: „odchází“ (review #1802). */
     private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
 
-    /** Zpráva podepsaná v noci čeká na ráno (zakladatel 9. 12. 2026: „Ano, takhle (Doporučeno)“): kanál a kdy odejde. */
+    /** Zpráva čeká na dobu zpráv (zakladatel 9. 12. 2026: „Ano, takhle (Doporučeno)“): kanál a kdy odejde. */
     private const string HELD = ' Odkaz na ni odejde zákazníkovi %s %s.';
 
     /** Proč zpráva s fakturou neodešla, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
@@ -242,6 +246,28 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
     public function grantedActions(array $input): array
     {
         return [IssueDocument::ofCard($input)];
+    }
+
+    /** Zpráva s fakturou; karta bez kanálu nic neposílá. */
+    public function messageWindows(array $input): array
+    {
+        /** @var array{document_id: string, channel: string|null} $input ověřený vstup */
+        return $input['channel'] === null ? [] : [$this->message->window(AggregateLookup::find(Document::class, $input['document_id']))];
+    }
+
+    /** Faktura nemluví o žádném čase, který by čekáním zmeškala. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
+    }
+
+    /** Vystavení a s kanálem na kartě i odeslání: fakturu drží dohoda o kterémkoli z nich ({@see SendingAgreements::forbids()}). */
+    public function acts(array $input, Proposal $proposal): ?array
+    {
+        $issue = IssueDocument::ofCard($input);
+        $act = app(TypeAuthorization::class)->actOf($issue);
+
+        return $act === null ? null : [$act, ...(($input['channel'] ?? null) === null ? [] : [SendingAgreements::act(AggregateLookup::find(Document::class, $issue->documentId))])];
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

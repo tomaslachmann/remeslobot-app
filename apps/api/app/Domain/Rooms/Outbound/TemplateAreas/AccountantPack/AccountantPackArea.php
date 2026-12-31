@@ -3,14 +3,15 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
+use App\Domain\Rooms\Outbound\TemplateAreas\NotForCustomers;
 
 /**
  * Úzká oblast: poslání měsíčních podkladů účetní (#1626). Vlastní oblast, protože zprávy (`messages`) má nová firma
  * povolené a podklady by odešly bez ptaní; zakladatel 25. 11. 2026 (#72) „Pokaždé se zeptá (Doporučeno)“. Výchozí dohodu
  * proto nemá a Bára se zeptá, dokud řemeslník neřekne jinak. Podpis povolení nechce: nemění částku ani doklad.
  */
-final readonly class AccountantPackArea implements ConfirmUntilGranted, TemplateArea
+final readonly class AccountantPackArea implements ConfirmUntilGranted, DescribesInitiatedNotify, NotForCustomers
 {
     public const string NAME = 'accountant_pack';
 
@@ -23,6 +24,12 @@ final readonly class AccountantPackArea implements ConfirmUntilGranted, Template
     public function about(): string
     {
         return 'o podkladech pro účetní';
+    }
+
+    /** Podklady jdou účetní, ne zákazníkům. Znění schválil zakladatel 28. 12. 2026 („Schvaluji (Recommended)“, review #2562 B1). */
+    public function notifyInitiatedAbout(): string
+    {
+        return 'o zprávách s podklady, které účetní píšeš';
     }
 
     public function markers(): array

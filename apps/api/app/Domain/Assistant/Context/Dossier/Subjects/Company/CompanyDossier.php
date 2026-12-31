@@ -10,7 +10,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 final readonly class CompanyDossier implements DossierSubject
 {
-    public function __construct(private JobLookup $jobs, private SpendingCap $cap, private CompanyTurnSubject $subject, private KnownSoFar $known) {}
+    public function __construct(private JobLookup $jobs, private SpendingCap $cap, private CompanyTurnSubject $subject, private KnownSoFar $known, private RuleTargets $targets) {}
 
     public function name(): string
     {
@@ -60,7 +60,7 @@ final readonly class CompanyDossier implements DossierSubject
             // Vyřízené karty a kroky jsou z rozhovoru vlastníka, kterému porada píše; čekající karty porada čte ze všech rozhovorů.
             'proposal_subject' => $owner === null ? null : new SubjectRef(ConversationSubject::NAME, $owner),
             'memory' => [],
-            'rule_target' => new RuleTarget,
+            'rule_target' => $this->targets->company(),
             'company_wide' => true,
         ];
     }

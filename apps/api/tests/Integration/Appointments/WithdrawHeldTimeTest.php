@@ -78,22 +78,22 @@ it('domluvený termín ani nabídku čekající na zákazníka Bára takhle nezr
     'nabídka řemeslníka' => [fn (Appointments $s) => $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00')), AppointmentState::AwaitingCustomer],
 ]);
 
-it('za zákazníka nestáhne nikdo, kdo nestojí na jeho straně', function (Closure $actor) {
+it('za zákazníka nestáhne nikdo, kdo nestojí na jeho straně', function (Closure $actor, string $code = WithdrawHeldTime::NOT_PENDING) {
     $id = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
 
     $result = withdrawHeldTime($this->scene, $actor($this->scene), $id);
 
-    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, WithdrawHeldTime::NOT_PENDING])
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, $code])
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
     'řemeslník' => [fn (Appointments $s) => $s->tradesman()],
     'Bára za řemeslníka' => [fn (Appointments $s) => $s->assistantFor()],
-    // I se stropem brány s rozsahem a povolením oblasti: strop sám Báru na stranu zákazníka nestaví (review #1266, L5).
+    // Stažení je bez oblasti: pod stropem brány ho Bára za řemeslníka neprovede ani s povolením (review #1266, L5).
     'Bára za řemeslníka pod stropem brány' => [function (Appointments $s) {
         GrantedAreas::install(true, onlyFor: $s->customerId);
 
         return GateCeiling::under($s->assistantFor(), WithdrawHeldTime::class, $s->customerId);
-    }],
+    }, VerdictCeiling::ABOVE_CEILING],
     'systém' => [fn (Appointments $s) => $s->system()],
 ]);
 

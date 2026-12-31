@@ -24,10 +24,8 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +62,7 @@ use Tests\Support\Rules;
  * | platí zákaz peněz; „piš“ bez oblasti (i s `none`) | karta řekne „Ukončí dohodu …“, výpis ne |
  * | platí zákaz peněz; „piš“ bez oblasti, po „ano“ | zákaz peněz skončí, platí jen nová |
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
- * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
+ * | platí „o penězích psát můžeš“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
  * | platí „nabídky připomínej“; zákaz peněz, po „ano“ | karta jmenuje výjimku a ta skončí |
  * | platí zákaz peněz; „nabídky ale připomínej“, pak znovu tentýž zákaz | výjimka platí vedle zákazu, nový zákaz nahradí starý a výjimku ukončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
@@ -73,6 +71,7 @@ use Tests\Support\Rules;
  * | platí zákaz bez oblasti; „o penězích piš“ | karta bez ukončení, platí obě |
  * | nahrazení zákazu téže oblasti | karta řekne, co nahrazuje; po „ano“ platí jen nový |
  * | nahrazení zákazu jiné oblasti nebo odporující dohody (karta i zápis) | odmítnuté `supersede_unrelated` |
+ * | „balíky pro účetní nepotřebuju“ | karta nahradí výchozí „chystej“; po „ano“ platí „nechystej“ |
  * | každá kombinace zákazu a zrušení s oblastí | kanonická věta doslova |
  * | nabídka z pozorování (`evidence`) u vynuceného druhu | karta nevznikne, Bára dostane proč |
  * | schéma nástroje | `params` s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy |
@@ -148,7 +147,7 @@ it('„Porady dělej v šest a v pět“: čas porad pro celou firmu', function 
     ($this->approve)();
 
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Poradu máme ráno v 6:00 a večer v 17:00.“ Platí pro: celá firma.')
-        ->and(Rules::inEffect($this->scene->company, 'briefing_time', new RuleTarget)?->params)->toEqual(['morning' => '06:00', 'evening' => '17:00']);
+        ->and(Rules::inEffect($this->scene->company, 'briefing_time')?->params)->toEqual(['morning' => '06:00', 'evening' => '17:00']);
 });
 
 it('„Než zákazníkovi odpovíš, ukaž mi to“: karta nahradí výchozí dohodu a po „ano“ platí „napřed ukaž“ (#1446)', function () {
@@ -160,7 +159,7 @@ it('„Než zákazníkovi odpovíš, ukaž mi to“: karta nahradí výchozí do
 
     expect($cards)->toHaveCount(1)
         ->and($cards[0]['payload']['text'])->toBe('Mám se tím řídit? „Odpovědi zákazníkům mi napřed ukaž.“ Nahradí dohodu „Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.“ Platí pro: celá firma.')
-        ->and(Rules::inEffect($this->scene->company, 'customer_replies', new RuleTarget)?->params)->toBe(['show_first' => true]);
+        ->and(Rules::inEffect($this->scene->company, 'customer_replies')?->params)->toBe(['show_first' => true]);
 });
 
 it('zákaz na zakázce jde navrhnout, zrušení zákazu na zakázce do #137 ne', function (bool $forbids, ?string $outcome) {
@@ -208,8 +207,8 @@ it('platí zákaz peněz: výpis jen u dohody, kterou nová nahradit musí; odpo
     'zrušení téže oblasti s none: nahradit musí' => [['forbids' => false, 'topic' => 'money'], ProposeRuleTool::NO_REPLACEMENT, 'list'],
     'zákaz jiné oblasti: vedle sebe' => [['forbids' => true, 'topic' => 'appointments'], '', 'Mám se tím řídit? „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
     'zákaz bez oblasti: vedle sebe' => [['forbids' => true], '', 'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.'],
-    '„piš“ bez oblasti: karta ukončí' => [['forbids' => false], '', 'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
-    '„piš“ bez oblasti s none: karta ukončí stejně' => [['forbids' => false], ProposeRuleTool::NO_REPLACEMENT, 'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+    '„piš“ bez oblasti: karta ukončí' => [['forbids' => false], '', 'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+    '„piš“ bez oblasti s none: karta ukončí stejně' => [['forbids' => false], ProposeRuleTool::NO_REPLACEMENT, 'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
 ]);
 
 it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se nic nemění a karty zůstávají', function (Closure $inEffect, array $input, string $reason) {
@@ -227,12 +226,12 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     // Uložená dohoda má oblast jako `topic`, vstup karty jako `area` (review #1804 L1).
-    'totéž znovu: termíny udělá a dá vědět' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama a dej vědět.“'],
+    'totéž znovu: termíny jedná sama' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama.“'],
     'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
-    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     'zeptej se o penězích, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     // Dohoda o zprávách u člověka je konkrétnější, firemní „zeptej se“ ve zprávách ji nemění.
-    'zeptej se ve zprávách na firmě, sama jen u člověka' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'messages']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se ve zprávách na firmě, sama jen u člověka' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'messages']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);
@@ -241,7 +240,7 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
 // 22. 12. 2026 k penězům: „Ano, a říct to slovy (Doporučeno)“; review #2185 kolo 3 L1): karta vznikne i bez povolení oblasti.
 it('„v téhle oblasti se nejdřív zeptej“: karta vznikne, když zprávy o ní jinak pouští dohoda o zprávách', function (string $messagesScope, string $area, string $about) {
     $person = $messagesScope === 'person' ? People::create($this->scene->company, 'Jan Novák', '+420777888999') : null;
-    Rules::id(Rules::agree($this->scene->company, 'autonomy', $messagesScope, $person, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']));
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', $messagesScope, $person, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']));
 
     $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Tady se nejdřív zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => $area]]);
 
@@ -254,17 +253,17 @@ it('„v téhle oblasti se nejdřív zeptej“: karta vznikne, když zprávy o n
 
 // Zakladatel 25. 12. 2026 (#56): „Ano, platí i pro připomenutí (Doporučeno)“. Karta řekne, co tím končí.
 it('„u peněz se mě vždycky ptej“ ukončí výchozí „nabídky připomínej sama“ a karta to řekne', function () {
-    Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'quote_follow_ups'], origin: 'default');
+    Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups'], origin: 'default');
 
     $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'U peněz se mě vždycky ptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'money']]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
-        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Ukončí dohodu „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Platí pro: celá firma.');
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Ukončí dohodu „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.“ Platí pro: celá firma.');
 });
 
 // Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
 it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne „nic se nemění“', function () {
-    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'alone', 'area' => 'invoice_facts']]);
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'act', 'area' => 'invoice_facts']]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
         ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama.“ Platí pro: celá firma.');
@@ -311,7 +310,7 @@ it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane
 
     expect(array_map(fn (array $card) => $card['payload']['text'], ($this->cards)()))->toBe([
         'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.',
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Platí pro: Jan Novák, +420 777 888 999.',
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Platí pro: Jan Novák, +420 777 888 999.',
     ]);
 });
 
@@ -329,19 +328,19 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
         ->toBe([app(NeverInitiateKind::class)->sentence($params)]);
 })->with([
     'zákaz peněz, „piš“' => [[['forbids' => true, 'topic' => 'money']], ['forbids' => false],
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
     'zákaz peněz i termínů, „piš“' => [[['forbids' => true, 'topic' => 'money'], ['forbids' => true, 'topic' => 'appointments']], ['forbids' => false],
-        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Zákazníkům psát můžeš.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
     'zrušení peněz, zákaz bez oblasti' => [[['forbids' => false, 'topic' => 'money']], ['forbids' => true],
-        'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „Zákaz zahajovat zprávy o penězích tu neplatí.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „O penězích psát můžeš.“ Platí pro: celá firma.'],
     // Připomínání nabídek patří do peněz (#56): poslední slovo řemeslníka je zákaz.
     'nabídky připomínej, zákaz peněz' => [[['forbids' => false, 'topic' => 'quote_follow_ups']], ['forbids' => true, 'topic' => 'money'],
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.'],
 ]);
 
 // Nejběžnější pořadí (review #2367 kolo 2 S1 a L1): výjimku Bára navrhne, jen když nějaký zákaz platí.
 it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: pokaždé platí poslední slovo', function () {
-    $followUps = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($this->scene->customerId), 'quote_follow_ups')?->sentence);
+    $followUps = fn (): ?string => Rules::ban($this->scene->company, $this->scene->customerId, 'quote_follow_ups')?->sentence;
     $ban = ($this->moneyBan)();
 
     ($this->call)('Nabídky ale připomínej.', ['kind' => 'never_initiate', 'sentence' => 'Nabídky připomínej.', 'scope' => 'company', 'params' => ['forbids' => false, 'topic' => 'quote_follow_ups']]);
@@ -353,12 +352,12 @@ it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: poka
     ($this->approve)();
 
     expect($texts)->toBe([
-        'Mám se tím řídit? „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
-        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Nabídky zákazníkům připomínat můžeš.“ Platí pro: celá firma.',
     ])->and($replaced)->toBe($ban)
         ->and($afterException)->toBeNull()
         ->and($followUps())->toBe('Sama nezahajuj zprávy o penězích.')
-        ->and(Rules::allInEffect($this->scene->company, 'never_initiate', new RuleTarget))->toBe([['company', 'Sama nezahajuj zprávy o penězích.', 'agreement']]);
+        ->and(Rules::allInEffect($this->scene->company, 'never_initiate'))->toBe([['company', 'Sama nezahajuj zprávy o penězích.', 'agreement']]);
 });
 
 it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', function () {
@@ -369,10 +368,10 @@ it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', f
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákazníkům psát můžeš.“ Nahradí dohodu „Sama nezahajuj zprávy.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($general)
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
-        ->toBe(['Zákaz zahajovat zprávy tu neplatí.']);
+        ->toBe(['Zákazníkům psát můžeš.']);
 });
 
 it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta neřekla, zápis zastaví; zaniklá nevadí', function (string $meanwhile, array $inEffect) {
@@ -394,7 +393,7 @@ it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta ne�
 })->with([
     // „Klidně piš, ale o penězích ne.“: karta „piš“ vznikla nad zákazem termínů, pak řemeslník schválil zákaz peněz.
     'přibyl zákaz peněz' => ['přibyl zákaz peněz', ['Sama nezahajuj zprávy o termínech.', 'Sama nezahajuj zprávy o penězích.']],
-    'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['Zákaz zahajovat zprávy o penězích tu neplatí.', 'Zákaz zahajovat zprávy tu neplatí.']],
+    'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['O penězích psát můžeš.', 'Zákazníkům psát můžeš.']],
 ]);
 
 it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, platí obě', function () {
@@ -404,9 +403,9 @@ it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, plat�
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy o penězích tu neplatí.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „O penězích psát můžeš.“ Platí pro: celá firma.')
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
-        ->toEqualCanonicalizing(['Sama nezahajuj zprávy.', 'Zákaz zahajovat zprávy o penězích tu neplatí.']);
+        ->toEqualCanonicalizing(['Sama nezahajuj zprávy.', 'O penězích psát můžeš.']);
 });
 
 it('nahrazení zákazu téže oblasti: karta řekne, co nahrazuje, po „ano“ platí jen nový', function () {
@@ -416,9 +415,9 @@ it('nahrazení zákazu téže oblasti: karta řekne, co nahrazuje, po „ano“ 
     $card = ($this->cards)()[0];
     ($this->approve)();
 
-    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy o penězích tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „O penězích psát můžeš.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
-        ->and(Rules::allInEffect($this->scene->company, 'never_initiate', new RuleTarget))->toBe([['company', 'Zákaz zahajovat zprávy o penězích tu neplatí.', 'agreement']]);
+        ->and(Rules::allInEffect($this->scene->company, 'never_initiate'))->toBe([['company', 'O penězích psát můžeš.', 'agreement']]);
 });
 
 it('nahradit zákaz jiné oblasti ani odporující dohodu nejde kartou ani zápisem', function (array $params) {
@@ -429,7 +428,7 @@ it('nahradit zákaz jiné oblasti ani odporující dohodu nejde kartou ani zápi
 
     expect($card instanceof Deferral ? $card->summary : $card->text)->toContain('Nahradit jde jen dohodu téže oblasti')
         ->and($written->data['code'] ?? null)->toBe('supersede_unrelated')
-        ->and(Rules::allInEffect($this->scene->company, 'never_initiate', new RuleTarget))->toBe([['company', 'Sama nezahajuj zprávy o penězích.', 'agreement']]);
+        ->and(Rules::allInEffect($this->scene->company, 'never_initiate'))->toBe([['company', 'Sama nezahajuj zprávy o penězích.', 'agreement']]);
 })->with([
     'jiná oblast' => [['forbids' => true, 'topic' => 'appointments']],
     'odporující bez oblasti' => [['forbids' => false]],
@@ -439,8 +438,8 @@ it('kanonická věta každé kombinace zákazu a zrušení s oblastí (#1430)', 
     expect(app(NeverInitiateKind::class)->sentence($params))->toBe($sentence);
 })->with([
     'zákaz termínů' => [['forbids' => true, 'topic' => 'appointments'], 'Sama nezahajuj zprávy o termínech.'],
-    'zrušení peněz' => [['forbids' => false, 'topic' => 'money'], 'Zákaz zahajovat zprávy o penězích tu neplatí.'],
-    'zrušení ostatních' => [['forbids' => false, 'topic' => 'messages'], 'Zákaz zahajovat zprávy o ostatním tu neplatí.'],
+    'zrušení peněz' => [['forbids' => false, 'topic' => 'money'], 'O penězích psát můžeš.'],
+    'zrušení ostatních' => [['forbids' => false, 'topic' => 'messages'], 'Běžné zprávy zákazníkům psát můžeš.'],
 ]);
 
 it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevznikne', function (string $kind) {
@@ -451,12 +450,12 @@ it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevz
         ->and(($this->cards)())->toBe([]);
 })->with([NeverInitiateKind::NAME, BriefingTimeKind::NAME]);
 
-it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy', function () {
+it('schéma nabízí params s vlastnostmi všech druhů z věty a pokynem doptat se; porady jen pro firmu s výchozími časy', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_keys($schema['properties']['params']['properties']))->toEqualCanonicalizing(['forbids', 'topic', 'level', 'area', 'morning', 'evening', 'show_first'])
+    expect(array_keys($schema['properties']['params']['properties']))->toEqualCanonicalizing(['forbids', 'topic', 'level', 'area', 'mode', 'about', 'initiated_only', 'activity', 'enabled', 'morning', 'evening', 'show_first'])
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'message_receipts', 'accountant_pack', 'quote_follow_ups', 'papers'])
-        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time, customer_replies')->toContain('zeptej se ho')
+        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, notify, activity, briefing_time, customer_replies')->toContain('zeptej se ho')
         // „Nabídky ale připomínej“ po zákazu o penězích: bez užší oblasti by model sáhl po jiném druhu dohody (#56).
         ->and($schema['properties']['params']['properties']['forbids']['description'])->toContain('nebo užší oblast')
         ->and($schema['properties']['kind']['description'])->toContain('nebo užší oblast (forbids false)')->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
@@ -477,6 +476,18 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
         expect($description)->not->toContain("{$undeclared} =");
     }
+});
+
+it('„Balíky pro účetní nepotřebuju“: karta nahradí výchozí „chystej“ a po „ano“ platí „nechystej“ (#2538)', function () {
+    $on = Rules::activity($this->scene->company, true);
+
+    ($this->replace)('Jsem v paušálu, balíky pro účetní nepotřebuju.', ['kind' => 'activity', 'sentence' => 'Balíky nechystej.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => false]]);
+    $card = ($this->cards)()[0];
+    ($this->approve)();
+
+    expect($card['payload']['text'])->toBe('Mám se tím řídit? „Podklady pro účetní nechystej.“ Nahradí dohodu „Podklady pro účetní chystej každý měsíc.“ Platí pro: celá firma.')
+        ->and($card['payload']['command']['input']['supersedes'])->toBe($on)
+        ->and(Rules::allInEffect($this->scene->company, 'activity'))->toBe([['company', 'Podklady pro účetní nechystej.', 'agreement']]);
 });
 
 it('dva druhy se stejným parametrem schéma nesloží', function () {

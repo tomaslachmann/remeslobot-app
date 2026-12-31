@@ -11,23 +11,24 @@ use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
+use App\Domain\People\Groups\PersonGroups;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomRedirect;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Time\IsoTimeRange;
 
 /**
  * Člověk přes svou místnost: kdo to je a jeho otevřené zakázky, jak je zná řemeslník (i ty, které
  * čekají na jeho kontrolu, #738, s příznakem `under_review`). Přiřazená místnost se čte jako ta, do které patří (#619).
  *
- * Skupina stálý/nový (#260 b2) je z cíle dohod ({@see RuleTarget::forCustomer()}).
+ * Skupina stálý/nový (#260 b2) je z cíle dohod ({@see RuleTargets::of()}).
  */
 final readonly class RoomDossier implements DossierSubject
 {
-    public function __construct(private CustomerJobs $jobs, private JobsUnderReview $reviews, private ContactFact $contact) {}
+    public function __construct(private CustomerJobs $jobs, private JobsUnderReview $reviews, private ContactFact $contact, private RuleTargets $targets) {}
 
     public function name(): string
     {
@@ -43,7 +44,7 @@ final readonly class RoomDossier implements DossierSubject
     {
         $room = RoomRedirect::resolve($subjectId);
         $person = $room->person_id === null ? null : Person::query()->with(['roles', 'identifiers'])->find($room->person_id);
-        $target = RuleTarget::forCustomer($person);
+        $target = $this->targets->of($person === null ? null : Person::ref($person->id));
 
         return [
             'who' => [
@@ -53,8 +54,8 @@ final readonly class RoomDossier implements DossierSubject
                     // Oslovení, které řemeslník řekl nebo potvrdil (#56): Bára jím zákazníka osloví, sama ho ze jména
                     // neskládá. Dokud potvrzené není, klíč chybí.
                     ...$person->confirmedVocative(),
-                    'roles' => array_map(fn ($role) => $role->value, $target->roles),
-                    'groups' => array_map(fn ($group) => $group->value, $target->groups),
+                    'roles' => $person->roles->map(fn ($role) => $role->role->value)->values()->all(),
+                    'groups' => array_map(fn ($group) => $group->value, PersonGroups::of($person)),
                     'reply_mode' => $person->reply_mode->value,
                     // Co o něm Bára ví a kudy mu jde psát (#1995): z toho pozná, na co se ho doptat (write_customer).
                     'contact' => $this->contact->of($person),

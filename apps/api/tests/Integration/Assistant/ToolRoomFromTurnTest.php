@@ -59,6 +59,8 @@ const TOOL_ARGUMENTS = [
     'cancel_cost' => ['cost_id', 'restore'],
     // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
+    // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
+    'change_appointment_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Jen režim řemeslníka (#1574): zakázku z `job_id` ověří kód ve firmě tahu (RLS) a zákazník je zákazník zakázky; místnost neurčuje.
     'change_job_status' => ['close_reason', 'job_id', 'note', 'status'],
     // Jen Hlídač (#1914): zakázku z `job_id` ověří kód ve firmě tahu a zákazník je zákazník zakázky; kartu z `card_id` ověří režim; místnost neurčuje.
@@ -74,6 +76,7 @@ const TOOL_ARGUMENTS = [
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
     // Zákazníka a místnost dává tah; začátek jen vybere nabídnutý čas zákazníka místnosti (#1083).
     'confirm_offered_time' => ['starts_at'],
+    'create_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
     'create_enquiry' => ['separate_job', 'title'],
     // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
@@ -116,7 +119,6 @@ const TOOL_ARGUMENTS = [
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
     'get_total' => ['filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.to', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
-    'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Jen režim řemeslníka (#1467): kolik zbývá na práci u zakázky tahu.
     'job_work_balance' => ['job_id'],
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
@@ -128,13 +130,11 @@ const TOOL_ARGUMENTS = [
     'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
-    'list_open_jobs' => [],
+    'list_jobs' => ['cursor', 'query', 'status'],
     'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.list', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
-    // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
-    'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
-    'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
+    'name_person' => ['accusative', 'dative', 'display_name', 'gender', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     // Jen režim řemeslníka (#299): zakázku ověří kód ve firmě tahu (RLS), záznam `entry_id` čte akce ve firmě tahu; zákazníka ani místnost neurčuje.
     // Připomínka (#300) je čas a opakování záznamu, žádný člověk ani místnost.
@@ -196,8 +196,10 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     // `params.area` a `params.level` jsou oblast a úroveň dohody o samostatnosti (#1446); oblast ověří kód proti registru oblastí.
+    // `params.mode`, `params.about` a `params.initiated_only` jsou hodnota, oblast a zúžení dohody o komunikaci (#2537); oblast ověří kód proti registru oblastí.
+    // `params.activity` a `params.enabled` jsou činnost a její zapnutí (#2538); činnost ověří kód proti registru činností.
     // `params.show_first` je jen ano/ne dohody o odpovědích zákazníkům (#1446).
-    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.about', 'params.activity', 'params.area', 'params.enabled', 'params.evening', 'params.forbids', 'params.initiated_only', 'params.level', 'params.mode', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#305): obor je klíč šablony dohod, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_rule_templates' => ['trade'],
     // Jen režim řemeslníka (#56): šablona zprávy a její znění pro firmu; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
@@ -229,7 +231,7 @@ const TOOL_ARGUMENTS = [
     'record_payment_on_answer' => ['amount', 'card_id', 'document_number', 'job_id', 'person_id'],
     // Jen režim řemeslníka (#1563, #1566): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
     // jméno, druh, role, kontakt a tvary, `operation` je zápis nebo odebrání kontaktu; místnost ani zákazníka neurčují (`person()` vrací `null`).
-    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
+    'record_person' => ['accusative', 'dative', 'email', 'gender', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     // Jen režim zákazník (#1564): člověk je zákazník místnosti tahu, argumenty jsou jen fakturační údaje.
@@ -303,7 +305,7 @@ const TOOL_ARGUMENTS = [
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
     // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
+    'write_customer' => ['agreement_id', 'channel', 'job_id', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
 ];
 
 /**

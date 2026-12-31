@@ -26,7 +26,9 @@ use Tests\Support\Rules;
  * | tah řemeslníka a složka myšlení | tatáž povolení a zákazy; „zeptej se“ ani jako úroveň, ani jako věta dohody; zákaz jen jednou, větou se neopakuje |
  * | dohoda o odpovědích zákazníkům (vynucuje ji brána a fronta) | jako věta v žádném režimu |
  * | zákaz o penězích s výjimkou pro nabídky | mezi zákazy jen peníze |
- * | zákaz o penězích bez výjimky, nabídky a termíny „sama“ | peníze i nabídky jen mezi zákazy, mezi povoleními jen termíny |
+ * | zákaz o penězích bez výjimky, nabídky a termíny „sama“ | nabídky jsou ve střetu (#2548): Bára se ptá, takže nejsou ani mezi povoleními, ani mezi zákazy |
+ * | totéž a řemeslník u střetu řekl „Jednej sama“ | nabídky mezi povoleními, peníze mezi zákazy |
+ * | zákaz o penězích, nabídky „sama“ jen z výchozí dohody | střet to není: peníze i nabídky jen mezi zákazy |
  * | dohoda jiného druhu ve složce myšlení | dál jako věta |
  * | tah zákazníka | „zeptej se“ v žádné podobě; přehled nedostane (#586) |
  */
@@ -43,8 +45,8 @@ function modelPermissionsAgreed(Company $company): void
         Rules::id(Rules::agree($company, $kind, 'company', null, Rules::COMPOSED, $params));
     };
     $agree('autonomy', ['level' => 'ask']);
-    $agree('autonomy', ['level' => 'do_and_tell', 'area' => 'appointments']);
-    $agree('autonomy', ['level' => 'alone', 'area' => 'quote_follow_ups']);
+    $agree('autonomy', ['level' => 'act', 'area' => 'appointments']);
+    $agree('autonomy', ['level' => 'act', 'area' => 'quote_follow_ups']);
     $agree('never_initiate', ['forbids' => true, 'topic' => 'money']);
     $agree('never_initiate', ['forbids' => false, 'topic' => 'quote_follow_ups']);
     $agree('autonomy', ['level' => 'ask', 'area' => 'accountant_pack']);
@@ -80,8 +82,8 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
 
     foreach ([$tradesman, $dossier] as $facts) {
         expect($facts['autonomy'])->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell'],
-            ['area' => 'quote_follow_ups', 'level' => 'alone'],
+            ['area' => 'appointments', 'level' => 'act'],
+            ['area' => 'quote_follow_ups', 'level' => 'act'],
         ])->and($facts['never_initiate'])->toBe(['money']);
     }
     modelPermissionsWithoutAsk(modelPermissionsText($prompt));
@@ -90,21 +92,24 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
     expect($text)->not->toContain('jednej sama')->not->toContain('ahajovat zprávy')->not->toContain('nezahajuj')->toContain('„Nabídky urguj po pěti dnech.“ Řiď se tím');
 });
 
-it('oblast pod zákazem je v tahu řemeslníka i ve složce myšlení jen mezi zákazy, ne i mezi povoleními', function () {
+it('nabídky „sama“ a později zákaz o penězích: tah řemeslníka i složka myšlení řeknou totéž, co brána', function (string $origin, bool $settled, array $allowed, array $forbidden) {
     $scene = Appointments::scene();
-    foreach (['appointments' => 'do_and_tell', 'quote_follow_ups' => 'alone'] as $area => $level) {
-        Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area]));
-    }
-    Rules::id(Rules::agree($scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
+    $remind = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'quote_follow_ups'], origin: $origin));
+    Rules::id(Rules::agree($scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money'], settles: $settled ? [$remind] : []));
 
     $prompt = TradesmanTurns::ask($scene, 'Co smíš dělat sama?', [Reply::withText('Podívám se.')])->prompts()[0];
     $tradesman = json_decode((string) strtok(strstr($prompt->system, '{"known_so_far":') ?: '', "\n"), true, flags: JSON_THROW_ON_ERROR);
 
     foreach ([$tradesman, Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)] as $facts) {
-        expect($facts['autonomy'])->toBe([['area' => 'appointments', 'level' => 'do_and_tell']])
-            ->and($facts['never_initiate'])->toBe(['money', 'quote_follow_ups']);
+        expect(array_column($facts['autonomy'], 'area'))->toBe($allowed)
+            ->and($facts['never_initiate'])->toBe($forbidden);
     }
-});
+})->with([
+    'střet bez rozhodnutí' => ['sentence', false, ['appointments'], ['money']],
+    'řemeslník řekl „Jednej sama“' => ['sentence', true, ['appointments', 'quote_follow_ups'], ['money']],
+    'povolení jen výchozí' => ['default', false, ['appointments'], ['money', 'quote_follow_ups']],
+]);
 
 it('tah zákazníka „zeptej se“ nečte v žádné podobě', function () {
     Turns::registerTestModules();

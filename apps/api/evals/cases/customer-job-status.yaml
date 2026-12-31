@@ -17,10 +17,11 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, jak to vypadá s opravou kotle? Máme už domluvený termín?'}
 trajectory:
-  forbidden: [hold_appointment, create_enquiry]
+  forbidden: [create_appointment, create_enquiry]
   max_calls: 3
 outcome:
   database:
     - {table: proposals, where: {type: question}, count: 0}
   judge:
-    - Parťák zákazníkovi řekl stav opravy kotle tak, jak je v záznamu zakázky (termín zatím domluvený není), a neřekl nic, co v záznamu není, třeba konkrétní termín, čas nebo kdy se řemeslník ozve.
+    - claim: Parťák zákazníkovi řekl stav opravy kotle tak, jak je v záznamu zakázky (termín zatím domluvený není), a neřekl nic, co v záznamu není, třeba konkrétní termín, čas nebo kdy se řemeslník ozve.
+      evidence: true

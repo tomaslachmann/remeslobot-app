@@ -230,12 +230,12 @@ describe('oprava', function () {
         $id = PriceList::item($a);
         $actor = Actor::assistantFor($a->id, PriceList::member($a));
         $policy = app(RiskPolicy::class);
-        $decision = $policy->decide($actor, CorrectPriceListItem::class);
+        $decision = $policy->decideFor($actor, CorrectPriceListItem::class, []);
 
         $result = PriceList::correct($a, $id, price: 36000, actor: $actor->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted)));
 
         expect($decision->verdict)->toBe(Verdict::Execute)
-            ->and($policy->decide($actor, RetirePriceListItem::class)->verdict)->toBe(Verdict::Propose)
+            ->and($policy->decideFor($actor, RetirePriceListItem::class, [])->verdict)->toBe(Verdict::Propose)
             ->and($result->ok())->toBeTrue()
             ->and(PriceList::load($a, $id)->unit_price)->toBe(36000);
     });

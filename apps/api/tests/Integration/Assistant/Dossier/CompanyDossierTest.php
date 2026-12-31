@@ -81,7 +81,7 @@ it('otevřené zakázky od nejstarší s fakty, zákazníkem a posledním pohybe
     CompanyActions::run($a->company, new OverrideJobStatus($closed, JobStatus::Lost, Jobs::load($a->company, $closed)->version, CloseReason::CustomerRejected));
     $room = Dossiers::room($a->company, $a->customerId);
     $roomTurn = Turns::finished($a->company, AssistantMode::Watcher, $room);
-    app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'hold_appointment'], turnId: $roomTurn), 'test:room-step');
+    app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'create_appointment'], turnId: $roomTurn), 'test:room-step');
     seedDecision($a->company->id, 'job', $a->jobId, 'silent', '2026-11-09 08:00:00+01');
     seedDecision($a->company->id, 'room', $room, 'revisit', '2026-11-09 09:00:00+01');
     seedDecision($a->company->id, 'job', $b->jobId, 'silent', '2026-11-09 08:30:00+01');
@@ -180,7 +180,7 @@ it('podnět sloučený do porady přes dva kroky dostane model od nejstaršího 
     $this->travelTo(Appointments::at('2026-11-09 07:30'));
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    $record = CompanyContext::run($a->company->id, fn () => app(Briefings::class)->forToday(now()->toImmutable())[0]);
+    $record = CompanyContext::run($a->company->id, fn () => app(Briefings::class)->upcoming(now()->toImmutable()));
     $briefing = (string) CompanyActions::run($a->company, $record)->data['cue_id'];
     $sunk = fn (string $type, string $id, int $minutes) => (string) CompanyActions::run($a->company, new RecordCue($type, $id, CueKind::Event, (string) Str::uuid7(), now()->subMinutes($minutes)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'];
     $evening = $sunk('company', $a->company->id, 5);

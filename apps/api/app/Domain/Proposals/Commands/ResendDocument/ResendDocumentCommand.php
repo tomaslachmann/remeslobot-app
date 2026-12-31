@@ -19,14 +19,13 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
+use App\Domain\Proposals\Commands\SendsApprovedMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -41,14 +40,13 @@ use Illuminate\Support\Str;
  * Bez podpisu: zpráva nemění částku ani doklad a jde jen zákazníkovi dokladu, kterému už jednou odejít měla. Klíč zprávy
  * je z karty ({@see IssuedMessageKey::resend()}): opakované provedení téhož souhlasu nic nového nepošle, nová karta je
  * nová zpráva, takže poslat znovu jde záměrně kolikrát chce řemeslník. Zpráva odchází na jeho výslovný souhlas (původ
- * `tradesman`) a odejde hned; v noci nabídne vedle „Poslat“ i „Ráno v …“ jako sousední karty ({@see OffersMorning},
- * rozhodnutí zakladatele 9. 11. 2026: „Ano, nabídnout i u karet“), zpráva pak počká na okno zpráv své šablony.
+ * `tradesman`) a odejde, kdy řekl na kartě (#2550); odložená počká na okno zpráv své šablony.
  * Zákazník, který řekl „nepište mi“, ji nedostane.
  *
  * Když zpráva neodejde (zákaz kontaktu, kanál mezitím nejde doručit), souhlas skončí odmítnutím s důvodem, ať Bára po
  * pravdě řekne, že doklad znovu neodešel; kudy jde, říká už text karty.
  */
-final readonly class ResendDocumentCommand implements CarriesMessageText, ComposesText, LabelsKind, OffersMorning, PayloadForModel
+final readonly class ResendDocumentCommand implements CarriesMessageText, ComposesText, LabelsKind, PayloadForModel, SendsApprovedMessage
 {
     public const string NAME = 'resend_document';
 
@@ -159,34 +157,32 @@ final readonly class ResendDocumentCommand implements CarriesMessageText, Compos
             return Result::rejected(new Rejection(self::CODE, self::GONE));
         }
         $key = IssuedMessageKey::resend($document, $command->proposalId);
-        $outcome = $this->message->resend($actor, $document, $channel, $key, ($command->answer[self::ANSWER] ?? false) === true);
+        $outcome = $this->message->resend($actor, $document, $channel, $key, $command->sendWhen());
 
         return $outcome->code === null
             ? new Result(Outcome::Ok, null, ['document_id' => $document->id])
             : new Result(Outcome::Rejected, null, ['code' => $outcome->code], self::NOT_SENT[$outcome->code] ?? self::NOT_SENT_OTHERWISE);
     }
 
-    /**
-     * Kdy by zpráva s volbou „Ráno v …“ odešla: začátek okna zpráv šablony dokladu, jen v noci. Výpočet se bere
-     * z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
-     */
-    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
+    public function messageWindows(array $input): array
     {
-        $morning = app(MorningSend::class);
-        $document = $morning->night($proposal->company_id) ? self::issuedIn($proposal->company_id, $input) : null;
+        $document = self::issued($input['document_id'] ?? null);
 
-        return $document === null ? null : $morning->forCompany($proposal->company_id, $this->message->window($document));
+        return $document === null ? [] : [$this->message->window($document)];
     }
 
-    public function ensureMorningPossible(array $input, Proposal $proposal): void
+    /** Doklad nemluví o žádném čase, který by čekáním zmeškal. */
+    public function mustKnowBy(array $input): array
     {
-        $document = self::issuedIn($proposal->company_id, $input);
-        if ($document !== null) {
-            app(MorningSend::class)->ensureOpen($proposal->company_id, $this->message->window($document));
-        }
+        return [];
     }
 
-    /** Zpráva nese klíč karty ({@see IssuedMessageKey::resend()}), čeká-li ještě na ráno. */
+    public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        return null;
+    }
+
+    /** Zpráva nese klíč karty ({@see IssuedMessageKey::resend()}), čeká-li ještě na dobu zpráv. */
     public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         $document = self::issuedIn($proposal->company_id, $input);

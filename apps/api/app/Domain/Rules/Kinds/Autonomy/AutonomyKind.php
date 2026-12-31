@@ -4,18 +4,22 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
+use App\Domain\Rules\Activities\Activities;
+use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
 use App\Domain\Rules\Scopes\ScopeType;
 use LogicException;
@@ -25,28 +29,26 @@ use LogicException;
  * `invoice_facts`, `messages`, `message_receipts`, `accountant_pack`, `quote_follow_ups`, `papers`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
  * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Co dohoda říká o úkonu, čte rozhodnutí dohod ({@see AutonomyJudge}).
  *
- * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
+ * Parametry: `level` ({@see self::LEVELS}: zeptá se, jedná sama) a volitelně oblast; bez oblasti dohoda
  * platí pro všechny. Oblast se ukládá jako `topic`, protože `EXCLUDE` (`rule_version_topic()`) drží na rozsahu jednu
  * dohodu v každé oblasti a pro koho platí, rozhoduje nejkonkrétnější vrstva, která se na oblast vztahuje
  * ({@see AreaAgreements}). Z věty ji Bára posílá jako `area` (jméno `topic` nese už „nikdy nezahajuj“ a dva
- * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
- * ptá podle zákazníka, ne podle zakázky.
+ * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Platit může i jen pro jednu
+ * zakázku (#2537), která je přesnější než člověk i firma: „zeptej se“ na ní drží i úkon, který se jí jen týkat může,
+ * „jednej sama“ pustí jen úkon, jehož zakázku řekl záznam nebo řemeslník.
  *
- * `alone` povolí úkon stejně jako `do_and_tell`: podržení termínu z brány dá řemeslníkovi vědět vždy. Rozlišuje je oznámení
- * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i šablonou (#56): při `alone`
- * oznámení nedostane, jinak ano ({@see AutonomyJudge}).
+ * Jestli Bára o úkonu, který provedla sama, dá vědět, samostatnost neříká: to je dohoda o komunikaci (`NotifyKind`,
+ * ADR 0051). Bez ní dá vědět.
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
     public const string ASK = 'ask';
 
-    public const string DO_AND_TELL = 'do_and_tell';
+    public const string ACT = 'act';
 
-    public const string ALONE = 'alone';
-
-    public const array LEVELS = [self::ASK, self::DO_AND_TELL, self::ALONE];
+    public const array LEVELS = [self::ASK, self::ACT];
 
     /** Úroveň bez dohody pro přehled ({@see AutonomyRules}) i kartu ukončení dohody ({@see self::withoutAgreement()}); rozhodnutí o úkonu bez dohody říká `Decision::withoutAgreement()`. */
     public const string WITHOUT_AGREEMENT = self::ASK;
@@ -57,8 +59,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     /** Věta podle úrovně; `%s` je „ve věcech o termínech“ nebo „ve všem“. TODO(#746): texty bez evalu. */
     private const array SENTENCES = [
         self::ASK => '%s se nejdřív zeptej.',
-        self::DO_AND_TELL => '%s jednej sama a dej vědět.',
-        self::ALONE => '%s jednej sama.',
+        self::ACT => '%s jednej sama.',
     ];
 
     public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
@@ -81,7 +82,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     public function scopeTypes(): array
     {
-        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, PersonScopeType::NAME];
+        return [CompanyScopeType::NAME, RoleScopeType::NAME, GroupScopeType::NAME, Person::ENTITY, Job::ENTITY];
     }
 
     public function params(array $params): array
@@ -100,12 +101,12 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function paramsSchema(): array
     {
         return [
-            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = úkon před provedením schválí řemeslník; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
+            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = úkon před provedením schválí řemeslník; act = uděláš sama.'],
             'area' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'autonomy: jen jedna oblast; když věta oblast neříká, vynech (platí pro všechny).'],
         ];
     }
 
-    /** Kanonická věta z ověřených parametrů: „Ve věcech o termínech jednej sama a dej vědět.“ */
+    /** Kanonická věta z ověřených parametrů: „Ve věcech o termínech jednej sama.“ */
     public function sentence(array $params): string
     {
         $topic = AreaAgreements::topicOf($params);
@@ -122,7 +123,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /** Bez dohody se Bára zeptá; úroveň, která by jednat dovolila, by řekla větou. */
-    public function withoutAgreement(): ?string
+    public function withoutAgreement(array $params): ?string
     {
         return self::grants(self::WITHOUT_AGREEMENT) ? $this->sentence(['level' => self::WITHOUT_AGREEMENT]) : null;
     }
@@ -141,7 +142,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /**
-     * Nová firma: ve věcech o termínech jedná sama a dá vědět, pro celou firmu (#1791; zakladatel 5. 12. 2026
+     * Nová firma: ve věcech o termínech jedná sama, pro celou firmu (#1791; zakladatel 5. 12. 2026
      * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
      * (Doporučeno)“). Stejně v úzké oblasti částky a splatnosti vystavené faktury v odpovědi zákazníkovi (#1930;
      * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“) a ve zprávách, které Bára zákazníkovi
@@ -155,7 +156,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
      */
     public function defaults(): array
     {
-        $levels = ['appointments' => self::DO_AND_TELL, 'invoice_facts' => self::DO_AND_TELL, self::OWN_TEXTS => self::DO_AND_TELL, 'message_receipts' => self::DO_AND_TELL, 'quote_follow_ups' => self::DO_AND_TELL, 'papers' => self::ASK];
+        $levels = ['appointments' => self::ACT, 'invoice_facts' => self::ACT, self::OWN_TEXTS => self::ACT, 'message_receipts' => self::ACT, 'quote_follow_ups' => self::ACT, 'papers' => self::ASK];
 
         return array_map(
             fn (string $area, string $level) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => $level, 'area' => $area]],
@@ -178,11 +179,23 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     /**
      * „Zeptej se“ v kterékoli oblasti drží zprávy, které Bára v ní píše vlastními slovy a které by pustila dohoda o
-     * zprávách: kde se kříží, platí přísnější ({@see AutonomyRules::governing()}). Povolení nedrží nic.
+     * zprávách: kde se kříží, platí přísnější (`Precision`). Povolení nedrží nic.
      */
     public function heldTopic(array $params): ?string
     {
         return self::grants(self::levelOf($params)) ? null : self::OWN_TEXTS;
+    }
+
+    /**
+     * „Podklady pro účetní posílej sama“ u činnosti, kterou řemeslník vypnul. Dohody čte z kontejneru až tady: registr druhů,
+     * do kterého tenhle druh patří, k jejich čtení teprve vede.
+     */
+    public function cardNote(array $params): ?string
+    {
+        $area = AreaAgreements::topicOf($params);
+        $off = $area === null || ! self::grants(self::levelOf($params)) ? [] : app(Activities::class)->off($area);
+
+        return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff(), $off));
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string
@@ -191,18 +204,18 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /**
-     * Návrhy schválené za sebou doloží jen „udělej a dej vědět“ v jedné oblasti (#264; zakladatel: „Po oblastech, Bára
-     * si řekne s důkazem“, 23. 12. 2026: „Jen „udělej a dej vědět“ (Doporučeno)“): „sama bez oznámení“ si nastaví jen
-     * řemeslník, „ve všem“ ani návrat na „zeptej se“ se schváleními doložit nedá.
+     * Návrhy schválené za sebou doloží jen „jednej sama“ v jedné oblasti (#264; zakladatel: „Po oblastech, Bára
+     * si řekne s důkazem“, 23. 12. 2026: „Jen „udělej a dej vědět“ (Doporučeno)“): „ve všem“ ani návrat na „zeptej se“
+     * se schváleními doložit nedá.
      */
     public function approvedArea(array $params): ?string
     {
-        return self::levelOf($params) === self::DO_AND_TELL ? AreaAgreements::topicOf($params) : null;
+        return self::levelOf($params) === self::ACT ? AreaAgreements::topicOf($params) : null;
     }
 
     public function provable(): string
     {
-        return 'úroveň '.self::DO_AND_TELL.' („udělej a dej vědět“) v jedné oblasti (area); úroveň '.self::ALONE.', všechny oblasti naráz ani '.self::ASK.' ne';
+        return 'úroveň '.self::ACT.' („jednej sama“) v jedné oblasti (area); všechny oblasti naráz ani '.self::ASK.' ne';
     }
 
     /**

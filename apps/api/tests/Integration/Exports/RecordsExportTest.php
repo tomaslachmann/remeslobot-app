@@ -173,6 +173,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
         'short_name' => null,
         'initial' => null,
         'name_forms' => null,
+        'gender' => null,
         'vocative' => null,
         'roles' => ['customer'],
         'identifiers' => [['type' => 'phone', 'value' => '+420777000111', 'verified' => $people[0]['identifiers'][0]['verified']]],

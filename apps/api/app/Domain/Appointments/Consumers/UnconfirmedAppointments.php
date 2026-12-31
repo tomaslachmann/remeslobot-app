@@ -26,7 +26,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 /**
  * Zákazník nepotvrdil termín do lhůty: co dál, řekne dohoda o termínech (zakladatel 23. 12. 2026: „Bára sama podle
  * dohody (Doporučeno)“, #231). Rozhodne stejná brána jako u ostatních úkonů ({@see RiskPolicy::decideAction()}) pro
- * uvolnění ({@see ReleaseAppointment}) u zákazníka termínu:
+ * uvolnění ({@see ReleaseAppointment}) nad zakázkou termínu:
  * - dohoda uvolnění povolí → Bára termín uvolní a dá řemeslníkovi vědět;
  * - „zeptej se“, žádná dohoda nebo zákazník „mluvím jen já“ → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *   Stejně se zeptá, když povolené uvolnění neprojde a termín dál čeká (dohodu právě odvolali).

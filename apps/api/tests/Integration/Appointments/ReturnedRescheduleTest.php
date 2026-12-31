@@ -264,7 +264,7 @@ it('zákazník, který o čtvrtku od domluvy ví z jiné zprávy, potvrzení zno
     $moved = returnedMoveProposed($this);
     CompanyContext::run($this->scene->company->id, function (): void {
         $reminder = app(MessageTemplates::class)->render(TomorrowConfirmTemplate::NAME, AppointmentTime::in(Company::current()->timezone, Appointments::at('2026-11-12 11:00')));
-        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($this->scene->company->id), HoldTurns::room($this->scene), $reminder, InitiatedBy::Assistant, AppointmentMessageKey::of('test:reminder', $this->thursday)));
+        Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($this->scene->company->id), HoldTurns::room($this->scene), $reminder, InitiatedBy::Assistant, null, AppointmentMessageKey::of('test:reminder', $this->thursday)));
     });
 
     returnedMoveDeclined($this, $moved);
@@ -356,6 +356,21 @@ it('přesun padne ve 22:30: potvrzení počká na ráno a odejde v 8:00', functi
 
     Outbound::dispatch('2026-11-10 08:00');
     expect(returnedSms())->toHaveCount(1);
+});
+
+it('potvrzení puštěné dohodou čeká na ráno a řemeslník mezitím řekne „u termínů se ptej“: neodejde a řemeslník to ví', function () {
+    $moved = returnedMoveProposed($this);
+    Outbound::at('2026-11-09 21:00');
+    returnedMoveDeclined($this, $moved);
+    Outbound::at('2026-11-09 21:30');
+    Appointments::ok(Rules::agree($this->scene->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']));
+
+    Outbound::dispatch('2026-11-10 08:00');
+    returnedConsumers();
+
+    expect(returnedConfirmations($this)[1])->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('agreement_asks')
+        ->and(returnedSms())->toBe([])
+        ->and(array_filter(returnedTexts($this, 'notice'), fn (string $text): bool => str_starts_with($text, RETURNED_UNKNOWN)))->toHaveCount(1);
 });
 
 it('zákaz řemeslníka: zákazníkovi nic, řemeslník se místo otázky dozví, že zákazník o termínu neví', function (Closure $forbid, bool $granted) {

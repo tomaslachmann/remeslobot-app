@@ -3,9 +3,8 @@
 namespace App\Domain\Rules\Scopes;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RulesServiceProvider;
-use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\RuleTargets;
 use App\Support\Registry\Named;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -27,8 +26,15 @@ interface ScopeType extends Named
      */
     public function scopeId(?string $scopeId, string $companyId): string;
 
-    /** Platí rozsah s tímto `scope_id` pro koho se ptáme? */
-    public function covers(string $scopeId, RuleTarget $target): bool;
+    /**
+     * Co modul ví o entitách s ID `$ids`, hromadně: širší rozsahy, do kterých každá patří, a jestli pro ni jde získat
+     * povolení. Entita, která ve firmě z kontextu není, ve výsledku chybí: pak pro ni platí jen dohody celé firmy
+     * a povolení nedostane ({@see RuleTargets}). Vztah říká jen užší o širším (zakázka ví, komu patří), nikdy obráceně.
+     *
+     * @param  list<string>  $ids  malými písmeny, bez opakování
+     * @return array<string, Resolved> podle ID
+     */
+    public function resolve(array $ids): array;
 
     /**
      * Pro koho rozsah s uloženým `scope_id` platí, v 1. pádě pro řemeslníka na kartě dohody (#261):
@@ -37,14 +43,6 @@ interface ScopeType extends Named
      * @throws ModelNotFoundException
      */
     public function label(string $scopeId): string;
-
-    /**
-     * Zákazník, kterého se dohoda na rozsahu týká (člověk, zákazník zakázky), nebo `null`, když
-     * se netýká jednoho zákazníka ({@see AgreeRule::customerId()}). Ve firmě z kontextu.
-     *
-     * @throws ModelNotFoundException
-     */
-    public function customerId(?string $scopeId): ?string;
 
     /**
      * Ví kód, koho rozsah pokrývá? Rozsah, jehož členy kód zatím nepočítá, Bára řemeslníkovi

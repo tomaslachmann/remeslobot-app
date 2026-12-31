@@ -18,8 +18,10 @@ use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Authorization\Crossings;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
+use App\Domain\Rules\RulesInEffect;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -78,21 +80,21 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     public function text(array $input): ?string
     {
         try {
-            $described = $this->described($input);
+            $agreement = $this->preview($input)->agreements[0];
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
 
-        $changes = ($described['replaces'] === null ? '' : sprintf(self::CARD_REPLACES, $described['replaces']))
-            .implode('', array_map(fn (string $sentence) => sprintf(self::CARD_ENDS, $sentence), $described['ends']));
+        $changes = ($agreement->replaced === null ? '' : sprintf(self::CARD_REPLACES, $agreement->replaced->sentence))
+            .implode('', array_map(fn (RuleInEffect $ended) => sprintf(self::CARD_ENDS, $ended->sentence), $agreement->ended));
 
         $proven = count(is_array($input['evidence'] ?? null) ? $input['evidence'] : []);
 
         $card = $proven === 0
-            ? sprintf(self::CARD, $described['sentence'], $changes, $described['scope'])
-            : sprintf(self::CARD_PROVEN, $proven, $described['sentence'], $changes, $described['scope']);
+            ? sprintf(self::CARD, $agreement->sentence, $changes, $agreement->for)
+            : sprintf(self::CARD_PROVEN, $proven, $agreement->sentence, $changes, $agreement->for);
 
-        return $described['note'] === null ? $card : "{$card} {$described['note']}";
+        return $agreement->note === null ? $card : "{$card} {$agreement->note}";
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -122,24 +124,22 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
             }
         }
         try {
-            $this->described($input);
+            $this->preview($input);
         } catch (ModelNotFoundException) {
             throw new Rejection(self::SCOPE_NOT_FOUND, 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.');
         }
     }
 
     /**
-     * Věta dohody, pro koho platí, kterou dohodu nahrazuje a které odporující ukončí, jak je zapíše {@see AgreeRule};
-     * ve firmě z kontextu.
+     * Co by po potvrzení platilo a co karta řekne, jak to zapíše {@see AgreeRule}; ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $input
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>, note: ?string}
      *
      * @throws Rejection|ModelNotFoundException
      */
-    public function described(array $input): array
+    public function preview(array $input): AgreementPreview
     {
-        return self::rule($input)->describe(CompanyContext::active());
+        return AgreementPreview::of([self::rule($input)]);
     }
 
     /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
@@ -163,7 +163,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     {
         return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?RuleInEffect {
             try {
-                return $this->crossings->of(self::rule($input));
+                return $this->crossings->of(app(RulesInEffect::class)->assuming(self::rule($input)));
             } catch (Rejection|ModelNotFoundException) {
                 return null;
             }

@@ -26,7 +26,7 @@ final readonly class TestActivity implements OptionalActivity
         return $enabled ? 'Zkušební činnost dělej.' : 'Zkušební činnost nedělej.';
     }
 
-    public function staysOff(): string
+    public function staysOff(bool $agreed): string
     {
         return 'Tohle sama dělat nebudu.';
     }

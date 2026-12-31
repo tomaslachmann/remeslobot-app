@@ -16,7 +16,7 @@ enum AgreementRelation
 
     /**
      * Nová starší odporuje a ta by dál jen visela jako platná, ačkoli nic nerozhoduje: karta ji ukáže a zápis ji ukončí
-     * ({@see RuleRecords::contradicted()}); není to volba modelu.
+     * ({@see RuleRecords}); není to volba modelu.
      */
     case Contradicts;
 

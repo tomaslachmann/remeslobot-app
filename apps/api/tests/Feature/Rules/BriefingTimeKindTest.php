@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleSource;
@@ -44,10 +45,10 @@ it('„Ozvi se v šest“: platí ranní porada v 6:00 a večerní v 18:00', fun
 it('kanonickou větu složí kód z časů, věta volajícího se nečte', function () {
     $a = Companies::create('Hájek podlahy');
 
-    $preview = CompanyContext::run($a->id, fn () => (new AgreeRule('briefing_time', 'company', null, 'Ozvi se v osm.', 'sentence', ['morning' => '06:30', 'evening' => '19:05']))->describe($a->id));
+    $preview = CompanyContext::run($a->id, fn () => AgreementPreview::of([new AgreeRule('briefing_time', 'company', null, 'Ozvi se v osm.', 'sentence', ['morning' => '06:30', 'evening' => '19:05'])]))->agreements[0];
     Rules::agree($a, 'briefing_time', 'company', null, 'Ozvi se v osm.', ['morning' => '06:30', 'evening' => '19:05']);
 
-    expect($preview['sentence'])->toBe('Poradu máme ráno v 6:30 a večer v 19:05.')
+    expect($preview->sentence)->toBe('Poradu máme ráno v 6:30 a večer v 19:05.')
         ->and(Rules::inEffect($a, 'briefing_time')?->sentence)->toBe('Poradu máme ráno v 6:30 a večer v 19:05.');
 });
 

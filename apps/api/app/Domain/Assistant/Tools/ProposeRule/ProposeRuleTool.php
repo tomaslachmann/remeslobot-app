@@ -32,6 +32,7 @@ use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Support\Tenancy\CompanyContext;
@@ -249,13 +250,14 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         ];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
 
-        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $supersedes, $params): Deferral|ToolOutcome {
+        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $supersedes): Deferral|ToolOutcome {
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
-                $ends = $command->described($input)['end_ids'];
+                $agreement = $command->preview($input)->agreements[0];
+                $ends = array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $agreement->ended);
                 $input = $ends === [] ? $input : [...$input, 'ends' => $ends];
-                $sameScope = $this->proof->refusal($module, $input) ?? $this->scopes->noChange($module, $scope, $scopeId, $input, $subject) ?? $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
+                $sameScope = $this->proof->refusal($module, $input) ?? $this->scopes->noChange($agreement, $subject, $command->preview(...)) ?? $this->scopes->sameScope($agreement, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }

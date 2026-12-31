@@ -10,4 +10,4 @@ const labelOf = labelsFrom({ allow: texts.allow, keep: texts.keep });
  * Připomínka neodešla, protože řemeslník má víkend výslovně zakázaný: platí zákaz i pro připomínky?
  * Otázka větou (9a); server neposílá nic, co by patřilo do karty, odpověď se pamatuje.
  */
-export const weekendRemindersContent: QuestionContent<'weekend_reminders'> = () => ({ sentence: texts.sentence, labelOf });
+export const weekendRemindersContent: QuestionContent<'weekend_reminders'> = (_payload, _references, _reader, assistant) => ({ sentence: texts.sentence(assistant), labelOf });

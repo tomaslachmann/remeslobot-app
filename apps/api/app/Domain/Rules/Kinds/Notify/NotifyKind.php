@@ -10,7 +10,6 @@ use App\Domain\People\Person;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
@@ -35,7 +34,7 @@ use LogicException;
  * Zúžení `initiated_only`: dohoda platí jen pro oznámení o zprávě zákazníkovi, kterou Bára zahájila sama (šablona,
  * vlastní text). Úkonů z brány se netýká. Vzniklo převodem úrovně „sama“ (ADR 0051, Převod `alone`).
  */
-final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence
+final readonly class NotifyKind implements DefaultsInCode, ParamsFromSentence
 {
     public const string NAME = 'notify';
 
@@ -181,17 +180,6 @@ final readonly class NotifyKind implements ChangesNothing, DefaultsInCode, Param
     public function relation(array $new, array $old): ?AgreementRelation
     {
         return AreaAgreements::relation($new, $old, 'mode', $this->areas);
-    }
-
-    /** „Dávej vědět“ nic nezmění, když na rozsahu ani obecněji o té oblasti neplatí ani nečeká dohoda, která by ztišila. */
-    public function unchanged(array $params, int $specificity, array $agreements): ?string
-    {
-        $quiets = fn (array $agreement): bool => self::modeOf($agreement) !== Inform::Alert;
-
-        return self::modeOf($params) !== Inform::Alert
-            || array_any(AreaAgreements::related(AreaAgreements::topicOf($params), $this->areas), fn (?string $area): bool => AreaAgreements::anyChanged($agreements, $area, $specificity, $quiets))
-            ? null
-            : 'vědět o tom dáváš už teď';
     }
 
     /**

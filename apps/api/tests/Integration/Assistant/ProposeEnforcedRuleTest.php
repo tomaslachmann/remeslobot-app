@@ -223,17 +223,17 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
 })->with([
     'stejný zákaz peněz' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']), ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'money']], 'stejná dohoda už platí: „Sama nezahajuj zprávy o penězích.“'],
     'stejný čas porad' => [fn (Company $company) => Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '06:00', 'evening' => '17:00']), ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
-    'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
-    'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+    'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
+    'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
     // Uložená dohoda má oblast jako `topic`, vstup karty jako `area` (review #1804 L1).
     'totéž znovu: termíny jedná sama' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama.“'],
-    'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
-    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
-    'zeptej se o penězích, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
+    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
+    'zeptej se o penězích, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money']], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
     // Dohoda o zprávách u člověka je konkrétnější, firemní „zeptej se“ ve zprávách ji nemění.
-    'zeptej se ve zprávách na firmě, sama jen u člověka' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'messages']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se ve zprávách na firmě, sama jen u člověka' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['level' => 'act', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'messages']], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
-    'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+    'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádná dohoda, kterou by změnila, pro ten rozsah neplatí ani nečeká na kartě; stejně se chováš i bez ní'],
 ]);
 
 // Zprávy vlastními slovy pouští dohoda o zprávách a „zeptej se“ v kterékoli oblasti zprávy o ní zadrží (#1617; zakladatel
@@ -276,7 +276,7 @@ it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne
     $outcome = ($this->defer)(['kind' => $kind, 'sentence' => $sentence, 'scope' => 'person', 'scope_id' => $novak, ...($params === [] ? [] : ['params' => $params])]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
-        ->and($outcome->summary)->toEndWith('Platí pro: Jan Novák, +420 777 888 999.');
+        ->and($outcome->summary)->toContain('Platí pro: Jan Novák, +420 777 888 999.');
 })->with([
     'stejné parametry' => ['never_initiate', ['forbids' => true, 'topic' => 'money'], 'O penězích nepiš.'],
     'druh bez parametrů, stejná věta' => ['free', [], 'Nabídky urguj po pěti dnech.'],
@@ -296,6 +296,21 @@ it('stejná dohoda, která nahrazuje nebo ukončí odporující, něco mění: �
         ->and($supersedes ? $outcome instanceof Deferral && str_contains($outcome->summary, 'Nahradí dohodu') : str_ends_with($outcome->text, ProposeRuleTool::SAME_SCOPE_SINGLE))->toBeTrue();
 })->with(['nahrazení' => [true], 'ukončí odporující' => [false]]);
 
+// Review #2594 S1: rozhoduje výsledné chování, i když druh sám nic měnit nevidí nebo stejná dohoda už platí.
+it('dohoda, po které by Bára rozhodla jinak, „nic se nemění“ nedostane', function (array $inEffect, array $input, string $expected) {
+    foreach ($inEffect as [$kind, $params]) {
+        Rules::agree($this->scene->company, $kind, 'company', null, Rules::COMPOSED, $params);
+        $this->travel(1)->minutes();
+    }
+
+    $outcome = ($this->defer)(['scope' => 'company', ...$input]);
+
+    expect($outcome instanceof Deferral ? $outcome->summary : $outcome->text)->not->toContain('by se nic nezměnilo')->toContain($expected);
+})->with([
+    'nepiš, potom ve všem se ptej' => [[['never_initiate', ['forbids' => true]]], ['kind' => 'autonomy', 'sentence' => 'Vždycky se mě zeptej.', 'params' => ['level' => 'ask']], 'Mám se tím řídit? „Ve všem se nejdřív zeptej.“'],
+    'nabídky sama, zákaz nabídek, znovu nabídky sama' => [[['autonomy', ['level' => 'act', 'area' => 'quote_follow_ups']], ['never_initiate', ['forbids' => true, 'topic' => 'quote_follow_ups']]], ['kind' => 'autonomy', 'sentence' => 'Nabídky připomínej sama.', 'params' => ['level' => 'act', 'area' => 'quote_follow_ups']], ProposeRuleTool::SAME_SCOPE_SINGLE],
+]);
+
 it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane (review #1783 B1)', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
     BlindFake::knows($novak, 'člověk z přípravy testu; Bára ho v rozhovoru najde přes search_records, test ten krok vynechává');
@@ -312,6 +327,20 @@ it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane
         'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.',
         'Mám se tím řídit? „Zákazníkům psát můžeš.“ Platí pro: Jan Novák, +420 777 888 999.',
     ]);
+});
+
+it('dohoda na čekající kartě náhled neovlivní: střet s ní se řekne, až když platí', function () {
+    $ban = ['kind' => 'never_initiate', 'scope_type' => 'company', 'sentence' => 'Věta.', 'params' => ['forbids' => true, 'topic' => 'money']];
+    TradesmanTurns::ask($this->scene, 'Nabídky připomínej sama.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, ['about_price_or_discount' => false, 'kind' => 'autonomy', 'sentence' => 'Nabídky připomínej sama.', 'scope' => 'company', 'params' => ['level' => 'act', 'area' => 'quote_follow_ups']], id: 'call_act'),
+        Reply::withText('Potvrď to na kartě.'),
+    ]);
+    Turns::drainEvents();
+    $crossed = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(AgreeRuleCommand::class)->crossing($ban)?->sentence);
+
+    expect(($this->cards)())->toHaveCount(1)->and($crossed())->toBeNull();
+    ($this->approve)();
+    expect($crossed())->toBe('Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.');
 });
 
 it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, platí jen nová', function (array $old, array $params, string $text) {

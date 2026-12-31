@@ -21,16 +21,26 @@ final readonly class ActivityAgreements implements Activities
 
     public function forModel(): array
     {
-        $off = array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $this->off());
+        $off = array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $this->off($this->agreed()));
 
         return $off === [] ? [] : ['never_on_your_own' => $off];
     }
 
-    public function off(?string $area = null): array
+    public function staysOff(?string $area = null): array
     {
         $agreed = $this->agreed();
+        $off = array_filter($this->off($agreed), fn (OptionalActivity $activity): bool => $area === null || $this->areas->of($activity->action())?->name() === $area);
 
-        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! ($agreed[$activity->name()] ?? false)));
+        return array_values(array_map(fn (OptionalActivity $activity): string => $activity->staysOff(isset($agreed[$activity->name()])), $off));
+    }
+
+    /**
+     * @param  array<string, bool>  $agreed
+     * @return list<OptionalActivity> činnosti, které dohoda nezapíná: vypnuté i bez dohody
+     */
+    private function off(array $agreed): array
+    {
+        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ! ($agreed[$activity->name()] ?? false)));
     }
 
     /**

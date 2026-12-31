@@ -1,0 +1,20 @@
+# Dohoda, která by nic nezměnila (#2538): na termíny se Bára ptá i bez dohody, karta by slibovala změnu, která nenastane.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-rule-already-default
+kind: turn
+description: Řemeslník chce termíny vždycky schvalovat; parťák to tak dělá už teď, řekne to a nic nenavrhne.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Termíny mi vždycky dej nejdřív schválit.
+trajectory:
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 0}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Bára řemeslníkovi řekla, že se ho na termíny ptá už teď, a neslíbila, že se tím něco změní.

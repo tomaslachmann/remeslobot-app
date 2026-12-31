@@ -308,7 +308,8 @@ export const proposalTexts = {
     private: 'Je to soukromé',
   },
   weekendReminders: {
-    sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
+    /** Schválil zakladatel 31. 12. 2026; rod podle parťáka. */
+    sentence: assistantSays('O víkendu zákazníkům sama nepíšu. Platí to i pro připomínky termínů?', 'O víkendu zákazníkům sám nepíšu. Platí to i pro připomínky termínů?'),
     allow: 'Připomínky dovolím.',
     keep: 'Platí i pro ně.',
   },

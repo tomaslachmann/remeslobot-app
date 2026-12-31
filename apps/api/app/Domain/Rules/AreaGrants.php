@@ -43,26 +43,19 @@ interface AreaGrants
     public function lock(ActionContext $context, string $for, ?EntityRef $entity): void;
 
     /**
-     * Věty dohod, které povolení oblasti `$area` pro `$for` ukončí (užší oblast na stejném rozsahu domluvená jinak): karta je
-     * řekne dřív, než řemeslník povolí (zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“).
-     *
-     * @return list<string>
-     */
-    public function ends(string $area, string $for, ?EntityRef $entity): array;
-
-    /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama“), s odkazem na kartu `$proposalId`; dohodu
      * o téže oblasti na stejném rozsahu nahradí. `$settles` je verze, kvůli jejímuž
      * střetu s povolením karta vznikla: řemeslník tu říká „jednej sama“ ({@see RuleInEffect::settledWith()}). Co takhle řekl
-     * u nahrazované dohody, platí dál, slova se nemění.
+     * u nahrazované dohody, platí dál, slova se nemění. Dohody, které povolení ukončí, karta řekne dřív, než řemeslník povolí
+     * (zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“). `null`, když dohodu zapsat nejde.
      */
-    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): AgreeRule;
+    public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): ?ProposedGrant;
 
     /**
-     * Pustily by dohody každý z úkonů `$acts` bez ptaní, kdyby platila i `$agreement`? Ne u dohody, kterou musí podepsat
+     * Pustily by dohody každý z úkonů `$acts` bez ptaní, kdyby platilo i povolení `$grant`? Ne u dohody, kterou musí podepsat
      * zařízení. Karta nabídne jen povolení, po kterém by se Bára na tentýž úkon opravdu neptala. Nic se nezapíše.
      *
      * @param  list<Act>  $acts
      */
-    public function lets(AgreeRule $agreement, array $acts): bool;
+    public function lets(ProposedGrant $grant, array $acts): bool;
 }

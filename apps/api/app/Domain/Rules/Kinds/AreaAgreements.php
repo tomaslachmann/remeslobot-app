@@ -4,7 +4,6 @@ namespace App\Domain\Rules\Kinds;
 
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use Closure;
 
 /**
  * Společná pravidla druhů vázaných na oblast ({@see MessageAreas}): „nikdy nezahajuj“ a samostatnost (#260, #1446).
@@ -90,35 +89,5 @@ final class AreaAgreements
         }
 
         return ($topic === null || ($older !== null && in_array($topic, $areas->covering($older), true))) && ($new[$value] ?? null) !== ($old[$value] ?? null) ? AgreementRelation::Contradicts : null;
-    }
-
-    /**
-     * Oblasti, o jejichž dohodách nová dohoda o oblasti `$topic` něco mění: ona sama, širší, do které patří, a užší, které
-     * patří do ní. Dohoda bez oblasti mění všechny (`null`).
-     *
-     * @return list<?string>
-     */
-    public static function related(?string $topic, MessageAreas $areas): array
-    {
-        return $topic === null ? [null] : array_values(array_filter($areas->names(), fn (string $area): bool => in_array($topic, $areas->covering($area), true) || in_array($area, $areas->covering($topic), true)));
-    }
-
-    /**
-     * Platí nebo čeká mezi `$agreements` ({@see ChangesNothing::unchanged()}) dohoda, kterou by nová dohoda v oblasti
-     * `$topic` na rozsahu konkrétnosti `$specificity` měnila? Tedy dohoda, která splní `$matches`, o téže oblasti, na
-     * rozsahu stejně konkrétním nebo obecnějším. Konkrétnější rozsah by i tak rozhodl sám.
-     *
-     * @param  list<array{params: array<array-key, mixed>, specificity: int}>  $agreements
-     * @param  Closure(array<array-key, mixed>): bool  $matches
-     */
-    public static function anyChanged(array $agreements, ?string $topic, int $specificity, Closure $matches): bool
-    {
-        foreach ($agreements as $agreement) {
-            if ($matches($agreement['params']) && $agreement['specificity'] <= $specificity && self::overlap($topic, self::topicOf($agreement['params']))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

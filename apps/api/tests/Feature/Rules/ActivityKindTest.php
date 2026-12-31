@@ -116,20 +116,44 @@ it('jiný tvar, neznámou činnost ani jiný rozsah nepustí', function (array $
     'jen pro zákazníky' => [['activity' => 'accountant_pack', 'enabled' => true], 'role', 'scope_not_allowed'],
 ]);
 
-it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (bool $enabled, string $level, ?string $area, bool $warned) {
+it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (?bool $enabled, string $level, ?string $area, ?string $warning, string $scope = 'company') {
     $company = Companies::create('Hájek podlahy');
-    Rules::activity($company, $enabled);
-    $input = ['kind' => 'autonomy', 'scope_type' => 'company', 'params' => ['level' => $level, ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
+    Rules::activity($company, true, 'learned_week');
+    $enabled === null || Rules::activity($company, $enabled);
+    $input = ['kind' => 'autonomy', 'scope_type' => $scope, ...($scope === 'role' ? ['scope_id' => 'customer'] : []), 'params' => ['level' => $level, ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
 
     $text = CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
 
-    expect($text)->toBeString()
-        ->and(str_contains((string) $text, 'Sama je ale chystat nebudu. Máme domluveno, že podklady pro účetní nechystám.'))->toBe($warned);
+    // Na domluvu se Bára odvolá, jen když opravdu platí (zakladatel 31. 12. 2026, rozhodnutí 90).
+    $note = str_contains((string) $text, 'Podklady pro účetní') ? strstr((string) $text, ' Podklady pro účetní ale') : null;
+    expect($text)->toBeString()->and($note)->toBe($warning === null ? null : " {$warning}");
 })->with([
-    'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', true],
-    'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', false],
-    'vypnutá, sama v jiné oblasti' => [false, 'act', 'appointments', false],
-    'zapnutá, posílej sama' => [true, 'act', 'accountant_pack', false],
+    'bez dohody, posílej sama' => [null, 'act', 'accountant_pack', 'Podklady pro účetní ale dál chystat nebudu.'],
+    'bez dohody, ve všem sama' => [null, 'act', null, 'Podklady pro účetní ale dál chystat nebudu.'],
+    'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.'],
+    'vypnutá, ve všem sama' => [false, 'act', null, 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.'],
+    'vypnutá, ve všem se ptej' => [false, 'ask', null, null],
+    'vypnutá, zákazníkům ve všem sama' => [false, 'act', null, null, 'role'],
+    'zapnutá, ve všem sama' => [true, 'act', null, null],
+    'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', null],
+    'vypnutá, sama v jiné oblasti' => [false, 'act', 'appointments', null],
+    'zapnutá, posílej sama' => [true, 'act', 'accountant_pack', null],
+]);
+
+it('36: karta „ve všem jednej sama“ se u týdenního shrnutí odvolá na domluvu, jen když ho vypíná platná dohoda', function (?bool $enabled, ?string $area, string $end) {
+    $company = Companies::create('Hájek podlahy');
+    Rules::activity($company, true);
+    $enabled === null || Rules::activity($company, $enabled, 'learned_week');
+    $input = ['kind' => 'autonomy', 'scope_type' => 'company', 'params' => ['level' => 'act', ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
+
+    $text = (string) CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
+
+    expect((string) strstr($text, ' Týdenní shrnutí ale'))->toBe($end);
+})->with([
+    'vypnuté dohodou' => [false, null, ' Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.'],
+    'bez dohody' => [null, null, ' Týdenní shrnutí ale dál posílat nebudu.'],
+    'zapnuté' => [true, null, ''],
+    'vypnuté, sama jen v jedné oblasti' => [false, 'accountant_pack', ''],
 ]);
 
 it('karta ukončení dohody řekne, že balík dál nebude', function () {
@@ -179,11 +203,11 @@ it('co má firma vypnuté, stojí jeden dotaz na dohody, ať je činností kolik
     [$off, $queries] = CompanyContext::run($company->id, function (): array {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $off = array_map(fn (OptionalActivity $activity): string => $activity->name(), app(Activities::class)->off());
+        $off = app(Activities::class)->staysOff();
         DB::disableQueryLog();
 
         return [$off, array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'rule_versions'))];
     });
 
-    expect($off)->toEqualCanonicalizing(['learned_week', TestActivity::NAME])->and($queries)->toHaveCount(1);
+    expect($off)->toEqualCanonicalizing(['Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.', 'Tohle sama dělat nebudu.'])->and($queries)->toHaveCount(1);
 });

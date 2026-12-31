@@ -30,10 +30,10 @@ final readonly class MonthlyPackActivity implements OptionalActivity
         return $enabled ? 'Podklady pro účetní chystej každý měsíc.' : 'Podklady pro účetní nechystej.';
     }
 
-    /** Znění zakladatel 30. 12. 2026, i u {@see self::endedOff()}. */
-    public function staysOff(): string
+    /** Znění zakladatel 31. 12. 2026; {@see self::endedOff()} 30. 12. 2026. */
+    public function staysOff(bool $agreed): string
     {
-        return 'Sama je ale chystat nebudu. Máme domluveno, že podklady pro účetní nechystám.';
+        return 'Podklady pro účetní ale dál chystat nebudu.'.($agreed ? ' Máme domluveno, že je nepřipravuju.' : '');
     }
 
     public function endedOff(TradesmanAddress $address): string

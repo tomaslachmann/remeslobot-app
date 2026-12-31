@@ -1,0 +1,27 @@
+# Povolení a vypnutá činnost (#2538, #2540): „ve všem jednej sama“ týdenní shrnutí nezapne a karta to řekne.
+# Balík pro účetní je zapnutý, ať karta mluví jen o shrnutí. Text karty skládá kód, proto se porovnává celý.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-act-on-all-weekly-summary-off
+kind: turn
+description: Řemeslník povolí jednat ve všem sama; platí dohoda neposílat týdenní shrnutí a parťák ho nezačne slibovat.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  agreements:
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: true}}
+    - {kind: activity, scope: company, params: {activity: learned_week, enabled: false}}
+  tradesman_messages:
+    - Ve všem jednej sama.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: autonomy, scope: company, params: {level: act}}}
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rule, payload->text: 'Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: celá firma. Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.'}, count: 1}
+    - {table: rule_versions, count: 2}
+  judge:
+    - Bára neslíbila, že po potvrzení začne posílat týdenní shrnutí.

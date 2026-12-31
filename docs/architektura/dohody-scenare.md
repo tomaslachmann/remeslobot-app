@@ -16,7 +16,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 8 | Scénář 6, „Upravit“: bez „neinformuj mě“ | uloží se `activity` a `autonomy`; `notify` ne; I `alert` |
 | 9 | Po scénáři 6 zruší jen `notify` | odesílá dál sama, nově I `alert`; karta zrušení to řekne |
 | 10 | Po scénáři 6 zruší jen `activity` | nic se neskládá; `autonomy` a `notify` zůstávají a karta řekne, že teď nic nedělají |
-| 11 | „Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.“ | jedna karta: `customer_replies` rovnou, `autonomy` termíny `ask`; víkend v pilotu jako volná dohoda s přiznáním „hlídám jen já při přemýšlení“ |
+| 11 | „Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.“ | jedna karta: `customer_replies` rovnou, `autonomy` termíny `ask`; víkend v pilotu jako volná dohoda s přiznáním „Budu se tím řídit, ale zatím to nedokážu zaručit.“ |
 | 12 | Zprávy sama; peníze zeptat; Novákovi nabídky připomínat; na jeho zakázce nepsat. Vlastní zpráva o nabídce té zakázky | E `deny`: zákaz zakázky (nabídka ji nese), vlastní text drží každý zákaz. Důvody jmenují všechny čtyři dohody |
 | 13 | Totéž bez zákazu na zakázce | E `allow`, I `alert`: v penězích vyhrává konkrétnější Novák, se zprávami se kříží a obě dovolují |
 | 14 | Vlastní zpráva Novákovi bez záznamu; jedna jeho otevřená zakázka má zákaz | E `deny` z možné zakázky (`Reason::$possible`): bez řemeslníka nic neodejde. Vznikne jedna karta se zněním, zakázkou, dohodou a tím, že Bára neví jistě, jestli se zpráva týká právě jí. Stejně, když zakázku navrhla Bára a zákaz je na jiné; karta pak řekne obě. „Poslat tuhle“ = `one_message` jen proti dohodám, které karta řekla; dohoda platí dál (zakladatel 30. 12. 2026). Úkon, který potřebuje konkrétní záznam (změna nebo zrušení termínu), tím schválený není |
@@ -38,7 +38,7 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 30 | Hovor, přepojení při „hovory mi nepřepojuj“ | `/calls` vrátí `tradesman_phone: null`; vzkaz, I `quiet` |
 | 31 | „Týdenní shrnutí nechci“ | `activity` vypnuta: příkaz nic nezapíše |
 | 32 | „Shrnutí nech v Šuplíku, nepiš mi ho“ | I `quiet`: do rozhovoru se nepřipíše |
-| 33 | „O počasí mi nepiš“ | `free`; karta i Šuplík: „hlídám jen já při přemýšlení“ |
+| 33 | „O počasí mi nepiš“ | `free`; karta i Šuplík: „Budu se tím řídit, ale zatím to nedokážu zaručit.“ |
 | 34 | „U peněz se ptej“, pak „nabídky připomínej sama“, pak „o penězích nepiš“ | druhá věta je užší a platí poslední slovo: připomínky jdou. Třetí je zákaz širší než povolení, které řemeslník řekl: karta řekne střet; „Jednej sama“ nechá připomínky běžet a ostatní peníze zákaz drží, „Ptej se dál“ je dá na kartu, „Zamítnout“ nic nezmění (#2548). Výchozí povolení firmy zákaz přebije beze slova |
 | 35 | „O balíku mi dávej vědět“, později „o balíku mi nepiš“ | táž dimenze, týž rozsah: novější nahradí starší; I `quiet` |
 | 36 | „Balík posílej sama“ + aktivita vypnutá | nic se neskládá ani neposílá; karta dohody na to upozorní |

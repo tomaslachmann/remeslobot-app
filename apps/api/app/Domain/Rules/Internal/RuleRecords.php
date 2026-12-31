@@ -14,6 +14,7 @@ use App\Domain\Rules\Kinds\FollowsAgreementChange;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
@@ -161,11 +162,11 @@ final class RuleRecords
 
     /**
      * Platné verze téhož druhu na rozsahu `$draft` kromě nahrazované `$superseded`, kterým nová odporuje
-     * ({@see AgreementRelation::Contradicts}): karta je ukáže a zápis je ukončí (review #1431 kolo 2 S1). Ve firmě z kontextu.
+     * ({@see AgreementRelation::Contradicts}): karta je ukázala podle náhledu ({@see AgreementPreview}) a zápis je ukončí (review #1431 kolo 2 S1). Ve firmě z kontextu.
      *
      * @return list<RuleVersion>
      */
-    public static function contradicted(RuleDraft $draft, ?string $superseded): array
+    private static function contradicted(RuleDraft $draft, ?string $superseded): array
     {
         return array_values(RuleVersion::query()
             ->where('kind', $draft->kind->name())->where('scope_type', $draft->scopeType)->where('scope_id', $draft->scopeId)

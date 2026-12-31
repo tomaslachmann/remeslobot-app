@@ -101,7 +101,7 @@ final readonly class LearningOffer
         }
         $rule = ['kind' => $kind->name(), 'sentence' => trim(self::text($call->input['sentence'] ?? null)), ...($superseded === null ? [] : ['supersedes' => $superseded])];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $offered = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => $this->verified($evidence, $scopes, $rule, $kind, $supersedes, $subject));
+        $offered = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => $this->verified($evidence, $scopes, $rule, $supersedes, $subject));
         if ($offered instanceof ToolOutcome) {
             return $offered;
         }
@@ -117,7 +117,7 @@ final readonly class LearningOffer
      * @param  array{kind: string, sentence: string, supersedes?: string}  $rule  vstup příkazu dohody bez rozsahu
      * @return array{rule_kind: string, sentence: string, replaces?: array{rule_id: string, sentence: string}, scopes: list<array<string, string>>}|ToolOutcome
      */
-    private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, string $supersedes, SubjectRef $subject): array|ToolOutcome
+    private function verified(array $evidence, array $scopes, array $rule, string $supersedes, SubjectRef $subject): array|ToolOutcome
     {
         $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->proves($address, $subject));
         if ($unknown !== null) {
@@ -131,17 +131,17 @@ final readonly class LearningOffer
             $where = ['scope_type' => $scope->name(), ...($scopeId === '' ? [] : ['scope_id' => $scopeId])];
             try {
                 $command->validate([...$rule, ...$where], $subject);
-                $sameScope = $this->scopes->sameScope($kind, $scope, $scopeId, [], $supersedes);
-                $described = $command->described([...$rule, ...$where]);
+                $agreement = $command->preview([...$rule, ...$where])->agreements[0];
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }
+            $sameScope = $this->scopes->sameScope($agreement, $supersedes);
             if ($sameScope !== null) {
                 return $sameScope;
             }
-            $sentence = $described['sentence'];
-            $replaces = $described['replaces'];
-            $offered[] = [...$where, 'label' => $described['scope']];
+            $sentence = $agreement->sentence;
+            $replaces = $agreement->replaced?->sentence;
+            $offered[] = [...$where, 'label' => $agreement->for];
         }
 
         $declined = $this->declined->refusing($rule['kind'], $offered) ?? $this->declined->refusingEvidence($this->evidence->spentByRefusal($evidence));

@@ -85,8 +85,9 @@ final class Rules
         ?Actor $actor = null,
         string $origin = 'sentence',
         array $settles = [],
+        ?array $ends = null,
     ): Result {
-        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes, settles: $settles);
+        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes, settles: $settles, ends: $ends);
 
         if (self::signs($rule)) {
             return $actor === null

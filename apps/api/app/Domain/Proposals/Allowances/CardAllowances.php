@@ -138,7 +138,9 @@ final readonly class CardAllowances
             throw self::notOffered();
         }
 
-        return ['rule' => $this->grants->agreement($area, $for, $target['entity'], $proposal->id, $standing->heldBy), 'allowed' => $allowed];
+        $grant = $this->grants->agreement($area, $for, $target['entity'], $proposal->id, $standing->heldBy) ?? throw self::notOffered();
+
+        return ['rule' => $grant->rule, 'allowed' => $allowed];
     }
 
     /**
@@ -161,9 +163,9 @@ final readonly class CardAllowances
         };
         $offered = [];
         foreach ($candidates as $for) {
-            if ($this->grants->lets($this->grants->agreement($area, $for, $entity, $proposalId, $standing->heldBy), $acts)) {
-                $ends = $this->grants->ends($area, $for, $entity);
-                $offered[] = [self::AREA => $area, self::FOR => $for, ...($ends === [] ? [] : [self::ENDS => $ends])];
+            $grant = $this->grants->agreement($area, $for, $entity, $proposalId, $standing->heldBy);
+            if ($grant !== null && $this->grants->lets($grant, $acts)) {
+                $offered[] = [self::AREA => $area, self::FOR => $for, ...($grant->ended === [] ? [] : [self::ENDS => $grant->ended])];
             }
         }
 

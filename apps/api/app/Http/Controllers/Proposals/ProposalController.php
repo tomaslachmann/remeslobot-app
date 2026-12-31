@@ -14,6 +14,7 @@ use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
 use App\Http\Resources\Proposals\ProposalCards;
 use App\Http\Responses\ActionFailure;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,8 @@ final class ProposalController extends Controller
      */
     public function index(Proposals $proposals, ProposalCards $cards): OpenProposalsResource
     {
-        return new OpenProposalsResource($cards->of($proposals->waiting(listing: Listing::Everything)));
+        // Jeden běh pro čtení i složení karet: čas odeslání, volby i příjemce se opírají o totéž ověření zprávy.
+        return new OpenProposalsResource(ScopedMemo::run(fn (): array => $cards->of($proposals->waiting(listing: Listing::Everything))));
     }
 
     /**

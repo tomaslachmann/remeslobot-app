@@ -42,6 +42,7 @@ const reply = { type: 'customer_reply', input: { initiated_by: 'reply', reply: {
 const release = { type: 'customer_reply', input: { initiated_by: 'tradesman', reply: { text: 'V pátek v osm.', released: true } } };
 const creditNote = { type: 'issue_credit_note', input: { channel: 'sms' } };
 const cancel: { type: string; input: ProposalAnswer } = { type: 'chain', input: { steps: [{ type: 'cancel_for_tradesman', input: {} }, { type: 'ended_time_message', input: { text: 'Termín ruším.' } }] } };
+const reschedule: { type: string; input: ProposalAnswer } = { type: 'chain', input: { steps: [{ type: 'propose_appointment_time', input: {} }, { type: 'offered_time_message', input: { text: 'Hodilo by se vám to?' } }] } };
 
 const labels = (proposal: OpenProposal, assistant = defaultAssistant) => {
   const face = faceOf(proposal, null, assistant);
@@ -57,6 +58,9 @@ it.each([
   ['v noci, doba zpráv od 13:00', card([LATER, NOW, DECLINE], offer('zítra ve 13:00', true), reply), ['Poslat zítra ve 13:00', 'Poslat hned', 'Ještě ne.']],
   ['T5 dobropis v noci', card([LATER, NOW, DECLINE], offer('ráno v 8:00', true), creditNote), ['Vystavit, poslat ráno v 8:00', 'Vystavit a poslat hned', 'Ještě ne.']],
   ['zrušení termínu večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), cancel), ['Zrušit a poslat hned', 'Zrušit, poslat zítra v 8:00', 'Ještě ne.']],
+  ['přesun termínu večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), reschedule), ['Navrhnout hned', 'Navrhnout zítra v 8:00', 'Ještě ne.']],
+  ['přesun víc termínů večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), { type: 'move_appointments', input: { items: [] } }), ['Navrhnout hned', 'Navrhnout zítra v 8:00', 'Ještě ne.']],
+  ['nabídka večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), { type: 'send_quote', input: { channel: 'sms' } }), ['Poslat nabídku hned', 'Poslat nabídku zítra v 8:00', 'Ještě ne.']],
   ['jedna zpráva proti dohodě přes den', card([NOW, DECLINE], undefined, release), ['Poslat tuhle', 'Neposílat']],
   ['jedna zpráva proti dohodě večer', card([NOW, LATER, DECLINE], offer('zítra v 8:00'), release), ['Poslat tuhle hned', 'Poslat tuhle zítra v 8:00', 'Neposílat']],
   ['doklad bez zprávy', card([{ decision: 'approve' }, DECLINE], undefined, { type: 'issue_credit_note', input: { channel: null } }), ['Schválit', 'Ještě ne.']],
@@ -82,8 +86,8 @@ it('v noci řekne nad tlačítky, že je noc, a u SMS, že zákazníkovi pípne 
 });
 
 it('když odklad nejde, řekne proč (T14), a noc už nepřipomíná', () => {
-  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'ráno v 8:00' }, reply, 'email'))).toEqual(['Ráno v 8:00 by ta zpráva přišla pozdě, jde poslat jen hned.', undefined]);
-  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'zítra ve 13:00' }, reply, 'email'))[0]).toBe('Zítra ve 13:00 by ta zpráva přišla pozdě, jde poslat jen hned.');
+  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'ráno v 8:00' }, reply, 'email'))).toEqual(['Ráno v 8:00 už by zpráva přišla pozdě. Můžu ji poslat jen hned.', undefined]);
+  expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: 'zítra ve 13:00' }, reply, 'email'))[0]).toBe('Zítra ve 13:00 už by zpráva přišla pozdě. Můžu ji poslat jen hned.');
   expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: null }, reply, 'sms'))).toEqual([undefined, 'Zákazníkovi teď pípne telefon.']);
 });
 

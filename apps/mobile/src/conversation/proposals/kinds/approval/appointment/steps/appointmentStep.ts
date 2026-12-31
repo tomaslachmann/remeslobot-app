@@ -14,7 +14,7 @@ export type AppointmentPieces = {
   readonly time?: { readonly parts: readonly StepTime[]; readonly role: (kind: string | undefined) => string };
   /** Čas, kterého se krok týká a který se mění nebo ruší (původní čas přesunu, rušený termín), a jak ho karta nazve; ukáže se nad časem `time`. */
   readonly previous?: { readonly parts: readonly StepTime[]; readonly role: (kind: string | undefined) => string };
-  /** Popisky souhlasu, když krok hned něco provede (zrušení termínu, #2550). */
+  /** Popisky souhlasu, když je určuje úkon kroku (zrušení, přesun termínu, #2550). */
   readonly sends?: SendLabels;
   /** Znění zprávy zákazníkovi, jak odejde. */
   readonly message?: string;

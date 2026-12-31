@@ -31,8 +31,8 @@ const commandFaces = commandFacesOf([
   ['issue_invoice', (input, _person, assistant) => ({ ...invoiceFace(input, assistant), sends: sendTimeTexts.issue })],
   ['issue_credit_note', () => ({ sends: sendTimeTexts.issue })],
   ['chain', appointmentFace],
-  ['move_appointments', movesFace],
-  ['send_quote', (input) => documentFace(input, proposalTexts.quote, editableOf(input))],
+  ['move_appointments', (input) => ({ ...movesFace(input), sends: sendTimeTexts.move })],
+  ['send_quote', (input) => ({ ...documentFace(input, proposalTexts.quote, editableOf(input)), sends: sendTimeTexts.quote })],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
 

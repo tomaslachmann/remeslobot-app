@@ -23,9 +23,9 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -55,6 +55,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -177,12 +178,12 @@ function wcaAnswer(Appointments $scene): ?string
 }
 
 /**
- * Řemeslník schválí kartu `$card` (s `$morning` volbou „Ráno v …“), exekutor ji provede a doběhnou i následky (výsledek karty
+ * Řemeslník schválí kartu `$card` (s `$morning` odložený na začátek doby zpráv), exekutor ji provede a doběhnou i následky (výsledek karty
  * v rozhovoru); vrátí kartu po provedení.
  */
 function wcaApprove(Appointments $scene, Proposal $card, bool $morning = false): Proposal
 {
-    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve', ...($morning ? [OffersMorning::ANSWER => true] : [])]);
+    Proposals::answer($scene->company, $scene->workerId, $card->id, SendAt::chosen($scene->company, $card->id, $morning));
     do {
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);
@@ -346,19 +347,19 @@ it('schválená karta při prvním kontaktu: odejde přesně schválené znění
         ->body->toBe("{$disclosure} {$withoutGreeting}");
 });
 
-it('schválení ve 23:00: zpráva odejde hned a karta nabízí „Ráno v …“', function () {
+it('„Poslat hned“ ve 23:00: zpráva odejde hned a karta nabízí i ráno', function () {
     wcaAsks($this->scene);
     wcaNovakova($this->scene);
     Outbound::at('2026-11-09 23:00');
     wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
     [$card] = wcaCards($this->scene);
-    $morning = CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->morning($card->payload['command']['input'], $card));
+    $offered = array_column(SendAt::offered($this->scene->company, $card), SendTimeOffer::ANSWER);
 
     wcaApprove($this->scene, $card);
     $sent = wcaSent($this->scene);
     Outbound::dispatch('2026-11-09 23:05');
 
-    expect($morning)->not->toBeNull()
+    expect($offered)->toBe(['2026-11-10T07:00:00Z', 'now'])
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->held_until->toBeNull()
         ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);

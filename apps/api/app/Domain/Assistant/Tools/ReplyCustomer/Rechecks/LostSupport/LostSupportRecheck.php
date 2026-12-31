@@ -9,7 +9,7 @@ use App\Domain\Rooms\Outbound\Rechecks\RechecksEveryOrigin;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Zpráva s tvrzením (cena nabídky, zůstatek faktury) čeká na odeslání, po souhlasu „Ráno v …“, „Poslat znovu?“ i „Poslat i tak?“, a údaj
+ * Zpráva s tvrzením (cena nabídky, zůstatek faktury) čeká na odeslání, po souhlasu s odkladem, „Poslat znovu?“ i „Poslat i tak?“, a údaj
  * mezitím ztratil oporu: neodejde (zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“). Co je bez opory, říká
  * jen {@see ReplyClaims::lostSupport()}, stejně jako u nedoručené zprávy posílané znovu; zprávu drží jen druhy tvrzení
  * {@see ExplainsLostSupport}. Řemeslníkovi to řekne modul druhu

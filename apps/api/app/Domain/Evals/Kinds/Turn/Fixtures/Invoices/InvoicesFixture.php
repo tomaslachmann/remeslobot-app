@@ -25,6 +25,7 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Signing\SeedSigner;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Units\Unit;
 use App\Support\Time\DatabaseClock;
@@ -144,7 +145,7 @@ final readonly class InvoicesFixture implements Fixture
     private function send(TurnWorld $world, string $member, string $id): void
     {
         $document = $this->draft($world, $id);
-        $this->messages->resend(Actor::tradesman($world->companyId, $member), $document, 'sms', IssuedMessageKey::of($document), morning: false);
+        $this->messages->resend(Actor::tradesman($world->companyId, $member), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
         Rounds::untilIdle(self::MAX_ROUNDS, fn (): int => $this->delivery->deliver($world), 'Faktura z `fixtures.invoices` po %d kolech pořád čeká na odeslání.');
         if ($world->read(fn () => RoomMessage::query()->where('idempotency_key', IssuedMessageKey::of($document))->first()?->status) !== OutboundStatus::Sent) {
             throw new RuntimeException('Faktura z `fixtures.invoices` zákazníkovi neodešla.');

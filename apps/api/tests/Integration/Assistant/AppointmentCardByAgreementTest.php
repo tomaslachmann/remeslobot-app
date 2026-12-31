@@ -21,7 +21,10 @@ use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageComma
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Approval\ApprovalWords;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -36,6 +39,7 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
@@ -441,6 +445,8 @@ it('dohoda schválí kartu mimo dobu zpráv: úkon proběhne hned, zpráva záka
     Outbound::dispatch($opens);
 
     expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
+        // „Hned“ dohoda neřekla: uložená odpověď čas nenese, i když ho karta nabízí.
+        ->and(byAgreementCard($scene)->answer)->not->toHaveKey(SendTimeOffer::ANSWER)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($queued->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($opens)
         ->and($soon)->toBe(OutboundStatus::Queued)
@@ -450,6 +456,20 @@ it('dohoda schválí kartu mimo dobu zpráv: úkon proběhne hned, zpráva záka
     'úterý 20:00' => ['2026-11-10 20:00', '2026-11-11 08:00', 've středu 11. listopadu v 8:00'],
     'úterý 7:00' => ['2026-11-10 07:00', '2026-11-10 08:00', 'v úterý 10. listopadu v 8:00'],
 ]);
+
+it('termín, který mezitím zmizel, výpis karet neshodí: karta jen nenabízí čas odeslání', function (string $action) {
+    $scene = byAgreementScene('none');
+    Outbound::at('2026-11-10 20:00');
+    byAgreementTurn($scene, $action);
+    $card = byAgreementCard($scene);
+    $options = fn (): AnswerOptions => CompanyContext::run($scene->company->id, fn (): AnswerOptions => app(ApprovalType::class)->answerOptions($card));
+    $before = $options()->sendTime;
+    $id = $card->payload['command']['input']['steps'][0]['input']['appointment_id'];
+    $card->payload = json_decode(str_replace($id, (string) Str::uuid7(), json_encode($card->payload, JSON_THROW_ON_ERROR)), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($before)->not->toBeNull()
+        ->and($options()->choices)->toBe([['decision' => 'approve'], ['decision' => 'decline']]);
+})->with(['přesun' => 'reschedule', 'zrušení' => 'cancel']);
 
 /** Karta `$action` nad termínem v `$start` čeká, úkon neproběhl a zákazníkovi nic neodešlo; po souhlasu řemeslníka proběhne úkon i zpráva jako dnes. */
 function byAgreementWaits(Appointments $scene, string $action, string $start = '2026-11-11 09:00', string $to = '2026-11-12 10:00'): void

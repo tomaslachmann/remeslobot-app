@@ -50,6 +50,7 @@ use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
@@ -107,7 +108,7 @@ function queuedPriceApproved(mixed $test): RoomMessage
         'initiated_by' => 'reply', 'reply_to_input_id' => $test->asked,
         'reply' => ['text' => QUEUED_PRICE_TEXT, 'draft' => 'Nabídka vychází na {claim:1}.', 'claims' => [['kind' => 'quote', 'quote_id' => $test->quote, 'stated' => ['total' => '7 000 Kč', 'valid_until' => '2026-12-05']]]],
     ]]);
-    expect(Proposals::answer($test->company, Proposals::tradesman($test->company), $card, ['decision' => 'approve', 'morning' => true])->ok())->toBeTrue();
+    expect(Proposals::answer($test->company, Proposals::tradesman($test->company), $card, SendAt::later($test->company, $card))->ok())->toBeTrue();
     app(EventConsumers::class)->run();
     [$queued] = Outbound::outgoing($test->company, $test->room);
     expect($queued)->body->toBe(QUEUED_PRICE_TEXT)->status->toBe(OutboundStatus::Queued);

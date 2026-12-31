@@ -52,7 +52,7 @@ use App\Support\Tenancy\CompanyContext;
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
  * volání modelu ani druhá kontrola není: řemeslník schvaluje přesně to znění. Zpráva je Bářina (obsah {@see OwnTextReply})
  * s původem podle režimu tahu ({@see TurnMode::proposalOrigin()}): z rozhovoru i ze zamyšlení `tradesman`, po souhlasu odejde
- * hned a v noci karta nabídne „Ráno v …“ (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru (Doporučeno)“).
+ * podle tlačítka (#2550) (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru (Doporučeno)“).
  * Model dostane výsledek, ne mechaniku:
  * nic neodešlo, a od jádra tahu, že zpráva čeká na ano řemeslníka. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
  *

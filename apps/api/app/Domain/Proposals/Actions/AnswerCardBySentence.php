@@ -59,7 +59,7 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
 
             return Decisions::answerForUser($context, $proposal->id, [$field => $this->said], $this->message, awaitedInTurn: $this->awaitedInTurn, entryId: $this->entryId);
         }
-        // Shoda klíčů i hodnot bez ohledu na pořadí klíčů; hodnoty přísně (`"morning": "ano"` není `true`).
+        // Shoda klíčů i hodnot bez ohledu na pořadí klíčů; hodnoty přísně (`"ano"` není `true`).
         if (! array_any($answers->choices, fn (array $offered): bool => self::sameChoice($offered, $choice))) {
             throw new Rejection('invalid_answer', 'Takovou odpověď návrh nenabízí.');
         }

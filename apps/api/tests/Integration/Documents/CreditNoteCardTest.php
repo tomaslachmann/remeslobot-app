@@ -77,7 +77,7 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Odkaz na něj odchází zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
-        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
+        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve', 'send_at' => 'now'])));
 });
 
 it('platba mezi kartou a souhlasem: dobropis se vystaví, text karty zbytek k úhradě netvrdí a věta souhlasu ho řekne z vystavení', function () {

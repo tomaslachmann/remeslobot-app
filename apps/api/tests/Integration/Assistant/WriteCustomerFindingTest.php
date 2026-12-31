@@ -135,10 +135,10 @@ function wcfBodies(Appointments $scene): array
     return array_map(fn (RoomMessage $message) => $message->body, WriteCustomerScene::sent($scene));
 }
 
-/** Volání `answer_card` s rozhodnutím `$decision` a jeho slovy `$said`. */
-function wcfAnswer(string $card, string $said, string $decision = 'approve'): Reply
+/** Volání `answer_card` s odpovědí `$answer` a jeho slovy `$said`. @param array<string, mixed> $answer */
+function wcfAnswer(string $card, string $said, array $answer): Reply
 {
-    return Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $said, 'answer' => ['decision' => $decision]], id: 'call_answer');
+    return Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $said, 'answer' => $answer], id: 'call_answer');
 }
 
 /** Znění, které karta `$card` po schválení pošle. @param array<string, mixed> $card */
@@ -187,7 +187,7 @@ it('„Ano.“ na připravenou zprávu: odejde přesně to znění hned i ve 21:
         expect(Proposals::answer($this->scene->company, $this->scene->workerId, (string) $card['id'], ['decision' => 'approve'])->ok())->toBeTrue();
         $checks = [];
     } else {
-        $model = TradesmanTurns::ask($this->scene, 'Ano.', [wcfAnswer((string) $card['id'], 'Ano.'), Reply::withText('Odesláno.')]);
+        $model = TradesmanTurns::ask($this->scene, 'Ano.', [wcfAnswer((string) $card['id'], 'Ano.', ['decision' => 'approve', 'send_at' => 'now']), Reply::withText('Odesláno.')]);
         $checks = ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
     }
     Turns::drainEvents();
@@ -318,7 +318,7 @@ it('„Ne.“: nic neodejde a nic nečeká', function (bool $tapped) {
     if ($tapped) {
         expect(Proposals::answer($this->scene->company, $this->scene->workerId, (string) $card['id'], ['decision' => 'decline'])->ok())->toBeTrue();
     } else {
-        TradesmanTurns::ask($this->scene, 'Ne.', [wcfAnswer((string) $card['id'], 'Ne.', 'decline'), Reply::withText('Dobře, neposílám.')]);
+        TradesmanTurns::ask($this->scene, 'Ne.', [wcfAnswer((string) $card['id'], 'Ne.', ['decision' => 'decline']), Reply::withText('Dobře, neposílám.')]);
     }
     Turns::drainEvents();
     Outbound::dispatch('2026-11-09 21:05');

@@ -39,6 +39,8 @@ export type ProposalTarget = {
 export type ProposalChoice = {
   readonly label: string;
   readonly answer?: ProposalAnswer;
+  /** Věta, která po volbě v rozhovoru zůstane místo „Tvoje odpověď: …“ (odložená zpráva, #2550). */
+  readonly outcome?: string;
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
@@ -69,6 +71,9 @@ export type ProposalFace = {
   readonly sentence?: string;
   /** Věta navíc pod větou Báry (nabídka zrušení). */
   readonly note?: string;
+  /** Věta těsně nad tlačítky a věta pod nimi (kdy zpráva odejde, #2550). */
+  readonly beforeChoices?: string;
+  readonly afterChoices?: string;
   /** Číslo (E.164), pod kterým karta ukáže jméno z kontaktů telefonu (#238): server ho nezná, z telefonu neodejde. */
   readonly contactPhone?: string;
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726): hotové věty od serveru, každá na svém řádku. */
@@ -89,7 +94,7 @@ export type ProposalFace = {
 export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender, assistant: Assistant) => ProposalFace | null;
 
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
-const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });
+const answerChoice = (label: string, answer: ProposalAnswer, outcome?: string): ProposalChoice => ({ label, answer, ...(outcome === undefined ? {} : { outcome }), send: (target, key) => target.answer(answer, key) });
 
 /** Je `said` přesně odpověď `answer` (stejná pole se stejnými hodnotami)? Prázdná odpověď není žádná volba. */
 export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Record<string, unknown>>): boolean {
@@ -100,24 +105,25 @@ export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Re
 
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
- * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení. Povolení
- * (`allow`) se nabídne jen u odpovědi, která je bez něj přesně schválením: noční varianta „Ráno v …“ (`morning`) by
- * pod stejným popiskem poslala něco jiného.
+ * u volby, kterou aplikace nezná (novější server), ta se neukáže. První volba, která splní `isPrimary`, je
+ * schválení, další (jiný čas odeslání, #2550) jsou mezi odpověďmi. Povolení (`allow`) se nabídne jen u odpovědi, která je
+ * bez něj přesně schválením: s jiným časem by pod stejným popiskem poslalo něco jiného. `outcomeOf`: věta po volbě.
  */
 export function choicesFrom(
   options: readonly ProposalAnswer[],
   labelOf: (answer: ProposalAnswer) => string | undefined,
   isPrimary: (answer: ProposalAnswer) => boolean = () => false,
+  outcomeOf: (answer: ProposalAnswer) => string | undefined = () => undefined,
 ): { readonly approval?: ProposalApproval; readonly replies: readonly ProposalChoice[] } {
   const choice = (answer: ProposalAnswer): ProposalChoice[] => {
     const label = labelOf(answer);
 
-    return label === undefined ? [] : [answerChoice(label, answer)];
+    return label === undefined ? [] : [answerChoice(label, answer, outcomeOf(answer))];
   };
   // Rozšířená odpověď nikdy nesmí být obyčejným potvrzením ani bublinou, ani když přijde první.
   const plain = options.filter((answer) => !('allow' in answer));
   const approval = plain.filter(isPrimary).flatMap(choice)[0];
-  const replies = plain.filter((answer) => !isPrimary(answer)).flatMap(choice);
+  const replies = plain.flatMap(choice).filter(({ answer }) => answer !== approval?.answer);
   if (!approval) return { replies };
 
   const choices: ProposalChoice[] = [];
@@ -132,7 +138,7 @@ export function choicesFrom(
     if (allow.for !== 'customer' && allow.for !== 'everyone') continue;
     area = name;
     const label = allowanceLabels[allow.for];
-    choices.push(answerChoice(label, answer));
+    choices.push(answerChoice(label, answer, outcomeOf(base)));
     if ('ends' in allow && Array.isArray(allow.ends)) ends.push(...allow.ends.filter((sentence) => typeof sentence === 'string').map((sentence) => ({ label, sentence })));
   }
 

@@ -28,7 +28,7 @@ type DecideOptions = { readonly outcomeOf?: (result: unknown) => string | null; 
 const IDLE: ProposalState = { busy: null, failure: null, outcome: null };
 
 /** Rozepsané rozhodnutí: opakování téže volby nese stejný klíč, jiná volba je nová akce. */
-type PendingChoice = { readonly label: string; readonly write: IdempotentWrite; running: boolean };
+type PendingChoice = { readonly content: string; readonly write: IdempotentWrite; running: boolean };
 
 /** Co potřebuje řádek rozhovoru, aby kartu návrhu vykreslil. */
 export type ProposalCards = {
@@ -187,10 +187,12 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, forgotten, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send, answer }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send, answer, outcome: afterwards }: ProposalChoice, { outcomeOf = () => afterwards ?? proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
-      const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
+      // Klíč patří obsahu odpovědi, ne popisku: „Poslat zítra v 8:00“ říká každý den jiný čas (#2550).
+      const content = JSON.stringify([label, answer]);
+      const choice = previous?.content === content ? previous : { content, write: new IdempotentWrite(newUuid), running: false };
       pending.current.set(proposal.id, choice);
       choice.running = true;
       update(proposal.id, { ...IDLE, busy: label });

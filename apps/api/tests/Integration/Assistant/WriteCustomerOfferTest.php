@@ -133,7 +133,7 @@ function wofLater(int $minute): void
 /** Volání `answer_card` se souhlasem a jeho slovy `$said`. */
 function wofYes(string $card, string $said, string $id = 'call_yes'): Reply
 {
-    return Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $said, 'answer' => ['decision' => 'approve']], id: $id);
+    return Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $said, 'answer' => ['decision' => 'approve', 'send_at' => 'now']], id: $id);
 }
 
 /** ID čekající zprávy z posledního výsledku nástroje v `$prompt`. */

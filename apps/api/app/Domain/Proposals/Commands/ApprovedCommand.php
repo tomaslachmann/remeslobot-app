@@ -4,6 +4,9 @@ namespace App\Domain\Proposals\Commands;
 
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\SendTimeOffer;
+use App\Domain\Rooms\Outbound\Acts\MessageActs;
+use App\Domain\Rooms\Outbound\SendWhen;
 
 /**
  * Schválený odložený příkaz, jak ho exekutor předá modulu příkazu: firma návrhu, kdo souhlasil,
@@ -27,6 +30,16 @@ final readonly class ApprovedCommand
         public string $idempotencyKey,
         public ?string $signature = null,
     ) {}
+
+    /** Kdy má odejít zpráva zákazníkovi podle tlačítka na kartě ({@see SendTimeOffer}); „hned“ platí jen se souhlasem člena ({@see MessageActs::sentNow()}). */
+    public function sendWhen(): SendWhen
+    {
+        return match ($this->answer[SendTimeOffer::ANSWER] ?? null) {
+            null => SendWhen::ByRules,
+            SendTimeOffer::NOW => SendWhen::Now,
+            default => SendWhen::WindowOpens,
+        };
+    }
 
     /**
      * Zpráva, kterou zařízení podepsalo při souhlasu ({@see ProposalSignature}): vnitřní akce

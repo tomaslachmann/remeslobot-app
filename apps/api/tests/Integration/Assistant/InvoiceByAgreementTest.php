@@ -47,6 +47,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -104,8 +105,9 @@ beforeEach(function () {
     $this->card = fn (): Proposal => CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', IssueInvoiceCommand::NAME)->sole());
     // Řemeslník kartu potvrdí v telefonu Face ID nebo kódem.
     $this->confirm = function (Proposal $card) use ($company): void {
-        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, ['decision' => 'approve']));
-        Proposals::answer($company, $this->scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, $signature));
+        $answer = SendAt::tapped($company, $card->id, ['decision' => 'approve']);
+        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, $answer));
+        Proposals::answer($company, $this->scene->workerId, $card->id, $answer, new DeviceSignature($card->payload_hash, $signature));
         Turns::drainEvents();
     };
     $this->invoices = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->orderBy('created_at')->pluck('state')->all());

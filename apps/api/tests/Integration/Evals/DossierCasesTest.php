@@ -186,7 +186,7 @@ const DOSSIER_SEED_DECISION = "  cue: true\ndecision:\n  one_of: [{tool: stay_si
 
 it('schválená karta ze seedu: zpráva při zamyšlení čeká ve frontě a zákazníkovi odejde až po tahu', function () {
     $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
-    $yaml = DOSSIER_SEED_CASE."  messages:\n    - {channel: sms, from: '+420777123456', body: 'Dobrý den, podlaha drží, děkuji.'}\n".DOSSIER_SEED_CARD."      answer: {decision: approve}\n".DOSSIER_SEED_DECISION;
+    $yaml = DOSSIER_SEED_CASE."  messages:\n    - {channel: sms, from: '+420777123456', body: 'Dobrý den, podlaha drží, děkuji.'}\n".DOSSIER_SEED_CARD."      answer: {decision: approve, send_at: now}\n".DOSSIER_SEED_DECISION;
 
     $run = EvalRuns::runCase($this->reports, $yaml, 0);
 

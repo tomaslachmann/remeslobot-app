@@ -115,7 +115,7 @@ it('souhlas s návrhem, který zprávu ukazuje, projde a otisk zůstane', functi
     listedReplies($this);
 
     $this->withToken($this->token)
-        ->postJson("/api/companies/{$this->company->id}/proposals/{$id}/answer", ['answer' => ['decision' => 'approve']], IdempotencyKey::header())
+        ->postJson("/api/companies/{$this->company->id}/proposals/{$id}/answer", ['answer' => ['decision' => 'approve', 'send_at' => 'now']], IdempotencyKey::header())
         ->assertOk();
 
     expect(Proposals::load($this->company, $id)->payload_hash)->toBe($hash);

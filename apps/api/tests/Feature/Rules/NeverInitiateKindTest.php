@@ -15,9 +15,11 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\AreaWords;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Kinds\Spoken;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use Carbon\CarbonImmutable;
@@ -185,6 +187,11 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         public function markers(): array
         {
             return [];
+        }
+
+        public function words(): AreaWords
+        {
+            return AreaWords::about($this->about(), 'u záruky', new Spoken('záruku vyřizoval{a} {sama}', 'záruku vyřizuju {sama}'));
         }
     });
     app()->tag(['test.area.warranty'], RoomsServiceProvider::TEMPLATE_AREAS);

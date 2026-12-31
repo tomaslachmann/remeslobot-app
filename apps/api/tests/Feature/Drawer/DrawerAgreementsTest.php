@@ -279,8 +279,8 @@ it('kolega nedostane paměť o řemeslníkovi ani návrh dohody z jeho soukromé
 });
 
 it('vypínač se zeptá stejnou větou jako karta zrušení, dohodu ukončí a místo ní nic nezapíše; opakování nic nezmění', function () {
-    // Výchozí dohoda z registrace.
-    $version = (string) Rules::inEffect($this->firm, 'activity')?->versionId;
+    // Výchozí dohoda o podkladech pro účetní z registrace.
+    $version = (string) collect(drawerAgreements($this)->json('rules'))->firstWhere('sentence', 'Podklady pro účetní chystej každý měsíc.')['rule_version_id'];
     $this->travel(1)->minutes();
     $url = "/api/companies/{$this->company}/drawer/agreements/{$version}";
     $versions = Rules::count($this->firm);
@@ -298,7 +298,6 @@ it('vypínač se zeptá stejnou větou jako karta zrušení, dohodu ukončí a m
     }
 
     expect(drawerAgreements($this)->json('rules.*.rule_version_id'))->not->toContain($version)
-        ->and(Rules::inEffect($this->firm, 'activity')?->versionId)->toBeNull()
         ->and(Rules::count($this->firm))->toBe($versions);
     $this->withToken($this->token)->withHeader('Idempotency-Key', (string) Str::uuid7())->postJson("{$url}/end")->assertUnprocessable()->assertJsonPath('code', 'rule_already_ended');
     $this->withToken($this->token)->getJson("{$url}/ending")->assertUnprocessable()->assertJsonPath('code', 'rule_not_in_force');

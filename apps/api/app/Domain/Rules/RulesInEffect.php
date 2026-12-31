@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -27,44 +28,52 @@ use UnexpectedValueException;
  */
 final readonly class RulesInEffect
 {
-    /** @param  VersionRow|null  $assumed  dohoda, která ještě zapsaná není ({@see self::assuming()}) */
+    /** @param  list<array{row: VersionRow, supersedes: ?string}>  $assumed  dohody, které ještě zapsané nejsou ({@see self::assuming()}) */
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
-        private ?object $assumed = null,
+        private array $assumed = [],
     ) {}
 
     /**
-     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule` ({@see self::assumed()}), bez těch, které by nahradila nebo
-     * ukončila. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo dohodu teprve
-     * nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
+     * Tytéž dohody, jako by řemeslník právě najednou potvrdil i `$rules` ({@see self::assumed()}), bez těch, které by zápis
+     * nahradil nebo ukončil. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo
+     * dohodu teprve nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
      *
      * @throws Rejection dohodu by nešlo zapsat
      */
-    public function assuming(AgreeRule $rule): self
+    public function assuming(AgreeRule ...$rules): self
     {
-        $draft = RuleDraft::from($rule, CompanyContext::active());
+        $now = CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u');
 
-        return new self($this->kinds, $this->scopes, (object) [
-            'id' => (string) Str::uuid7(),
-            'rule_id' => (string) Str::uuid7(),
-            'kind' => $draft->kind->name(),
-            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
-            'scope_type' => $draft->scopeType,
-            'scope_id' => $draft->scopeId,
-            'canonical_sentence' => $draft->sentence,
-            'origin' => $draft->origin->value,
-            'origin_ref' => $draft->originRef,
-            'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
-            'signed' => RuleDraft::needsSignature($draft->kind, $draft->params),
-            'settles' => json_encode($draft->settles, JSON_THROW_ON_ERROR),
-        ]);
+        return new self($this->kinds, $this->scopes, [...$this->assumed, ...array_map(function (AgreeRule $rule) use ($now): array {
+            $draft = RuleDraft::from($rule, CompanyContext::active());
+
+            return ['supersedes' => $rule->supersedes === null ? null : strtolower($rule->supersedes), 'row' => (object) [
+                'id' => (string) Str::uuid7(),
+                'rule_id' => (string) Str::uuid7(),
+                'kind' => $draft->kind->name(),
+                'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
+                'scope_type' => $draft->scopeType,
+                'scope_id' => $draft->scopeId,
+                'canonical_sentence' => $draft->sentence,
+                'origin' => $draft->origin->value,
+                'origin_ref' => $draft->originRef,
+                'valid_from' => $now,
+                'signed' => RuleDraft::needsSignature($draft->kind, $draft->params),
+                'settles' => json_encode($draft->settles, JSON_THROW_ON_ERROR),
+            ]];
+        }, array_values($rules))]);
     }
 
-    /** Dohoda, se kterou se počítá navíc ({@see self::assuming()}); jinak `null`. */
-    public function assumed(): ?RuleInEffect
+    /**
+     * Dohody, se kterými se počítá navíc ({@see self::assuming()}).
+     *
+     * @return list<RuleInEffect>
+     */
+    public function assumed(): array
     {
-        return $this->assumed === null ? null : $this->agreement($this->assumed);
+        return array_map(fn (array $assumed): RuleInEffect => $this->agreement($assumed['row']), $this->assumed);
     }
 
     /**
@@ -159,6 +168,16 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Platné dohody druhu v celé firmě: parametry a jak konkrétní je jejich rozsah ({@see ChangesNothing}).
+     *
+     * @return list<array{params: array<array-key, mixed>, specificity: int}>
+     */
+    public function withSpecificity(string $kind): array
+    {
+        return array_map(fn (object $row): array => ['params' => self::paramsOf($row), 'specificity' => $this->scopes->get($row->scope_type)->specificity()], $this->candidates($this->kinds->get($kind)->name(), null));
+    }
+
+    /**
      * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
      * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
      *
@@ -170,22 +189,35 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Přidá předpokládanou dohodu a vynechá ty, které by její zápis nahradil nebo ukončil.
+     * Přidá předpokládané dohody a vynechá platné, které by jejich zápis nahradil nebo ukončil. U druhu, jehož dohody platí
+     * najednou (volné věty), nahradí nová jen tu, kterou řemeslník nahradit řekl.
      *
      * @param  list<VersionRow>  $rows
      * @return list<VersionRow>
      */
     private function withAssumed(array $rows): array
     {
-        $assumed = $this->assumed;
-        if ($assumed === null) {
-            return $rows;
-        }
-        $kind = $this->kinds->get($assumed->kind);
-        $stays = array_filter($rows, fn (object $row): bool => $row->kind !== $assumed->kind || $row->scope_type !== $assumed->scope_type || $row->scope_id !== $assumed->scope_id
-            || AgreementRelation::between($kind, self::paramsOf($assumed), self::paramsOf($row)) === null);
+        $stays = array_filter($rows, fn (object $row): bool => ! array_any($this->assumed, fn (array $assumed): bool => $this->displaces($assumed['row'], $assumed['supersedes'], $row)));
 
-        return [...array_values($stays), $assumed];
+        return [...array_values($stays), ...array_column($this->assumed, 'row')];
+    }
+
+    /**
+     * @param  VersionRow  $new
+     * @param  VersionRow  $row
+     */
+    private function displaces(object $new, ?string $supersedes, object $row): bool
+    {
+        if ($row->kind !== $new->kind || $row->scope_type !== $new->scope_type || $row->scope_id !== $new->scope_id) {
+            return false;
+        }
+        $kind = $this->kinds->get($new->kind);
+
+        return match (AgreementRelation::between($kind, self::paramsOf($new), self::paramsOf($row))) {
+            AgreementRelation::Replaces => ! $kind->stacks() || $row->id === $supersedes,
+            AgreementRelation::Contradicts => true,
+            null => false,
+        };
     }
 
     /**

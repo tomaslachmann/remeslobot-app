@@ -12,11 +12,9 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ChangesNothing;
-use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Preview\PreviewedAgreement;
 use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Time\IsoTimeRange;
@@ -39,53 +37,34 @@ final readonly class RuleScopes
     public function __construct(private ScopeTypes $scopes) {}
 
     /**
-     * Proč by dohoda ze vstupu příkazu `$agreement` nic nezměnila ({@see self::NO_CHANGE}), nebo `null`. Návrh, který něco
-     * nahrazuje (`supersedes`) nebo ukončí odporující dohodu (`ends`), něco mění vždy (review #1783 S1). Jinak: stejná
-     * dohoda už na rozsahu platí (stejné parametry, u druhu bez parametrů stejná věta), nebo to druh pozná sám
-     * ({@see ChangesNothing}) z platných dohod a z čekajících kart dohod téhož druhu na subjektu tahu `$subject`
-     * (zákaz, který čeká na kartě z téhož tahu, jde výjimkou zrušit, review #1783 B1). Ve firmě z kontextu.
-     *
-     * @param  array<string, mixed>  $agreement  vstup příkazu `AgreeRuleCommand` po ověření
-     *
-     * @throws Rejection
+     * Proč by dohoda `$agreement` nic nezměnila ({@see self::NO_CHANGE}), nebo `null`: stejná už platí, nebo to druh pozná
+     * sám ({@see ChangesNothing}). Říká to náhled nad platnými dohodami. Návrh, který by něco změnil až na kartě čekající na
+     * subjektu tahu `$subject`, zbytečný není (zákaz z téhož tahu jde výjimkou zrušit, review #1783 B1). Ve firmě z kontextu.
      */
-    public function noChange(RuleKind $kind, ScopeType $scope, string $scopeId, array $agreement, SubjectRef $subject): ?ToolOutcome
+    public function noChange(PreviewedAgreement $agreement, SubjectRef $subject): ?ToolOutcome
     {
-        if (($agreement['ends'] ?? []) !== [] || isset($agreement['supersedes'])) {
-            return null;
-        }
-        /** @var array<string, mixed> $raw ověřené příkazem */
-        $raw = is_array($agreement['params'] ?? null) ? $agreement['params'] : [];
-        // Uložený tvar: druh parametry normalizuje (samostatnost ukládá oblast z `area` jako `topic`, review #1804 L1).
-        $params = $raw === [] ? [] : $kind->params($raw);
-        $onScope = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, Company::current()->id));
-        $same = array_find($onScope, fn (RuleInEffect $rule) => $rule->params == $params && ($params !== [] || $rule->sentence === ($agreement['sentence'] ?? null)));
-        $reason = $same === null ? null : "stejná dohoda už platí: „{$same->sentence}“";
-        if ($reason === null && $kind instanceof ChangesNothing) {
-            $reason = $kind->unchanged($params, $scope->specificity(), $this->agreements($kind, $subject));
-        }
+        $reason = match (true) {
+            $agreement->same !== null => "stejná dohoda už platí: „{$agreement->same->sentence}“",
+            $agreement->unchanged !== null && ! $this->changesPending($agreement, $subject) => $agreement->unchanged,
+            default => null,
+        };
 
         return $reason === null ? null : new ToolOutcome(sprintf(self::NO_CHANGE, $reason));
     }
 
     /**
-     * Platné dohody druhu `$kind` ve firmě a čekající karty dohod téhož druhu na subjektu `$subject`: parametry a jak
-     * konkrétní je jejich rozsah.
-     *
-     * @return list<array{params: array<array-key, mixed>, specificity: int}>
+     * Měnila by dohoda něco na dohodách téhož druhu, které na subjektu `$subject` teprve čekají na kartě? Čekající karta
+     * slouží jen k tomuhle; do náhledu, ze kterého karta slibuje, co Bára smí, nepatří: řemeslník ji může zamítnout.
      */
-    private function agreements(RuleKind $kind, SubjectRef $subject): array
+    private function changesPending(PreviewedAgreement $agreement, SubjectRef $subject): bool
     {
-        $inEffect = array_map(
-            fn (RuleInEffect $rule) => ['params' => $rule->params, 'specificity' => $this->scopes->get((string) $rule->scopeType)->specificity()],
-            array_values(array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule) => $rule->kind === $kind->name())),
-        );
+        $kind = $agreement->kind;
         $pending = CommandCards::pending($subject, AgreeRuleCommand::NAME, ['kind' => [$kind->name()]])->map(fn (Proposal $card) => [
             'params' => (array) data_get($card->payload, 'command.input.params', []),
             'specificity' => $this->scopes->get(Arr::string((array) data_get($card->payload, 'command.input'), 'scope_type'))->specificity(),
-        ])->values()->all();
+        ])->all();
 
-        return [...$inEffect, ...$pending];
+        return $kind instanceof ChangesNothing && $kind->unchanged($agreement->params, $agreement->scope->specificity(), array_values($pending)) === null;
     }
 
     /**
@@ -127,35 +106,24 @@ final readonly class RuleScopes
     }
 
     /**
-     * Dohody téhož druhu, které na rozsahu návrhu už platí a které nová dohoda s parametry `$params` nahradit musí
-     * ({@see AgreementRelation::Replaces}), s ID a začátkem platnosti pro Báru; `null`, když není co ukázat. Odporující
-     * dohody ukončí zápis sám a karta je řekne, volbou modelu nejsou (review #1431 kolo 2 S1). Bez `supersedes` výpis,
-     * s `none` jen u druhu, který se nesčítá (souběžná verze by je bez řečí vystřídala), s ID dohody nic: nahrazení ověří
-     * příkaz. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
-     *
-     * @param  array<string, mixed>  $params
-     *
-     * @throws Rejection
+     * Platné dohody, vedle kterých dohoda `$agreement` platit nemůže a návrh neřekl, kterou nahrazuje
+     * ({@see PreviewedAgreement::$replaceable}), s ID a začátkem platnosti pro Báru; `null`, když není co ukázat. Odporující
+     * dohody ukončí zápis sám a karta je řekne, volbou modelu nejsou (review #1431 kolo 2 S1). S `none` výpis jen u druhu,
+     * který se nesčítá (souběžná verze by je bez řečí vystřídala).
      */
-    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId, array $params, string $supersedes): ?ToolOutcome
+    public function sameScope(PreviewedAgreement $agreement, string $supersedes): ?ToolOutcome
     {
-        if (! in_array($supersedes, ['', ProposeRuleTool::NO_REPLACEMENT], true) || ($supersedes !== '' && $kind->stacks())) {
+        $stacks = $agreement->kind->stacks();
+        if ($agreement->replaceable === [] || ($supersedes !== '' && $stacks)) {
             return null;
         }
-        $company = Company::current();
-        $rules = array_values(array_filter(
-            app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id)),
-            fn (RuleInEffect $rule) => AgreementRelation::between($kind, $params, $rule->params) === AgreementRelation::Replaces,
-        ));
-        if ($rules === []) {
-            return null;
-        }
+        $timezone = Company::current()->timezone;
         $inForce = array_map(fn (RuleInEffect $rule) => [
             'id' => $rule->versionId,
             'sentence' => $rule->sentence,
-            'valid_from' => $rule->validFrom === null ? null : IsoTimeRange::instantIn($rule->validFrom, $company->timezone),
-        ], $rules);
+            'valid_from' => $rule->validFrom === null ? null : IsoTimeRange::instantIn($rule->validFrom, $timezone),
+        ], $agreement->replaceable);
 
-        return new ToolOutcome(SourcedResult::of(ProposeRuleTool::NAME, ['in_force' => $inForce])->text."\n\n".($kind->stacks() ? ProposeRuleTool::SAME_SCOPE : ProposeRuleTool::SAME_SCOPE_SINGLE));
+        return new ToolOutcome(SourcedResult::of(ProposeRuleTool::NAME, ['in_force' => $inForce])->text."\n\n".($stacks ? ProposeRuleTool::SAME_SCOPE : ProposeRuleTool::SAME_SCOPE_SINGLE));
     }
 }

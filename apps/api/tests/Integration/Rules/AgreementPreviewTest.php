@@ -1,0 +1,184 @@
+<?php
+
+use App\Domain\Actions\Targets\Effect;
+use App\Domain\Actions\Targets\Relation;
+use App\Domain\Actions\Targets\Target;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Authorization;
+use App\Domain\Rules\Authorization\Crossings;
+use App\Domain\Rules\Authorization\Decision;
+use App\Domain\Rules\Authorization\Initiator;
+use App\Domain\Rules\Authorization\Reason;
+use App\Domain\Rules\Authorization\Topic;
+use App\Domain\Rules\Kinds\Activity\ActivityKind;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\Kinds\CustomerReplies\CustomerRepliesKind;
+use App\Domain\Rules\Kinds\Free\FreeKind;
+use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
+use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\Notify\NotifyKind;
+use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Kinds\Tone\ToneKind;
+use App\Domain\Rules\Kinds\WeekendReminders\WeekendRemindersKind;
+use App\Domain\Rules\Preview\AgreementPreview;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+use Tests\Support\Rules;
+
+/*
+ * Náhled dohody slibuje jen to, co po zápisu opravdu platí (ADR 0051, #2538): pro stejný výchozí stav rozhodne
+ * `Authorization` nad náhledem totéž, co po skutečném zápisu, a platí tytéž dohody.
+ *
+ * Dohody jsou náhodné ze všech druhů v registru a na všech jejich rozsazích; semínko je pevné a při pádu se vypíše i
+ * s dohodou, u které se výsledek rozešel. Jiné semínko: `PREVIEW_SEED`. Nový druh bez parametrů v `previewParams()` test shodí.
+ */
+
+/** @return array<string, mixed> náhodné parametry druhu, jak je pošle volající */
+function previewParams(RuleKind $kind): array
+{
+    $pick = fn (array $values): mixed => $values[mt_rand(0, count($values) - 1)];
+    $area = $pick([null, ...app(MessageAreas::class)->names()]);
+    $yes = $pick([true, false]);
+
+    return match ($kind->name()) {
+        ActivityKind::NAME => ['activity' => 'accountant_pack', 'enabled' => $yes],
+        AutonomyKind::NAME => ['level' => $pick(['act', 'ask']), ...($area === null ? [] : ['area' => $area])],
+        BriefingTimeKind::NAME => ['morning' => $pick(['06:00', '07:30']), 'evening' => $pick(['17:00', '19:00'])],
+        CustomerRepliesKind::NAME => ['show_first' => $yes],
+        InitiationWindowKind::NAME => ['week' => [$pick([1, 5]) => [['09:00', '17:00']]]],
+        NeverInitiateKind::NAME => ['forbids' => $yes, ...($area === null ? [] : ['topic' => $area])],
+        NotifyKind::NAME => ['mode' => $pick(['alert', 'quiet', 'log']), 'initiated_only' => $yes, ...($area === null ? [] : ['about' => $area])],
+        WeekendRemindersKind::NAME => ['allowed' => $yes],
+        FreeKind::NAME, ToneKind::NAME => [],
+        default => throw new LogicException("Druh {$kind->name()} nemá v testu náhledu parametry, doplň je."),
+    };
+}
+
+/**
+ * Rozhodnutí o všem, co Bára sama od sebe dělá, nad dohodami `$rules`: v každé oblasti a pro každý cíl, i s dohodami,
+ * které o tom mluvily, a k tomu seznam platných dohod.
+ *
+ * @param  list<Target|null>  $targets
+ * @return array{decisions: array<string, mixed>, agreements: list<string>}
+ */
+function previewBehavior(RulesInEffect $rules, array $targets): array
+{
+    $areas = app(MessageAreas::class);
+    $acts = [];
+    foreach ($targets as $at => $target) {
+        $on = $target === null ? [] : [$target];
+        foreach ($areas->names() as $area) {
+            foreach (Effect::cases() as $effect) {
+                $acts["{$at} {$area} {$effect->value}"] = new Act($effect, Initiator::Assistant, $area, $effect === Effect::Outward ? [new Topic($area, trusted: true)] : [], $on, $areas->autonomySigned($area));
+            }
+            $acts["{$at} {$area} vlastní slova"] = new Act(Effect::Outward, Initiator::Assistant, $areas->ownTexts(), [new Topic($area, trusted: false)], $on);
+        }
+        $acts["{$at} odpověď"] = new Act(Effect::Outward, Initiator::Customer, null, [], $on);
+    }
+    // `jsonb` klíče parametrů přerovná.
+    $said = fn (RuleInEffect $rule): string => "{$rule->kind} {$rule->scopeType}:{$rule->scopeId} {$rule->sentence} ".json_encode([Arr::sortRecursive($rule->params), $rule->signed, $rule->settles]);
+    $decided = array_map(fn (Decision $decision): array => [$decision->execution->value, $decision->inform->value, array_map(
+        fn (Reason $reason): array => [$said($reason->rule), $reason->overruled, $reason->conflicts], $decision->reasons)],
+        app(Authorization::class, ['rules' => $rules])->decideAll(array_values($acts)));
+    $agreements = array_map($said, $rules->ranked());
+    sort($agreements);
+
+    return ['decisions' => array_combine(array_keys($acts), $decided), 'agreements' => $agreements];
+}
+
+/**
+ * Náhodná dohoda z registru druhů na některém z rozsahů druhu.
+ *
+ * @param  array<string, non-empty-list<string|null>>  $scopes
+ */
+function previewRandom(array $scopes, int $case): AgreeRule
+{
+    $kinds = array_values(app(RuleKinds::class)->all());
+    $kind = $kinds[mt_rand(0, count($kinds) - 1)];
+    $type = $kind->scopeTypes()[mt_rand(0, count($kind->scopeTypes()) - 1)];
+
+    return new AgreeRule($kind->name(), $type, $scopes[$type][mt_rand(0, count($scopes[$type]) - 1)], 'Věta '.($case % 7).'.', 'sentence', previewParams($kind));
+}
+
+beforeEach(function () {
+    $this->company = Companies::create('Hájek podlahy');
+    $this->novak = People::create($this->company, 'Jan Novák', '+420601000001');
+    $dvorak = People::create($this->company, 'Petr Dvořák', '+420601000002');
+    $this->job = Jobs::create($this->company, $this->novak, 'Koupelna');
+    $this->scopes = ['company' => [null], 'role' => ['customer', 'shop'], 'group' => ['new', 'regular'], 'person' => [$this->novak, $dvorak], 'job' => [$this->job]];
+    $this->targets = [null, new Target(Person::ref($this->novak), Relation::Recipient), new Target(Person::ref($dvorak), Relation::Recipient), new Target(Job::ref($this->job), Relation::Subject)];
+});
+
+it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
+    $seed = (int) (getenv('PREVIEW_SEED') ?: 2538);
+    mt_srand($seed);
+    $written = [];
+
+    for ($case = 0; $case < 200; $case++) {
+        $this->travel(1)->minutes();
+        $rule = previewRandom($this->scopes, $case);
+        [$rule, $preview, $promised, $before] = CompanyContext::run($this->company->id, function () use ($rule): array {
+            $before = app(RulesInEffect::class)->everything();
+            $first = AgreementPreview::of([$rule])->agreements[0];
+            // Nesčítaný druh platnou dohodu nahradit musí, volná věta jen někdy; u střetu řemeslník někdy řekne „jednej sama“.
+            $supersedes = $first->replaceable !== [] && (! $first->kind->stacks() || mt_rand(0, 1) === 1) ? $first->replaceable[0]->versionId : null;
+            $rule = new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, supersedes: $supersedes);
+            $crossed = mt_rand(0, 1) === 1 ? app(Crossings::class)->of(AgreementPreview::of([$rule])->then) : null;
+            $rule = new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, supersedes: $supersedes, settles: $crossed === null ? [] : [(string) $crossed->versionId]);
+            $preview = AgreementPreview::of([$rule]);
+
+            return [$rule, $preview->agreements[0], previewBehavior($preview->then, $this->targets), $before];
+        });
+
+        $id = Rules::id(Rules::agree($this->company, $rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->params, $rule->supersedes, settles: $rule->settles));
+        $written[$rule->kind.' '.$rule->scopeType] = true;
+
+        [$real, $after] = CompanyContext::run($this->company->id, fn (): array => [previewBehavior(app(RulesInEffect::class), $this->targets), app(RulesInEffect::class)->everything()]);
+        $where = "PREVIEW_SEED={$seed}, případ {$case}: ".json_encode($rule, JSON_UNESCAPED_UNICODE);
+        $ids = fn (array $rules): array => array_map(fn (RuleInEffect $each): string => (string) $each->versionId, $rules);
+        $gone = array_values(array_diff($ids($before), $ids($after)));
+        $said = $ids([...($preview->replaced === null ? [] : [$preview->replaced]), ...$preview->ended]);
+        sort($gone);
+        sort($said);
+        expect($promised)->toBe($real, $where)
+            // Karta řekne každou dohodu, která zápisem skončila, a větu, která se zapsala.
+            ->and($said)->toBe($gone, $where)
+            ->and($preview->sentence)->toBe(array_find($after, fn (RuleInEffect $each): bool => $each->versionId === $id)?->sentence, $where);
+
+        while (count($after) > 8) {
+            $this->travel(1)->minutes();
+            $ended = array_splice($after, mt_rand(0, count($after) - 1), 1)[0];
+            CompanyActions::run($this->company, new EndRule((string) $ended->versionId), actor: Rules::tradesman($this->company));
+        }
+    }
+
+    // Projít musí každý druh na každém svém rozsahu, jinak test nic neslibuje.
+    $every = array_merge(...array_map(fn (RuleKind $kind): array => array_map(fn (string $type): string => "{$kind->name()} {$type}", $kind->scopeTypes()), array_values(app(RuleKinds::class)->all())));
+    expect(array_values(array_diff($every, array_keys($written))))->toBe([]);
+});
+
+it('volná věta ostatní volné věty na rozsahu nevytlačí; vytlačí jen tu, kterou řemeslník nahradit řekl', function () {
+    $first = Rules::id(Rules::agree($this->company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+    $this->travel(1)->minutes();
+    Rules::agree($this->company, 'free', 'company', null, 'Piš stručně.');
+    $then = fn (?string $supersedes): array => CompanyContext::run($this->company->id, fn (): array => array_map(
+        fn (RuleInEffect $rule): string => $rule->sentence,
+        AgreementPreview::of([new AgreeRule('free', 'company', null, 'Nabídky urguj po týdnu.', 'sentence', supersedes: $supersedes)])->then->ranked(),
+    ));
+
+    expect($then(null))->toEqualCanonicalizing(['Nabídky urguj po pěti dnech.', 'Piš stručně.', 'Nabídky urguj po týdnu.'])
+        ->and($then($first))->toEqualCanonicalizing(['Piš stručně.', 'Nabídky urguj po týdnu.']);
+});

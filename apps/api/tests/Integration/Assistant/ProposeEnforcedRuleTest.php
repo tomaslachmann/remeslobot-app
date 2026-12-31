@@ -314,6 +314,20 @@ it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane
     ]);
 });
 
+it('dohoda na čekající kartě náhled neovlivní: střet s ní se řekne, až když platí', function () {
+    $ban = ['kind' => 'never_initiate', 'scope_type' => 'company', 'sentence' => 'Věta.', 'params' => ['forbids' => true, 'topic' => 'money']];
+    TradesmanTurns::ask($this->scene, 'Nabídky připomínej sama.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, ['about_price_or_discount' => false, 'kind' => 'autonomy', 'sentence' => 'Nabídky připomínej sama.', 'scope' => 'company', 'params' => ['level' => 'act', 'area' => 'quote_follow_ups']], id: 'call_act'),
+        Reply::withText('Potvrď to na kartě.'),
+    ]);
+    Turns::drainEvents();
+    $crossed = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(AgreeRuleCommand::class)->crossing($ban)?->sentence);
+
+    expect(($this->cards)())->toHaveCount(1)->and($crossed())->toBeNull();
+    ($this->approve)();
+    expect($crossed())->toBe('Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama.');
+});
+
 it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, platí jen nová', function (array $old, array $params, string $text) {
     foreach ($old as $oldParams) {
         Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, $oldParams);

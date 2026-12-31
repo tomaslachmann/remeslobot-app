@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Internal\RuleRecords;
+use App\Domain\Rules\RuleInEffect;
 
 /**
  * Jak nová dohoda souvisí se starší dohodou téhož druhu na stejném rozsahu (#260 b3, review #1431 S1 a kolo 2 S1):
@@ -16,7 +17,7 @@ enum AgreementRelation
 
     /**
      * Nová starší odporuje a ta by dál jen visela jako platná, ačkoli nic nerozhoduje: karta ji ukáže a zápis ji ukončí
-     * ({@see RuleRecords::contradicted()}); není to volba modelu.
+     * ({@see RuleRecords}); není to volba modelu.
      */
     case Contradicts;
 
@@ -29,6 +30,18 @@ enum AgreementRelation
     public static function between(RuleKind $kind, array $new, array $old): ?self
     {
         return $kind instanceof ParamsFromSentence ? $kind->relation($new, $old) : self::Replaces;
+    }
+
+    /**
+     * Které z dohod `$agreements` téhož druhu na stejném rozsahu mají k nové s parametry `$params` tenhle vztah.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  list<RuleInEffect>  $agreements
+     * @return list<RuleInEffect>
+     */
+    public function among(RuleKind $kind, array $params, array $agreements): array
+    {
+        return array_values(array_filter($agreements, fn (RuleInEffect $old): bool => self::between($kind, $params, $old->params) === $this));
     }
 
     /**

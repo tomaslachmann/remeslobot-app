@@ -12,16 +12,10 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
-use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
-use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\RuleKinds;
-use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleVersion;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\ScopeCustomer;
-use App\Domain\Rules\Scopes\ScopeTypes;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Řemeslník potvrdí dohodu (CONTEXT: Dohoda; ADR 0044, #259): vznikne nová dohoda s první
@@ -37,6 +31,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Dohoda pro člověka nebo zakázku se týká jejího zákazníka ({@see ConcernsCustomer}, #261): zákazníka
  * říká {@see ScopeCustomer}. Firma, role a skupina žádného jednoho zákazníka nemají.
  * Parťák ji navrhuje nástrojem `propose_rule` a po souhlasu ji provede odložený příkaz `agree_rule`.
+ * Co by po zápisu platilo a co řekne karta, ví {@see AgreementPreview}.
  * Dohodu, která chce podpis zařízení (povolení peněz, #1617), zapíše jen {@see AgreeSignedRule}; sama skončí `signature_required`.
  */
 final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustomer, PersonalInput
@@ -84,42 +79,6 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         $kind = app(RuleKinds::class)->get($this->kind);
 
         return RuleDraft::needsSignature($kind, $kind->params($this->params));
-    }
-
-    /**
-     * Co řemeslník potvrdí, dřív než se dohoda zapíše (karta návrhu, #261): ověří druh, rozsah,
-     * parametry a větu stejně jako zápis a vrátí kanonickou větu, pro koho dohoda platí (jméno
-     * z databáze), větu dohody, kterou nahrazuje, a věty odporujících dohod, které zápis ukončí ({@see RuleRecords::contradicted()}).
-     * Nahradit jde jen platnou dohodu firmy téhož druhu na stejné úrovni rozsahu, kterou nová nahradit musí
-     * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
-     * Ve firmě z kontextu.
-     *
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>, note: ?string}
-     *
-     * @throws Rejection
-     * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
-     */
-    public function describe(string $companyId): array
-    {
-        $draft = RuleDraft::from($this, $companyId);
-        $replaced = null;
-        if ($this->supersedes !== null) {
-            $sameScope = app(RulesInEffect::class)->onScope($draft->kind->name(), $draft->scopeType, $draft->scopeId);
-            $replaced = array_find($sameScope, fn (RuleInEffect $rule) => $rule->versionId === strtolower((string) $this->supersedes))
-                ?? throw new Rejection('rule_version_not_current', 'Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.');
-            AgreementRelation::requireReplaces($draft->kind, $draft->params, $replaced->params);
-        }
-
-        $contradicted = RuleRecords::contradicted($draft, $this->supersedes);
-
-        return [
-            'sentence' => $draft->sentence,
-            'scope' => app(ScopeTypes::class)->get($draft->scopeType)->label($draft->scopeId),
-            'replaces' => $replaced?->sentence,
-            'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
-            'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
-            'note' => $draft->kind instanceof NotesOnCard ? $draft->kind->cardNote($draft->params) : null,
-        ];
     }
 
     /** @throws Rejection */

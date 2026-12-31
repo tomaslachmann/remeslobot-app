@@ -2,10 +2,8 @@
 
 namespace App\Domain\Rules\Authorization;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\EntityRef;
-use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -26,27 +24,22 @@ use App\Domain\Rules\RuleTargets;
  */
 final readonly class Crossings
 {
-    public function __construct(private RulesInEffect $rules, private RuleTargets $targets, private MessageAreas $areas, private Authorization $authorization, private Precision $precision) {}
+    public function __construct(private RuleTargets $targets, private MessageAreas $areas, private Authorization $authorization, private Precision $precision) {}
 
     /**
-     * Platná dohoda, se kterou se nová `$agreement` kříží: první od jejího vlastního rozsahu ke konkrétnějším; `null`, když
-     * žádná.
-     *
-     * @throws Rejection dohodu by nešlo zapsat
+     * Platná dohoda, se kterou se ve stavu `$then` kříží nová ({@see RulesInEffect::assuming()}): první od jejího vlastního
+     * rozsahu ke konkrétnějším; `null`, když žádná.
      */
-    public function of(AgreeRule $agreement): ?RuleInEffect
+    public function of(RulesInEffect $then): ?RuleInEffect
     {
-        $then = $this->rules->assuming($agreement);
-        $new = $then->assumed();
-        if ($new === null) {
-            return null;
-        }
         $rules = $then->ranked();
-        foreach ($this->concerned($new, $rules) as $target) {
-            foreach ($this->acts($target) as $act) {
-                $crossed = $this->crossed($new, $act, $target, $rules);
-                if ($crossed !== null) {
-                    return $crossed;
+        foreach ($then->assumed() as $new) {
+            foreach ($this->concerned($new, $rules) as $target) {
+                foreach ($this->acts($target) as $act) {
+                    $crossed = $this->crossed($new, $act, $target, $rules);
+                    if ($crossed !== null) {
+                        return $crossed;
+                    }
                 }
             }
         }

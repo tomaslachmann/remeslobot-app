@@ -24,7 +24,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ApprovedReply implements OutboundContent
 {
-    /** Okno zpráv schválené odpovědi: okno firmy; podle něj čeká i volba „Ráno v …“ u karty (#465). */
+    /** Okno zpráv schválené odpovědi: okno firmy; podle něj čeká i odklad u karty (#465). */
     public const string WINDOW = CompanyWindow::NAME;
 
     /**

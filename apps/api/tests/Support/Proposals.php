@@ -35,6 +35,7 @@ use Tests\Support\Proposals\Nudge;
 use Tests\Support\Proposals\PollPush;
 use Tests\Support\Proposals\PollType;
 use Tests\Support\Proposals\RenameUserCommand;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Proposals\TestSubject;
 use Tests\Support\Proposals\YesNoContent;
@@ -166,16 +167,17 @@ final class Proposals
      */
     public static function answer(Company $company, string $userId, string $proposalId, array $answer, ?DeviceSignature $signed = null, ?string $key = null): Result
     {
-        return app(DomainProposals::class)->answer(Actor::tradesman($company->id, $userId), $proposalId, $answer, $key ?? (string) Str::uuid7(), $signed);
+        return app(DomainProposals::class)->answer(Actor::tradesman($company->id, $userId), $proposalId, SendAt::tapped($company, $proposalId, $answer), $key ?? (string) Str::uuid7(), $signed);
     }
 
     /** Souhlas s kartou podepsaný skutečným klíčem nového zařízení řemeslníka. */
     public static function approveSigned(Company $company, string $userId, string $proposalId): Result
     {
         $hash = self::load($company, $proposalId)->payload_hash;
-        $signature = DeviceKey::registeredFor($userId)->sign(ProposalSignature::message($company->id, $proposalId, $hash, ['decision' => 'approve']));
+        $answer = SendAt::tapped($company, $proposalId, ['decision' => 'approve']);
+        $signature = DeviceKey::registeredFor($userId)->sign(ProposalSignature::message($company->id, $proposalId, $hash, $answer));
 
-        return self::answer($company, $userId, $proposalId, ['decision' => 'approve'], new DeviceSignature($hash, $signature));
+        return self::answer($company, $userId, $proposalId, $answer, new DeviceSignature($hash, $signature));
     }
 
     public static function load(Company $company, string $proposalId): Proposal

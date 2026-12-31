@@ -80,7 +80,7 @@ it('schválená a provedená faktura: stopa nese approved, ID, druh a číslo vy
     $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $card = approvedIssue($this, $draft, ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)]);
 
-    expect(issuedTraces($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'card', 'outcome' => 'approved', 'document_id' => $draft, 'document_kind' => 'Faktura', 'document_number' => issuedNumber($this, $draft)]])
+    expect(issuedTraces($this))->toBe([['proposal_id' => $card, 'answer' => ['send_at' => 'now', 'decision' => 'approve'], 'answered_via' => 'card', 'outcome' => 'approved', 'document_id' => $draft, 'document_kind' => 'Faktura', 'document_number' => issuedNumber($this, $draft)]])
         ->and(issuedNumber($this, $draft))->not->toBe('');
 });
 

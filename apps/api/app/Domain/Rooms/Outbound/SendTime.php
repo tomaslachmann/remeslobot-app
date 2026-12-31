@@ -23,14 +23,15 @@ use LogicException;
  * | Kdo zprávu pustil | Kdy odejde |
  * |---|---|
  * | zákazník začal (odpověď), nebo člen bez odkladu | hned, i v noci |
+ * | člen, který na kartě řekl „hned“, i u zprávy Báry samé | hned, i v noci |
  * | člen s odkladem | začátek doby zpráv |
  * | dohoda místo člena, nebo nikdo (Bára sama) | v době zpráv hned, jinak její začátek |
  *
  * Doba zpráv je o psaní zákazníkům: e-mail účetní, který pustila dohoda, na ni nečeká ({@see NotForCustomers}).
  *
  * Kdo zprávu pustil, nese její úkon (`room_messages.act`, {@see MessageActs}); odpověď zákazníkovi v něm souhlas nemá.
- * Zpráva Báry samé čeká, i když ji člen pošle znovu („Poslat znovu?“, „Poslat i tak“): karta mu u ní odklad nenabízí,
- * takže jeho „Poslat“ není výslovné „hned“. Volbu času na kartě přinese #2550.
+ * Zpráva Báry samé čeká i po souhlasu člena, který čas neřekl (jeho odpověď předala Bára, „Poslat i tak“ po stropu). Hned
+ * odejde, jen když na kartě výslovně zvolil „Poslat hned“ ({@see MessageActs::sentNow()}, #2550).
  * Firma je z aktivního kontextu.
  *
  * @phpstan-import-type StoredAct from MessageActs
@@ -80,6 +81,18 @@ final readonly class SendTime
         return $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company));
     }
 
+    /** Je ve firmě noc, kdy Bára zákazníkům sama nepíše ({@see QuietHours::wall()})? */
+    public function night(Company $company, CarbonImmutable $now): bool
+    {
+        return QuietHours::nightOver($company, $now) > $now;
+    }
+
+    /** Přišla by zpráva s platností `$validUntil` v `$at` pozdě? Fronta by ji po platnosti stáhla bez otázky. */
+    public static function tooLate(CarbonImmutable $at, ?CarbonImmutable $validUntil): bool
+    {
+        return $validUntil !== null && $validUntil <= $at;
+    }
+
     /**
      * Čeká zpráva na dobu zpráv i bez odkladu? Zpráva Báry samé a zpráva, kterou místo člena pustila dohoda.
      *
@@ -87,6 +100,10 @@ final readonly class SendTime
      */
     private function waitsAlways(InitiatedBy $initiatedBy, ?array $act): bool
     {
+        if (MessageActs::isSentNow($act)) {
+            return false;
+        }
+
         return $this->origins->of($initiatedBy)->heldByQuietHours()
             || (($act['consent'] ?? null) === Consent::Agreement->value && ! $this->areas->find((string) $act['area']) instanceof NotForCustomers);
     }

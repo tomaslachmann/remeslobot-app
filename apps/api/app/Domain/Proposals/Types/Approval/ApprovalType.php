@@ -11,7 +11,6 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Proposal;
@@ -21,7 +20,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\BanRelease\BanReleaseChoice;
 use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
-use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
+use App\Domain\Proposals\Types\Approval\SendTime\SendTimeChoice;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\CompletesPayload;
@@ -34,6 +33,7 @@ use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RefusableType;
 use App\Domain\Proposals\Types\RoomReturn;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
 use App\Domain\Proposals\Types\WordedFromData;
@@ -43,8 +43,8 @@ use App\Domain\Proposals\Types\WordedFromData;
  * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
  * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“).
  * Text ze vstupu: {@see ComposedText}. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
- * a u návrhu s podpisem ho musí podepsat zařízení. Příkaz se zprávou zákazníkovi přijme se souhlasem
- * i volbu „Ráno v …“ (`"morning": true`, #465) a v noci ji nabídne jako další možnost ({@see MorningChoice}). Podpis vyžaduje příkaz sám, i podle
+ * a u návrhu s podpisem ho musí podepsat zařízení. Souhlas, po kterém odejde
+ * zpráva zákazníkovi, nese i kdy (`send_at`, {@see SendTimeChoice}, #2550). Podpis vyžaduje příkaz sám, i podle
  * obsahu ({@see CommandSignature::required()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
@@ -155,23 +155,24 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return 'offer_cancel';
     }
 
-    /** Volbu „Ráno v …“ v odpovědi posoudí {@see MorningChoice}, volbu při střetu dohod {@see CrossingChoice}. */
+    /** Čas odeslání zprávy v odpovědi posoudí {@see SendTimeChoice}, volbu při střetu dohod {@see CrossingChoice}. */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [SendTimeOffer::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
         $stored = $this->stored($proposal->payload);
-        $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $stored);
-        $crossing = $this->crossings->answer($answer, $decision === self::APPROVE, $stored);
+        $approved = $decision === self::APPROVE;
+        $offer = $approved ? SendTimeChoice::of($proposal, $stored) : null;
+        $sendAt = SendTimeChoice::answer($answer, $approved, $proposal, $offer);
+        $crossing = $this->crossings->answer($answer, $approved, $stored);
+        $released = $this->bans->answer($answer, $approved, $proposal, $stored);
 
-        $released = $this->bans->answer($answer, $decision === self::APPROVE, $proposal, $stored);
-
-        return new Answer(['decision' => $decision, ...$morning, ...$crossing, ...$released], binding: $decision === self::APPROVE);
+        return new Answer(['decision' => $decision, ...$sendAt, ...$crossing, ...$released], binding: $approved, incomplete: SendTimeChoice::missing($sendAt, $approved, $offer));
     }
 
     /**
-     * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. V noci u příkazu se
-     * zprávou zákazníkovi i souhlas s volbou „Ráno v …“ a okamžik, kdy by zpráva odešla ({@see OffersMorning::morning()}).
+     * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. Když po souhlasu odejde
+     * zpráva zákazníkovi, říká každý souhlas, kdy; pořadí je pořadí tlačítek ({@see SendTimeChoice::approvals()}).
      * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see CrossingChoice}).
      * Zprávu proti dohodě pustí souhlas, který jmenuje i zákazy přibylé po vzniku karty ({@see BanReleaseChoice}).
      */
@@ -184,12 +185,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
 
             return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: $this->crossings->because($crossing));
         }
-        $morning = MorningChoice::at($proposal, $stored);
+        $offer = SendTimeChoice::of($proposal, $stored);
         $bans = $this->bans->of($proposal, $stored);
         $approve = ['decision' => self::APPROVE, ...$this->bans->fields($bans)];
-        $later = $morning === null ? [] : [[...$approve, OffersMorning::ANSWER => true]];
 
-        return new AnswerOptions([$approve, ...$later, ['decision' => self::DECLINE]], morningAt: $morning, because: $this->bans->because($bans));
+        return new AnswerOptions([...SendTimeChoice::approvals($approve, $offer), ['decision' => self::DECLINE]], sendTime: $offer, because: $this->bans->because($bans));
     }
 
     public function appointmentIds(Proposal $proposal): array
@@ -290,7 +290,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     {
         $stored = $this->stored($proposal->payload);
 
-        return $this->words->spokenAnswer($proposal, MorningChoice::waitingUntil($proposal, $stored), $stored[0] ?? null);
+        return $this->words->spokenAnswer($proposal, SendTimeChoice::waitingUntil($proposal, $stored), $stored[0] ?? null);
     }
 
     /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */

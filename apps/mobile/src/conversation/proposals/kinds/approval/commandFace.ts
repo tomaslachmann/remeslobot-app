@@ -1,6 +1,7 @@
 import type { components } from '@remeslobot/contracts';
 import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
+import type { SendLabels } from './sendTime/sendTimeTexts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
@@ -21,6 +22,8 @@ export type CommandFace = {
   readonly unavailable?: string;
   /** Popisky voleb, když se karta neptá na obyčejné schválení (jedna zpráva proti dohodě, #2537). */
   readonly labels?: { readonly approve: string; readonly decline: string };
+  /** Popisky souhlasu, který říká, kdy zpráva zákazníkovi odejde (#2550); bez nich „Poslat …“. */
+  readonly sends?: SendLabels;
   /** Schválení pošle zákazníkovi zprávu řemeslníkovým jménem (#1038): karta pak u zákazníka se zákazem kontaktu upozorní. */
   readonly toCustomer?: boolean;
 };

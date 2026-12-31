@@ -1,5 +1,9 @@
+import { roomTexts } from '@/room/roomTexts';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
 import type { RoomMessage } from '@/room/history/roomSource';
+
+/** Odznak pod bublinou: druh a slova místo slova druhu. */
+export type StatusBadge = { readonly kind: BadgeKindName; readonly text?: string };
 
 type OutboundStatus = NonNullable<RoomMessage['status']>;
 
@@ -23,7 +27,9 @@ const statusBadges: { readonly [Status in OutboundStatus]: BadgeKindName | null 
   undone: null,
 };
 
-/** Odznak zprávy podle stavu z API; příchozí zpráva stav nemá. */
-export function badgeOf(status: RoomMessage['status']): BadgeKindName | undefined {
-  return status === null ? undefined : (statusBadges[status] ?? undefined);
+/** Odznak zprávy podle stavu z API; příchozí zpráva stav nemá. Zpráva, která čeká na dobu zpráv, řekne, kdy odejde (#2550). */
+export function badgeOf({ status, leaves }: Pick<RoomMessage, 'status' | 'leaves'>): StatusBadge | undefined {
+  const kind = status === null ? null : statusBadges[status];
+
+  return kind === null ? undefined : { kind, ...(leaves === undefined ? {} : { text: roomTexts.leaves(leaves.spoken) }) };
 }

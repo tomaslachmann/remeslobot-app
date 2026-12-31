@@ -39,6 +39,7 @@ use Tests\Support\CompanySpends;
 use Tests\Support\Conversation\CustomerReplyCards;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -90,7 +91,7 @@ function unsentCueCard(Appointments $scene, ?string $dictatedBy = null): array
 /** Řemeslník na kartu odpoví větou v rozhovoru a tah na výsledek čeká (`answer_card`). */
 function unsentCueBySentence(Appointments $scene, string $card, string $decision = 'decline', string $said = 'Tohle jí neposílej.'): void
 {
-    $answered = app(Actions::class)->run(Actor::assistantFor($scene->company->id, $scene->workerId), new AnswerCardBySentence($card, ['decision' => $decision], $said, $said, awaitedInTurn: true), (string) Str::uuid7());
+    $answered = app(Actions::class)->run(Actor::assistantFor($scene->company->id, $scene->workerId), new AnswerCardBySentence($card, SendAt::tapped($scene->company, $card, ['decision' => $decision]), $said, $said, awaitedInTurn: true), (string) Str::uuid7());
     expect($answered->ok())->toBeTrue();
     Turns::drainEvents();
 }

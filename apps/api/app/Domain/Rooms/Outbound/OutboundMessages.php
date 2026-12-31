@@ -34,7 +34,7 @@ interface OutboundMessages
     /**
      * Uložený výsledek zařazení (zpráva, nebo odmítnutí) pod klíčem `$idempotencyKey` s textem
      * `$body` v jedné z místností `$roomIds`, kanálem `$channel` (`null` = neporovnává se)
-     * a s volbou čekání na okno zpráv `$waitsForWindow` („Ráno v …“, #465), nebo `null`, když
+     * a s volbou čekání na okno zpráv `$waitsForWindow` (odklad, #465), nebo `null`, když
      * žádné nebylo. Nic neprovede ani nezapíše.
      *
      * @param  list<string>  $roomIds

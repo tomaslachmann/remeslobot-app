@@ -45,6 +45,7 @@ use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -262,7 +263,7 @@ it('schválení karty bez zakázky větou: žádost o podpis, po podpisu faktura
     ($this->call)([]);
     [$card] = ($this->cards)();
 
-    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, vystav ji.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => 'Jo, vystav ji', 'answer' => ['decision' => 'approve']], id: 'call_approve'));
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, vystav ji.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => 'Jo, vystav ji', 'answer' => SendAt::now($this->scene->company, $card->id)], id: 'call_approve'));
     expect($results)->toBe([[AnswerCardTool::SIGNATURE_REQUESTED, false]])
         ->and(Proposals::load($this->scene->company, $card->id)->status->value)->toBe('pending');
 

@@ -29,6 +29,7 @@ use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
 
@@ -167,7 +168,7 @@ function agreementDelivered(Appointments $scene, string $template): OutboundStat
 function agreementApproved(Appointments $scene, bool $morning = false): void
 {
     $card = QuoteFollowUps::card($scene->company);
-    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($scene->company, $scene->workerId, $card->id, SendAt::chosen($scene->company, $card->id, $morning));
     Turns::drainEvents();
 }
 

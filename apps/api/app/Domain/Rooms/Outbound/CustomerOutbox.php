@@ -226,18 +226,18 @@ final readonly class CustomerOutbox
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
-     * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
+     * @param  SendWhen  $when  kdy má odejít; „Píšu sám“ ráno viz {@see Tradesman\TradesmanMessages::morning()}
      * @param  string|null  $jobId  zakázka, o které zpráva mluví (#137): zprávu pak drží i dohody na jejím rozsahu; komu a kudy zpráva jde, nemění
      */
-    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, ?Consent $consent, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false, ?string $jobId = null, bool $jobConfirmed = false): Result
+    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, ?Consent $consent, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, SendWhen $when = SendWhen::ByRules, ?string $jobId = null, bool $jobConfirmed = false): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow, $jobId, $jobConfirmed, $consent) {
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $when, $jobId, $jobConfirmed, $consent) {
             $route = $this->routes->choose($companyId, $roomId, $content->partOfConversation(), $replyTo, $via, $reachableOnly);
 
             return $route instanceof RefuseOutbound
                 ? $route
-                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $consent, $this->personas->of($companyId), $waitsForWindow, $jobId, $jobConfirmed);
+                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $consent, $this->personas->of($companyId), $when, $jobId, $jobConfirmed);
         });
 
         return $message instanceof RefuseOutbound
@@ -248,7 +248,7 @@ final readonly class CustomerOutbox
     /**
      * Uložený výsledek zprávy poslané pod klíčem `$idempotencyKey`, nebo `null`, když žádná nebyla
      * (#771): zařazená zpráva, nebo původní odmítnutí, stejný klíč dá vždy stejný výsledek.
-     * Porovnává se to, co opravdu záleží na požadavku: text, volba „Ráno v …“ (`$waitsForWindow`)
+     * Porovnává se to, co opravdu záleží na požadavku: text, odklad (`$waitsForWindow`)
      * a kanál jen když ho řemeslník vybral (`$via`), výchozí se odvozuje z poslední příchozí zprávy. Uložená místnost je ta, která
      * byla aktuální při prvním pokusu, takže stačí, aby s `$roomId` byla teď jedna
      * ({@see RoomRedirect::merged()}). Záznam odmítnutí hranice text ani kanál nemá (osobní údaje

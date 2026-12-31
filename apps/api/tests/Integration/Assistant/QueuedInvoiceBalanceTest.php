@@ -44,6 +44,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
@@ -149,7 +150,7 @@ function queuedBalance(object $test, string $sentence = QUEUED_BALANCE_SENTENCE,
         $reply = ['text' => "{$sentence} Faktura 2026000002 je na 12 400 Kč, splatná 19. listopadu.", 'draft' => '{claim:1} {claim:2}', 'claims' => [$invoice, [...$invoice, 'invoice_id' => $withInvoice]]];
     }
     $card = Proposals::approval($test->company, $test->room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply_to_input_id' => $test->asked, 'reply' => $reply]]);
-    ($test->answer)($card, ['decision' => 'approve', 'morning' => true]);
+    ($test->answer)($card, SendAt::later($test->company, $card));
 
     return queuedBalanceWaiting($test);
 }
@@ -163,7 +164,7 @@ function queuedBalanceReminder(object $test): RoomMessage
     Outbound::at('2026-11-23 22:30');
     ($test->answer)($question, ['option' => PaymentChoices::REMIND]);
     $card = CompanyContext::run($test->company->id, fn (): string => Proposal::query()->where('follows_id', $question)->sole()->id);
-    ($test->answer)($card, ['decision' => 'approve', 'morning' => true]);
+    ($test->answer)($card, SendAt::later($test->company, $card));
 
     return queuedBalanceWaiting($test);
 }
@@ -270,7 +271,7 @@ it('odpověď z tahu si pamatuje, jaký zůstatek řekla: po platbě neodejde, b
     // „Ověřím a ozvu se“ odejde hned, ať o oznámení AI ráno nečeká schválená odpověď.
     Outbound::dispatch('2026-11-23 22:25');
     $card = CompanyContext::run($this->company->id, fn (): string => Proposal::query()->where('type', ApprovalType::NAME)->where('payload->command->type', 'customer_reply')->sole()->id);
-    ($this->answer)($card, ['decision' => 'approve', 'morning' => true]);
+    ($this->answer)($card, SendAt::later($this->company, $card));
     [$queued] = array_values(array_filter(Outbound::outgoing($this->company, $this->room), fn (RoomMessage $message): bool => str_contains((string) $message->body, QUEUED_BALANCE_SENTENCE)));
     if ($paid) {
         ($this->pay)(500000);

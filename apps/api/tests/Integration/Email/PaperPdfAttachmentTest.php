@@ -47,6 +47,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -129,7 +130,7 @@ function paperPdfQueue(object $test, ?AttachedPaper $paper, string $channel, boo
     $reply = $paper === null ? ['text' => 'Dobrý den, zítra se ozvu.'] : ['text' => "Dobrý den, posílám záruční list.\n\n".PortalMessageLink::PLACEHOLDER, ...$paper->reply()];
     $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, $reply, null, OwnTextReply::NAME, $channel);
     $card = Proposals::approval($test->company, $test->room, ['type' => $command->name, 'input' => $command->input]);
-    Proposals::answer($test->company, $test->scene->workerId, $card, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($test->company, $test->scene->workerId, $card, SendAt::chosen($test->company, $card, $morning));
     WriteCustomerScene::drain();
     $queued = CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->sole());
     expect($queued)->channel->toBe($channel)->status->toBe(OutboundStatus::Queued);
@@ -166,7 +167,7 @@ function paperPdfAsked(object $test, string $name, AttachedPaper $paper, array $
     TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [...($opening ? [$write('call_opening')] : []), $write('call_paper'), TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.')]);
     WriteCustomerScene::drain();
     [$card] = array_values(array_filter(Outbound::proposals($test->company), fn (Proposal $card) => $card->type === 'approval' && $card->status === ProposalStatus::Pending));
-    Proposals::answer($test->company, $test->scene->workerId, $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($test->company, $test->scene->workerId, $card->id, SendAt::chosen($test->company, $card->id, $morning));
     WriteCustomerScene::drain();
 
     return [$card->payload['text'], CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('proposal_id', $card->id)->sole()->channel)];

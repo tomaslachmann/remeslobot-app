@@ -35,7 +35,7 @@ use LogicException;
  *
  * Krok příkazu je běžný odložený příkaz: zvolí si aktéra a provede se svou akcí. Řetěz přijme jen krok, který se
  * k tomu sám hlásí ({@see ChainableCommand}) a nemá jinou schopnost než {@see self::SUPPORTED} (fail-closed, review
- * #1319 S1): schválení se na schopnosti příkazu (složený text, „Ráno v …“, odpověď na zprávu zákazníka, fakta
+ * #1319 S1): schválení se na schopnosti příkazu (složený text, odklad, odpověď na zprávu zákazníka, fakta
  * selhání, vnitřní příkaz) ptá jen řetězu, takže krok s nimi by je ztratil. Krok s podpisem zařízení se nepřijme
  * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí. Akce, o kterých rozhoduje dohoda, když
  * kartu schvaluje místo řemeslníka ({@see GrantedByAgreement}, #1613 část C), jsou akce jeho kroků, které se k tomu hlásí.

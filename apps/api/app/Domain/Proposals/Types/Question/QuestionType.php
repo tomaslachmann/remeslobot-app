@@ -103,7 +103,7 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
         $cardOnly = $content instanceof CardOnlyAnswers ? $content->cardOnlyOptions($proposal->payload) : [];
         $all = $this->answerOptions($proposal);
 
-        return new AnswerOptions(array_values(array_filter($all->choices, fn (array $choice): bool => ! in_array($choice['option'] ?? null, $cardOnly, true))), $all->freeTextField, $all->morningAt);
+        return new AnswerOptions(array_values(array_filter($all->choices, fn (array $choice): bool => ! in_array($choice['option'] ?? null, $cardOnly, true))), $all->freeTextField, $all->sendTime);
     }
 
     /** Říká obsah otázky ({@see QuestionContent::raisedOutsideTurn()}); karta, kterou založil tah, mimo tah nevznikla. */

@@ -152,9 +152,13 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 'type' => 'string',
                 'description' => 'Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s `crossing` (`act` = „Jednej sama“, `ask` = „Ptej se dál“) a s dohodou, se kterou se kříží (`crosses`). Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží.',
             ],
-            'morning_at' => [
-                'type' => 'string',
-                'description' => 'Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit.',
+            'send_time' => [
+                ...PayloadSchema::object([
+                    'later' => ['type' => ['object', 'null'], 'properties' => ['at' => ['type' => 'string'], 'spoken' => PayloadSchema::TEXT], 'required' => ['at', 'spoken'], 'additionalProperties' => false],
+                    'night' => ['type' => 'boolean'],
+                    'too_late' => ['type' => ['string', 'null']],
+                ]),
+                'description' => 'Kdy po souhlasu odejde zpráva zákazníkovi (#2550). Každý takový souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okamžik je odklad na začátek doby zpráv; pořadí souhlasů je pořadí tlačítek (v noci je první odklad). `later` je ten odklad: `at` jako v odpovědi a `spoken` znění pro tlačítko („ráno v 8:00“, „v pondělí v 8:00“); null = jde jen hned. `night`: je noc (22:00–06:00 času firmy). `too_late`: odklad nejde, protože na tomhle začátku doby zpráv (znění jako `spoken`) by zpráva už neplatila; jinak null. Úkon karty proběhne hned, čeká jen zpráva a do té doby ji jde vrátit. Odklad, který by neodešel v čase z tlačítka, server odmítne (`send_time_changed`) a neprovede nic. Chybí, když není co vybírat: zpráva odejde hned, nebo po souhlasu žádná nejde.',
             ],
             'recipient' => [
                 ...PayloadSchema::object(['channel' => PayloadSchema::TEXT], ['address' => PayloadSchema::TEXT, 'name' => PayloadSchema::TEXT]),

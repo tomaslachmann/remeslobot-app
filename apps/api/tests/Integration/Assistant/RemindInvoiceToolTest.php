@@ -53,6 +53,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rules;
 
@@ -378,7 +379,7 @@ it('„Nezaplatil, připomeň mu to“ při čekající otázce: je to odpověď
         ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
 
     Outbound::at('2026-11-24 09:15');
-    TradesmanTurns::ask($this->scene, 'Ano.', [Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $cards[0]->id, 'said' => 'Ano.', 'answer' => ['decision' => 'approve']], id: 'call_yes'), Reply::withText('Poslala jsem mu to.')]);
+    TradesmanTurns::ask($this->scene, 'Ano.', [Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $cards[0]->id, 'said' => 'Ano.', 'answer' => SendAt::now($this->company, $cards[0]->id)], id: 'call_yes'), Reply::withText('Poslala jsem mu to.')]);
     InvoiceReminders::consume();
     Outbound::dispatch('2026-11-24 09:20');
 

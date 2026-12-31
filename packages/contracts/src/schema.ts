@@ -1841,7 +1841,8 @@ export interface paths {
          *     („Už vyřízeno.“). Pokud byla otázka nahrazena, nese odmítnutí i `successor_id`. Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
          *     a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
          *     a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
-         *     Souhlas s volbou „Ráno v …“ (`morning`) u firmy, která vypnula okno zpráv, je `initiation_closed`.
+         *     Souhlas, po kterém odejde zpráva zákazníkovi, nese `send_at`: `now`, nebo okamžik odkladu z `answer_options`. Okamžik, který
+         *     už neplatí, je `send_time_changed`, souhlas bez něj, když je na výběr, `send_time_missing`; nic se neprovede.
          */
         post: operations["companies.proposals.answer"];
         delete?: never;
@@ -3857,8 +3858,15 @@ export interface components {
             };
             /** @description Proč se Bára ptá, když se u karty kříží dvě dohody a žádná není přesnější (#2537): celá věta s oběma dohodami, kterou aplikace připojí za větu karty kteréhokoli druhu. U karty dohody, která by se s jinou platnou teprve křížila (#2470), je to otázka, co v místě střetu platí: `answer_options` pak místo prostého souhlasu nesou souhlas s `crossing` (`act` = „Jednej sama“, `ask` = „Ptej se dál“) a s dohodou, se kterou se kříží (`crosses`). Vždy podle dnešních dohod, stejně jako volby „příště se neptat“ v `answer_options`; souhlas, který na dnešní střet neodpovídá, server odmítne (`rule_crossing_changed`). Chybí, když se žádné nekříží. */
             asks_because?: string;
-            /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
-            morning_at?: string;
+            /** @description Kdy po souhlasu odejde zpráva zákazníkovi (#2550). Každý takový souhlas v `answer_options` nese `send_at`: `now` je hned, i v noci, okamžik je odklad na začátek doby zpráv; pořadí souhlasů je pořadí tlačítek (v noci je první odklad). `later` je ten odklad: `at` jako v odpovědi a `spoken` znění pro tlačítko („ráno v 8:00“, „v pondělí v 8:00“); null = jde jen hned. `night`: je noc (22:00–06:00 času firmy). `too_late`: odklad nejde, protože na tomhle začátku doby zpráv (znění jako `spoken`) by zpráva už neplatila; jinak null. Úkon karty proběhne hned, čeká jen zpráva a do té doby ji jde vrátit. Odklad, který by neodešel v čase z tlačítka, server odmítne (`send_time_changed`) a neprovede nic. Chybí, když není co vybírat: zpráva odejde hned, nebo po souhlasu žádná nejde. */
+            send_time?: {
+                later: {
+                    at: string;
+                    spoken: string;
+                } | null;
+                night: boolean;
+                too_late: string | null;
+            };
             /** @description Kudy a kam odejde zpráva, o které karta rozhoduje (#788): karta stropu zpráv a karta schválení zprávy zákazníkovi. `channel` je kanál, kterým zpráva půjde, `address` číslo nebo e-mail příjemce v něm (chybí u kanálu bez adresy). Vždy podle dnešního stavu a stejnou cestou jako odeslání, takže karta nelže o tom, kam zpráva půjde; při schválení se spočítá znovu a výjimečně může být jiná. `name` je jméno příjemce, jen když je to jiný člověk než zákazník místnosti (kontaktní osoba), ať adresa nestojí pod cizím jménem. Chybí u karty bez zprávy a tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje); u karty schválení i tam, kde by schválení zprávu odmítlo (zákaz kontaktu, dohoda „nikdy nezahajuj“, režim „mluvím jen já“, obsah, o který se zpráva opírá, přestal platit). */
             recipient?: {
                 channel: string;
@@ -4272,6 +4280,10 @@ export interface components {
             /** @enum {string|null} */
             status: "queued" | "undone" | "dispatching" | "sent" | "unknown" | "delivered" | "read" | "failed" | "withdrawn" | null;
             undo_until: string | null;
+            leaves?: {
+                at: string;
+                spoken: string;
+            };
             created_at: string;
         };
         /** RoomMessagesResource */

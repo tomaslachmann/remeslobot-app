@@ -45,7 +45,7 @@ final readonly class ApprovedMessages
     }
 
     /**
-     * Do kdy ještě čeká na okno zpráv (`held_until`, třeba „Ráno v …“, #465) odchozí zpráva návrhu `$proposalId`,
+     * Do kdy ještě čeká na okno zpráv (`held_until`, třeba odklad, #465) odchozí zpráva návrhu `$proposalId`,
      * která neodešla ani se nevrátila; `null`, když nečeká.
      */
     public function heldUntil(string $proposalId): ?CarbonImmutable
@@ -53,7 +53,7 @@ final readonly class ApprovedMessages
         return self::held(RoomMessage::query()->where('proposal_id', $proposalId));
     }
 
-    /** Totéž pro odchozí zprávu `$messageId` (nový pokus po „Poslat znovu?“ s „Ráno v …“, #465). */
+    /** Totéž pro odchozí zprávu `$messageId` (nový pokus po „Poslat znovu?“ s odkladem, #465). */
     public function messageHeldUntil(string $messageId): ?CarbonImmutable
     {
         return Str::isUuid($messageId) ? self::held(RoomMessage::query()->whereKey($messageId)) : null;

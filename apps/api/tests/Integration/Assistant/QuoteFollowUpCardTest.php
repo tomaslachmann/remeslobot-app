@@ -199,7 +199,7 @@ it('schválené „Ráno v …“ a řemeslník mezitím připomínání zakáž
     QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     QuoteFollowUps::thought($this->company, $this->job, $quote);
     Outbound::at('2026-11-23 23:00');
-    QuoteFollowUps::approve($this->company, morning: true);
+    QuoteFollowUps::approve($this->company, later: true);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
     Outbound::at('2026-11-23 23:10');
     Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => $topic]));
@@ -212,7 +212,7 @@ it('schválené „Ráno v …“ a řemeslník mezitím připomínání zakáž
 it('schválené „Ráno v …“ a řemeslník mezitím nabídku upraví a novou verzi nepošle: ráno neodejde', function () {
     $quote = followUpWaitingCard($this);
     Outbound::at('2026-11-23 23:00');
-    QuoteFollowUps::approve($this->company, morning: true);
+    QuoteFollowUps::approve($this->company, later: true);
     [$queued] = QuoteFollowUps::sent($this->company, $this->room);
     Outbound::at('2026-11-23 23:10');
     QuoteFollowUps::unsentRevision($this->company, $quote);

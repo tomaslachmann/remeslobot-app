@@ -191,7 +191,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
+  const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction, beforeChoices, afterChoices } = face;
   const allowance = approval?.allowance;
   // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
   const writable = (proposal.customer_message ?? null) !== null;
@@ -226,6 +226,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
             arriving={arriving}
             {...(sentence ? {} : { anchor })}
             attachment={attachment}
+            choicesNote={beforeChoices}
             {...(approval
               ? {
                   approval: {
@@ -249,6 +250,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
       ) : options.length > 0 ? (
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
+      {afterChoices ? <Text style={styles.note}>{afterChoices}</Text> : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {failureAction && state.failure === failureAction.message ? (
         <View style={styles.room}>

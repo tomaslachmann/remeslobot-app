@@ -39,6 +39,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
@@ -87,8 +88,8 @@ beforeEach(function () {
     // Konzumenti logu začínají od teď, ať události nabídky zpracují.
     Turns::drainEvents();
 
-    $this->answer = function (string $card, string $decision, array $answer = []): void {
-        expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => $decision, ...$answer])->ok())->toBeTrue();
+    $this->answer = function (string $card, string $decision, bool $later = false): void {
+        expect(Proposals::answer($this->company, $this->scene->workerId, $card, $decision === 'approve' ? SendAt::chosen($this->company, $card, $later) : ['decision' => $decision])->ok())->toBeTrue();
         Turns::drainEvents();
     };
     $this->waiting = fn (): array => array_values(array_filter(Outbound::proposals($this->company), fn (Proposal $card): bool => $card->type === ApprovalType::NAME && $card->status === ProposalStatus::Pending));
@@ -155,7 +156,7 @@ function returnedQuoteHaltedReply(object $test): string
         'text' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'draft' => 'Nabídka vychází na {claim:1}.',
         'claims' => [['kind' => 'quote', 'quote_id' => $quote, 'stated' => ['total' => '7 000 Kč', 'valid_until' => '2026-12-05']]],
     ]]]);
-    ($test->answer)($card, 'approve', ['morning' => true]);
+    ($test->answer)($card, 'approve', true);
     returnedQuoteChange($test, $quote);
     Outbound::dispatch('2026-11-24 08:00');
     Turns::drainEvents();

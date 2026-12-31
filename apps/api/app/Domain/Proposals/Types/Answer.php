@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\CardConversation;
 
@@ -42,6 +43,8 @@ final readonly class Answer
     public function __construct(
         public array $value,
         public bool $binding = false,
+        /** Proč takhle nesmí odpovědět člen, i když dohoda ano: neřekl, kdy zprávu poslat (#2550). */
+        public ?Rejection $incomplete = null,
     ) {}
 
     /**

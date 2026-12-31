@@ -93,7 +93,7 @@ const ALLOW_APPOINTMENTS = ['area' => 'appointments', 'for' => 'customer'];
 const ALLOW_TEXT = 'Dobrý den, pošlete nám prosím fotky koupelny.';
 
 beforeEach(function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     Proposals::registerTestModules();
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -101,17 +101,23 @@ beforeEach(function () {
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->scene = Appointments::scene(Companies::find($this->companyId), workerId: $user->id);
     // Firma bez dohod o samostatnosti: výchozí dohody nové firmy řemeslník zrušil.
-    $this->travel(1)->minutes();
+    allowLater();
     foreach (allowRules($this) as $rule) {
         Appointments::ok(CompanyActions::run($this->scene->company, new EndRule((string) $rule->versionId), actor: $this->scene->tradesman()));
     }
-    $this->travel(1)->minutes();
+    allowLater();
 });
 
 afterEach(function () {
     HoldTurns::repair();
     Outbound::resetClock();
 });
+
+/** O minutu později, na hodinách PHP i databáze: podle databázových se počítá čas odeslání na tlačítku (#2550). */
+function allowLater(): void
+{
+    Outbound::at(now('Europe/Prague')->addMinute()->format('Y-m-d H:i:s'));
+}
 
 /** Platné dohody firmy o samostatnosti. @return list<RuleInEffect> */
 function allowRules(mixed $test): array
@@ -123,7 +129,7 @@ function allowRules(mixed $test): array
 function allowAgreed(mixed $test, string $level, ?string $area, ?string $personId = null): void
 {
     Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, $personId === null ? 'company' : 'person', $personId, Rules::COMPOSED, ['level' => $level, ...($area === null ? [] : ['area' => $area])], actor: $test->scene->tradesman()));
-    $test->travel(1)->minutes();
+    allowLater();
 }
 
 /**
@@ -196,14 +202,14 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
         ->and($rules[0]->sentence)->toBe('Ve věcech o termínech jednej sama.')
         ->and(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed);
 
-    $this->travel(1)->minutes();
+    allowLater();
     $again = new Appointments($this->scene->company, $this->scene->workerId, $this->scene->customerId, Jobs::create($this->scene->company, $this->scene->customerId));
     Rooms::sms($this->scene->company, '777123456', 'Dobrý den, prosím ještě o zaměření chodby.');
     $other = $this->scene->otherCustomer();
 
     expect(allowHeld($this, $again, '2026-11-12 09:00'))->toBeNull();
     // Termíny se řadí podle vzniku.
-    $this->travel(1)->minutes();
+    allowLater();
     expect(allowHeld($this, $other, '2026-11-13 09:00'))->not->toBeNull()
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($this->scene)))->toBe([AppointmentState::Agreed, AppointmentState::Agreed, AppointmentState::AwaitingTradesman]);
 });
@@ -467,7 +473,7 @@ it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je
         $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key('rule_scope', implode(':', [$this->companyId, AutonomyKind::NAME, 'person', $this->scene->customerId]))]);
         $script = <<<'PHP'
             Illuminate\Support\Facades\DB::statement("set application_name = 'allow_card_test'");
-            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
+            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'send_at' => 'now', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
             echo json_encode([$result->outcome->value, $result->data['code'] ?? null]);
             PHP;
         foreach ($cards as $card) {
@@ -483,21 +489,21 @@ it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je
     }
 
     // Procesy píší skutečným časem, ne časem testu.
-    $this->travelBack();
+    Outbound::resetClock();
     expect(allowRules($this))->toHaveCount(1);
 });
 
-it('v noci jde povolení dát i s volbou „Ráno v …“', function () {
+it('v noci jde povolení dát i s odkladem', function () {
     Outbound::at('2026-11-09 23:00');
     FixedTurnOrigins::allow(InitiatedBy::Tradesman);
     $card = allowMessageCard($this);
-    $morning = ['decision' => 'approve', 'morning' => true, 'allow' => ['area' => 'messages', 'for' => 'customer']];
-    expect(allowOffered($this, $card))->toHaveCount(4)->toContain($morning);
+    $later = ['decision' => 'approve', 'send_at' => '2026-11-10T07:00:00Z', 'allow' => ['area' => 'messages', 'for' => 'customer']];
+    expect(allowOffered($this, $card))->toHaveCount(4)->toContain($later);
 
-    allowAnswer($this, $card, $morning)->assertOk();
+    allowAnswer($this, $card, $later)->assertOk();
 
     expect(allowRules($this))->toHaveCount(1)
-        ->and(Answer::given(Proposals::load($this->scene->company, $card)->answer ?? []))->toEqual(['decision' => 'approve', 'morning' => true]);
+        ->and(Answer::given(Proposals::load($this->scene->company, $card)->answer ?? []))->toEqual(['decision' => 'approve', 'send_at' => '2026-11-10T07:00:00Z']);
 });
 
 it('kartu cizí firmy s povolením nepotvrdí', function () {
@@ -511,13 +517,13 @@ it('kartu cizí firmy s povolením nepotvrdí', function () {
 
 it('žádost o termín i dotaz na nepotvrzený termín, kde se kříží dvě dohody: řeknou proč a volba střet u zákazníka vyřeší', function (string $kind) {
     Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act']));
-    $this->travel(1)->minutes();
+    allowLater();
     allowAgreed($this, 'ask', 'appointments');
     if ($kind === 'appointment_request') {
         allowHeld($this, $this->scene);
     } else {
         $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 13:00'));
-        $this->travelTo(Appointments::at('2026-11-10 14:00'));
+        Outbound::at('2026-11-10 14:00');
         foreach (range(1, 2) as $ignored) {
             Appointments::timers();
             app(EventConsumers::class)->run();

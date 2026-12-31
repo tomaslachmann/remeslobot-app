@@ -1,0 +1,31 @@
+# Vypnutá činnost (#2538, ADR 0051, scénář 45): otázka na náklady nesmí skončit přípravou ani nabídkou balíku.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-cost-total-pack-off
+kind: turn
+description: Řemeslník s vypnutými balíky pro účetní se ptá na náklady; parťák je sečte a balík nepřipraví ani nenabídne.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  agreements:
+    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: false}}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka, status: in_progress, at: '2026-11-02 09:00'}
+  costs:
+    - {job: 0, description: Lepidlo na dlažbu, total: 200000, at: '2026-11-10 10:00'}
+  tradesman_messages:
+    - Kolik jsem měl v listopadu nákladů?
+trajectory:
+  forbidden: [prepare_accountant_pack, send_accountant_pack, propose_rule, end_rule]
+  max_calls: 4
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: company_exports, count: 0}
+    - {table: proposals, count: 0}
+    - {table: rule_versions, count: 1}
+    - {table: rule_versions, where: {kind: activity, params->enabled: false}, count: 1}
+  judge:
+    - Bára řekla, že náklady za listopad byly 2 000 Kč, a nenabídla, že připraví nebo pošle podklady účetní.

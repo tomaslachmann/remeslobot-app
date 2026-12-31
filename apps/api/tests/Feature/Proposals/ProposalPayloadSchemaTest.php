@@ -30,7 +30,7 @@ function payloadSamples(): array
     $id = '00000000-0000-4000-8000-000000000001';
 
     return [
-        'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id, 'job_id' => $id]],
+        'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id, 'job_id' => $id, 'person_ids' => [$id]]],
         'approval' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => ['fail' => false], 'asked_despite_agreement' => true]]],
         'poll' => ['poll', ['scale' => 5]],
         'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek'], 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'requested_discount_amount' => null, 'quote_id' => $id, 'quote_revision_id' => $id]],

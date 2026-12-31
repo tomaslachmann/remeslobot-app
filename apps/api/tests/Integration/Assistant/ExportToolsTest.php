@@ -37,6 +37,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Exports\AccountantPacks;
+use Tests\Support\Rules;
 
 /*
  * Export všech dat a balík pro účetní na požádání (#1624, UC-2 a UC-4 story #72) přes šev tahu řemeslníka s fake modelem.
@@ -56,6 +57,7 @@ use Tests\Support\Exports\AccountantPacks;
  * | obnovený tah, export mezitím doběhl | druhý nevznikne, výsledek řekne, že je hotový |
  * | nové sestavení nad čekající kartou poslání | karta starých podkladů se stáhne |
  * | nové sestavení nad čekající kartou, ale měsíc už nemá co balit | nový nevznikne, výsledek řekne proč i že staré podklady neodejdou |
+ * | „připrav balík“ při vypnuté činnosti (#2538, scénář 26) | složí se jednou, dohoda zůstane |
  * | balík už účetní odešel | `SendAccountantPackToolTest` |
  * | režim zákazníka a Hlídač | nástroje nemají (`ToolCatalogTest`) |
  */
@@ -244,4 +246,17 @@ it('když měsíc mezitím nemá co balit, řekne to i s tím, že čekající s
 
     expect(($this->pack)(['rebuild' => true]))->toBe([PrepareAccountantPackTool::NOT_PREPARED.'Za říjen 2026 nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný. '.PrepareAccountantPackTool::WITHDRAWN, true])
         ->and(($this->exports)())->toHaveCount(1);
+});
+
+it('scénář 26: balíky jsou vypnuté a řemeslník si o jeden řekne: v rozhovoru se složí, přijde zpráva a dohoda zůstane', function () {
+    $off = Rules::activity($this->company, false);
+    AccountantPacks::cost($this->company);
+
+    expect(($this->pack)())->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'říjen 2026'), false]);
+    AccountantPacks::build($this->company, ($this->exports)()[0]->id);
+
+    $cards = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->get()->map(fn (object $row) => [$row->type, $row->quiet])->all());
+    expect($cards)->toBe([['notice', false]])
+        ->and(array_map(fn (CompanyExport $export) => [$export->month, $export->self_started], ($this->exports)()))->toBe([['2026-10-01', false]])
+        ->and(Rules::inEffect($this->company, 'activity')?->versionId)->toBe($off);
 });

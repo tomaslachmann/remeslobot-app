@@ -13,11 +13,12 @@ interface TradesmanNotices
 {
     /**
      * Položí zprávu nad subjektem `$subjectType`/`$subjectId` pod klíčem `$key`, pokud tam ještě není. Text
-     * dodá `$text` až potom; `null` = zpráva nevznikne.
+     * dodá `$text` až potom; `null` = zpráva nevznikne. S `$quiet` je jen v aplikaci, na telefon nepřijde.
      *
      * @param  Closure(): ?string  $text
+     * @param  list<string>  $people  lidé, o kterých text je a z předmětu neplynou: model podle nich ví, o koho jde, a najde ho výmaz
      */
-    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text): void;
+    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false, array $people = []): void;
 
     /**
      * Zpráva k věci, která patří zakázce, nebo jen člověku: u zakázky, bez ní v jeho místnosti (#1885). Vrátí ji

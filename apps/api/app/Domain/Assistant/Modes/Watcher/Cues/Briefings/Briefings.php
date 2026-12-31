@@ -6,6 +6,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
@@ -27,7 +28,7 @@ use LogicException;
  * Poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty. Čas porad je dohoda řemeslníka
  * (`briefing_time`, #260), bez ní 7:00 a 18:00 v časovém pásmu firmy.
  */
-final readonly class Briefings
+final readonly class Briefings implements MorningBriefing
 {
     /**
      * Jak dlouho po svém čase se porada ještě dožene (rozhodnutí manažera 8. 11. 2026). Krátký výpadek
@@ -124,6 +125,11 @@ final readonly class Briefings
     public function at(LocalDate $date, string $period, CarbonImmutable $now): CarbonImmutable
     {
         return self::occurrence(Company::current(), $date, $period, $this->times($now));
+    }
+
+    public function firstFrom(LocalDate $date): CarbonImmutable
+    {
+        return $this->at(WorkingDays::shift($this->hours(Company::current()), $date, 0, $this->holidays) ?? $date, 'morning', CarbonImmutable::now());
     }
 
     private static function occurrence(Company $company, LocalDate $date, string $period, RuleInEffect $times): CarbonImmutable

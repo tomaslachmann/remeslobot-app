@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export
  * @property string|null $link_token_hash otisk tokenu odkazu bez přihlášení ({@see PackLink}); `null`, dokud ho účetní nedostala
+ * @property bool $self_started složila ho Bára sama od sebe (měsíční balík): hotový se nabídne nebo pošle místo oznámení; ne na přání
  * @property int $version zvedá ji každý zápis
  * @property CarbonImmutable $created_at
  */

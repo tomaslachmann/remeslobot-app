@@ -88,9 +88,11 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
 
         $proven = count(is_array($input['evidence'] ?? null) ? $input['evidence'] : []);
 
-        return $proven === 0
+        $card = $proven === 0
             ? sprintf(self::CARD, $described['sentence'], $changes, $described['scope'])
             : sprintf(self::CARD_PROVEN, $proven, $described['sentence'], $changes, $described['scope']);
+
+        return $described['note'] === null ? $card : "{$card} {$described['note']}";
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -131,7 +133,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
      * ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $input
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>, note: ?string}
      *
      * @throws Rejection|ModelNotFoundException
      */

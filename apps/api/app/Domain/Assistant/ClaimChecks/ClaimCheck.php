@@ -75,10 +75,17 @@ final readonly class ClaimCheck
     public const string ROLE_CUSTOMER = 'zákazník';
 
     /**
-     * Podklad kontroly: co se v tomhle tahu doopravdy stalo u řemeslníka (#745, zakladatel: „Opora z tahu“).
-     * Dodává ho kód z kroků tahu, model ho neposílá a není to druh tvrzení; slova zákazníka v něm nejsou.
+     * Podklad kontroly: výsledek nástroje, který Bára v tomhle tahu zavolala, aby něco provedl (#137, zakladatel 30. 12. 2026: „Úspěšně provedený
+     * nástroj je zdrojem pravdy o svém výsledku“), jménem nástroje a údaji, které vrátil (výsledek bez údajů větou). Dodává ho kód z kroků
+     * tahu ({@see CheckFacts}). Argumenty volání v něm nejsou. Text od zákazníka smí nést jen název zakázky ({@see self::JOB_TITLE}) a uložená adresa.
      */
-    public const string REACHED_TRADESMAN = 'reached_tradesman';
+    public const string TOOL_RESULT = 'tool_result';
+
+    /**
+     * Klíč názvu zakázky v údajích výsledku nástroje. Název může být slovy zákazníka, proto ho podklad nese vedle `result`: stejně jako
+     * `job` u tvrzení o termínu říká, čeho se výsledek týká, ne co se stalo (#137).
+     */
+    public const string JOB_TITLE = 'job_title';
 
     /**
      * Podklad kontroly: že zpráva zákazníkovi už jednou šla a nedošla, kudy šla a kudy jde teď (#2064, `resend`). Dodává ho
@@ -105,12 +112,6 @@ final readonly class ClaimCheck
      * se v nich nepodívala, proto nejsou v `calendar_checked`. Dodává ho nástroj ({@see CheckEvidence}), ne model.
      */
     public const string TOO_LATE_TO_VERIFY = 'too_late_to_verify';
-
-    /**
-     * Podklad kontroly: co Bára v tomhle tahu sama uložila nástrojem pro zákazníka, třeba adresu místa práce (#1681).
-     * Dodává ho nástroj ({@see CheckEvidence}) ze vstupu svých úspěšných volání, ne model; co uložil, říká jeho obsah.
-     */
-    public const string SAVED_IN_TURN = 'saved_in_turn';
 
     /** Přípona pole s důvodem odpovědi na otázku volajícího ({@see self::asked()}). */
     public const string REASON_SUFFIX = '_reason';

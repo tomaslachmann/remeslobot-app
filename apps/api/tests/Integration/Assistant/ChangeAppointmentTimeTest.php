@@ -5,7 +5,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\VisitOfTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -124,8 +123,10 @@ it('čekající návštěva dostane nový čas na místě, i přes vlastní dosa
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED.ChangeAppointmentTimeTool::PREVIOUS)
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $id, 'state' => 'awaiting_tradesman',
+            'appointment_id' => $id, 'job_title' => 'Koupelna Nováková', 'state' => 'awaiting_tradesman',
+            'parts' => [['starts_at' => Appointments::at($to)->toIso8601String(), 'ends_at' => Appointments::at($to)->addHour()->toIso8601String()]],
             'previous_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
+            'tradesman_notified' => true,
         ])
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
@@ -134,14 +135,6 @@ it('čekající návštěva dostane nový čas na místě, i přes vlastní dosa
         ->and($notices)->toBe([])
         ->and(Turns::handoffs($this->scene->company))->toBe([]);
 })->with(['jiná hodina' => '2026-11-11 10:00', 'o půl hodiny' => '2026-11-11 09:30'])->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
-
-it('kontrola odpovědi dostane nový čas a že nic domluveného nenahrazuje', function () {
-    changeHeld($this);
-    changeTurn($this, changeInput('2026-11-11 10:00'));
-
-    $reached = array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls(app(FakeModel::class))[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN));
-    expect($reached[0]['content'])->toMatchArray(['parts' => [['starts_at' => '2026-11-11T10:00:00+01:00', 'ends_at' => '2026-11-11T11:00:00+01:00']], 'replaces_agreed_appointment' => null]);
-});
 
 it('nový čas je obsazený, předem i těsně před zápisem: zákazník o dosavadní čas nepřijde a řemeslník má dál jeho kartu', function (bool $meanwhile) {
     $id = changeHeld($this);
@@ -174,9 +167,11 @@ it('domluvená návštěva s čekajícím přesunem: změní se čas přesunu a 
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::MOVED.ChangeAppointmentTimeTool::PREVIOUS)
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $move, 'state' => 'awaiting_tradesman',
+            'appointment_id' => $move, 'job_title' => 'Koupelna Nováková', 'state' => 'awaiting_tradesman',
+            'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']],
             'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
             'previous_parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']],
+            'tradesman_notified' => true,
         ])
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(2)
         ->and([changeStart($this, $original), $this->scene->load($original)->state])->toBe(['2026-11-11 09:00', AppointmentState::Agreed])
@@ -314,7 +309,7 @@ it('stejný čas znovu: žádný zápis, táž karta i lhůta a výsledek řekne
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ALREADY_HELD)
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $id, 'state' => 'awaiting_tradesman',
+            'appointment_id' => $id, 'job_title' => 'Koupelna Nováková', 'state' => 'awaiting_tradesman',
             'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
             ...($reschedule ? ['original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]] : []),
         ])
@@ -348,9 +343,8 @@ it('návrat k původnímu času, když přesun čeká na řemeslníka: přesun n
 
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ORIGINAL_STANDS)
-        ->and($result->reachedTradesman)->toBeNull()
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $move, 'state' => 'awaiting_tradesman',
+            'appointment_id' => $move, 'job_title' => 'Koupelna Nováková', 'state' => 'awaiting_tradesman',
             'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']],
             'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
         ])
@@ -376,7 +370,6 @@ it('domluvený čas znovu: přesun nevznikne a Bára ví, že čas platí', func
 
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ALREADY_AGREED)
-        ->and($result->reachedTradesman)->toBeNull()
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
         ->and(changeCards($this, $id))->toBe([]);
 });

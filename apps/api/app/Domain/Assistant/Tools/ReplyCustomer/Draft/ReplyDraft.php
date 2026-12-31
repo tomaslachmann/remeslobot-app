@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\Draft;
@@ -43,6 +44,7 @@ final readonly class ReplyDraft
         private ReplyHandoff $handoff,
         private CustomerOutbox $outbox,
         private ChannelWish $wish,
+        private CheckFacts $facts,
     ) {}
 
     /**
@@ -60,7 +62,7 @@ final readonly class ReplyDraft
         $reply = match (true) {
             count($topics) > 1 => $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF)),
             $wish !== null => $this->judged($run, new Malformed($wish)),
-            default => $this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends)), keepsStopped: $topics === []),
+            default => $this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends, facts: $this->facts->performed($run->turn))), keepsStopped: $topics === []),
         };
 
         if (count($topics) === 1) {

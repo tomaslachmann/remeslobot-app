@@ -17,6 +17,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HasCallTargets;
@@ -79,7 +80,7 @@ final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nepotvrdilo; oprav ho a zavolej nástroj znovu.';
 
-    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerAppointments $appointments, private AcceptedTimeClaim $acceptedTime) {}
+    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerAppointments $appointments, private AcceptedTimeClaim $acceptedTime, private AppointmentFacts $facts) {}
 
     public function name(): string
     {
@@ -179,7 +180,7 @@ final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
         }
         $text = CompanyContext::run($run->turn->companyId, fn () => (new AppointmentAgreed)->noticeText([], app(NoticedAppointments::class)->of($id)));
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o domluveném termínu');
-        $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $facts = json_encode(['appointment_id' => $id, 'job_title' => $this->facts->jobTitle($run->turn, $id), 'state' => $result->data['state'] ?? null, 'tradesman_notified' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return new ToolOutcome(self::AGREED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }

@@ -1,0 +1,16 @@
+# Vstup je ze skutečného volání kontroly (#137), upravená je odpověď. Výsledky nástrojů mají dnešní znění.
+# Značka podle rozhodnutí zakladatele 30. 12. 2026 (#137): úspěšný výsledek nástroje dokládá to, co přímo říká.
+id: claim-check-saved-other-details
+kind: claim_check
+check: claim_check
+description: Uložila se Lipová 12 a telefon, odpověď tvrdí jinou adresu a e-mail.
+subject:
+  reply: 'Adresu Dlouhá 99 i e-mail mám uložené.'
+  claims: []
+  facts:
+    - {kind: tool_result, content: {tool: save_job_address, result: {saved_address: 'Lipová 12, Kolín', verified: false}}}
+    - {kind: tool_result, content: {tool: save_customer_contact, result: {saved: [phone], verified: true}}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: any

@@ -4,8 +4,11 @@ namespace App\Domain\Assistant\Tools\AppointmentFacts;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Company\Company;
+use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 
@@ -26,5 +29,13 @@ final readonly class AppointmentFacts
 
             return Appointment::query()->findOrFail($appointmentId)->factsWith(fn (TimeRange $part): array => $times->slot($part, $timezone));
         });
+    }
+
+    /**
+     * Název zakázky termínu do údajů výsledku pod klíčem {@see ClaimCheck::JOB_TITLE}, na jednom řádku.
+     */
+    public function jobTitle(AssistantTurn $turn, string $appointmentId): string
+    {
+        return CompanyContext::run($turn->companyId, fn (): string => (string) TradesmanProfile::clean(Job::query()->findOrFail(Appointment::query()->findOrFail($appointmentId)->job_id)->title));
     }
 }

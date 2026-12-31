@@ -9,6 +9,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -216,6 +217,30 @@ final class ReplyTurns
         }
 
         return implode("\n", $parts);
+    }
+
+    /**
+     * Výsledky nástrojů, které první kontrola odpovědi dostala jako podklad, v pořadí tahu (#137).
+     *
+     * @return list<array{string, string|array<string, mixed>}> jméno nástroje a údaje výsledku (bez údajů jeho text)
+     */
+    public static function checkedResults(FakeModel $model): array
+    {
+        $facts = array_filter(self::checkInput(self::checkCalls($model)[0])['facts'], fn (array $fact): bool => $fact['kind'] === ClaimCheck::TOOL_RESULT);
+
+        return array_values(array_map(fn (array $fact): array => [$fact['content']['tool'], $fact['content']['result']], $facts));
+    }
+
+    /**
+     * Zakázky, kterých se výsledky z {@see checkedResults()} týkají; `null` u výsledku bez zakázky.
+     *
+     * @return list<?string>
+     */
+    public static function checkedJobs(FakeModel $model): array
+    {
+        $facts = array_filter(self::checkInput(self::checkCalls($model)[0])['facts'], fn (array $fact): bool => $fact['kind'] === ClaimCheck::TOOL_RESULT);
+
+        return array_values(array_map(fn (array $fact): ?string => $fact['content'][ClaimCheck::JOB_TITLE] ?? null, $facts));
     }
 
     /**

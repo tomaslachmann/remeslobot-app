@@ -32,7 +32,6 @@ function outcomeCopySource(): ToolOutcome
             template: new ToolTemplate('still_confirming', key: 'call:key'),
         ),
         cards: new ToolCards(pendingQuestion: 'clash'),
-        reachedTradesman: 'notified',
     ))->touching(new RecordAddress('person', '019a0000-0000-7000-8000-000000000003'))
         ->watching(['address' => 'agreements/019a0000-0000-7000-8000-000000000007']);
 }
@@ -58,7 +57,6 @@ it('kopírovací metody změní jen svoje pole, ID návrhu i odložené oznámen
 })->with([
     'saying' => [fn (ToolOutcome $o) => $o->saying('Jinak.'), ['text']],
     'touching' => [fn (ToolOutcome $o) => $o->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005')), ['touched']],
-    'reached' => [fn (ToolOutcome $o) => $o->reached('asked'), ['reachedTradesman']],
     'watching' => [fn (ToolOutcome $o) => $o->watching(['agreements' => [['address' => 'agreements/019a0000-0000-7000-8000-000000000008']]]), ['watched']],
 ]);
 

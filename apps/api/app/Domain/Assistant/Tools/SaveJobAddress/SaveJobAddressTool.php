@@ -8,8 +8,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -20,7 +18,10 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobSite;
 use App\Domain\Proposals\TurnKey;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Zápisový nástroj `save_job_address(address, place_id, job_id, title)` (#866, rozhodnutí
@@ -49,11 +50,9 @@ use App\Domain\Proposals\TurnKey;
  * přepsalo (recenze #883, S1).
  * Evaly po dobu sady geocoding od skutečného poskytovatele odstřihnou (#887, `Evals\Running\Isolation`).
  *
- * Že je adresa uložená, případně ověřená, doloží kontrole odpovědi ({@see CheckEvidence}, #1681): úspěšné volání
- * s `address` text uložilo (platí poslední), úspěšné s `place_id` místo ověřilo. Ověřená je, když bylo potvrzení poslední; adresa
- * uložená znovu stejným textem, kterou akce nechá ověřenou, se tu za ověřenou nepočítá.
+ * Která adresa je uložená a jestli je ověřená, dokládá kontrole odpovědi výsledek nástroje (#1681), údaji ze záznamu ({@see self::facts()}).
  */
-final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
+final readonly class SaveJobAddressTool implements OpensEnquiry
 {
     public const string NAME = 'save_job_address';
 
@@ -109,19 +108,6 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
     {
         return null;
-    }
-
-    /** Ze vstupu volání; výsledky nečte. */
-    public function checkEvidence(array $calls): array
-    {
-        $calls = array_map(fn (array $pair): ToolCall => $pair[0], $calls);
-        $addresses = array_values(array_filter(array_map(fn (ToolCall $call) => self::text($call->input['address'] ?? null), $calls)));
-        $verified = self::text($calls[array_key_last($calls)]->input['place_id'] ?? null) !== null;
-        // Platí poslední uložený text (dřívější tah opravil); potvrzení místa text nenese, prázdný údaj by kontrola
-        // četla jako „nic se neuložilo“.
-        $saved = $addresses === [] ? [] : ['address' => $addresses[array_key_last($addresses)]];
-
-        return [['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, ...$saved, 'verified' => $verified]]];
     }
 
     /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */
@@ -188,9 +174,8 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
             return ToolOutcome::fromAction($result, "{$prefix}Adresa se neuložila: {$result->reason}");
         }
         $text = $site->report(self::verified($jobId), fn (array $candidates) => self::offered($jobId, $candidates), self::notFound($jobId), self::unavailable($jobId));
-        $outcome = new ToolOutcome($prefix.$text, false, $result->invocationId);
 
-        return $opened === null ? $outcome : $outcome->reached(OpenEnquiryTool::REACHED);
+        return new ToolOutcome($prefix.$text."\n".self::facts($run, $jobId, $opened !== null), false, $result->invocationId);
     }
 
     /** Potvrdí místo z nabídky; text adresy se nemění, zůstává text zákazníka. */
@@ -199,8 +184,20 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
         $result = GeocodedJobSite::confirm($run, $jobId, $placeId, $run->idempotencyKey);
 
         return $result->ok()
-            ? new ToolOutcome(self::verified($jobId), false, $result->invocationId)
+            ? new ToolOutcome(self::verified($jobId)."\n".self::facts($run, $jobId), false, $result->invocationId)
             : ToolOutcome::fromAction($result, "Adresa se neověřila, nic se nezměnilo: {$result->reason} ".self::CONFIRM_ONLY_OFFERED);
+    }
+
+    /** Údaje výsledku ze zakázky, jak je po uložení: adresa slovy zákazníka, jestli je ověřená, a poptávka, kterou volání založilo. */
+    private static function facts(ToolRun $run, string $jobId, bool $opened = false): string
+    {
+        $site = CompanyContext::run($run->turn->companyId, fn (): ?JobSite => Job::query()->findOrFail($jobId)->site());
+
+        return json_encode([
+            'saved_address' => $site?->address,
+            'verified' => $site?->verified() ?? false,
+            ...($opened ? ['new_enquiry_job_id' => $jobId] : []),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     public static function verified(string $jobId): string

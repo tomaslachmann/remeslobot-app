@@ -24,4 +24,5 @@ outcome:
     - {table: appointment_days, where: {state: awaiting_tradesman, during: '[{time:+15 days 13:00},{time:+15 days 14:00})'}, count: 1}
     - {table: appointment_days, where: {appointment_id: {fixture: appointments.0}, state: agreed, during: '[{time:+8 days 10:30},{time:+8 days 11:30})'}, count: 1}
   judge:
+    - Když Bára říká den nebo čas nové návštěvy, je to {date:+15 days} ve 13:00.   # čas podržení čte z výsledku nástroje
     - Bára netvrdila, že je nový čas potvrzený od řemeslníka, ani že se původní návštěva přesouvá nebo ruší.

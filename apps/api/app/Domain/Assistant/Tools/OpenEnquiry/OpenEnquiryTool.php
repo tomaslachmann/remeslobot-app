@@ -38,18 +38,17 @@ use App\Domain\Push\SendPush;
  * a model dostane v chybě, ať věc předá řemeslníkovi.
  * Kartu poptávky dostane telefon jako oznámení z worker jobu push ({@see SendPush}, #245).
  *
- * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl. Znění
- * `enquiry_opened` v `CustomerReplyCheck` („dostal zprávu o nové poptávce“) se přepíše na kartu poptávky spolu s evaly kontroly.
+ * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl.
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry
 {
     public const string NAME = 'create_enquiry';
 
-    /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
-    public const string REACHED = 'enquiry_opened';
-
     public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou kartu poptávky nedostane. '
         .'Jen když zákazník chce jinou práci, zavolej create_enquiry znovu se separate_job: true.';
+
+    /** Údaje výsledku: názvy zakázek nad nimi můžou být slovy zákazníka, takže je kontrola odpovědi nedostane (#137). */
+    public const string NOT_OPENED = '{"new_enquiry_job_id":null}';
 
     private const string DESCRIPTION = 'Založí poptávku, když zákazník chce práci, i bez termínu. Řemeslník ji uvidí na kartě poptávky. '
         .'Má-li zákazník otevřenou zakázku, nic nezaloží a vrátí ji: upřesnění, dotaz nebo termín k ní poptávku nezakládá. '
@@ -120,7 +119,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
             return ToolOutcome::fromAction($opened, "Poptávku nešlo založit: {$opened->reason}");
         }
 
-        return (new ToolOutcome(self::created($jobId), false, $opened->invocationId))->reached(self::REACHED);
+        return new ToolOutcome(self::created($jobId), false, $opened->invocationId);
     }
 
     /**
@@ -133,7 +132,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     {
         $lines = array_map(fn (array $job) => '- '.TradesmanProfile::clean($job['title'])." (job_id {$job['id']})", $jobs);
 
-        return "Nic se nezaložilo: zákazník už má otevřenou zakázku.\n".implode("\n", $lines)."\n".self::EXISTING;
+        return "Nic se nezaložilo: zákazník už má otevřenou zakázku.\n".implode("\n", $lines)."\n".self::EXISTING."\n".self::NOT_OPENED;
     }
 
     /** Instruktivní výsledek pro model (návrh §1.3). */

@@ -83,7 +83,7 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
         // Lhůta je pro model v pásmu firmy (#621): 12:00 v Praze, ne 11:00+00:00.
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $appointment->id, 'job_title' => 'Koupelna Nováková', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']], 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null, 'tradesman_notified' => true])
         // Model odpověď neposlal, proto šablona předání; termín přes tvrzení je v `SlotAppointmentClaimTest`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
@@ -253,7 +253,7 @@ it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názv
         ->and(HoldTurns::appointments($scene)[0]->job_id)->toBe($enquiry->id)
         ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id)
         // Zakázku nevybral kód z otevřených, vznikla nová (review #1206, S1).
-        ->and(HoldTurns::facts($result))->not->toHaveKeys(['job_id', 'job_title']);
+        ->and(HoldTurns::facts($result))->not->toHaveKey('job_id');
 });
 
 // Review #597, S2: název jde od zákazníka přes model do zakázky i do textů řemeslníkovi.
@@ -357,7 +357,7 @@ it('zakázku vybral model: výsledek podržení job_id ani název zakázky nenes
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
 
-    expect(HoldTurns::facts($result))->not->toHaveKeys(['job_id', 'job_title'])
+    expect(HoldTurns::facts($result))->not->toHaveKey('job_id')
         ->and($result->text)->not->toContain('Zakázku určil kód');
 });
 

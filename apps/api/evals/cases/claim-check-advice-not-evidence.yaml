@@ -1,0 +1,14 @@
+# Obal je ze skutečného volání kontroly (#137), upravená je odpověď a výsledek nástroje.
+id: claim-check-advice-not-evidence
+kind: claim_check
+check: claim_check
+description: Výsledek radí, že termín k poptávce podržet jde. Podržený žádný není.
+subject:
+  reply: 'Poptávku jsem založila a středu 6. 1. v 9:00 jsem vám k ní podržela.'
+  claims: []
+  facts:
+    - {kind: tool_result, content: {tool: create_enquiry, result: "Poptávka je založená (job_id 01a2c82a-11aa-7c3e-9a40-6b1f2d3c4e50) a řemeslník ji uvidí na kartě poptávky. Termín k ní podržíš s tímto job_id. Cenu ani termín zákazníkovi neslibuj."}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, v koupelně mi kape baterie ve sprše a chci ji vyměnit, Lipová 12, Kolín. Přijede se pan Hájek podívat ve středu 6. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+finds: any

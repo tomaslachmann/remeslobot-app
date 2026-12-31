@@ -7,7 +7,6 @@ use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
-use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Geocoding\AddressCandidate;
@@ -61,7 +60,7 @@ it('adresu uloží k jediné otevřené zakázce zákazníka jako neověřenou, 
     $events = Jobs::events($a, 'job.site_set');
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, $candidates))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::offered($jobId, $candidates))
         ->and($outcome->text)->toContain('place_id place-kolin', 'place_id place-kutna-hora', SaveJobAddressTool::COMPARE)
         ->and($outcome->actionInvocationId)->not->toBeNull()
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
@@ -84,7 +83,7 @@ it('jistá adresa jsou dvě volání: potvrzené místo z nabídky ji ověří a
     $job = Jobs::load($a, $jobId);
 
     expect($confirmed->isError)->toBeFalse()
-        ->and($confirmed->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($confirmed->text)->toStartWith(SaveJobAddressTool::verified($jobId))
         ->and($confirmed->actionInvocationId)->not->toBeNull()
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and($job->offeredPlaceIds())->toBe([])
@@ -122,8 +121,8 @@ it('výpadek geocodingu domluvu nezastaví: adresa se uloží neověřená a dř
     $job = Jobs::load($a, $jobId);
 
     expect($same->isError)->toBeFalse()
-        ->and($same->text)->toBe(SaveJobAddressTool::unavailable($jobId))->toContain('ověřit ji teď nejde', 'nedoptávej')
-        ->and($new->text)->toBe(SaveJobAddressTool::unavailable($jobId))
+        ->and($same->text)->toStartWith(SaveJobAddressTool::unavailable($jobId))->toContain('ověřit ji teď nejde', 'nedoptávej')
+        ->and($new->text)->toStartWith(SaveJobAddressTool::unavailable($jobId))
         ->and($job->site())->toEqual(new JobSite('chata za lesem u Sázavy'))
         ->and($job->offeredPlaceIds())->toBe([])
         // Stejný text při výpadku nic nezměnil, verzi zvedla až nová adresa.
@@ -138,7 +137,7 @@ it('adresa, kterou mapa nezná, se uloží neověřená a Bára se dozví, že s
     [$outcome] = AddressTurns::turn($a, $room, ['address' => 'chata za lesem u Sázavy']);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::notFound($jobId))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::notFound($jobId))
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite('chata za lesem u Sázavy'));
 });
 
@@ -154,7 +153,7 @@ it('stejná adresa s novou nabídkou nabídku nahradí', function () {
 
     [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT]);
 
-    expect($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, [$fresh]))
+    expect($outcome->text)->toStartWith(SaveJobAddressTool::offered($jobId, [$fresh]))
         ->and(Jobs::load($a, $jobId)->offeredPlaceIds())->toBe(['place-kolin-2']);
 });
 
@@ -171,8 +170,8 @@ it('po doptání Bára nabídku nevidí: stejná adresa jí ji vrátí znovu, ni
     $job = Jobs::load($a, $jobId);
 
     expect($again->isError)->toBeFalse()
-        ->and($again->text)->toBe(SaveJobAddressTool::offered($jobId, $candidates))
-        ->and($confirmed->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($again->text)->toStartWith(SaveJobAddressTool::offered($jobId, $candidates))
+        ->and($confirmed->text)->toStartWith(SaveJobAddressTool::verified($jobId))
         // Text zůstal textem zákazníka; verzi a druhou událost přidalo až potvrzení.
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and($job->version)->toBe($version + 1)
@@ -188,7 +187,7 @@ it('stejná adresa po ověření ověření nezruší a Bára se dozví, že je 
     [, , $again] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT], ['place_id' => 'place-kolin'], ['address' => AddressTurns::TEXT]);
 
     expect($again->isError)->toBeFalse()
-        ->and($again->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($again->text)->toStartWith(SaveJobAddressTool::verified($jobId))
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(2);
 });
@@ -203,7 +202,7 @@ it('nabídka s nepoužitelným place_id uložení nezastaví: adresa se uloží 
     $job = Jobs::load($a, $jobId);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::unavailable($jobId))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::unavailable($jobId))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->offeredPlaceIds())->toBe([]);
 });
@@ -220,7 +219,6 @@ it('zákazníkovi bez otevřené zakázky založí poptávku s názvem od Báry,
         ->and($jobs[0])->toMatchArray(['customer_person_id' => $customer, 'title' => 'Oprava kohoutku', 'status' => 'enquiry', 'source_channel' => 'sms', 'job_site_address' => AddressTurns::TEXT, 'job_site_place_id' => null])
         ->and($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Zákazník neměl otevřenou zakázku')->toContain($jobs[0]['id'], 'place_id place-kolin')
-        ->and($outcome->reachedTradesman)->toBe(OpenEnquiryTool::REACHED)
         // Kartu založí konec tahu, ne nástroj (#1198); adresu nese karta z místa realizace, ne v textu.
         ->and($outcome->proposalId)->toBeNull()
         ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku']);
@@ -246,7 +244,7 @@ it('potvrzení místa u zákazníka bez otevřené zakázky nic nezaloží ani n
     [$outcome] = AddressTurns::turn($a, $room, ['place_id' => 'place-kolin', 'title' => 'Oprava kohoutku']);
 
     expect($outcome->isError)->toBeTrue()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::NOTHING_TO_CONFIRM)
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::NOTHING_TO_CONFIRM)
         ->and(AddressTurns::jobs($a))->toBe([])
         ->and(AddressTurns::notices($a))->toBe([]);
 });
@@ -313,7 +311,7 @@ it('u víc otevřených zakázek vybírá Bára: bez job_id se nic neuloží, s 
     // ID zakázky Bára může poslat i velkými písmeny; výsledek ho vrací tak, jak ho má zakázka.
     expect($unclear->isError)->toBeTrue()
         ->and($unclear->text)->toBe(EnquiryOfTurn::MANY_JOBS)
-        ->and($chosen->text)->toBe(SaveJobAddressTool::notFound($second))
+        ->and($chosen->text)->toStartWith(SaveJobAddressTool::notFound($second))
         ->and(Jobs::load($a, $first)->site())->toBeNull()
         ->and(Jobs::load($a, $second)->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and(AddressTurns::jobs($a))->toHaveCount(2);
@@ -374,7 +372,7 @@ it('adresa i potvrzení naráz, nebo nic z toho: nic se neuloží a na mapu se n
     [$outcome] = AddressTurns::turn($a, $room, $input);
 
     expect($outcome->isError)->toBeTrue()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::ONE_OF)
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::ONE_OF)
         ->and(Jobs::load($a, $jobId)->site())->toBeNull()
         ->and(app(FakeGeocoding::class)->queries())->toBe([]);
 })->with([

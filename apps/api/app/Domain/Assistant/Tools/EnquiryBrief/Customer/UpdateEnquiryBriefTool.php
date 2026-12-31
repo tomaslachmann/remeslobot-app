@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\NotesTool;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
@@ -35,7 +36,7 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#746): živé ověření #1198 na Haiku (21. 11. 2026): v jednom z pěti případů (malování v Brně bez ulice) `open`
  * o chybějící adrese nic neřekl. Kvalita modelu, případ do evalu.
  */
-final readonly class UpdateEnquiryBriefTool implements NotesTool
+final readonly class UpdateEnquiryBriefTool implements NotesTool, OwnWording
 {
     public const string NAME = 'update_enquiry_brief';
 

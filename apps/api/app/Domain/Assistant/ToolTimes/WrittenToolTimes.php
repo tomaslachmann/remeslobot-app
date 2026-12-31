@@ -21,11 +21,6 @@ final readonly class WrittenToolTimes implements ToolTimes
         return IsoTimeRange::toFieldsIn($during, $timezone);
     }
 
-    public function sentParts(array $parts, Timezone $timezone): array
-    {
-        return [];
-    }
-
     public function moment(string $field, CarbonImmutable $at, Timezone $timezone): array
     {
         return [$field => $this->momentInText($at, $timezone)];

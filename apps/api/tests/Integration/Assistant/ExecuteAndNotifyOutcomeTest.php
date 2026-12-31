@@ -55,7 +55,6 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
             template: new ToolTemplate('šablona', [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], 'klíč', new MessageLinkRef('portal', 'odkaz')),
         ),
         cards: new ToolCards(pendingQuestion: 'otázka'),
-        reachedTradesman: 'reached',
     ))->touching(RecordAddress::parse('jobs/'.Str::uuid7()))
         ->watching(['address' => 'agreements/'.Str::uuid7()])
         ->inputOnly();

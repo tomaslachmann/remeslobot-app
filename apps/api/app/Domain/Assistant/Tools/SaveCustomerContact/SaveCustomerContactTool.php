@@ -8,13 +8,12 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
-use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
@@ -40,9 +39,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Uložení kontaktu není předání (rozhodnutí manažera k review #820): samo o sobě řemeslníkovi věc nepředává
  * (zpráva o změně kontaktu níže je jen oznámení), takže slib „ozve se“ neopírá. Ten opírá poptávka,
- * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, kontrole doloží
- * ({@see CheckEvidence}, #1681): jen druhy kontaktu z úspěšných volání, bez hodnot a bez jména, které akce může vynechat,
- * a jestli platí hned (známý zákazník).
+ * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, dokládá kontrole výsledek
+ * nástroje (#1681): druhy toho, co se uložilo, a jestli platí hned; hodnotu ani jméno v něm nemá.
  *
  * Známý zákazník (#1996, zakladatel 13. 12. 2026: „Ano, u známého (Doporučeno)“) píše ze svého zapsaného identifikátoru
  * kanálem, který odesílatele ověřuje ({@see SenderVerifiedChannel}, dnes SMS): jeho kontakt se přidá a platí hned
@@ -52,7 +50,7 @@ use App\Support\Tenancy\CompanyContext;
  * změnilo (platný kontakt i s dosavadním, opravené jméno i s dosavadním, přání kanálu), se řemeslník dozví jednou
  * zprávou ({@see TurnNotice}, text {@see ContactChanges}), ať jde změnu vrátit.
  */
-final readonly class SaveCustomerContactTool implements CheckEvidence
+final readonly class SaveCustomerContactTool implements TurnTool
 {
     public const string NAME = 'save_customer_contact';
 
@@ -154,13 +152,15 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
             return ToolOutcome::fromAction($saved, "Nic se neuložilo: {$saved->reason} Požádej zákazníka lidsky o opravu.");
         }
         $wished = $channel === null ? null : app(Actions::class)->run($run->actor(), new SetPreferredChannel($customerId, $channel), "{$run->idempotencyKey}:channel");
+        // Kanál zapsaného přání a jestli jím teď odpověď zákazníkovi odejde; `null` bez přání, nebo když se nezapsalo.
+        $usable = $wished?->ok() === true ? CompanyContext::run($run->turn->companyId, fn (): ?string => app(PersonContact::class)->offer($customerId)->replyChannel) === $channel : null;
         $said = $notices = [];
         if ($saved !== null) {
             $said[] = $this->saidOfContact($saved, $call);
             $notices = $this->changes->of($saved, $run->turn->companyId, $customerId);
         }
         if ($wished !== null) {
-            $said[] = $this->saidOfChannel($wished, $run, $customerId, $channel);
+            $said[] = $this->saidOfChannel($wished, $channel, $usable === true);
             if (($wished->data['changed'] ?? false) === true) {
                 $notices[] = $this->changes->channel($channel);
             }
@@ -170,16 +170,7 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
 
         // Chyba jen tehdy, když se neuložilo nic (bez kontaktu i jména běží jen přání): kontakt uložený vedle odmítnutého
         // kanálu výsledek nese v textu.
-        return new ToolOutcome(implode(' ', $said), $saved === null && $wished?->ok() === false, $result?->invocationId, $proposalId);
-    }
-
-    /** Ze vstupu volání; z výsledku jen to, jestli kontakt platí hned ({@see self::OWN_SAVED}, {@see self::OWN_KNOWN}). */
-    public function checkEvidence(array $calls): array
-    {
-        $kinds = array_merge([], ...array_map(fn (array $pair) => array_keys(self::contacts($pair[0])), $calls));
-        $verified = array_filter($calls, fn (array $pair): bool => str_starts_with($pair[1]->content, self::OWN_SAVED) || str_starts_with($pair[1]->content, self::OWN_KNOWN)) !== [];
-
-        return $kinds === [] ? [] : [['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds)), 'verified' => $verified]]];
+        return new ToolOutcome(implode(' ', $said)."\n".self::facts($call, $saved, $usable === null ? [] : [self::CHANNEL_FIELD => $channel, 'channel_usable_now' => $usable]), $saved === null && $wished?->ok() === false, $result?->invocationId, $proposalId);
     }
 
     /**
@@ -223,6 +214,29 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         return $verified && is_string($message->sender_identifier_id) ? $message->sender_identifier_id : null;
     }
 
+    /**
+     * Údaje výsledku: druhy toho, co volání uložilo (hodnoty ne), jestli kontakt platí hned, a zapsané přání kanálu. Kontakt, který
+     * firma má u jiného člověka, vypadá jako každý neověřený.
+     *
+     * @param  array<string, mixed>  $channel
+     */
+    private static function facts(ToolCall $call, ?Result $saved, array $channel): string
+    {
+        $contacts = $saved === null ? [] : array_keys(self::contacts($call));
+
+        return json_encode([
+            'saved' => [...$contacts, ...(($saved->data['named'] ?? false) === true ? ['name'] : [])],
+            ...($contacts === [] ? [] : ['verified' => self::validNow($saved)]),
+            ...$channel,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Kontakt známého zákazníka platí hned: přidal se, nebo ho už zapsaný měl. */
+    private static function validNow(?Result $saved): bool
+    {
+        return ($saved->data['added'] ?? []) !== [] || (($saved->data['known'] ?? false) === true && ($saved->data['matched_person_ids'] ?? []) === []);
+    }
+
     /** Stejný text pro model, ať je kontakt nový, nebo už ho firma má u někoho jiného. */
     private function saidOfContact(Result $result, ToolCall $call): string
     {
@@ -243,14 +257,13 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         };
     }
 
-    private function saidOfChannel(Result $result, ToolRun $run, string $customerId, string $channel): string
+    private function saidOfChannel(Result $result, string $channel, bool $usable): string
     {
         if (! $result->ok()) {
             return sprintf(self::CHANNEL_REJECTED, (string) $result->reason);
         }
         $words = $this->channels->get($channel)->viaWords();
-        $now = CompanyContext::run($run->turn->companyId, fn (): ?string => app(PersonContact::class)->offer($customerId)->replyChannel) === $channel;
 
-        return sprintf(self::CHANNEL_SAVED, $words).($now ? '' : sprintf(self::CHANNEL_LATER, mb_strtoupper(mb_substr($words, 0, 1)).mb_substr($words, 1)));
+        return sprintf(self::CHANNEL_SAVED, $words).($usable ? '' : sprintf(self::CHANNEL_LATER, mb_strtoupper(mb_substr($words, 0, 1)).mb_substr($words, 1)));
     }
 }

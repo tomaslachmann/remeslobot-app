@@ -50,7 +50,8 @@ use Tests\Support\Rules;
 function previewParams(RuleKind $kind): array
 {
     $pick = fn (array $values): mixed => $values[mt_rand(0, count($values) - 1)];
-    $area = $pick([null, ...app(MessageAreas::class)->names()]);
+    // Polovina bez oblasti: ukončit odporující dohodu umí jen širší.
+    $area = $pick([true, false]) ? null : $pick(app(MessageAreas::class)->names());
     $yes = $pick([true, false]);
 
     return match ($kind->name()) {
@@ -99,18 +100,26 @@ function previewBehavior(RulesInEffect $rules, array $targets): array
     return ['decisions' => array_combine(array_keys($acts), $decided), 'agreements' => $agreements];
 }
 
+/** @return list<array{RuleKind, string}> každý druh v registru s každým typem svého rozsahu */
+function previewPairs(): array
+{
+    return array_merge(...array_map(fn (RuleKind $kind): array => array_map(fn (string $type): array => [$kind, $type], $kind->scopeTypes()), array_values(app(RuleKinds::class)->all())));
+}
+
 /**
- * Náhodná dohoda z registru druhů na některém z rozsahů druhu.
+ * Dohoda z registru druhů s náhodnými parametry: postupně každý druh na každém svém rozsahu. Každá druhá je náhodná o tom, co Bára smí, a jen pro firmu nebo
+ * jednoho člověka, ať se dohody potkávají: nahrazují se, ukončují a kříží.
  *
  * @param  array<string, non-empty-list<string|null>>  $scopes
  */
 function previewRandom(array $scopes, int $case): AgreeRule
 {
-    $kinds = array_values(app(RuleKinds::class)->all());
-    $kind = $kinds[mt_rand(0, count($kinds) - 1)];
-    $type = $kind->scopeTypes()[mt_rand(0, count($kind->scopeTypes()) - 1)];
+    $close = $case % 2 === 1;
+    $pairs = array_values(array_filter(previewPairs(), fn (array $pair): bool => ! $close
+        || (in_array($pair[0]->name(), [AutonomyKind::NAME, NeverInitiateKind::NAME, NotifyKind::NAME], true) && in_array($pair[1], ['company', 'person'], true))));
+    [$kind, $type] = $pairs[$close ? mt_rand(0, count($pairs) - 1) : intdiv($case, 2) % count($pairs)];
 
-    return new AgreeRule($kind->name(), $type, $scopes[$type][mt_rand(0, count($scopes[$type]) - 1)], 'Věta '.($case % 7).'.', 'sentence', previewParams($kind));
+    return new AgreeRule($kind->name(), $type, $scopes[$type][$close ? 0 : mt_rand(0, count($scopes[$type]) - 1)], 'Věta '.($case % 7).'.', 'sentence', previewParams($kind));
 }
 
 beforeEach(function () {
@@ -125,9 +134,9 @@ beforeEach(function () {
 it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
     $seed = (int) (getenv('PREVIEW_SEED') ?: 2538);
     mt_srand($seed);
-    $written = [];
+    $happened = ['nahradila' => 0, 'ukončila' => 0, 'střet rozhodnutý' => 0];
 
-    for ($case = 0; $case < 200; $case++) {
+    for ($case = 0; $case < 300; $case++) {
         $this->travel(1)->minutes();
         $rule = previewRandom($this->scopes, $case);
         [$rule, $preview, $promised, $before] = CompanyContext::run($this->company->id, function () use ($rule): array {
@@ -144,7 +153,9 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
         });
 
         $id = Rules::id(Rules::agree($this->company, $rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->params, $rule->supersedes, settles: $rule->settles));
-        $written[$rule->kind.' '.$rule->scopeType] = true;
+        $happened['nahradila'] += $preview->replaced === null ? 0 : 1;
+        $happened['ukončila'] += $preview->ended === [] ? 0 : 1;
+        $happened['střet rozhodnutý'] += count($rule->settles);
 
         [$real, $after] = CompanyContext::run($this->company->id, fn (): array => [previewBehavior(app(RulesInEffect::class), $this->targets), app(RulesInEffect::class)->everything()]);
         $where = "PREVIEW_SEED={$seed}, případ {$case}: ".json_encode($rule, JSON_UNESCAPED_UNICODE);
@@ -165,9 +176,8 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
         }
     }
 
-    // Projít musí každý druh na každém svém rozsahu, jinak test nic neslibuje.
-    $every = array_merge(...array_map(fn (RuleKind $kind): array => array_map(fn (string $type): string => "{$kind->name()} {$type}", $kind->scopeTypes()), array_values(app(RuleKinds::class)->all())));
-    expect(array_values(array_diff($every, array_keys($written))))->toBe([]);
+    // Každý vztah k platným dohodám musel nastat aspoň pětkrát, jinak test nic neslibuje.
+    expect(min($happened))->toBeGreaterThanOrEqual(5, json_encode($happened, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 });
 
 it('volná věta ostatní volné věty na rozsahu nevytlačí; vytlačí jen tu, kterou řemeslník nahradit řekl', function () {

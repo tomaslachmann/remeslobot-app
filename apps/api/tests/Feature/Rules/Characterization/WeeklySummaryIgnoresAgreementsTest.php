@@ -4,6 +4,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\Memories;
 use Tests\Support\Rules;
+use Tests\Support\Scheduling\ActivityRuns;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533; scénáře 31 a 32 přílohy ADR 0051): týdenní shrnutí „Tento týden
@@ -29,7 +30,8 @@ it('týdenní shrnutí se do rozhovoru připíše, i když ho řemeslník nechce
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.', kind: 'preference');
 
     $this->travelTo('2026-11-13 17:30:00');
-    $this->artisan('memories:learned-week')->assertSuccessful();
+    ActivityRuns::plan($this->firm);
+    $this->artisan('activities:run-due')->assertSuccessful();
     $entries = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day")->assertOk()->json('entries');
     $blocks = array_values(array_filter(array_column($entries, 'block'), fn (?array $block) => ($block['type'] ?? null) === 'learned_week'));
 

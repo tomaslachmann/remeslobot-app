@@ -7,6 +7,7 @@ use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubjects;
+use App\Domain\Scheduling\Activities\PlannedRun;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
 use App\Support\Time\LocalTime;
@@ -35,39 +36,27 @@ final readonly class LearnedWeek
     public function __construct(private RecallSubjects $subjects) {}
 
     /**
-     * Týden `[from, until)`, jehož shrnutí je v `$now` na řadě, s dnem konce jako klíčem; `null`,
-     * když konec týdne není nejvýš {@see self::CATCH_UP_HOURS} hodin za námi.
-     *
-     * @return array{from: CarbonImmutable, until: CarbonImmutable, week: string}|null
+     * Nejbližší konec týdne od `$from`, jehož shrnutí se v `$now` ještě stihne: teprve přijde, nebo minul nejvýš před
+     * {@see self::CATCH_UP_HOURS} hodinami.
      */
-    public function due(Timezone $timezone, CarbonImmutable $now): ?array
+    public static function next(Timezone $timezone, LocalDate $from, CarbonImmutable $now): PlannedRun
     {
-        $end = $timezone->localDate($now);
-        while ($end->dayOfWeek() !== self::END_WEEKDAY) {
-            $end = $end->previous();
-        }
-        $until = self::endOf($timezone, $end);
-        if ($until > $now) {
-            return null;
-        }
-        if ($now > $until->addHours(self::CATCH_UP_HOURS)) {
-            return null;
-        }
-        $start = $end;
-        foreach (range(1, 7) as $day) {
-            $start = $start->previous();
+        $day = $from;
+        while ($day->dayOfWeek() !== self::END_WEEKDAY || $now > self::endOf($timezone, $day)->addHours(self::CATCH_UP_HOURS)) {
+            $day = $day->next();
         }
 
-        return ['from' => self::endOf($timezone, $start), 'until' => $until, 'week' => (string) $end];
+        return new PlannedRun($day, self::endOf($timezone, $day));
     }
 
     /**
-     * Od kdy může být paměť v kterémkoli týdnu, jehož shrnutí je v `$now` na řadě: hrubá hranice
-     * pro výběr firem, pásmo firmy ji nezužuje.
+     * Týden, který končí dnem `$end`.
+     *
+     * @return array{from: CarbonImmutable, until: CarbonImmutable}
      */
-    public static function since(CarbonImmutable $now): CarbonImmutable
+    public static function ending(Timezone $timezone, LocalDate $end): array
     {
-        return $now->subDays(8)->subHours(self::CATCH_UP_HOURS);
+        return ['from' => self::endOf($timezone, $end->plusDays(-7)), 'until' => self::endOf($timezone, $end)];
     }
 
     /**

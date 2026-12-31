@@ -7,7 +7,7 @@ use App\Domain\Rules\Authorization\Inform;
 
 /**
  * Port toho, co Bára udělá s hotovým balíkem pro účetní: nabídne ho kartou, nebo ten, který složila sama
- * (`exports:monthly-pack`), podle dohody účetní rovnou pošle. Volá se ve firmě balíku; opakované volání nic nezdvojí.
+ * (`ScheduledMonthlyPack`), podle dohody účetní rovnou pošle. Volá se ve firmě balíku; opakované volání nic nezdvojí.
  */
 interface MonthlyPackOffer
 {

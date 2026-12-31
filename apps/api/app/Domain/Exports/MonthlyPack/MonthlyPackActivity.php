@@ -7,7 +7,7 @@ use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Rules\Activities\OptionalActivity;
 
 /**
- * Činnost „podklady pro účetní každý měsíc“ (#2538): sama od sebe je skládá a nabízí nebo posílá {@see MonthlyPackCommand}.
+ * Činnost „podklady pro účetní každý měsíc“ (#2538): sama od sebe je skládá a nabízí nebo posílá `ScheduledMonthlyPack`.
  * Vypnout ji chce třeba ten, kdo je v paušální dani.
  */
 final readonly class MonthlyPackActivity implements OptionalActivity

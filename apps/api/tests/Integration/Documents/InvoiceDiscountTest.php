@@ -336,17 +336,20 @@ it('díl slevy, který se s dobropisem vrátil, dostane další faktura z téže
     'storno celé faktury' => [[new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)], [CreditNotes::quantity(1, '20'), CreditNotes::quantity(2, '10')], 750000, [['Obklad', 35000], ['Sleva 500 Kč', -50000]], 650000],
 ]);
 
-it('faktura za nulu: po stornu slevu dostane další', function () {
+it('faktura za nulu: další dostane jen to ze slevy, co se s dobropisem vrátilo', function (string $returned, array $discount) {
     $company = DiscountedInvoices::company(false);
     $line = new QuoteLine('Montáž', '5.000', Unit::Hour, 10000, 'non_payer', null, 'said', key: 1);
     $quote = DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), new QuoteContent([$line], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]));
     $free = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, $quote));
-    $half = PdfDocuments::creditNote($company, $free, [CreditNotes::quantity(1, '5')], 0);
+    $credit = PdfDocuments::creditNote($company, $free, [CreditNotes::quantity(1, $returned)], 0);
     $next = DiscountedInvoices::draft($company, $quote);
 
-    expect([$free->totals['payable'], $half->totals['payable']])->toBe([0, 0])
-        ->and(array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $next)))->toBe([['Montáž', 10000], ['Sleva 500 Kč', -50000]]);
-});
+    expect([$free->totals['payable'], $credit->totals['payable']])->toBe([0, 0])
+        ->and(array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $next)))->toBe([['Montáž', 10000], $discount]);
+})->with([
+    'dobropis poloviny' => ['2.5', ['Sleva 250 Kč', -25000]],
+    'dobropis celé faktury' => ['5', ['Sleva 500 Kč', -50000]],
+]);
 
 it('vrácená polovina položky: na další faktuře je k dispozici polovina slevy', function () {
     // Obklad 7 000 − 300; vrátí se půlka obkladu, tedy 3 350 Kč.

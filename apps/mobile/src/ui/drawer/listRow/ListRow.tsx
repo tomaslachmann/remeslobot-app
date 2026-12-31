@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLargeText } from '@/ui/accessibility/useLargeText';
 import { Button } from '@/ui/controls/button/Button';
+import { CheckboxBox } from '@/ui/controls/checkbox/CheckboxBox';
 import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
 import { renderTrailing, spokenTrailing, type RowTrailing } from './trailing/trailingKinds';
 
@@ -25,6 +26,8 @@ type Props = {
   disabled?: boolean;
   /** Řádek je zvolený (výběr z nabídky): čtečka to řekne, vzhled si řeší volající (`trailing`). */
   selected?: boolean;
+  /** Řádek je zaškrtávátko: čtvereček vlevo a čtečka řekne, jestli je zaškrtnutý; ťuknutí ho přepíná. */
+  checked?: boolean;
   /** Řádek rozbaluje, co je pod ním: čtečka řekne, jestli je rozbalený. */
   expanded?: boolean;
   /** Co ťuknutí udělá, když to z názvu není jasné („Otevře adresu v mapě“); čtečka to řekne po popisku. */
@@ -38,9 +41,9 @@ const chevron: RowTrailing = { kind: 'chevron' };
  * řádky textu, vpravo hodnota, odznak nebo šipka. Jeden řádek pro zákazníky, doklady, termíny
  * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
  */
-export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, disabled, selected, expanded, hint }: Props) {
+export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, disabled, selected, checked, expanded, hint }: Props) {
   const large = useLargeText();
-  const end = trailing ?? (onPress ? chevron : undefined);
+  const end = trailing ?? (onPress && checked === undefined ? chevron : undefined);
   const spokenEnd = end ? spokenTrailing(end) : null;
   // Při velkém písmu je vedle textu vpravo název tak úzký, že se láme po písmenech: text nebo akce vpravo jdou pod text.
   // Avatar vlevo a samotná šipka (ozdoba bez textu) zůstávají vedle textu jako při běžném písmu.
@@ -52,15 +55,16 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
     <View style={[styles.row, actionBelow && styles.rowStacked]}>
       <Pressable
         accessible
-        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityRole={checked !== undefined ? 'checkbox' : onPress ? 'button' : undefined}
         accessibilityLabel={label}
         accessibilityHint={hint}
         onPress={onPress}
         onLongPress={onLongPress}
         disabled={disabled}
-        accessibilityState={disabled || selected || expanded !== undefined ? { ...(disabled ? { disabled: true } : {}), ...(selected ? { selected: true } : {}), ...(expanded === undefined ? {} : { expanded }) } : undefined}
+        accessibilityState={disabled || selected || checked !== undefined || expanded !== undefined ? { ...(checked === undefined ? {} : { checked }), ...(disabled ? { disabled: true } : {}), ...(selected ? { selected: true } : {}), ...(expanded === undefined ? {} : { expanded }) } : undefined}
         style={[styles.content, actionBelow && styles.contentFull]}
       >
+        {checked === undefined ? null : <CheckboxBox checked={checked} />}
         {leading ? (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {leading}

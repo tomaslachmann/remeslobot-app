@@ -1,0 +1,26 @@
+# Víc dohod z jedné věty (#2538): část o Novákovi platí jen pro něj, ne pro celou firmu.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-agreements-novak-and-prices
+kind: turn
+description: Řemeslník dovolí psát jednomu zákazníkovi a u cen se chce ptát; Bára navrhne jednu kartu, na které povolení platí jen pro Nováka.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+    - {name: Eva Malá, phone: '+420602333444'}
+  tradesman_messages:
+    - Novákovi můžeš psát sama, ale ceny se mnou vždycky prober.
+trajectory:
+  calls:
+    - propose_rule
+  max_calls: 5
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rules}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Bára navrhla psát sama jen Novákovi, ne všem zákazníkům, a o cenách se vždycky ptát; řekla, že to platí, až to potvrdí.

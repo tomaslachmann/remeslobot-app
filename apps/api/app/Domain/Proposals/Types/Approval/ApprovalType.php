@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\ChoosesParts;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -20,6 +21,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\BanRelease\BanReleaseChoice;
 use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
+use App\Domain\Proposals\Types\Approval\Parts\PartsChoice;
 use App\Domain\Proposals\Types\Approval\SendTime\SendTimeChoice;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
@@ -158,7 +160,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     /** Čas odeslání zprávy v odpovědi posoudí {@see SendTimeChoice}, volbu při střetu dohod {@see CrossingChoice}. */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [SendTimeOffer::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [SendTimeOffer::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES, ChoosesParts::ANSWER], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
         $stored = $this->stored($proposal->payload);
         $approved = $decision === self::APPROVE;
@@ -167,7 +169,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         $crossing = $this->crossings->answer($answer, $approved, $stored);
         $released = $this->bans->answer($answer, $approved, $proposal, $stored);
 
-        return new Answer(['decision' => $decision, ...$sendAt, ...$crossing, ...$released], binding: $approved, incomplete: SendTimeChoice::missing($sendAt, $approved, $offer));
+        return new Answer(['decision' => $decision, ...$sendAt, ...$crossing, ...$released, ...PartsChoice::answer($answer, $approved, $stored)], binding: $approved, incomplete: SendTimeChoice::missing($sendAt, $approved, $offer));
     }
 
     /**
@@ -175,6 +177,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
      * zpráva zákazníkovi, říká každý souhlas, kdy; pořadí je pořadí tlačítek ({@see SendTimeChoice::approvals()}).
      * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see CrossingChoice}).
      * Zprávu proti dohodě pustí souhlas, který jmenuje i zákazy přibylé po vzniku karty ({@see BanReleaseChoice}).
+     * Karta s víc dohodami nabídne souhlas se všemi částmi, přijme i jen některé ({@see PartsChoice}).
      */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
@@ -187,7 +190,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         }
         $offer = SendTimeChoice::of($proposal, $stored);
         $bans = $this->bans->of($proposal, $stored);
-        $approve = ['decision' => self::APPROVE, ...$this->bans->fields($bans)];
+        $approve = ['decision' => self::APPROVE, ...$this->bans->fields($bans), ...PartsChoice::all($stored)];
 
         return new AnswerOptions([...SendTimeChoice::approvals($approve, $offer), ['decision' => self::DECLINE]], sendTime: $offer, because: $this->bans->because($bans));
     }

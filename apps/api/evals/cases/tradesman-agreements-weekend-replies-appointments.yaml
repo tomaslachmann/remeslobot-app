@@ -1,0 +1,23 @@
+# Víc dohod z jedné věty (#2538, ADR 0051, scénář 11): každá část má svůj druh, víkend zatím jen volnou dohodu.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-agreements-weekend-replies-appointments
+kind: turn
+description: Řemeslník jednou větou řekne tři věci o víkendu, odpovědích a termínech; Bára je navrhne na jedné kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Odteď mi o víkendech nepiš, zákazníkům odpovídej sama a termíny mi nech ke schválení.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {scope: company}}
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rules}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Bára jedním návrhem navrhla všechny tři věci (o víkendech nepsat, zákazníkům odpovídat sama, na termíny se ptát) a řekla, že platí, až je potvrdí.

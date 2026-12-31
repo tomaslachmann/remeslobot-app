@@ -21,16 +21,16 @@ function detailOf({ origin, scope, valid_from: from, enforced }: Rule, year: num
 
 /**
  * Pravidla (#262, návrh 33a): dohody, které teď platí, od nejnovější, každá svou větou beze změny, s původem,
- * rozsahem, začátkem platnosti a tím, jestli ji vynucuje kód, nebo se jí Bára řídí. Mění se a ruší větou Báře:
- * „Změnit“ otevře rozhovor, vypínač tu není (zakladatel 25. 11. 2026).
+ * rozsahem, začátkem platnosti a tím, jestli ji vynucuje kód, nebo se jí Bára řídí. Mění se větou Báře:
+ * „Změnit“ otevře rozhovor. Každá je zaškrtnutá, dokud platí; odškrtnutí se zeptá, jestli ji zrušit (#2538).
  */
-function RulesBody({ agreements, onChange, now }: AgreementsPartProps) {
+function RulesBody({ agreements, onChange, onEnd, now }: AgreementsPartProps) {
   if (agreements.rules.length === 0) return <EmptyState {...texts.empty} />;
 
   return (
     <RowGroup>
       {agreements.rules.map((rule) => (
-        <ListRow key={rule.rule_version_id} title={texts.sentence(rule.sentence)} subtitle={detailOf(rule, now.getFullYear())} action={{ label: agreementsTexts.change, onPress: onChange }} />
+        <ListRow key={rule.rule_version_id} title={texts.sentence(rule.sentence)} subtitle={detailOf(rule, now.getFullYear())} checked onPress={() => onEnd(rule.rule_version_id)} action={{ label: agreementsTexts.change, onPress: onChange }} />
       ))}
     </RowGroup>
   );

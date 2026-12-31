@@ -27,25 +27,45 @@ use UnexpectedValueException;
  */
 final readonly class RulesInEffect
 {
-    /** @param  VersionRow|null  $assumed  dohoda, která ještě zapsaná není ({@see self::assuming()}) */
+    /** @param  list<VersionRow>  $assumed  dohody, které ještě zapsané nejsou ({@see self::assuming()}) */
     public function __construct(
         private RuleKinds $kinds,
         private ScopeTypes $scopes,
-        private ?object $assumed = null,
+        private array $assumed = [],
     ) {}
 
     /**
-     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rule` ({@see self::assumed()}), bez těch, které by nahradila nebo
-     * ukončila. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo dohodu teprve
+     * Tytéž dohody, jako by řemeslník právě potvrdil i `$rules` ({@see self::assumed()}), bez těch, které by nahradily nebo
+     * ukončily. Dohodu, která chce podpis, by podepsal, jinak nevznikne. Nic se nezapíše; ptá se ten, kdo dohodu teprve
      * nabízí, ať neslíbí, co by nesplnila. Ve firmě z kontextu volajícího.
      *
      * @throws Rejection dohodu by nešlo zapsat
      */
-    public function assuming(AgreeRule $rule): self
+    public function assuming(AgreeRule ...$rules): self
+    {
+        return new self($this->kinds, $this->scopes, [...$this->assumed, ...array_map(self::unwritten(...), array_values($rules))]);
+    }
+
+    /**
+     * Dohody, se kterými se počítá navíc ({@see self::assuming()}).
+     *
+     * @return list<RuleInEffect>
+     */
+    public function assumed(): array
+    {
+        return array_map($this->agreement(...), $this->assumed);
+    }
+
+    /**
+     * @return VersionRow
+     *
+     * @throws Rejection
+     */
+    private static function unwritten(AgreeRule $rule): object
     {
         $draft = RuleDraft::from($rule, CompanyContext::active());
 
-        return new self($this->kinds, $this->scopes, (object) [
+        return (object) [
             'id' => (string) Str::uuid7(),
             'rule_id' => (string) Str::uuid7(),
             'kind' => $draft->kind->name(),
@@ -58,13 +78,7 @@ final readonly class RulesInEffect
             'valid_from' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u'),
             'signed' => RuleDraft::needsSignature($draft->kind, $draft->params),
             'settles' => json_encode($draft->settles, JSON_THROW_ON_ERROR),
-        ]);
-    }
-
-    /** Dohoda, se kterou se počítá navíc ({@see self::assuming()}); jinak `null`. */
-    public function assumed(): ?RuleInEffect
-    {
-        return $this->assumed === null ? null : $this->agreement($this->assumed);
+        ];
     }
 
     /**
@@ -166,26 +180,31 @@ final readonly class RulesInEffect
      */
     public function ranked(): array
     {
-        return $this->mostSpecificFirst($this->withAssumed($this->candidates(null, null)));
+        return $this->mostSpecificFirst($this->candidates(null, null));
     }
 
     /**
-     * Přidá předpokládanou dohodu a vynechá ty, které by její zápis nahradil nebo ukončil.
+     * Přidá předpokládané dohody druhu `$kind` (bez něj všech) a vynechá ty, které by jejich zápis nahradil nebo ukončil.
      *
      * @param  list<VersionRow>  $rows
      * @return list<VersionRow>
      */
-    private function withAssumed(array $rows): array
+    private function withAssumed(array $rows, ?string $kind): array
     {
-        $assumed = $this->assumed;
-        if ($assumed === null) {
-            return $rows;
-        }
-        $kind = $this->kinds->get($assumed->kind);
-        $stays = array_filter($rows, fn (object $row): bool => $row->kind !== $assumed->kind || $row->scope_type !== $assumed->scope_type || $row->scope_id !== $assumed->scope_id
-            || AgreementRelation::between($kind, self::paramsOf($assumed), self::paramsOf($row)) === null);
+        $assumed = array_filter($this->assumed, fn (object $new): bool => $kind === null || $new->kind === $kind);
+        $stays = array_filter($rows, fn (object $row): bool => ! array_any($assumed, fn (object $new): bool => $this->displaces($new, $row)));
 
-        return [...array_values($stays), $assumed];
+        return [...array_values($stays), ...array_values($assumed)];
+    }
+
+    /**
+     * @param  VersionRow  $new
+     * @param  VersionRow  $old
+     */
+    private function displaces(object $new, object $old): bool
+    {
+        return $new->kind === $old->kind && $new->scope_type === $old->scope_type && $new->scope_id === $old->scope_id
+            && AgreementRelation::between($this->kinds->get($new->kind), self::paramsOf($new), self::paramsOf($old)) !== null;
     }
 
     /**
@@ -261,14 +280,15 @@ final readonly class RulesInEffect
     /**
      * Jediné místo, které říká, co „platí“: verze platné v okamžiku `$at` (bez něj teď) u aktivních dohod,
      * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text. Dohody
-     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}).
+     * platné teď se ve výpisu karet čtou jednou pro všechny karty ({@see ScopedMemo}) a patří k nim i předpokládané
+     * ({@see self::assuming()}).
      *
      * @return list<VersionRow>
      */
     private function candidates(?string $kind, ?CarbonInterface $at): array
     {
         return $at !== null ? $this->read($kind, $at)
-            : ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now()));
+            : $this->withAssumed(ScopedMemo::remember(self::class.':'.CompanyContext::current().":{$kind}", fn (): array => $this->read($kind, CarbonImmutable::now())), $kind);
     }
 
     /** @return list<VersionRow> */

@@ -9,6 +9,7 @@ use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rules\AgreementsChanged;
 use App\Domain\Rules\RuleInEffect;
 use App\Support\Tenancy\CompanyContext;
 
@@ -21,10 +22,7 @@ final readonly class CrossingChoice
     /** Druhá část karty za větou nové dohody (schválil zakladatel 29. 12. 2026). */
     private const string BECAUSE = 'Tohle se kříží s naší dohodou „%s“ Mám v tom jednat %s, nebo se ptát dál?';
 
-    /** Dohody se od zobrazení karty změnily (schválil zakladatel 30. 12. 2026: „S výzvou (Recommended)“). */
-    private const string CHANGED = 'Naše dohody se mezitím změnily, tak jsem tuhle %s. Podívej se na ni prosím znovu.';
-
-    public function __construct(private AssistantPersonas $personas) {}
+    public function __construct(private AssistantPersonas $personas, private AgreementsChanged $changed) {}
 
     /** @param  array{DeferredCommand, CommandCall}|null  $stored */
     public function of(?array $stored): ?RuleInEffect
@@ -34,7 +32,7 @@ final readonly class CrossingChoice
 
     public function because(RuleInEffect $crossing): string
     {
-        return sprintf(self::BECAUSE, $crossing->sentence, $this->pick('sama', 'sám'));
+        return sprintf(self::BECAUSE, $crossing->sentence, $this->personas->of(CompanyContext::active())->gender->pick('sama', 'sám'));
     }
 
     /**
@@ -75,20 +73,9 @@ final readonly class CrossingChoice
         }
         $crossing = $approved ? $this->of($stored) : null;
         if ($crossing !== null && ($given[SettlesCrossing::WITH] ?? null) !== $crossing->versionId) {
-            throw $this->changed('neuložila', 'neuložil');
+            throw $this->changed->rejection('neuložila', 'neuložil');
         }
 
         return $given;
-    }
-
-    /** Karta nic neprovedla, protože se dohody od jejího zobrazení změnily; tvary slovesa říkají, co neudělala. */
-    public function changed(string $feminine, string $masculine): Rejection
-    {
-        return new Rejection('rule_crossing_changed', sprintf(self::CHANGED, $this->pick($feminine, $masculine)));
-    }
-
-    private function pick(string $feminine, string $masculine): string
-    {
-        return $this->personas->of(CompanyContext::active())->gender->pick($feminine, $masculine);
     }
 }

@@ -30,7 +30,7 @@ use Tests\Support\Rules;
  * | Situace | Dnes | Cíl | Tiket |
  * |---|---|---|---|
  * | Bára jedná sama (dohoda „dej vědět“) | zpráva čeká na pondělí 8:00 | stejně, počítá `SendTime` (DRŽÍ) | #2549 |
- * | věta oznámení o čekající zprávě | „Sama jsem připravila …; odejde, jakmile to dovolí okno zpráv, …“ | věta řekne den a hodinu („Odejde v pondělí v 8:00“) | #2551 |
+ * | věta oznámení o čekající zprávě | „Sama jsem připravila …; odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sama“, …“ | věta řekne den a hodinu („Odejde v pondělí v 8:00“) | #2551 |
  * | totéž a v neděli přibude zákaz (scénář 21) | v pondělí se stáhne (`agreement_forbids`); kód řemeslníkovi nic neřekne (žádná karta, záznam v rozhovoru ani push), jen Bára dostane podnět k zamyšlení nad místností | nové rozhodnutí před odesláním zůstává (#2549); Bára řekne, že zpráva neodešla a proč | #2551 (zavírá #2547) |
  * | „zeptej se“, řemeslník schválí v sobotu (scénář 20) | odejde hned v sobotu (zakladatel 23. 12. 2026) | stejně: výslovné „Poslat hned“ (DRŽÍ); vedle přibude volba „Poslat v pondělí v 8:00“ | #2549, #2550 |
  * | „zeptej se“, schválí v sobotu večer „Ráno v …“ | čeká na pondělí 8:00, ne na neděli ráno, a volba to neřekne | čekání na začátek doby zpráv zůstává (#2549); tlačítko řekne den a hodinu | #2550 (zavírá #2546) |
@@ -67,10 +67,10 @@ it('sobota a Bára připomíná sama: zpráva čeká na pondělní okno a v pond
 })->group('agreements-kept');
 
 // DNES, změní #2551: věta o čekající zprávě dnes neříká, kdy odejde.
-it('sobota a Bára připomíná sama: oznámení o čekající zprávě neříká den ani hodinu, jen „jakmile to dovolí okno zpráv“', function () {
+it('sobota a Bára připomíná sama: oznámení o čekající zprávě neříká den ani hodinu, jen „jakmile to dovolí nastavení „Kdy zákazníkům píšu sama““', function () {
     QuoteFollowUps::thought($this->company, $this->job, $this->quote);
 
-    expect(QuoteFollowUps::cards($this->company))->toBe([['notice', 'Sama jsem připravila připomenutí nabídky – Jan Novák; odejde, jakmile to dovolí okno zpráv, pokud se do té doby nic nezmění: „'.QuoteFollowUps::TEXT.'“']]);
+    expect(QuoteFollowUps::cards($this->company))->toBe([['notice', 'Sama jsem připravila připomenutí nabídky – Jan Novák; odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sama“, pokud se do té doby nic nezmění: „'.QuoteFollowUps::TEXT.'“']]);
 })->group('agreements-today');
 
 /** Jediný člen firmy scény. */

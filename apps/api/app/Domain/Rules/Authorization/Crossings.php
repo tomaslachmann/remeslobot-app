@@ -37,10 +37,7 @@ final readonly class Crossings
     public function of(AgreeRule $agreement): ?RuleInEffect
     {
         $then = $this->rules->assuming($agreement);
-        $new = $then->assumed();
-        if ($new === null) {
-            return null;
-        }
+        [$new] = $then->assumed();
         $rules = $then->ranked();
         foreach ($this->concerned($new, $rules) as $target) {
             foreach ($this->acts($target) as $act) {

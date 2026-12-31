@@ -19,6 +19,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -36,6 +37,7 @@ use Tests\Support\Quotes;
  * | Vstup příkazu | Po výmazu zákazníka |
  * |---|---|
  * | věta a parametry dohody s rozsahem člověka, sloučeného nebo jeho zakázky, i neuzavřené | pole `null` |
+ * | karta s víc dohodami (`AgreeRules`), zákazník jen v některé části | pole `null` |
  * | podepsaná dohoda (`AgreeSignedRule`): vložená dohoda a zpráva souhlasu | pole `null` |
  * | důvod odmítnutí nabídky u jeho zakázky | pole `null` |
  * | popis nákladu u jeho zakázky a jeho oprava, i nákladu, který k zakázce přešel později | pole `null` |
@@ -47,7 +49,7 @@ use Tests\Support\Quotes;
  * | dohoda firmy, náklad a záznam bez zakázky, jiný zákazník, jiná firma | beze změny |
  */
 
-const DOMAIN_INPUT_COMMANDS = [AgreeRule::class, AgreeSignedRule::class, DeclineQuote::class, RecordCost::class, CorrectCost::class, AddNotebookEntry::class];
+const DOMAIN_INPUT_COMMANDS = [AgreeRule::class, AgreeRules::class, AgreeSignedRule::class, DeclineQuote::class, RecordCost::class, CorrectCost::class, AddNotebookEntry::class];
 
 /** @return array<string, array{type: string, input: array<string, mixed>, outcome: string, result: mixed, reason: mixed}> */
 function domainInvocations(Company $company): array
@@ -92,10 +94,14 @@ function wordsAboutCustomer(Company $company, Actor $owner, string $name, string
         $result = $run($action);
         expect($result->ok())->toBeTrue($action::class.': '.($result->reason ?? ''));
     }
+    // Karta s víc dohodami (#2538): o zákazníkovi je až druhá část.
+    $rules = new AgreeRules([new AgreeRule('free', 'company', null, 'Piš stručně.', 'sentence'), $rule('job', $job)], [0, 1], 'stará karta');
     // Neprovedené pokusy nesou text taky: neznámý druh dohody, dohoda bez podpisu a odmítnutí nabídky mimo portál.
     $approved = approvedByOwner($company, $owner);
     expect($run($rule('person', $customer, 'nesmysl'))->outcome)->toBe(Outcome::Rejected)
         ->and($run(AgreeSignedRule::fromApproved($approved, $rule('job', $job)))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($run($rules)->outcome)->toBe(Outcome::Rejected)
+        ->and($run(AgreeSignedRule::fromApproved($approved, $rules))->outcome)->toBe(Outcome::RejectedSignature)
         ->and($run(new DeclineQuote($quote, Quotes::revision($company, $quote)->id, "{$name} na to nemá."))->outcome)->toBe(Outcome::Rejected);
 
     return $job;
@@ -131,8 +137,8 @@ it('volná slova o vymazaném i sloučeném zmizí ze vstupů příkazů dohod, 
         ->and(array_unique(array_column($redacted, 'type')))->toHaveCount(count(DOMAIN_INPUT_COMMANDS));
     // Zpráva souhlasu jméno nést nemusí, takže ji kontrola jména výš neuhlídá.
     $consents = fn (array $invocations) => array_column(array_column(array_filter($invocations, fn (array $invocation) => $invocation['type'] === AgreeSignedRule::class), 'input'), 'approvedMessage');
-    expect($consents($theirOwn))->toHaveCount(2)->not->toContain(null)
-        ->and($consents($redacted))->toBe([null, null]);
+    expect($consents($theirOwn))->toHaveCount(4)->not->toContain(null)
+        ->and($consents($redacted))->toBe([null, null, null, null]);
     foreach ($redacted as $id => $invocation) {
         $personal = array_flip($invocation['type']::personalInput());
         // Zbytek vstupu, výsledek i důvod zůstávají jako auditní stopa.

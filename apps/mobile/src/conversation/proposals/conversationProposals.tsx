@@ -22,6 +22,7 @@ import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
 import type { OpenProposal, ProposalChoice, ProposalFace, ProposalModule, ProposalType } from './proposalModule';
 import { proposalTexts } from './proposalTexts';
+import { useCardParts } from './parts/useCardParts';
 
 /**
  * Registr návrhů v rozhovoru (#171): každý druh z kontraktu má modul. Typ vyžaduje modul pro každý
@@ -168,8 +169,8 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  */
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf, contactName }: Props) {
   const assistant = useAssistant();
-  const face = faceOf(proposal, reader, assistant);
   const online = useOnline();
+  const { face, edit } = useCardParts(faceOf(proposal, reader, assistant), state.busy !== null || !online);
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
@@ -196,8 +197,10 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
   // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
   const writable = (proposal.customer_message ?? null) !== null;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
-  const options = replies.map(({ label }) => ({ label }));
+  // „Upravit“ jen otevře výběr z částí (#2538), nic neposílá.
+  const options = [...(edit ? [edit] : []), ...replies].map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
+    if (label === edit?.label) return edit.onPress();
     const choice = replies.find((each) => each.label === label);
     if (choice) onChoose(proposal, choice);
   };

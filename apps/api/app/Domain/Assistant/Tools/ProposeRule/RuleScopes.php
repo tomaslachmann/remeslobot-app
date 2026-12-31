@@ -121,9 +121,15 @@ final readonly class RuleScopes
     /** Proč dohoda na rozsahu `$scope` neprošla ověřením příkazu; u člověka nebo zakázky mimo firmu i kudy ID najít. */
     public function refusal(Rejection $rejection, ScopeType $scope): ToolOutcome
     {
-        return ToolOutcome::error($rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
-            ? sprintf(ProposeRuleTool::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind())
-            : ProposeRuleTool::NOT_PROPOSED.$rejection->getMessage());
+        return $rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
+            ? $this->notFound($scope)
+            : ToolOutcome::error(ProposeRuleTool::NOT_PROPOSED.$rejection->getMessage());
+    }
+
+    /** Člověk nebo zakázka rozsahu ve firmě není. */
+    public function notFound(ScopeType $scope): ToolOutcome
+    {
+        return ToolOutcome::error(sprintf(ProposeRuleTool::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind()));
     }
 
     /**

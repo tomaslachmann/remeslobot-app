@@ -1,11 +1,13 @@
 <?php
 
 use App\Domain\Drawer\Sections\Agreements\Agreements;
+use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -21,7 +23,8 @@ use Tests\Support\Rules;
  * Šev 1 (#295): přihrádka Dohody v pěti oddílech (návrh 33). Co smí Bára sama čte dohody o samostatnosti; registrovaná
  * firma má od prvního dne výchozí dohodu o termínech (#1791), ostatní testy ji z pravidel vynechávají. Pravidla jsou
  * platné dohody, „Co se naučila“ je paměť, „Čeká na tvoje ano“ jsou čekající návrhy dohod a je jen, když něco
- * čeká, a pevné hranice jsou stálé kódy. Jen ke čtení.
+ * čeká, a pevné hranice jsou stálé kódy. Vypínač dohody (#2538) se
+ * napřed zeptá větou karty zrušení a pak dohodu ukončí; jinak je přihrádka jen ke čtení.
  */
 
 beforeEach(function () {
@@ -270,4 +273,41 @@ it('kolega nedostane paměť o řemeslníkovi ani návrh dohody z jeho soukromé
         ->and($theirs->json())->not->toHaveKey('waiting')
         // Dohody jsou firmy: vidí je každý aktivní člen.
         ->and(array_column(drawerOwnRules($theirs), 'sentence'))->toBe(['Zákazníkům tykám.']);
+});
+
+it('vypínač se zeptá stejnou větou jako karta zrušení, dohodu ukončí a místo ní nic nezapíše; opakování nic nezmění', function () {
+    // Výchozí dohoda z registrace.
+    $version = (string) Rules::inEffect($this->firm, 'activity')?->versionId;
+    $this->travel(1)->minutes();
+    $url = "/api/companies/{$this->company}/drawer/agreements/{$version}";
+    $versions = Rules::count($this->firm);
+
+    $asked = $this->withToken($this->token)->getJson("{$url}/ending")->assertOk();
+    ApiContract::matches($asked, 'GET', '/companies/{company}/drawer/agreements/{version}/ending');
+    expect($asked->json('question'))->toBe(CompanyContext::run($this->company, fn () => app(EndRuleCommand::class)->text(['rule_version_id' => $version])))
+        ->toBe('Přestanu se řídit: „Podklady pro účetní chystej každý měsíc.“ Platí pro: celá firma. Pak platí: „Podklady pro účetní nechystej.“')
+        ->and(drawerAgreements($this)->json('rules.*.rule_version_id'))->toContain($version);
+
+    $key = (string) Str::uuid7();
+    foreach ([1, 2] as $attempt) {
+        $ended = $this->withToken($this->token)->withHeader('Idempotency-Key', $key)->postJson("{$url}/end")->assertNoContent();
+        ApiContract::matches($ended, 'POST', '/companies/{company}/drawer/agreements/{version}/end');
+    }
+
+    expect(drawerAgreements($this)->json('rules.*.rule_version_id'))->not->toContain($version)
+        ->and(Rules::inEffect($this->firm, 'activity')?->versionId)->toBeNull()
+        ->and(Rules::count($this->firm))->toBe($versions);
+    $this->withToken($this->token)->withHeader('Idempotency-Key', (string) Str::uuid7())->postJson("{$url}/end")->assertUnprocessable()->assertJsonPath('code', 'rule_already_ended');
+    $this->withToken($this->token)->getJson("{$url}/ending")->assertUnprocessable()->assertJsonPath('code', 'rule_not_in_force');
+});
+
+it('vypínač dohodu jiné firmy neukáže ani neukončí', function () {
+    $other = Companies::create('Cizí firma');
+    $version = Rules::activity($other, true);
+    $url = "/api/companies/{$this->company}/drawer/agreements/{$version}";
+
+    $this->withToken($this->token)->getJson("{$url}/ending")->assertUnprocessable()->assertJsonPath('code', 'rule_not_in_force');
+    $this->withToken($this->token)->withHeader('Idempotency-Key', (string) Str::uuid7())->postJson("{$url}/end")->assertNotFound();
+
+    expect(Rules::inEffect($other, 'activity')?->versionId)->toBe($version);
 });

@@ -6,6 +6,7 @@ import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalC
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
 import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+import { agreementsFace } from './agreements/agreementsFace';
 import { appointmentFace } from './appointment/appointmentFace';
 import { commandFacesOf } from './commandFace';
 import { documentFace } from './document/documentFace';
@@ -33,6 +34,7 @@ const commandFaces = commandFacesOf([
   ['chain', appointmentFace],
   ['move_appointments', (input) => ({ ...movesFace(input), sends: sendTimeTexts.move })],
   ['send_quote', (input) => ({ ...documentFace(input, proposalTexts.quote, editableOf(input)), sends: sendTimeTexts.quote })],
+  ['agree_rules', agreementsFace],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
 
@@ -50,6 +52,9 @@ const labelOf = (decision: unknown, { approve, decline }: { readonly approve: st
     ['approve', approve],
     ['decline', decline],
   ]).get(decision);
+
+/** Pořadí částí, které souhlas s celou kartou jmenuje (`parts`, #2538): jen z nich jde vybírat. */
+const partsOf = (answer: ProposalAnswer | undefined): readonly number[] => (Array.isArray(answer?.parts) ? answer.parts.filter((part) => typeof part === 'number') : []);
 
 /** Je to souhlas? Podpis zařízení chce každý, i „Ptej se dál“. */
 const approves = ({ decision }: ProposalAnswer) => decision === 'approve';
@@ -84,13 +89,14 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Zpráva zákazníkovi ukáže kanál a adresu, kam by teď odešla (`recipient`, #788; při schválení se spočítá znovu); tam, kam nepůjde, server nic nepošle a řádek chybí.
  * Když po souhlasu odejde zpráva zákazníkovi, říkají tlačítka místo „Schválit“, kdy odejde (#2550, {@link sendTimeFace});
  * pořadí určuje server, první souhlas je hlavní tlačítko.
+ * Karta s víc dohodami (`agree_rules`, #2538) je ukáže po řádcích a jde z nich vybrat (`parts`).
  * Karta dohody, která se kříží s jinou, má místo „Schválit“ volby „Jednej sama“ a „Ptej se dál“ (#2470).
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const input = Array.isArray(command.input) ? {} : command.input;
-  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false, labels = texts, sends = sendTimeTexts.message } = commandFaces.get(command.type)?.(input, proposalPerson(proposal), assistant) ?? {};
+  const { sentence: ownSentence, fallback, preview, card: { spoken, ...card } = {}, unavailable, parts, toCustomer = false, labels = texts, sends = sendTimeTexts.message } = commandFaces.get(command.type)?.(input, proposalPerson(proposal), assistant) ?? {};
   const sentence = ownSentence ?? text ?? fallback;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
@@ -116,6 +122,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, 
       },
     },
     ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }) } } : {}),
+    ...(parts ? { parts: { ...parts, choosable: partsOf(approval?.answer) } } : {}),
     ...(toCustomer ? { toCustomer } : {}),
     ...notes,
     replies: signed ? replies.map((reply) => (reply.answer && approves(reply.answer) ? signedApproval(reply) : reply)) : replies,

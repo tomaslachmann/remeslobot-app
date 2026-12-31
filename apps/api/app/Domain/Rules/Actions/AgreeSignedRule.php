@@ -17,19 +17,19 @@ use App\Domain\Rules\Kinds\RequiresSignedConsent;
  * Dohoda ze schválené karty, kterou podepsalo zařízení řemeslníka (#1617): povolení peněz ({@see RequiresSignedConsent}).
  * Bez platného podpisu se neprovede a povolení oblasti podpis nenahradí (akce nenese `GrantReplacesSignature`): parťák
  * si vlastní samostatnost nerozšíří. Podepsaná je zpráva souhlasu s kartou, tedy jednorázový návrh, takže týž podpis
- * nejde použít podruhé ani na jinou dohodu. Zápis je týž jako {@see AgreeRule}, ověřený podpis mu jde v kontextu.
+ * nejde použít podruhé ani na jinou dohodu. Zápis je týž jako {@see AgreeRule}, u karty s víc dohodami {@see AgreeRules}, ověřený podpis mu jde v kontextu.
  */
 final readonly class AgreeSignedRule implements AlwaysConfirm, ConcernsCustomer, PersonalInput, RequiresSignature, WithoutArea
 {
-    private function __construct(public AgreeRule $rule, public string $approvedMessage) {}
+    private function __construct(public AgreeRule|AgreeRules $rule, public string $approvedMessage) {}
 
     public static function personalInput(): array
     {
         return ['rule', 'approvedMessage'];
     }
 
-    /** Dohodu složil modul příkazu ze vstupu téže karty, zprávu souhlasu dá karta; zvenku ji předat nejde. */
-    public static function fromApproved(ApprovedCommand $command, AgreeRule $rule): self
+    /** Dohodu (nebo dohody jedné karty) složil modul příkazu ze vstupu téže karty, zprávu souhlasu dá karta; zvenku ji předat nejde. */
+    public static function fromApproved(ApprovedCommand $command, AgreeRule|AgreeRules $rule): self
     {
         return new self($rule, $command->signedMessage());
     }

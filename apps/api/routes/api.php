@@ -155,6 +155,10 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.drawer.steps.undo');
         // Přihrádka Dohody (#295): pět oddílů v pevném pořadí.
         Route::get('/companies/{company}/drawer/agreements', [DrawerAgreementsController::class, 'show'])->whereUuid('company')->name('companies.drawer.agreements.show');
+        Route::get('/companies/{company}/drawer/agreements/{version}/ending', [DrawerAgreementsController::class, 'ending'])->whereUuid(['company', 'version'])
+            ->name('companies.drawer.agreements.ending');
+        Route::post('/companies/{company}/drawer/agreements/{version}/end', [DrawerAgreementsController::class, 'end'])->whereUuid(['company', 'version'])
+            ->middleware('idempotent')->name('companies.drawer.agreements.end');
         // Přihrádka Peníze (#293): souhrn měsíce, kdo dluží a naposledy zaplaceno.
         Route::get('/companies/{company}/drawer/money', [DrawerMoneyController::class, 'show'])->whereUuid('company')->name('companies.drawer.money.show');
         // Přihrádka Zápisník (#1584): seznamy věcí a odškrtnutí ťuknutím.

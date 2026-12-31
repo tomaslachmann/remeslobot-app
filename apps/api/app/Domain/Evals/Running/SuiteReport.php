@@ -130,7 +130,7 @@ final readonly class SuiteReport
     }
 
     /**
-     * pass^k případu slovy: `nedoběhl`, `čeká na soudce` a `neposouzeno` (selhal jen na chybějícím verdiktu) nejsou výsledek.
+     * pass^k případu slovy: `nedoběhl` a `čeká na soudce` nejsou výsledek.
      *
      * @param  CaseSummary  $case
      */
@@ -138,7 +138,7 @@ final readonly class SuiteReport
     {
         return match ($case['pass_k']) {
             true => 'ano',
-            false => array_filter($case['results'], fn (array $run) => count($run['failures']) > $run['not_judged']) === [] ? 'neposouzeno' : 'ne',
+            false => 'ne',
             null => $case['runs'] === $this->repeat ? 'čeká na soudce' : 'nedoběhl',
         };
     }

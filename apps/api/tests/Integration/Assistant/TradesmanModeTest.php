@@ -377,6 +377,7 @@ it('po ukončení dohody o oblasti ji další tah nevidí', function () {
 it('vypnutou činnost vidí tah řemeslníka i složka myšlení, zapnutou ne', function (bool $enabled) {
     $scene = Appointments::scene();
     Rules::activity($scene->company, $enabled);
+    Rules::activity($scene->company, true, 'learned_week');
 
     $turn = tradesmanFacts(TradesmanTurns::ask($scene, 'Co chystáš?', [Reply::withText('Podívám se.')])->prompts()[0]);
     $dossier = Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id);

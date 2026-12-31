@@ -70,6 +70,7 @@ function demoAgreements(string $company): array
 
 const DEMO_DEFAULT_AGREEMENTS = [
     ['activity', 'company', ['topic' => 'accountant_pack', 'enabled' => true], 'default'],
+    ['activity', 'company', ['topic' => 'learned_week', 'enabled' => true], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'appointments'], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'invoice_facts'], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'messages'], 'default'],

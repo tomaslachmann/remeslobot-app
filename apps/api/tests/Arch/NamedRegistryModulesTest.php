@@ -49,6 +49,8 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Rooms/Outbound/CheckedReply.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno odpovědi po kontrole.',
         'Rooms/Outbound/Templates/MessageTemplate.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno šablony; specializovaná šablona může klíč přepsat.',
         'Rooms/Outbound/Tradesman/TradesmanText.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno pro text, který řemeslník napsal sám.',
+        'Rules/Activities/DefaultActivityAgreement.php: Kinds/Activity/ActivityKind' => 'ActivityKind::NAME je druh, který pomocník migrací zapisuje; jiný druh dohody o činnosti není (#2540).',
+        'Rules/Activities/DefaultActivityAgreement.php: Scopes/Company/CompanyScopeType' => 'CompanyScopeType::NAME je pevný rozsah: dohoda o činnosti je jen pro celou firmu (#2540).',
         'Rules/Kinds/CompanyAgreement.php: Scopes/Company/CompanyScopeType' => 'CompanyScopeType::NAME je pevný rozsah: zápis je jen pro dohody, které jsou pro celou firmu jedny.',
     ];
 

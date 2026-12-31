@@ -345,9 +345,9 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dok
     drawerRecordsJobs($this);
     $busy = $entry();
 
-    // Registrace dá firmě výchozí dohody o samostatnosti v termínech a o částce, splatnosti a položkách faktury (#1791, #1930, #635), o zprávách (#2023), o odpovědích zákazníkům (#1446), o dokumentech (#2288), o potvrzení přijetí, o připomínání nabídek (#56) a o balíku pro účetní (#2538).
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 8, 'step_log' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 8, 'step_log' => 0]);
+    // Registrace dá firmě výchozí dohody o samostatnosti v termínech a o částce, splatnosti a položkách faktury (#1791, #1930, #635), o zprávách (#2023), o odpovědích zákazníkům (#1446), o dokumentech (#2288), o potvrzení přijetí, o připomínání nabídek (#56) o balíku pro účetní (#2538) a o týdenním shrnutí (#2540).
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 9, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 9, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 

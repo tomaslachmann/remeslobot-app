@@ -76,8 +76,8 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'quote_follow_ups', 'level' => 'act', 'allows' => true],
         ['area' => 'papers', 'level' => 'ask', 'allows' => false],
     ])
-        // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohody o odpovědích zákazníkům (#1446) a o balíku pro účetní (#2538) v nich jsou.
-        ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.', 'Podklady pro účetní chystej každý měsíc.'])
+        // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohody o odpovědích zákazníkům (#1446) a o činnostech (#2538, #2540) v nich jsou.
+        ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.', 'Každý pátek mi posílej týdenní shrnutí.', 'Podklady pro účetní chystej každý měsíc.'])
         ->and($agreements->json('rules.0.origin'))->toBe('default')
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
@@ -194,21 +194,21 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288, #2538).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 8]);
+    // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288, #2538, #2540).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
 
     $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
     $never = Rules::id(Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]));
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 10]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 11]);
 
     // Nahrazená ani ukončená dohoda už neplatí.
     $this->travel(1)->minutes();
     Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům tykám.', supersedes: $tone));
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 10]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 11]);
 
     expect(CompanyActions::run($this->firm, new EndRule($never), actor: Rules::tradesman($this->firm))->ok())->toBeTrue()
-        ->and($tile())->toBe(['name' => 'agreements', 'count' => 9]);
+        ->and($tile())->toBe(['name' => 'agreements', 'count' => 10]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

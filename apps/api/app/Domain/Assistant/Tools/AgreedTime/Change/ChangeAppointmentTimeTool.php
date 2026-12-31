@@ -42,6 +42,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
@@ -51,7 +52,8 @@ use LogicException;
  * - domluvená návštěva: nový čas čeká na řemeslníka a původní platí, dokud ho nepotvrdí;
  * - návštěva, která čeká na řemeslníka: tentýž termín dostane nový čas; když neprojde, drží dál ten dosavadní;
  * - domluvená s přesunem, který čeká na řemeslníka: změní se čas přesunu, původní platí;
- * - stejný čas, jaký už návštěva má: nic se nezapíše, karta řemeslníka i její lhůta zůstanou.
+ * - stejný čas, jaký už návštěva má: nic se nezapíše, karta řemeslníka i její lhůta zůstanou. Po lhůtě ho akce podrží znovu;
+ * - čas původního termínu, když jeho přesun čeká na řemeslníka: nic se nezapíše, původní platí a přesun jde odvolat.
  * Čas, který nabídl řemeslník a čeká na zákazníka, nástroj nemění. Volný čas najde Bára přes `list_free_slots` a řekne
  * tvrzením `free_window`; čas i s cestou ověří {@see ChosenTime} stejně jako u nové návštěvy. Novou návštěvu zakládá {@see CreateAppointmentTool}. Termín najde {@see VisitOfTurn}, lhůtu
  * dá {@see HoldDeadline}. Řemeslník dostane tutéž kartu jako u nové návštěvy ({@see RequestContent}) s verzí termínu;
@@ -103,10 +105,13 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
     public const string CONFLICT = 'Návštěva se mezitím změnila, třeba ji řemeslník právě potvrdil. Nic se neprovedlo. Zavolej nástroj znovu, výsledek řekne, co teď platí.';
 
     /** Nový čas je stejný jako dosavadní; nic se nezapsalo a řemeslník druhou kartu nedostal. */
-    public const string ALREADY_HELD = 'Tenhle čas už návštěva má: je zákazníkovi podržený a čeká na potvrzení řemeslníka, který kartu už dostal. Nic se nezměnilo. Napiš zákazníkovi svými slovy, že ten čas ověřuješ. Jako domluvený mu ho neříkej.';
+    public const string ALREADY_HELD = 'Tenhle čas už návštěva má: je zákazníkovi podržený a čeká na potvrzení řemeslníka. Nic se nezměnilo. Napiš zákazníkovi svými slovy, že ten čas ověřuješ. Jako domluvený mu ho neříkej.';
 
     /** Jako {@see self::ALREADY_HELD}, když je dosavadní čas domluvený. */
     public const string ALREADY_AGREED = 'Tenhle čas už návštěva má a je domluvený. Nic se nezměnilo a řemeslník nic nepotvrzuje. Napiš zákazníkovi svými slovy, že čas platí.';
+
+    /** Zákazník se vrací k původnímu času a přesun ještě čeká na řemeslníka: přesun na tentýž čas nevznikne. */
+    public const string ORIGINAL_STANDS = 'Původní termín (original_appointment) má právě tenhle čas a platí. Nic se nezměnilo: na řemeslníka dál čeká přesun na jiný čas (parts). Když zákazník chce zůstat u původního času, odvolej přesun přes withdraw_held_time; když ten nástroj nemáš, předej to řemeslníkovi přes ask_tradesman.';
 
     /** Věta řemeslníkovi: kdo (jméno ze záznamů, jinak „Zákazník“) a čas původního termínu jako v ostatních oznámeních. */
     public const string NOTICE = '%s chce přesunout domluvený termín %s. Původní termín platí, dokud přesun nepotvrdíš.';
@@ -175,8 +180,14 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
         if ($parts === null) {
             return ToolOutcome::error(self::INVALID_TIME);
         }
-        if ($this->sameTime($run, $appointment, $parts)) {
-            return $this->unchanged($run, $appointment);
+        $awaiting = $appointment->state === AppointmentState::AwaitingTradesman;
+        if ($awaiting && $appointment->replaces_appointment_id !== null && $this->sameTime($run, $appointment->replaces_appointment_id, $parts)) {
+            return new ToolOutcome(self::ORIGINAL_STANDS."\n".$this->unchangedFacts($run, $appointment));
+        }
+        // Po lhůtě už čas podržený není, znovu ho podrží až akce.
+        $expired = $awaiting && $appointment->hold_expires_at !== null && $appointment->hold_expires_at <= CarbonImmutable::now();
+        if (! $expired && $this->sameTime($run, $appointment->id, $parts)) {
+            return new ToolOutcome(($awaiting ? self::ALREADY_HELD : self::ALREADY_AGREED)."\n".$this->unchangedFacts($run, $appointment));
         }
         // Cesta volá síť, proto před akcí mimo její transakci.
         if (app(ChosenTime::class)->missesTravel($run, $appointment->worker_user_id, $appointment->kind, $parts, $appointment->job_id, $appointment->ownTimeIds())) {
@@ -188,32 +199,30 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
     }
 
     /**
-     * Jsou nové části stejné jako ty, které termín už má?
+     * Jsou nové části stejné jako ty, které termín `$appointmentId` má?
      *
      * @param  non-empty-list<TimeRange>  $parts
      */
-    private function sameTime(ToolRun $run, Appointment $appointment, array $parts): bool
+    private function sameTime(ToolRun $run, string $appointmentId, array $parts): bool
     {
-        $own = CompanyContext::run($run->turn->companyId, fn (): array => $appointment->parts());
+        $own = CompanyContext::run($run->turn->companyId, fn (): array => Appointment::query()->findOrFail($appointmentId)->parts());
 
         return count($own) === count($parts)
             && array_all($own, fn (TimeRange $part, int $index): bool => $part->start->equalTo($parts[$index]->start) && $part->end->equalTo($parts[$index]->end));
     }
 
-    /** Stejný čas znovu: bez zápisu a bez karty; čekající termín kartu u řemeslníka už má. */
-    private function unchanged(ToolRun $run, Appointment $appointment): ToolOutcome
+    /** Údaje výsledku, když se nic nezapsalo: termín, jak je, a u čekajícího přesunu i původní. */
+    private function unchangedFacts(ToolRun $run, Appointment $appointment): string
     {
         $facts = $this->facts->of($run->turn, $appointment->id);
-        $original = $appointment->replaces_appointment_id;
-        $awaiting = $appointment->state === AppointmentState::AwaitingTradesman;
-        $json = json_encode([
+        $original = $appointment->state === AppointmentState::AwaitingTradesman ? $appointment->replaces_appointment_id : null;
+
+        return json_encode([
             'appointment_id' => $appointment->id,
             'state' => $facts['state'],
             'parts' => $facts['parts'],
-            ...($awaiting && $original !== null ? ['original_appointment' => $this->facts->of($run->turn, $original)] : []),
+            ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        return new ToolOutcome(($awaiting ? self::ALREADY_HELD : self::ALREADY_AGREED)."\n".$json);
     }
 
     /** Proč změna neprošla: termín se mezitím změnil, nabídka řemeslníka k téže návštěvě, nebo čas, který nejde; dosavadní čas zůstává. */

@@ -52,10 +52,12 @@ final readonly class RescheduleForCustomer implements ConcernsCustomer, ExpectsV
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
 
         $timezone = Company::current()->timezone;
-        $previous = array_map(fn (TimeRange $part): array => IsoTimeRange::toFieldsIn($part, $timezone), $appointment->parts());
+        $parts = fn (): array => array_map(fn (TimeRange $part): array => IsoTimeRange::toFieldsIn($part, $timezone), $appointment->parts());
+        $previous = $parts();
         $proposed = ProposeAppointmentTime::proposeAs($context, $appointment, $party, AppointmentStates::rescheduleForCustomer($context, $appointment), $this->during);
 
-        // Dřívější čas změněný na místě už v termínu není, proto ho nese výsledek; u přesunu ho dál nese původní termín.
-        return isset($proposed['replaces_appointment_id']) ? $proposed : [...$proposed, 'previous_parts' => $previous];
+        // Dřívější čas změněný na místě už v termínu není, proto ho nese výsledek; u přesunu ho dál nese původní termín
+        // a stejný čas podržený znovu po lhůtě dřívější není.
+        return isset($proposed['replaces_appointment_id']) || $previous === $parts() ? $proposed : [...$proposed, 'previous_parts' => $previous];
     }
 }

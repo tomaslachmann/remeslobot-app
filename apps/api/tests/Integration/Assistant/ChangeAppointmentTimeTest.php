@@ -315,6 +315,52 @@ it('stejný čas znovu: žádný zápis, táž karta i lhůta a výsledek řekne
         ->and([$this->scene->load($id)->getAttributes(), changeCards($this, $id)[0]->getAttributes(), HoldTurns::otherProposals($this->scene)])->toEqual($before);
 })->with(['nová návštěva' => false, 'přesun' => true])->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
+it('stejný čas po lhůtě na potvrzení: podržený už není, akce ho podrží znovu s novou lhůtou a kartou', function () {
+    $id = changeHeld($this);
+    $expired = CompanyContext::run($this->scene->company->id, fn () => $this->scene->load($id)->hold_expires_at);
+    // Časovač uvolnění ještě neproběhl.
+    $this->travelTo($expired);
+
+    $result = changeTurn($this, changeInput('2026-11-11 09:00'));
+
+    $appointment = $this->scene->load($id);
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED)->not->toContain('previous_parts')
+        ->and([$appointment->state, $appointment->version])->toBe([AppointmentState::AwaitingTradesman, 2])
+        ->and($appointment->hold_expires_at > $expired)->toBeTrue()
+        ->and(changeStart($this, $id))->toBe('2026-11-11 09:00')
+        ->and(array_map(fn (Proposal $card) => [$card->status, $card->payload['version']], changeCards($this, $id)))->toBe([[ProposalStatus::Withdrawn, 1], [ProposalStatus::Pending, 2]]);
+});
+
+it('návrat k původnímu času, když přesun čeká na řemeslníka: přesun na tentýž čas nevznikne a Bára ví, jak ho odvolat', function (string $from) {
+    $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $move = HoldTurns::facts(changeTurn($this, changeInput('2026-11-13 09:00')))['appointment_id'];
+    $version = $this->scene->load($move)->version;
+
+    $result = changeTurn($this, changeInput('2026-11-11 09:00', $from));
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->text)->toStartWith(ChangeAppointmentTimeTool::ORIGINAL_STANDS)
+        ->and(HoldTurns::facts($result))->toBe([
+            'appointment_id' => $move, 'state' => 'awaiting_tradesman',
+            'parts' => [['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:00:00+01:00']],
+            'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
+        ])
+        ->and(HoldTurns::appointments($this->scene))->toHaveCount(2)
+        ->and([changeStart($this, $move), $this->scene->load($move)->version])->toBe(['2026-11-13 09:00', $version])
+        ->and(array_map(fn (Proposal $card) => $card->status, changeCards($this, $move)))->toBe([ProposalStatus::Pending]);
+})->with(['Bára pošle původní čas' => '2026-11-11 09:00', 'Bára pošle čas přesunu' => '2026-11-13 09:00']);
+
+it('stejný začátek s jinou délkou je jiný čas', function () {
+    $id = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00', 120), AppointmentKind::Work);
+
+    $result = changeTurn($this, [...changeInput('2026-11-11 09:00'), 'parts' => HoldTurns::input(Appointments::slot('2026-11-11 09:00', 180), null)['parts']]);
+
+    [$part] = CompanyContext::run($this->scene->company->id, fn () => $this->scene->load($id)->parts());
+    expect($result->text)->toStartWith(ChangeAppointmentTimeTool::CHANGED.ChangeAppointmentTimeTool::PREVIOUS)
+        ->and($part->end->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
+});
+
 it('domluvený čas znovu: přesun nevznikne a Bára ví, že čas platí', function () {
     $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
 

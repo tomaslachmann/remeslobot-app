@@ -17,8 +17,8 @@ export type JudgeKind = {
   instructions(): string;
   /** Co soudce dostane navíc k instrukcím. */
   vars(item: ExportItem): Record<string, string>;
-  /** Odpověď soudce na verdikt. `null` = nejde přečíst. */
-  read(claims: string[], answer: unknown): Judged | null;
+  /** Odpověď soudce na verdikt, `vars` je, co dostal. `null` = nejde přečíst nebo si ji soudce nedoložil. */
+  read(claims: string[], answer: unknown, vars: Record<string, unknown>): Judged | null;
 };
 
 const API = new URL('../../../../', import.meta.url);

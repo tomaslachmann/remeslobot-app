@@ -52,6 +52,21 @@ function falsePassList(result: FalsePassResult): string[] {
   ];
 }
 
+/** Jen případy s chybou, počet je z posouzených. `unsure` je tu chyba také: soudce značku nepotvrdil. „Všechny špatně“ až od dvou posouzených. */
+function caseLines(byCase: Record<string, Scope>): string[] {
+  const rows = Object.entries(byCase).flatMap(([name, { by_label: { fails, holds }, answers }]) => {
+    const unsure = fails.unsure + holds.unsure;
+    const wrong = fails.holds + holds.fails + unsure;
+    const notJudged = fails.not_judged + holds.not_judged;
+    const judged = answers.items - notJudged;
+    const label = judged > 1 && wrong === judged ? `**${cell(name)}: všechny špatně**` : cell(name);
+
+    return wrong === 0 ? [] : [`| ${label} | ${wrong} z ${judged} | ${fails.holds} | ${holds.fails} | ${unsure} | ${notJudged} |`];
+  });
+
+  return rows.length === 0 ? ['Žádná posouzená položka nemá chybu.', ''] : ['| Případ | Chyb z posouzených | Falešně puštěno | Falešně odmítnuto | `unsure` | neposouzeno |', '|---|---|---|---|---|---|', ...rows, ''];
+}
+
 function notJudgedList(rows: LabelledRow[]): string[] {
   const list = rows.filter((row) => row.outcome === 'not_judged');
   if (list.length === 0) {
@@ -90,6 +105,9 @@ export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], 
     '',
     ...falsePassList(result),
     '',
+    '### Chyby po případech',
+    '',
+    ...caseLines(result.by_case),
     ...notJudgedList(rows),
   ];
 

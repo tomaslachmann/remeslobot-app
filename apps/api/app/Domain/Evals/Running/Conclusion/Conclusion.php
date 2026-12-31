@@ -51,6 +51,7 @@ final readonly class Conclusion
             $reused = isset($charged[$judgment['id']]);
             $run = $this->kinds->get($judgment['kind'])->conclude($run, $judgment, $reused ? $verdict->reused() : $verdict);
             $run['not_judged'] += $verdict->judged() || $reused ? 0 : 1;
+            $run['unsure'] = ($run['unsure'] ?? false) || in_array('unsure', array_column($verdict->claims, 'verdict'), true);
             $charged[$judgment['id']] = true;
         }
 

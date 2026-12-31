@@ -44,6 +44,7 @@ use App\Domain\Quotes\QuotesServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Routing\RoutingServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
+use App\Domain\Scheduling\SchedulingServiceProvider;
 use App\Domain\Sms\SmsServiceProvider;
 use App\Domain\SpendingCap\SpendingCapServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
@@ -83,6 +84,7 @@ return [
     FilesErasureServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
+    SchedulingServiceProvider::class,
     MemoriesServiceProvider::class,
     NotebookServiceProvider::class,
     AssistantServiceProvider::class,

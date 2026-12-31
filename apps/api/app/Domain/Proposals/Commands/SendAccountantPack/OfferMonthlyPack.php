@@ -11,6 +11,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\Accountants;
+use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\People\Person;
@@ -52,8 +53,8 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
 
     public function offer(CompanyExport $export): ?array
     {
-        // Řemeslník činnost vypnul, zatímco se balík skládal.
-        if ($export->self_started && ! $this->activities->enabled(MonthlyPackActivity::NAME)) {
+        // Než Bára s balíkem přišla (skládal se, čekal na ráno), řemeslník činnost vypnul, nebo si balík vyřídil sám.
+        if ($export->self_started && (! $this->activities->enabled(MonthlyPackActivity::NAME) || ! self::outstanding($export))) {
             return null;
         }
         $accountants = Accountants::all();
@@ -91,6 +92,12 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         }
 
         return $this->inform($export, Arr::string($card->payload, 'command.input.person_id'));
+    }
+
+    /** Platí balík ještě, neodešel a není za týž měsíc novější? */
+    private static function outstanding(CompanyExport $export): bool
+    {
+        return PackLink::available($export) && SharePack::messageWith($export->id) === null && CompanyExport::newest($export->kind, $export->month)?->id === $export->id;
     }
 
     /** @param  array{string, string}  $question */

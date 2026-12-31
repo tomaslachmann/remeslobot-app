@@ -14,6 +14,7 @@ use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Proposals;
 use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\Rules;
+use Tests\Support\Scheduling\ActivityRuns;
 
 /*
  * Charakterizace dnešního chování (#2536, epik #2533): cesty mimo rozhodování nad dohodami. Skládání měsíčního balíku řídí
@@ -46,7 +47,7 @@ it('měsíční balík zapnuté činnosti se složí a řemeslník se o něm doz
     AccountantPacks::cost($this->company);
 
     $this->travelTo(CarbonImmutable::parse('2026-11-02 06:00Z'));
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     $export = CompanyContext::run($this->company->id, fn () => CompanyExport::query()->sole());
     AccountantPacks::build($this->company, $export->id);
 

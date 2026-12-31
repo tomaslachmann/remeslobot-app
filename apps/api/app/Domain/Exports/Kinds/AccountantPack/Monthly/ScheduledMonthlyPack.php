@@ -12,6 +12,7 @@ use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Scheduling\Activities\PlannedRun;
 use App\Domain\Scheduling\Activities\ScheduledActivity;
@@ -29,7 +30,7 @@ use RuntimeException;
  * nebo ho odmítl, protože není co balit. Nezkouší se tak znovu ani balík, který se nepodařilo složit, a doklad přidaný
  * potom nový nevyvolá; řemeslník si o něj řekne. Co se vyhodnotit nestihlo (výpadek, činnost byla vypnutá), se dožene
  * do dne {@see self::CATCH_UP_UNTIL} místního měsíce, a je-li první pracovní den později, ještě celý ten den. Dohání se
- * vždy až od ranní porady toho dne, ne v noci.
+ * vždy od ranní porady toho dne do 22:00, ne v noci.
  */
 final readonly class ScheduledMonthlyPack implements ScheduledActivity
 {
@@ -52,16 +53,29 @@ final readonly class ScheduledMonthlyPack implements ScheduledActivity
         if (! $this->activities->enabled(MonthlyPackActivity::NAME)) {
             return null;
         }
-        $timezone = Company::current()->timezone;
-        $today = $timezone->localDate($now);
-        $thisMonth = $today->firstOfMonth();
+        $company = Company::current();
+        $thisMonth = $company->timezone->localDate($now)->firstOfMonth();
         $lastMonth = $thisMonth->previous()->firstOfMonth();
         $opens = $this->mornings->firstFrom($thisMonth);
-        $open = $today->compare($thisMonth->plusDays(self::CATCH_UP_UNTIL - 1)) <= 0 || $today->compare($timezone->localDate($opens)) <= 0;
+        $at = $opens->max($this->morning($company, $now));
+        $day = $company->timezone->localDate($at);
+        $open = $day->compare($thisMonth->plusDays(self::CATCH_UP_UNTIL - 1)) <= 0 || $day->compare($company->timezone->localDate($opens)) <= 0;
 
         return $open && ! InvocationKeys::settled(self::KEY.$lastMonth, AccountantPack::EMPTY_MONTH)
-            ? new PlannedRun($lastMonth, $opens->max($this->mornings->on($today)))
-            : new PlannedRun($thisMonth, $this->mornings->firstFrom($thisMonth->plusDays(31)->firstOfMonth()));
+            ? new PlannedRun($lastMonth, $at)
+            : new PlannedRun($thisMonth, $this->mornings->firstFrom(AccountantPack::next($thisMonth)));
+    }
+
+    /**
+     * Ranní porada, od které se smí dohánět: dnešní, od 22:00 zítřejší ({@see QuietHours::nightOver()}). Poradu dohodnutou
+     * na dobu po 22:00 noc neposouvá.
+     */
+    private function morning(Company $company, CarbonImmutable $now): CarbonImmutable
+    {
+        $dayAfterNight = fn (CarbonImmutable $at): LocalDate => $company->timezone->localDate(QuietHours::nightOver($company, $at));
+        $morning = $this->mornings->on($company->timezone->localDate($now));
+
+        return $dayAfterNight($now)->compare($dayAfterNight($morning)) > 0 ? $this->mornings->on($dayAfterNight($now)) : $morning;
     }
 
     public function run(LocalDate $for, CarbonImmutable $now): bool

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Actions;
 
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -30,10 +31,12 @@ final class InvocationKeys
      */
     public static function settled(string $key, string $rejectedCode): bool
     {
-        return DB::table('action_invocations')->where('idempotency_key', $key)
-            ->where(fn (Builder $query) => $query->where('outcome', Outcome::Ok->value)
-                ->orWhere(fn (Builder $rejected) => $rejected->where('outcome', Outcome::Rejected->value)->where('result->code', $rejectedCode)))
-            ->exists();
+        // Dva dotazy, každý přes svůj index: povedený přes unikát firmy a klíče (jen `pending`, `ok`, `conflict`; podmínka
+        // proto musí být zapsaná hodnotou, ne parametrem), odmítnutý v něm není a hledá se v záznamech firmy.
+        $found = fn (): Builder => DB::table('action_invocations')->where('company_id', CompanyContext::active())->where('idempotency_key', $key);
+
+        return $found()->whereRaw("outcome = 'ok'")->exists()
+            || $found()->where('outcome', Outcome::Rejected->value)->where('result->code', $rejectedCode)->exists();
     }
 
     /** Klíč příkazu `$invocationId`, nebo `null`, když ho nemá nebo záznam není. Čte ve firmě z `CompanyContext::run()` volajícího. */

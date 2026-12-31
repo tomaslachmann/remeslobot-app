@@ -36,10 +36,7 @@ final readonly class BriefingActivity implements ScheduledActivity
     public function run(LocalDate $for, CarbonImmutable $now): bool
     {
         $briefing = $this->briefings->upcoming($now);
-        if ($briefing !== null) {
-            $this->actions->run(Actor::system(CompanyContext::active()), $briefing);
-        }
 
-        return true;
+        return $briefing === null || $this->actions->run(Actor::system(CompanyContext::active()), $briefing)->ok();
     }
 }

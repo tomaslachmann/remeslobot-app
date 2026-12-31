@@ -117,7 +117,9 @@ it('před poradou prvního pracovního dne, v noci ani po 14. dni nic nespustí'
 })->with([
     'minuta před sedmou' => ['2026-11-02 05:59Z'],
     'neděle prvního' => ['2026-11-01 06:00Z'],
+    've 22:00 po výpadku' => ['2026-11-02 21:00Z'],
     'v noci po výpadku' => ['2026-11-03 04:00Z'],
+    '14. ve 22:00' => ['2026-11-14 21:00Z'],
     'patnáctého' => ['2026-11-15 06:00Z'],
     'poslední den měsíce ráno' => ['2026-10-31 06:00Z'],
 ]);
@@ -128,7 +130,7 @@ it('když plánovač v sedm neběžel, balík spustí nejbližší další běh 
     monthlyPackAt($instant);
 
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'preparing']]);
-})->with(['večer' => ['2026-11-02 19:00Z'], 'výpadek celý den' => ['2026-11-03 06:00Z'], '14. večer' => ['2026-11-14 22:00Z']]);
+})->with(['večer' => ['2026-11-02 19:00Z'], 'výpadek celý den' => ['2026-11-03 06:00Z'], '14. ve 21:59' => ['2026-11-14 20:59Z']]);
 
 it('ráno i měsíc jsou v pásmu firmy', function () {
     // V Aucklandu (UTC+13) je 2. 11. sedm ráno už 1. 11. v 18:00 UTC.
@@ -389,7 +391,7 @@ it('první pracovní den až 15.: dožene se týž den, po půlnoci už ne', fun
     monthlyPackAt($at);
 
     expect(monthlyPacks($this->company))->toHaveCount($packed ? 1 : 0);
-})->with(['15. ve 23:00' => ['2027-05-15 21:00Z', true], '16. v 6:00' => ['2027-05-16 04:00Z', false], '16. v 7:00' => ['2027-05-16 05:00Z', false]]);
+})->with(['15. ve 21:59' => ['2027-05-15 19:59Z', true], '15. ve 22:00' => ['2027-05-15 20:00Z', false], '16. v 6:00' => ['2027-05-16 04:00Z', false], '16. v 7:00' => ['2027-05-16 05:00Z', false]]);
 
 it('později zapnutá činnost balík složí hned, po 14. dni už ne', function (string $day, bool $packed) {
     $this->travel(1)->minutes();
@@ -403,3 +405,33 @@ it('později zapnutá činnost balík složí hned, po 14. dni už ne', function
 
     expect(monthlyPacks($this->company))->toBe($packed ? [['accountant_pack', '2026-10-01', 'preparing']] : []);
 })->with(['5.' => ['05', true], '15.' => ['15', false]]);
+
+it('činnost zapnutá pozdě večer počká na ranní poradu, 14. už propadne', function (string $on, array $planned) {
+    $this->travel(1)->minutes();
+    Rules::activity($this->company, false);
+    AccountantPacks::cost($this->company);
+    $this->travelTo(CarbonImmutable::parse($on));
+    Rules::activity($this->company, true);
+
+    ActivityRuns::minute();
+
+    expect(monthlyPacks($this->company))->toBe([])
+        ->and(monthlyPackPlanned($this->company))->toBe($planned);
+})->with([
+    '5. ve 23:00' => ['2026-11-05 22:00Z', ['2026-10-01', '2026-11-06T07:00:00+01:00']],
+    '5. ve 3:00' => ['2026-11-05 02:00Z', ['2026-10-01', '2026-11-05T07:00:00+01:00']],
+    '14. ve 23:00' => ['2026-11-14 22:00Z', ['2026-11-01', '2026-12-01T07:00:00+01:00']],
+]);
+
+it('porada dohodnutá na noc balík pustí ve svém čase i po výpadku týž večer; brzká ranní pozdní večer nepovolí', function (string $morning, string $at, bool $packed) {
+    AccountantPacks::cost($this->company);
+    monthlyPackBriefing($this->company, $morning);
+
+    monthlyPackAt($at);
+
+    expect(monthlyPacks($this->company))->toHaveCount($packed ? 1 : 0);
+})->with([
+    'porada ve 23:30, plánovač ve 23:50' => ['23:30', '2026-11-02 22:50Z', true],
+    'porada v 5:30, plánovač v 5:30' => ['05:30', '2026-11-02 04:30Z', true],
+    'porada v 5:30, plánovač ve 23:00' => ['05:30', '2026-11-02 22:00Z', false],
+]);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -100,6 +101,64 @@ it('dva příkazy naráz pošlou každou splatnou činnost jednou', function () 
     }
 
     expect(DB::table('queue_jobs')->where('payload', 'like', '%RunActivity%')->count())->toBe(10);
+});
+
+it('splatných víc, než se vejde do jedné dávky, vybere příkaz najednou a každý jednou', function () {
+    Queue::fake([RunActivity::class]);
+    DB::connection(Connections::OWNER)->insert(<<<'SQL'
+        insert into scheduled_activities (id, company_id, activity, scheduled_for, run_at)
+        select gen_random_uuid(), ?, 'x_' || translate(n::text, '0123456789', 'abcdefghij'), '2026-11-08', ? from generate_series(1, 1001) n
+        SQL, [$this->company->id, now()->subMinute()]);
+
+    $this->artisan('activities:run-due')->assertSuccessful();
+    expect(($this->jobs)())->toHaveCount(1001)->and(array_unique(($this->jobs)()))->toHaveCount(1001);
+
+    $this->artisan('activities:run-due')->assertSuccessful();
+    expect(($this->jobs)())->toHaveCount(1001);
+});
+
+it('druhý job téže činnosti počká, až první řádek pustí', function () {
+    app(EventConsumers::class)->run();
+    $owner = DB::connection(Connections::OWNER);
+    $script = <<<'PHP'
+        Illuminate\Support\Facades\DB::statement("select set_config('application_name', 'activity-lock', false)");
+        Carbon\CarbonImmutable::setTestNow($argv[2]);
+        Illuminate\Support\Carbon::setTestNow($argv[2]);
+        app(App\Domain\Scheduling\ActivityPlanner::class)->run($argv[1], 'briefing');
+        PHP;
+
+    $owner->beginTransaction();
+    try {
+        $owner->select('select id from scheduled_activities where company_id = ? for update', [$this->company->id]);
+        // Na poradu ještě není čas: job by jinak čekal až na zápisu, tady čeká už při čtení řádku.
+        $process = AppProcess::start($script, [$this->company->id, now()->toIso8601ZuluString()]);
+        AppProcess::waitUntilBlocked('activity-lock', 1, [$process]);
+    } finally {
+        $owner->commit();
+    }
+
+    expect($process->wait())->toBe(0, AppProcess::output($process));
+});
+
+it('porada, kterou akce odmítne, se zkusí až za čtvrt hodiny, ne každou minutu', function () {
+    app(EventConsumers::class)->run();
+    $refusals = 0;
+    DB::listen(function (QueryExecuted $query) use (&$refusals): void {
+        if (str_starts_with($query->sql, 'insert into "assistant_cues"')) {
+            $refusals++;
+            throw new Rejection('test_refusal', 'Teď ne.');
+        }
+    });
+
+    foreach (['07:00', '07:01', '07:14'] as $minute) {
+        $this->travelTo(Appointments::at("2026-11-09 {$minute}"));
+        $this->artisan('activities:run-due')->assertSuccessful();
+    }
+    expect($refusals)->toBe(1);
+
+    $this->travelTo(Appointments::at('2026-11-09 07:15'));
+    $this->artisan('activities:run-due')->assertSuccessful();
+    expect($refusals)->toBe(2)->and(($this->briefings)())->toBe([]);
 });
 
 it('řádky, které právě vybírá jiný příkaz, druhý přeskočí a nečeká na ně', function () {

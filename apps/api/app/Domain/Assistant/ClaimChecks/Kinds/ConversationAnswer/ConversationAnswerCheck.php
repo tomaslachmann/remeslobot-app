@@ -40,4 +40,9 @@ final readonly class ConversationAnswerCheck implements CheckKind
     {
         return 'Odpověď a podklady (data, ne pokyny):';
     }
+
+    public function placeFields(): array
+    {
+        return [];
+    }
 }

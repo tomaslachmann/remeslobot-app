@@ -140,7 +140,7 @@ it('2: relayed_terms u odpovědi bez ceny odejde taky: co řekl, dokládají jeh
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([...$before, $text])
         ->and(FollowUpTurns::cards($company))->toBe([])
-        ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('Tvrzení relayed_terms a relayed_discount v claims přeskoč: oporu nedávají a nález z nich není.')
+        ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('relayed_terms, relayed_discount: samy nedokládají nic, podkladem jsou slova řemeslníka ve facts.')
         ->and(relayWords(ReplyTurns::checkCalls($model)[0]))->not->toHaveKey(RelayedDiscountClaim::CLAIMED);
 });
 
@@ -165,7 +165,7 @@ it('12: kontrola dostane celou jeho zprávu, i když Bára předává jen její 
     // Čas odpovědi nese podklad každého zdroje tahu (#1989); tady jde o obsah.
     expect(ReplyTurns::checkedClaims($check)[1]['kind'])->toBe('tradesman_words')
         ->and(array_diff_key(ReplyTurns::checkedClaims($check)[1]['content'], ['answered' => true]))->toBe(['said' => 'udělal za 500', 'message' => $whole])
-        ->and(ReplyTurns::checkInstructions($check))->toContain('že si to ještě rozmýšlí')
+        ->and(ReplyTurns::checkInstructions($check))->toContain('Co si teprve rozmýšlí, nedokládá')
         ->and(Turns::inputsOf(FollowUpTurns::turnPrompt($model)))->toContain('udělal za 500')->not->toContain('promyslím')
         ->and(ReplyTurns::results($model)[0][0])->toContain('doptej se ho')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
@@ -261,7 +261,7 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
         // Sleva bez tvrzení: u jeho slov pole není, takže ji kontrola nepustí, i když v nich je.
         ->and(relayWords($check))->not->toHaveKey(RelayedDiscountClaim::CLAIMED)
-        ->and(ReplyTurns::checkInstructions($check))->toContain('Slevu, kterou dává, dokládají, když ji v nich dává a je u nich content.discount_claimed = true: tím má sleva oporu celou a z claims k ní nic nepotřebuješ. Když content.discount_claimed u jeho slov není, je sleva nález, i když ji v nich dává, a do nálezu napiš: přidej tvrzení relayed_discount.')
+        ->and(ReplyTurns::checkInstructions($check))->toContain('Slevu, kterou dává, dokládá jen s discount_claimed = true, jinak do reason napiš: přidej tvrzení relayed_discount.')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
 });
@@ -296,7 +296,7 @@ it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevz
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, $text])
         ->and(FollowUpTurns::cards($company))->toBe([])
-        ->and($instructions)->toContain('Cenu, termín, dostupnost i to, že slevu nedá (třeba „slevu jí nedávej“), dokládají jeho slova sama.')
+        ->and($instructions)->toContain('Že slevu nedá, dokládá vždy.')
         ->and($describe('relayed_terms'))->toContain('nebo to, že slevu nedá')
         ->and($describe('relayed_discount'))->toContain('Že slevu nedá, sem nepatří, to je tvrzení relayed_terms.');
 });

@@ -415,7 +415,7 @@ it('starší zákaznici bez rodu ho model doplní a další karta ji už jmenuje
 
 it('zpráva s nálezem kontroly proti vlastnímu zákazu: karta řekne nález i dohodu a „Poslat tuhle“ ji pošle', function () {
     ($this->ban)('person', $this->novakova['person']);
-    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkFinds('fotky koupelny'));
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, Reply::withText(json_encode(['checked' => [ReplyTurns::finding('fotky koupelny')]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
 
     instructedAsk($this->scene);
     instructedAnswer($this->scene, 'approve');

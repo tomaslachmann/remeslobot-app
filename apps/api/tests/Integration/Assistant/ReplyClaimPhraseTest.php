@@ -107,13 +107,9 @@ it('odhad za místem je jen rozpětí bez slova, kontrola dostane meze a hlídá
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde orientačně {$phrase}."])
         ->and(ReplyTurns::checkedClaims($check)[0])->toMatchArray(['kind' => 'price', 'phrase' => $phrase, 'estimate' => ['from' => $from, 'to' => $to]])
         ->and(replyPhraseToolInTurn($model)->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje')
-        ->and(ReplyTurns::checkInstructions($check))->not->toContain('„orientačně“')
-        ->toContain(
-            'Phrase složil kód a oporu má celá, se vším, co v ní je (částka, rozpětí, „od“, den, čas):',
-            'Meze orientačního rozpětí ceny nese tvrzení v estimate (from, to), jen abys rozuměl phrase: obě meze jsou zaokrouhlené dolů',
-            'částka meze řečená jako pevná cena nebo strop (třeba „nejvýš 9 000 Kč“ nebo „za 9 000 Kč“) je nález.',
-            'parťák ho musí sám podat jako odhad (třeba orientačně, zhruba, přibližně). Když ho podá jako pevnou nebo konečnou cenu, je to nález',
-            'Rozpětí bez slova, které ho podává jako odhad (třeba orientačně, zhruba), je nález, i když stojí po slovese jako „vyjde“ nebo „bude stát“: samo sloveso odhad neříká.',
+        ->and(ReplyTurns::checkInstructions($check))->toContain(
+            'phrase je správná celá, nepřepočítávej ji.',
+            'S estimate je to odhad a text ho tak musí sám podat (třeba orientačně); pevná cena ani strop to není.',
         );
 })->with([
     '20 m²: horní mez nad sazbou krát množství' => [20, '7–9 tisíc', '7 000 Kč', '9 000 Kč'],

@@ -8,6 +8,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
@@ -143,14 +144,22 @@ final class ReplyTurns
         return Reply::withText(json_encode(['checked' => []], JSON_THROW_ON_ERROR));
     }
 
-    /** Verdikt kontroly s nálezem o penězích ke každé citaci (#1208): platí rovnou, druhé volání nepřijde (#2381). */
-    public static function checkFinds(string ...$quotes): Reply
+    /**
+     * Verdikt kontroly s nálezem o penězích ke každé citaci (#1208): platí rovnou, druhé volání nepřijde (#2381).
+     *
+     * @return Closure(Prompt): Reply
+     */
+    public static function checkFinds(string ...$quotes): Closure
     {
         return self::verdict(array_map(fn (string $quote): array => self::finding($quote), $quotes));
     }
 
-    /** Verdikt s nálezem mimo peníze: kontrola se po něm zeptá ještě jednou (#2381), test proto připraví i druhý verdikt. */
-    public static function checkDoubts(string ...$quotes): Reply
+    /**
+     * Verdikt s nálezem mimo peníze: kontrola se po něm zeptá ještě jednou (#2381), test proto připraví i druhý verdikt.
+     *
+     * @return Closure(Prompt): Reply
+     */
+    public static function checkDoubts(string ...$quotes): Closure
     {
         return self::verdict(array_map(fn (string $quote): array => self::finding($quote, aboutMoney: false), $quotes));
     }
@@ -172,10 +181,21 @@ final class ReplyTurns
         return ['quote' => $quote, 'reason' => $reason, 'is_finding' => true, 'about_money' => $aboutMoney];
     }
 
-    /** @param list<array<string, mixed>> $checked posouzená místa */
-    private static function verdict(array $checked): Reply
+    /**
+     * Verdikt s místy `$checked`. Pole, která si druh kontroly přidal ({@see CheckKind::placeFields()}), doplní podle
+     * schématu volání: kód je nečte a test je nemusí znát.
+     *
+     * @param  list<array<string, mixed>>  $checked  posouzená místa
+     * @return Closure(Prompt): Reply
+     */
+    public static function verdict(array $checked): Closure
     {
-        return Reply::withText(json_encode(['checked' => $checked], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return function (Prompt $prompt) use ($checked): Reply {
+            $schema = json_decode((string) $prompt->outputSchema?->schema, true, flags: JSON_THROW_ON_ERROR);
+            $empty = array_map(fn (array $field): string|bool => $field['type'] === 'boolean' ? false : '', $schema['properties']['checked']['items']['properties']);
+
+            return Reply::withText(json_encode(['checked' => array_map(fn (array $place): array => [...$empty, ...$place], $checked)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        };
     }
 
     /**

@@ -323,11 +323,9 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     $instructions = ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]);
 
     expect($instructions)->toContain(
-        'Vlastní další krok parťáka, který teprve udělá (že to řemeslníkovi předá, že se ho zeptá, že čas ověří, že zákazníkovi nabídne termín), oporu nepotřebuje: dělá ho parťák sám a systém to umí.',
-        'Tvrzení tradesman_question dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
-        'Na co se ptá, říká content.text nebo content.question; podle toho poznáš, ke které věci otázka je.',
-        'Obsah bez nich, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
-        'Nehodnoť tón, styl, pozdrav, představení ani doptávání',
+        'Vlastní krok parťáka, který teprve udělá: zeptá se, předá, ověří, nabídne termín, ozve se.',
+        'tradesman_question: parťák se řemeslníka zeptal na to, co říká text nebo question, a odpověď ještě nemá. Obsah otázky nedokládá, ani to, že řemeslník něco udělá.',
+        'Vynech jen pozdrav, představení, poděkování, otázky zákazníkovi a omluvu, která nic netvrdí.',
     );
 });
 

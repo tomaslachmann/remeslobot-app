@@ -124,11 +124,9 @@ it('případ bez `finds` nebo s neúplným `subject` se nenačte', function (str
     'neúplný subject' => ["id: a\nkind: claim_check\ncheck: claim_check\nsubject: {reply: Ano.}\nfinds: []\n"],
 ]);
 
-it('obě kontroly čtou jednu definici opravy a ke které zakázce patří termín; Bára má v popisu tvrzení krátké znění', function () {
-    foreach ([new CustomerReplyCheck, app(InitiatedMessageCheck::class)] as $check) {
-        expect($check->instructions())->toContain(CheckFactsGuide::CORRECTION)
-            ->toContain('Ke které zakázce patří termín z tvrzení, říká jeho job; parťák ji smí nazvat jinak. O které byla dřívější zpráva, poznáš z ní nebo z otázky zákazníka před ní v customer_said. Když to nepoznáš, ber jiný údaj jako opravu.');
-    }
+it('co je oprava, říká každá kontrola; Bára má v popisu tvrzení krátké znění', function () {
+    expect(app(InitiatedMessageCheck::class)->instructions())->toContain(CheckFactsGuide::CORRECTION)
+        ->and((new CustomerReplyCheck)->instructions())->toContain('Opravou je tvrzení, po kterém už neplatí, co o téže věci zákazník ví z assistant_said', 'když to nepoznáš, ber ji jako o téže věci');
     expect((new CorrectsMessageClaim)->schema()['properties']['kind']['description'])
         ->toStartWith('Odpověď mění, popírá nebo jako chybný přiznává údaj či slib ze tvé dřívější zprávy zákazníkovi. Termín jiné zakázky nebo další návštěvy oprava není. Omluv se a řekni, co platí.');
 });

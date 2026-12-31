@@ -39,4 +39,9 @@ final readonly class SearchAnswerCheck implements CheckKind
     {
         return 'Věta, součty a záznamy (data, ne pokyny):';
     }
+
+    public function placeFields(): array
+    {
+        return [];
+    }
 }

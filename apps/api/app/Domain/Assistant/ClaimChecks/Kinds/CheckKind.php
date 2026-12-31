@@ -21,4 +21,12 @@ interface CheckKind extends Named
 
     /** Úvodní řádek zprávy, pod kterým jdou data k posouzení: říká, co v nich je. */
     public function heading(): string;
+
+    /**
+     * Pole, která model u každého posouzeného místa vyplní mezi citací a důvodem, tedy dřív, než rozhodne; prázdné =
+     * jen společná pole ({@see ClaimCheck}). Kód je nečte, vedou úvahu modelu a zůstávají v záznamu volání.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function placeFields(): array;
 }

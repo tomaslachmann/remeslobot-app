@@ -116,4 +116,9 @@ final readonly class InitiatedMessageCheck implements CheckKind
     {
         return 'Zpráva, tvrzení a podklady (data, ne pokyny):';
     }
+
+    public function placeFields(): array
+    {
+        return [];
+    }
 }

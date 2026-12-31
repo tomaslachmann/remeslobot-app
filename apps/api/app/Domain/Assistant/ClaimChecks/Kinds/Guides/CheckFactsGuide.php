@@ -10,12 +10,10 @@ use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 
 /**
- * Odstavce instrukcí, které kontroly textu zákazníkovi sdílejí (review #1347 L5): popisují podklady, které oběma
- * dává {@see CheckFacts} ve stejném tvaru, takže se mění na jednom místě. Skládá je odpověď v rozhovoru
- * ({@see CustomerReplyCheck}) i zpráva, kterou parťák zahajuje sám ({@see InitiatedMessageCheck}); „odpověď“ v nich
- * je posuzovaný text. Co kontrola hledá a co dokládají ostatní podklady, říká každý druh sám. Odstavce o slovech
- * řemeslníka z rozhovoru, o dni a o čase od kódu ({@see self::TRADESMAN_SAID}, {@see self::SPOKEN_DAY},
- * {@see self::TIMES}) skládá jediná kontrola slov řemeslníka ({@see InitiatedMessageCheck}, #2064).
+ * Odstavce instrukcí o podkladech, které dává {@see CheckFacts}. Skládá je zpráva, kterou parťák zahajuje sám nebo na
+ * pokyn řemeslníka ({@see InitiatedMessageCheck}); „odpověď“ v nich je posuzovaný text. Odpověď v rozhovoru
+ * ({@see CustomerReplyCheck}) má od #137 vlastní krátké zadání a sdílí jen {@see self::FAULT} a {@see self::DATA}: změnu
+ * významu podkladu je potřeba udělat v obou.
  */
 final class CheckFactsGuide
 {

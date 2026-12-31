@@ -83,7 +83,7 @@ it('jedna věta o dvou zákaznících: kontrola každé zprávy dostane svého p
             ->and(replyRecipients($model))->toHaveCount(1)
             ->and(replyRecipients($model)[0])->toMatchArray([ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $name])
             ->and(replyRecipients($model)[0]['identifiers'])->toHaveCount(1)
-            ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('odpověď má oporu jen v tom, co řekl o recipient nebo o někom z jeho writes_for');
+            ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('Slova řemeslníka o jiném jmenovaném zákazníkovi, než je recipient nebo někdo z writes_for, nic nedokládají.');
     }
 });
 

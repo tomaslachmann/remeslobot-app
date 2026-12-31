@@ -264,6 +264,11 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         {
             return 'Věta a záznamy:';
         }
+
+        public function placeFields(): array
+        {
+            return [];
+        }
     };
     $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc')]);
     $check = new ClaimCheck($model, new CheckKinds([$kind]), app(TurnModes::class));

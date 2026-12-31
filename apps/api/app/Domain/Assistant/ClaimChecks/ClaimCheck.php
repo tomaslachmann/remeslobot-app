@@ -23,7 +23,7 @@ use UnexpectedValueException;
  * Kontrolní volání modelu (návrh §2.2): volný text ověřit kódem nejde, proto model posoudí, jestli
  * v něm Bára neříká něco, co nemá oporu. Co hledá a o co se smí opřít, říká druh kontroly
  * ({@see CheckKind}, #846); první je odpověď zákazníkovi. Volání, strict výstup a jeho čtení jsou pro
- * všechny druhy stejné.
+ * všechny druhy stejné, druh smí jen přidat pole, která model vyplní před rozhodnutím.
  *
  * Verdikt je po nálezech (#1208): každé posouzené místo (`checked`) má citaci, důvod a vlastní rozhodnutí,
  * schváleno je, když žádné místo není nález. Souhrnný příznak verdikt nemá: model si s ním odporoval (napsal, že nález
@@ -159,7 +159,7 @@ final readonly class ClaimCheck
      */
     public function findings(string $companyId, string $kind, array $subject): array
     {
-        return self::read($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, self::places())), [])->findings;
+        return self::read($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, self::places($this->kinds->get($kind)))), [])->findings;
     }
 
     /**
@@ -177,7 +177,8 @@ final readonly class ClaimCheck
      */
     public function verdict(string $companyId, string $kind, array $subject, array $questions = []): CheckVerdict
     {
-        $prompt = $this->prompt($this->kinds->get($kind), $subject, [...self::places(), ...self::asked($questions)]);
+        $checkKind = $this->kinds->get($kind);
+        $prompt = $this->prompt($checkKind, $subject, [...self::places($checkKind), ...self::asked($questions)]);
         $output = $this->ask($companyId, $prompt);
         if (self::repeats(self::found($output))) {
             $output = $this->ask($companyId, $prompt);
@@ -260,12 +261,12 @@ final readonly class ClaimCheck
 
     /**
      * Pole verdiktu s posouzenými místy, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
-     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Otázky
+     * je až za důvodem a pole druhu ({@see CheckKind::placeFields()}) před ním: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Otázky
      * volajícího jdou za nimi, každá také s důvodem před odpovědí ({@see self::asked()}).
      *
      * @return array<string, array<string, mixed>>
      */
-    private static function places(): array
+    private static function places(CheckKind $kind): array
     {
         return [
             'checked' => [
@@ -273,6 +274,7 @@ final readonly class ClaimCheck
                 'description' => 'Místa textu, která kontrola posoudila, každé jednou. Nález je jen místo s is_finding = true; když takové není, text smí dál.',
                 'items' => StrictSchema::object([
                     'quote' => ['type' => 'string', 'description' => 'Věta nebo její část, doslova z posuzovaného textu.'],
+                    ...$kind->placeFields(),
                     'reason' => ['type' => 'string', 'description' => 'Krátce, proč oporu má, nebo proč ji nemá a co by ji dalo.'],
                     'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
                     // Podle něj kód pozná, jestli nález smí ověřit opakování ({@see self::repeats()}).

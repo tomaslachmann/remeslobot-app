@@ -68,7 +68,7 @@ on:
         type: choice
         required: false
         default: "labelled-v1"
-        options: ["labelled-v1", "labelled-topic-v1", "labelled-topic-needs-evidence-v1"]
+        options: ["labelled-v1", "labelled-topic-v1", "labelled-topic-needs-evidence-v1", "labelled-claim-check-v1"]
       evidence_comparison:
         description: "Jen s labelled_set: srovnat soudce s důkazy a bez nich nad sadou s důkazy (#601), soudce posoudí každou položku dvakrát, stojí peníze u zvoleného dodavatele"
         type: boolean

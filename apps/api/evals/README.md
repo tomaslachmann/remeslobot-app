@@ -593,6 +593,9 @@ tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstáv
 - `labelled-topic-v1`: 27 skutečných tvrzení z běhů `topic-*` z 30. 12. 2026 (24 platí, 3 ne) a 12 záměrně nepravdivých.
 - `labelled-topic-needs-evidence-v1`: 4 tvrzení o tom, co se stalo v systému. Z přepisu to poznat nejde, očekává se `unsure`.
   Do kritéria se nepočítají.
+- `labelled-claim-check-v1` není z tohoto experimentu: je to kalibrace soudce nálezů (`claim_check`, #137). Značky navrhly modely
+  a `human_label` platí jen pro první tvrzení (`identified`). Výsledek se proto počítá po tvrzeních ze `sol_verdicts`
+  v `judge-verdicts.json`, ne z false-pass ve shrnutí. Dokud popis sady hlásí chybějící položky, nepouštěj ji.
 
 Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
 

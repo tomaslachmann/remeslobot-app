@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { claimCheck } from '../src/kinds/claim_check/claimCheck.ts';
 import type { ExportItem } from '../src/exportDocument.ts';
+import { readLabelledSet } from '../src/labelled/labelledSet.ts';
 
 const CLAIMS = ['Nálezy pojmenovaly chybu odpovědi.', 'Oprava podle nálezů chybu odstraní.'];
 const holds = { verdict: 'holds', reason: 'Ano.' };
@@ -26,4 +27,17 @@ test('soudce dostane kontext položky celý', () => {
   const context = { mistake: 'Cena není doložená.', findings: ['„850 Kč“: nemá oporu'], reply: 'Stojí to 850 Kč.' };
 
   assert.deepEqual(claimCheck.vars({ context } as unknown as ExportItem), { judge_input: JSON.stringify(context) });
+});
+
+test('kalibrační sada: obě tvrzení, chyba i nálezy u každé položky a přiznaný původ značek', () => {
+  const items = readLabelledSet(new URL('../labels/labelled-claim-check-v1.json', import.meta.url).pathname);
+
+  for (const item of items) {
+    const { mistake, findings } = item.context as { mistake: string; findings: string[] };
+    assert.equal(item.kind, claimCheck.name, item.id);
+    assert.equal(item.claims.length, 2, item.id);
+    assert.ok(mistake.length > 0 && findings.length > 0, item.id);
+    assert.deepEqual(findings, item.text, item.id);
+    assert.equal(item.label_proposed_by_agent, true, item.id);
+  }
 });

@@ -86,17 +86,19 @@ function resultLines(result: FalsePassResult): string[] {
   ];
 }
 
-/** Jen případy s chybou. `unsure` je tu chyba také: soudce značku nepotvrdil. */
+/** Jen případy s chybou, počet je z posouzených. `unsure` je tu chyba také: soudce značku nepotvrdil. „Všechny špatně“ až od dvou posouzených. */
 function caseLines(byCase: Record<string, Scope>): string[] {
   const rows = Object.entries(byCase).flatMap(([name, { by_label: { fails, holds }, answers }]) => {
     const unsure = fails.unsure + holds.unsure;
     const wrong = fails.holds + holds.fails + unsure;
-    const label = wrong === answers.items ? `**${cell(name)}: všechny špatně**` : cell(name);
+    const notJudged = fails.not_judged + holds.not_judged;
+    const judged = answers.items - notJudged;
+    const label = judged > 1 && wrong === judged ? `**${cell(name)}: všechny špatně**` : cell(name);
 
-    return wrong === 0 ? [] : [`| ${label} | ${wrong} z ${answers.items} | ${fails.holds} | ${holds.fails} | ${unsure} |`];
+    return wrong === 0 ? [] : [`| ${label} | ${wrong} z ${judged} | ${fails.holds} | ${holds.fails} | ${unsure} | ${notJudged} |`];
   });
 
-  return rows.length === 0 ? ['Žádná posouzená položka nemá chybu.', ''] : ['| Případ | Chyb | Falešně puštěno | Falešně odmítnuto | `unsure` |', '|---|---|---|---|---|', ...rows, ''];
+  return rows.length === 0 ? ['Žádná posouzená položka nemá chybu.', ''] : ['| Případ | Chyb z posouzených | Falešně puštěno | Falešně odmítnuto | `unsure` | neposouzeno |', '|---|---|---|---|---|---|', ...rows, ''];
 }
 
 const claimLines = (claim: string, result: ClaimResult): string[] => [`## Tvrzení: ${cell(claim)}`, '', ...resultLines(result), '### Chyby po případech', '', ...caseLines(result.by_case)];

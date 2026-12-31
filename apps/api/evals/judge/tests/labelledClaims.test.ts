@@ -38,10 +38,10 @@ test('každé tvrzení má vlastní výsledek i chyby po případech a společn�
 
   const [, named, usable] = w.readSummary().split('## Tvrzení: ');
   assert.ok(named!.startsWith(NAMED) && usable!.startsWith(USABLE));
-  assert.ok(named!.includes('| case-a | 1 z 2 | 1 | 0 | 0 |'), named);
-  assert.ok(named!.includes('| **case-b: všechny špatně** | 1 z 1 | 0 | 1 | 0 |'), named);
-  assert.ok(named!.includes('| **case-c: všechny špatně** | 1 z 1 | 0 | 0 | 1 |'), named);
-  assert.ok(usable!.includes('| **case-a: všechny špatně** | 2 z 2 | 2 | 0 | 0 |'), usable);
+  assert.ok(named!.includes('| case-a | 1 z 2 | 1 | 0 | 0 | 0 |'), named);
+  assert.ok(named!.includes('| case-b | 1 z 1 | 0 | 1 | 0 | 0 |'), named);
+  assert.ok(named!.includes('| case-c | 1 z 1 | 0 | 0 | 1 | 0 |'), named);
+  assert.ok(usable!.includes('| **case-a: všechny špatně** | 2 z 2 | 2 | 0 | 0 | 0 |'), usable);
   assert.doesNotMatch(usable!, /case-b.* z /);
 });
 
@@ -55,6 +55,18 @@ test('neposouzená položka je neposouzená u každého tvrzení a mezi chyby p�
   assert.equal(by_claim[NAMED].total.by_label.fails.not_judged, 1);
   assert.equal(by_claim[USABLE].total.by_label.holds.not_judged, 1);
   assert.equal(w.readSummary().split('Žádná posouzená položka nemá chybu.').length, 3);
+});
+
+test('chyby případu se počítají z posouzených: všechny špatně platí až od dvou posouzených, neposouzené jsou zvlášť', async (t) => {
+  const w = workspace(t);
+  const labels = ['fails', 'fails'];
+  w.write([twoClaims('case-a', labels, 'holds'), twoClaims('case-a', labels, 'holds'), twoClaims('case-a', labels, 'error'), twoClaims('case-b', labels, 'holds'), twoClaims('case-b', labels, 'error')]);
+  const { judge } = scriptedSol();
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 1);
+  const summary = w.readSummary();
+  assert.ok(summary.includes('| **case-a: všechny špatně** | 2 z 2 | 2 | 0 | 0 | 1 |'), summary);
+  assert.ok(summary.includes('| case-b | 1 z 1 | 1 | 0 | 0 | 1 |'), summary);
 });
 
 test('značky tvrzení se k soudci nedostanou', (t) => {

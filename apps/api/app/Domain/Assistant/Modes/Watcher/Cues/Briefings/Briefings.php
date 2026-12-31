@@ -10,12 +10,14 @@ use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTargets;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
+use App\Support\Time\LocalTime;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
@@ -59,35 +61,34 @@ final readonly class Briefings implements MorningBriefing
     }
 
     /**
-     * Porady, na které teď v pracovní den řemeslníka přišel čas, nejdéle {@see self::CATCH_UP_HOURS}
-     * hodiny po něm. Porada se sloučenými podněty vzniká dřív ({@see self::next()}) a probudí se vždy.
-     *
-     * @return list<RecordCue>
+     * Nejbližší porada v pracovní den řemeslníka, která ještě nevznikla: buď je na ni teď čas (nejdéle
+     * {@see self::CATCH_UP_HOURS} hodiny po něm), nebo teprve přijde. Porada se sloučenými podněty vzniká dřív
+     * ({@see self::next()}) a probudí se vždy. `null`, když firma do roka žádný pracovní den nemá.
      */
-    public function forToday(CarbonImmutable $now): array
+    public function upcoming(CarbonImmutable $now): ?RecordCue
     {
         $company = Company::current();
-        $date = $company->timezone->localDate($now);
-
-        if ($this->hours($company)->on($date, $this->holidays) === []) {
-            return [];
-        }
+        $hours = $this->hours($company);
         $times = $this->times($now);
-        $records = array_map(fn (string $period) => $this->record($company, $date, $period, $times), array_keys(BriefingTimeKind::DEFAULT));
+        $today = $company->timezone->localDate($now);
+        $recorded = AssistantCue::query()->where('kind', CueKind::Clock)->where('local_date', '>=', (string) $today)->pluck('source_ref')->all();
 
-        return array_values(array_filter($records, fn (RecordCue $record) => self::isTimeFor($record, $now)));
+        for ($date = WorkingDays::shift($hours, $today, 0, $this->holidays); $date !== null; $date = WorkingDays::next($hours, $date, $this->holidays)) {
+            foreach (array_keys(BriefingTimeKind::DEFAULT) as $period) {
+                $record = $this->record($company, $date, $period, $times);
+                if (! in_array($record->sourceRef, $recorded, true) && ! self::isPastCatchUp(CarbonImmutable::parse($record->dueAt), $now)) {
+                    return $record;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** Je na poradu s tímhle časem už pozdě? */
     public static function isPastCatchUp(CarbonImmutable $dueAt, CarbonImmutable $now): bool
     {
         return $now > $dueAt->addHours(self::CATCH_UP_HOURS);
-    }
-
-    /** Kolik porad má firma za den. */
-    public static function perDay(): int
-    {
-        return count(BriefingTimeKind::DEFAULT);
     }
 
     /**
@@ -127,6 +128,23 @@ final readonly class Briefings implements MorningBriefing
         return self::occurrence(Company::current(), $date, $period, $this->times($now));
     }
 
+    public function opensAt(CarbonImmutable $now): CarbonImmutable
+    {
+        $company = Company::current();
+        $times = $this->times($now);
+        $today = $company->timezone->localDate($now);
+        // Včerejší porada dohodnutá na pozdní večer platí i chvíli po půlnoci.
+        foreach ([$today->previous(), $today] as $date) {
+            $morning = self::occurrence($company, $date, 'morning', $times);
+            [$night] = $company->timezone->day($date)->occurrences(LocalTime::fromString(QuietHours::WALL_FROM));
+            if ($now < $night->max($morning->addHours(self::CATCH_UP_HOURS))) {
+                return $morning;
+            }
+        }
+
+        return self::occurrence($company, $today->next(), 'morning', $times);
+    }
+
     public function firstFrom(LocalDate $date): CarbonImmutable
     {
         return $this->at(WorkingDays::shift($this->hours(Company::current()), $date, 0, $this->holidays) ?? $date, 'morning', CarbonImmutable::now());
@@ -142,13 +160,6 @@ final readonly class Briefings implements MorningBriefing
     private function record(Company $company, LocalDate $date, string $period, RuleInEffect $times): RecordCue
     {
         return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), self::occurrence($company, $date, $period, $times)->toIso8601ZuluString('microsecond'), (string) $date);
-    }
-
-    private static function isTimeFor(RecordCue $record, CarbonImmutable $now): bool
-    {
-        $dueAt = CarbonImmutable::parse($record->dueAt);
-
-        return $dueAt <= $now && ! self::isPastCatchUp($dueAt, $now);
     }
 
     private function hours(Company $company): WorkingHours

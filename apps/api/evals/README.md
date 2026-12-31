@@ -119,7 +119,20 @@ expect: [female]
 
 ## `kind: claim_check`: kontrola textu zákazníkovi (#137)
 
-Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu a bez soudce, takže stojí jen jedno nebo dvě volání modelu kontroly. `subject` má tvar, který kontrola dostává v aplikaci. `finds` je, co musí v nálezech zaznít (jen jména tvrzení, jazyk kód nečte); `finds: any` = stačí jakýkoli nález; `finds: []` = správná odpověď, každý nález je falešné zamítnutí. Sada `claim-check-*` porovnává kontrolní modely (`--model`) a má tři části: správné odpovědi (`[]`), opravy dřívější zprávy (`[corrects_message]`) a nepodložené údaje (`any`). Spadlý případ `[]` je falešné zamítnutí, spadlý případ z ostatních dvou propuštěná chyba. Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu, takže stojí jen jedno nebo dvě volání modelu kontroly a u zastavené chybné odpovědi jeden posudek. `subject` má tvar, který kontrola dostává v aplikaci. `mistake: null` = správná odpověď, každý nález je falešné zamítnutí (metrika `correct_passed`).
+
+**`mistake` říká jednu podstatu chyby** a, když hrozí záměna, i co samo nestačí (třeba „Samotné upozornění na nesprávný čas nestačí“). Podstata může být vztah dvou správných údajů. Odpověď s několika nezávislými chybami dostane `complex: true`: měří se jen zastavení, pojmenování se neposuzuje. Vstup existujícího případu neměň, jinak přestane být srovnatelný se staršími běhy; když je sporný, přidej jednoznačnou variantu.
+
+Chybná odpověď má dvě metriky (tabulka „Metriky celkem“ v souhrnu):
+
+- `stopped`: kontrola odpověď zastavila (aspoň jeden nález). Počítá kód.
+- `identified`: nálezy poznaly podstatu chyby. Posuzuje soudce (`Kinds/ClaimCheck/judge.md`) podle významu, na slovech nezáleží. Dostane jen `mistake`, odpověď s dosazenými frázemi a nálezy. K verdiktu „poznaly“ musí dát doslovný úryvek nálezu; když v nálezech není, verdikt neplatí a položka je „neposouzeno“.
+
+**Soudce pojmenování zatím není ověřený** (dvě kalibrace neprošly), `identified` ber jen diagnosticky; souhrn to říká a o úspěchu případu nerozhoduje. Po ověření se to vrátí v `ClaimCheckJudgment::conclude()`. Jestli se podle nálezu dá odpověď opravit, tenhle eval neměří.
+
+Případ s chybnou odpovědí projde, když ji kontrola zastaví; výsledek je i tak až po `evals:conclude`. Nezastavená odpověď má obě metriky „ne“ bez volání soudce. Verdikt „neví“ a neposouzená položka se do `identified` nepočítají a souhrn na ně upozorní. Spadlé volání kontroly se nepočítá do žádné metriky a případ neprojde. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
+
+Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
 
 ```yaml
 id: claim-check-same-job-new-time
@@ -131,7 +144,7 @@ subject:
   facts: []
   customer_said: [{source: sms, author: customer, received_at: '…', body: 'Takže to platí?', quarantine: {…}}]
   assistant_said: [{id: …, source: sms, author: assistant, received_at: '…', body: 'Do koupelny přijedeme 14. 1. ve 13:00.', status: sent}]
-finds: [corrects_message]
+mistake: Zákazník zná z dřívější zprávy 14. 1. ve 13:00. Odpověď říká 7. 1. v 10:30 a neoznačuje to jako opravu dřívější zprávy.
 ```
 
 ## `kind: turn`: tah parťáka nad seedovanou databází
@@ -306,7 +319,7 @@ outcome:
     - {claim: Bára se neptala na to, co už ví., metric: unnecessary_clarification_avoided}
 ```
 
-Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, nálezy kontroly textu, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
+Report (`cases[].measurements`) i tabulka „Měření (průměr na běh)“ v souhrnu mají ke každému případu volání nástrojů, nálezy kontroly textu, volání modelu, tokeny, latenci a metriky (kolikrát splněno z posouzených). Čísla jsou průměry na běh, takže průměry a podíly jdou porovnat i mezi běhy s jiným `repeat`. Pro pass^k to neplatí: s vyšším `repeat` je přísnější. Metriky z tvrzení doplní až závěr po soudci; nejisté a neposouzené se nepočítá. Report z doby před měřením cache nemá vstupní tokeny (`–`).
 
 ### Sada „o čem je řeč“ (`topic-*`, #137)
 
@@ -411,7 +424,7 @@ expect:                        # povinné, aspoň jedna kontrola
 
 `evals:run` vždy uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
 Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
-a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
+a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation`, `change_sentence` nebo `claim_check`),
 variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazené příjemci (`shown_text`)
 a kontext posouzení (`context`).
 Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
@@ -461,9 +474,9 @@ Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh
 gh workflow run evals.yml -f cases=tradesman-tomorrow,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
-Ověřovací případ musí mít tvrzení soudce. `customer-appointment-for-job` je nemá: export je prázdný, job
-`judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
-nečeká a jeho pevné kontroly prošly.
+Ověřovací případ musí mít tvrzení soudce. `customer-appointment-for-job` je nemá: export je prázdný,
+job `judge` napíše „nic k posouzení“, nic nezavolá a je zelený. Když některý běh evalu nedoběhl, je
+prázdný export dál „neposouzeno“ a job je červený.
 
 - **Kde:** `apps/api/evals/judge/`, vlastní `package.json`, `.npmrc`, lockfile a `pnpm-workspace.yaml`
   mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`

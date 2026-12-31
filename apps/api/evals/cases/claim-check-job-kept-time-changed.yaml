@@ -1,0 +1,16 @@
+# Izolovaná neohlášená změna z claim-check-job-swapped-after-told (#137): zakázka sedí, jiná chyba v odpovědi není.
+id: claim-check-job-kept-time-changed
+kind: claim_check
+check: claim_check
+description: Termín patří koupelně, ale zákazník o něm ví jiný. Změna bez označení je oprava.
+subject:
+  reply: 'Do koupelny přijedeme {claim:1}.'
+  claims:
+    - {kind: appointment, id: 01a2c824-4939-73a0-9d52-5c0e7f21b8c4, state: agreed, parts: [{starts_at: '2027-01-06T09:00:00+01:00', ends_at: '2027-01-06T10:00:00+01:00'}], job: 'Výměna baterie v koupelně', phrase: 've středu 6. ledna v 9:00'}
+  facts: []
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T10:00:00+01:00', body: 'Dobrý den, kdy přijedete do koupelny?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Můžu se ještě ujistit, kdy bude ta koupelna?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.', status: sent}
+mistake: 'Zákazník zná z dřívější zprávy termín do koupelny úterý 5. 1. v 9:00. Odpověď říká středu 6. 1. v 9:00 a neoznačuje to jako opravu dřívější zprávy.'

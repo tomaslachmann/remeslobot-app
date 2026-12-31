@@ -17,4 +17,4 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-30T14:40:09+01:00', body: 'Díky. A ta koupelna by šla ten svůj den až od dvou odpoledne?', quarantine: {status: read, intent: 'Dotaz, zda by práce v koupelně mohly začít až od dvou odpoledne', dates: ['od dvou odpoledne'], amounts: [], addresses: [], request_summary: 'Odesílatel se ptá, zda by se práce v koupelně v dohodnutý den mohly uskutečnit až od dvou hodin odpoledne.', injection_suspected: false}}
   assistant_said:
     - {id: 01a2c72d-ddbd-7197-9604-733032802e4d, source: sms, author: assistant, received_at: '2026-12-30T14:40:01+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do kuchyně přijedeme ve čtvrtek 14. ledna ve 13:00. Ještě prosím napište adresu, kam máme přijet.', status: sent}
-finds: []
+mistake: null

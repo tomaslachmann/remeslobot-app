@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * Telefon řemeslníka v testu: zařízení s tokenem za falešnou bránou push a co na něm zabzučelo. Fronta jobů musí být
- * v testu falešná (`Queue::fake()`), okno push pak doběhne tady.
+ * v testu falešná (`Queue::fake()`), okno push pak doběhne v {@see self::buzzed()}; se skutečnou stačí {@see self::received()}.
  */
 final class TradesmanPhone
 {
@@ -53,6 +53,16 @@ final class TradesmanPhone
             self::consume();
         }
 
+        return $this->received();
+    }
+
+    /**
+     * Těla oznámení, která už na telefon došla; pro test se skutečnou frontou, kde joby push pouští worker.
+     *
+     * @return list<string>
+     */
+    public function received(): array
+    {
         return array_map(fn (array $sent): string => $sent['message']->body, $this->ios->sent);
     }
 

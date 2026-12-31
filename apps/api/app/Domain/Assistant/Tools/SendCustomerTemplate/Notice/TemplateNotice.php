@@ -18,7 +18,7 @@ use App\Support\Tenancy\CompanyContext;
  * co zákazník dostane, v rodě persony firmy, vždy s textem uložené zprávy (review #1286 L1).
  *
  * Po předání zná oznámení i stav zařazené zprávy ({@see queued()}, vlastní text `write_customer`, #2023): zpráva, kterou
- * odchozí zprávy zdržely na okno zpráv (`held_until`), „odejde, jakmile to dovolí okno“; ostatní odchází hned.
+ * odchozí zprávy zdržely na okno zpráv (`held_until`), „odejde, jakmile to dovolí nastavení“ (T15, #2550, zakladatel 30. 12. 2026: název „Kdy zákazníkům píšu sama“); ostatní odchází hned.
  *
  * Šablona ({@see pending()}) má oznámení vlastní (zakladatel 17. 12. 2026:
  * „Jméno a co udělala (Doporučeno)“): co zpráva je ({@see MessageTemplate::noticeLabel()}), komu (jméno, jak ho ukazují
@@ -28,7 +28,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class TemplateNotice
 {
     /** Oznámení s textem zprávy: ženský, mužský tvar. */
-    public const array NOTICE = ['Zákazníkovi jsem bez ptaní napsala (oblast máš povolenou), zpráva odejde, jakmile to dovolí okno zpráv: „%s“', 'Zákazníkovi jsem bez ptaní napsal (oblast máš povolenou), zpráva odejde, jakmile to dovolí okno zpráv: „%s“'];
+    public const array NOTICE = ['Zákazníkovi jsem bez ptaní napsala (oblast máš povolenou), zpráva odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sama“: „%s“', 'Zákazníkovi jsem bez ptaní napsal (oblast máš povolenou), zpráva odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sám“: „%s“'];
 
     /** Oznámení o zprávě, která na okno zpráv nečeká a odchází hned: ženský, mužský tvar. */
     public const array SENT = ['Zákazníkovi jsem bez ptaní napsala (oblast máš povolenou): „%s“', 'Zákazníkovi jsem bez ptaní napsal (oblast máš povolenou): „%s“'];
@@ -37,7 +37,7 @@ final readonly class TemplateNotice
     public const array TEMPLATE_SENT = ['Sama jsem poslala %s – %s: „%s“', 'Sám jsem poslal %s – %s: „%s“'];
 
     /** Totéž o šabloně zdržené na okno zpráv, kterou přeověření ještě může stáhnout: ženský, mužský tvar. */
-    public const array TEMPLATE_HELD = ['Sama jsem připravila %s – %s; odejde, jakmile to dovolí okno zpráv, pokud se do té doby nic nezmění: „%s“', 'Sám jsem připravil %s – %s; odejde, jakmile to dovolí okno zpráv, pokud se do té doby nic nezmění: „%s“'];
+    public const array TEMPLATE_HELD = ['Sama jsem připravila %s – %s; odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sama“, pokud se do té doby nic nezmění: „%s“', 'Sám jsem připravil %s – %s; odejde, jakmile to dovolí nastavení „Kdy zákazníkům píšu sám“, pokud se do té doby nic nezmění: „%s“'];
 
     /** Komu, když zákazník nemá jméno ani kontakt. */
     public const string UNNAMED = 'zákazník';

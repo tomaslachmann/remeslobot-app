@@ -1,6 +1,6 @@
 // Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
 // uzavřený (úroveň, událost, kód, prefix cesty, port, lokální ID deníku hovoru, ID hovoru z kontraktu telefonu, volající jen jako značka, druh chyby,
-// délka a spotřeba řeči), aby se do logu nedostal token,
+// délka a spotřeba řeči, výsledek a útrata odpovědi mozku), aby se do logu nedostal token,
 // cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
 // v textu chyby může být cokoli z toho.
 import type { PhoneError } from '@remeslobot/contracts';
@@ -28,6 +28,8 @@ export type LogEvent =
   | 'call_media_failed'
   | 'call_media_stalled'
   | 'phone_request_failed'
+  | 'brain_responded'
+  | 'brain_failed'
   | 'voice_listening'
   | 'tts_anomaly'
   | 'speech_synthesized'
@@ -70,9 +72,12 @@ export interface LogFields {
   segmentId?: number;
   model?: string;
   cancelled?: boolean;
-  /** Tokeny, které za řeč ohlásil poskytovatel; bez nich je neznáme. */
-  inputTokens?: number;
-  outputTokens?: number;
+  /** Tokeny, které za řeč nebo odpověď mozku ohlásil poskytovatel; bez nich je neznáme. */
+  inputTokens?: number | undefined;
+  outputTokens?: number | undefined;
+  /** Jak skončila odpověď mozku (#251) a její cena v miliontinách dolaru. */
+  outcome?: 'completed' | 'cancelled' | 'incomplete' | 'failed';
+  costMicrousd?: number | undefined;
 }
 
 /** Jména vestavěných chyb; `name` jde nastavit na cokoli, proto seznam a ne přímé převzetí. */
@@ -85,8 +90,8 @@ function errorKind(error: unknown): string {
 // Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
 // `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
 function write(level: Level, event: LogEvent, fields: LogFields): void {
-  const { status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens } = fields;
-  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens }));
+  const { status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens, outcome, costMicrousd } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, journalId, phase, reason, caller, callId, request, failure, code, error: 'error' in fields ? errorKind(error) : undefined, seconds, complete, segmentId, model, cancelled, inputTokens, outputTokens, outcome, costMicrousd }));
 }
 
 export const log = {

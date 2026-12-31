@@ -8,10 +8,11 @@ use App\Domain\Conversation\Kinds\StepRef\StepEntries;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Activities\Activities;
-use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
@@ -73,7 +74,7 @@ final readonly class AnnounceExport
         $question = $export->month === null ? ['', []] : CompanyContext::run($export->company_id, fn (): ?array => $this->offer->offer($export));
         if ($question !== null) {
             [$text, $people] = $question;
-            $this->notice($export, rtrim("{$this->kinds->get($export->kind)->readyText($export)} {$text}"), people: $people);
+            $this->notice($export, rtrim("{$this->kinds->get($export->kind)->readyText($export)} {$text}"), self::always($export), people: $people);
         }
     }
 
@@ -83,7 +84,7 @@ final readonly class AnnounceExport
         if ($this->waitsForMorning($export) || ! CompanyContext::run($export->company_id, fn (): bool => $this->awaited($export))) {
             return;
         }
-        $this->notice($export, $this->kinds->get($export->kind)->failedText($export));
+        $this->notice($export, $this->kinds->get($export->kind)->failedText($export), self::always($export));
     }
 
     /**
@@ -109,18 +110,24 @@ final readonly class AnnounceExport
     }
 
     /**
-     * Řekne řemeslníkovi `$text` o exportu; `$about` je o čem, každou věc řekne jednou.
+     * Řekne řemeslníkovi `$text` o exportu; `$about` říká dohodám, o čem je, a `$key` je věc, kterou řekne jen jednou.
      *
      * @param  list<string>  $people  lidé, o kterých text je
      */
-    public function notice(CompanyExport $export, string $text, Inform $inform = Inform::Alert, string $about = 'notice', array $people = []): void
+    public function notice(CompanyExport $export, string $text, About $about, string $key = 'notice', array $people = []): void
     {
-        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, self::key($export->id, $about), fn () => $text, quiet: $inform !== Inform::Alert, people: $people);
+        $this->notices->raise($export->company_id, ExportSubject::NAME, $export->id, self::key($export->id, $key), $about, fn () => $text, people: $people);
     }
 
-    /** Klíč zprávy o exportu `$exportId`; `$about` je o čem. */
-    public static function key(string $exportId, string $about): string
+    /** Proč zní nahlas: řemeslník si o export řekl, nebo Bára balík skládala sama a dál to bez něj nepůjde. */
+    private static function always(CompanyExport $export): About
     {
-        return "export:{$exportId}:{$about}";
+        return About::always($export->self_started ? AlwaysAlert::UnfinishedTask : AlwaysAlert::AskedFor);
+    }
+
+    /** Klíč zprávy o exportu `$exportId`; `$what` je o čem. */
+    public static function key(string $exportId, string $what): string
+    {
+        return "export:{$exportId}:{$what}";
     }
 }

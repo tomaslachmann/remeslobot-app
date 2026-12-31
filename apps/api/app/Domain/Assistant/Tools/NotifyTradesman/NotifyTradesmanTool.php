@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 
 /**
  * Oznámení Hlídače řemeslníkovi `notify_tradesman(text)` (#1157, ADR 0044): myšlení řekne řemeslníkovi, co
@@ -94,7 +95,8 @@ final readonly class NotifyTradesmanTool implements TurnTool
             return ToolOutcome::error(self::EMPTY);
         }
 
-        $result = $this->notice->tellOnce($call, $run, $text);
+        // O čem text je, kód nečte (ADR 0041): oblast vybere model až s PR 3 z #2539, do té doby ho ztiší jen dohoda o všem.
+        $result = $this->notice->tellOnce($call, $run, $text, About::noArea());
         if ($result->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {
             return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, RaiseProposal::pendingId($result) ?? '?'));
         }

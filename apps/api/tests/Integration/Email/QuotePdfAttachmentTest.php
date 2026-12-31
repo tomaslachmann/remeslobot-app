@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Pdf\RenderQuotePdf;
 use App\Domain\Rooms\Channels\Email\EmailAttachments;
@@ -176,7 +177,7 @@ it('„Poslat znovu?“ téže zprávy: další pokus přiloží totéž PDF', f
     $revision = quotePdfRevision($this->company);
     quotePdfSend($this->company, $revision);
     $first = quotePdfEmails()[0];
-    $message = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($revision))->sole());
+    $message = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentKey::of($revision))->sole());
     $personId = Outbound::roomPerson($this->company, $message->room_id);
 
     app(EmailTransport::class)->send(new OutgoingMessage($this->company->id, $message->id, $message->room_id, $personId, $message->body, "{$message->id}:2"));
@@ -193,13 +194,13 @@ it('verze jiné firmy ani klíč jiné zprávy přílohu nedají; vlastní verze
     $own = quotePdfRevision($this->company);
     $of = fn (Company $company, ?string $key) => CompanyContext::run($company->id, fn () => app(QuoteSentAttachment::class)->of(quotePdfMessage($company, $key)));
 
-    $file = $of($this->company, QuoteSentMessage::key($own));
+    $file = $of($this->company, QuoteSentKey::of($own));
     expect($file)->toBeInstanceOf(RenderedPdfFile::class)->name->toBe('Nabídka');
     fclose($file->stream);
 
-    expect($of($this->company, QuoteSentMessage::key($foreign)))->toBeNull()
+    expect($of($this->company, QuoteSentKey::of($foreign)))->toBeNull()
         ->and($of($this->company, "invoice:{$own}:issued_message"))->toBeNull()
-        ->and($of($this->company, QuoteSentMessage::key($own).':resend'))->toBeNull()
+        ->and($of($this->company, QuoteSentKey::of($own).':resend'))->toBeNull()
         ->and($of($this->company, 'quote:abc:sent_message'))->toBeNull()
         ->and($of($this->company, null))->toBeNull();
 });

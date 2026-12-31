@@ -15,6 +15,7 @@ use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -101,6 +102,7 @@ final readonly class TurnEnquiryCards
                 idempotencyKey: $key,
                 turnId: $turn->id,
                 agentVersion: $turn->agentVersion,
+                about: About::noArea()->waiting(),
             ));
             RaisedProposal::require($result, "Kartu poptávky ({$key})");
         }

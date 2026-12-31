@@ -14,6 +14,8 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
@@ -83,7 +85,7 @@ final readonly class UnjudgedResendNotice implements Consumer
         }
         $this->steps->record($system, new RecordStep(StepKind::Discarded, result: ['message_id' => $message->id, 'room_id' => $message->room_id, 'reason' => self::REASON]), "{$key}:step");
         RaisedProposal::require(
-            $this->proposals->raise(Actor::assistant($companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $message->room_id, ['text' => $this->text($companyId)], $key)),
+            $this->proposals->raise(Actor::assistant($companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $message->room_id, ['text' => $this->text($companyId)], $key, about: About::always(AlwaysAlert::UnfinishedTask))),
             "Oznámení o neodeslané zprávě po úsudku ({$key})",
         );
     }

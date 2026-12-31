@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TradesmanNotices;
@@ -20,7 +21,7 @@ final readonly class NoticeOnce implements TradesmanNotices
 {
     public function __construct(private Actions $actions, private ConsumerActions $consumerActions) {}
 
-    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text, bool $quiet = false, array $people = []): void
+    public function raise(string $companyId, string $subjectType, string $subjectId, string $key, About $about, Closure $text, array $people = []): void
     {
         $actor = Actor::system($companyId);
 
@@ -34,10 +35,10 @@ final readonly class NoticeOnce implements TradesmanNotices
         }
 
         // Jméno v textu návrhu i ve vstupu `RaiseProposal` smaže výmaz člověka (`ProposalsErasureStep`, ADR 0040).
-        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body, ...($people === [] ? [] : [NoticeType::PEOPLE => $people])], $key, quiet: $quiet), $key);
+        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body, ...($people === [] ? [] : [NoticeType::PEOPLE => $people])], $key, about: $about), $key);
     }
 
-    public function forJobOrRoom(?string $jobId, ?string $roomId, string $text, string $key): ?RaiseProposal
+    public function forJobOrRoom(?string $jobId, ?string $roomId, string $text, string $key, About $about): ?RaiseProposal
     {
         $subject = match (true) {
             $jobId !== null => [JobSubject::NAME, $jobId],
@@ -45,6 +46,6 @@ final readonly class NoticeOnce implements TradesmanNotices
             default => null,
         };
 
-        return $subject === null ? null : new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => $text], $key);
+        return $subject === null ? null : new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => $text], $key, about: $about);
     }
 }

@@ -1,17 +1,8 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Actions\HoldAppointment;
-use App\Domain\Assistant\Decisions\ExecuteAndNotify\NoticeAgreement;
-use App\Domain\Assistant\Gate\CallTargets;
-use App\Domain\Assistant\Tools\CallRiskTypes;
-use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
-use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
-use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Rules\Authorization\Act;
@@ -47,7 +38,7 @@ use Tests\Support\Rules;
  * | vlastní text o termínu | zprávy i termíny jen deník | jen deník |
  * | vlastní text o termínu | jen zprávy jen deník | jen deník |
  * | vlastní text o termínu | jen termíny jen deník | oznámení (o zprávách dohoda není) |
- * | odpověď zákazníkovi (bez oblasti) | firma: o ničem nedávej vědět | oznámení: dohoda mluví jen o úkonu s oblastí |
+ * | odpověď zákazníkovi (bez oblasti) | firma: o ničem nedávej vědět / o termínech nedávej vědět | jen deník / oznámení |
  *
  * Dohoda o komunikaci o provedení nemluví: úkon bez dohody o samostatnosti se zeptá dál a v důvodech je bez provedení.
  */
@@ -209,13 +200,17 @@ it('vlastní text s tématem jiné oblasti: kde se dohody kříží, platí hlas
     'jen termíny jen deník' => [[['mode' => 'log', 'about' => 'appointments']], Inform::Alert],
 ]);
 
-it('o úkonu bez oblasti dohoda o komunikaci nemluví', function () {
-    notifyAgree($this->company, ['mode' => 'log']);
+// Zakladatel 31. 12. 2026 (#2539): globální dohoda platí i pro výstupy bez oblasti: „Ano“.
+it('o úkonu bez oblasti mluví jen dohoda o všem', function (array $params, Inform $inform) {
+    notifyAgree($this->company, $params);
 
-    $decision = notifyDecide($this->company, Rules::reply($this->novak));
-
-    expect([$decision->inform, $decision->reasons])->toBe([Inform::Alert, []]);
-});
+    expect(notifyDecide($this->company, Rules::reply($this->novak))->inform)->toBe($inform);
+})->with([
+    'o ničem nedávej vědět' => [['mode' => 'log'], Inform::Log],
+    'ničím neruš' => [['mode' => 'quiet'], Inform::Quiet],
+    'o termínech nedávej vědět' => [['mode' => 'log', 'about' => 'appointments'], Inform::Alert],
+    'o zprávách, které píšeš sama, nedávej vědět' => [['mode' => 'log', 'initiated_only' => true], Inform::Alert],
+]);
 
 it('o provedení nemluví: bez dohody o samostatnosti se Bára zeptá dál a dohoda je v důvodech bez provedení', function () {
     notifyAgree($this->company, ['mode' => 'log', 'about' => 'money']);
@@ -231,37 +226,6 @@ it('o provedení nemluví: bez dohody o samostatnosti se Bára zeptá dál a doh
 it('hodnota, kterou kód nezná, je „dávej vědět“: ticho nevznikne omylem', function (array $params) {
     expect(NotifyKind::modeOf($params))->toBe(Inform::Alert);
 })->with(['neznámá' => [['mode' => 'silent']], 'chybí' => [[]], 'není text' => [['mode' => 1]]]);
-
-it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez takového oznámení vznikne', function (bool $acts, string $mode, bool $alerts) {
-    if ($acts) {
-        Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
-    }
-    notifyAgree($this->company, ['mode' => $mode, 'about' => 'appointments']);
-    $tool = app(TurnTools::class)->get(CreateAppointmentTool::NAME);
-
-    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', CreateAppointmentTool::NAME, '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
-})->with([
-    'termíny „sama“, o termínech „nedávej vědět“' => [true, 'log', false],
-    'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],
-    'termíny bez dohody o samostatnosti, o termínech „nedávej vědět“' => [false, 'log', true],
-]);
-
-// Volání, které brána rozhoduje za víc typů (šablona, místo zakázky): oznámení stačí chtít dohodě jednoho z povolených.
-it('oznámení po úkonu z brány s více typy: platí hlasitější z dohod, které typy povolily', function (string $appointments, string $papers, bool $alerts) {
-    foreach (['appointments' => $appointments, 'papers' => $papers] as $area => $mode) {
-        Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => $area]));
-        notifyAgree($this->company, ['mode' => $mode, 'about' => $area]);
-    }
-    $tool = Mockery::mock(CallRiskTypes::class);
-    $tool->shouldReceive('riskType')->andReturn(HoldAppointment::class);
-    $tool->shouldReceive('callRiskTypes')->andReturn([ReleasePaper::class]);
-
-    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_two', 'two_types', '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
-})->with([
-    'termíny „nedávej vědět“, dokumenty „dávej vědět“' => ['log', 'alert', true],
-    'termíny „dávej vědět“, dokumenty „nedávej vědět“' => ['alert', 'log', true],
-    'obojí „nedávej vědět“' => ['log', 'log', false],
-]);
 
 // Zakladatel 27. 12. 2026: „Mame gender u accountu“. Věta je řemeslníkova, rod je rod účtů firmy.
 it('„podívám se sám“ mluví v rodě účtů firmy: „sama“, jen když jsou všechny účty ženy', function (array $genders, string $sentence) {

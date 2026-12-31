@@ -7,6 +7,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -41,6 +43,16 @@ final readonly class RenderFailures
         if (! $result->ok()) {
             throw new RuntimeException("Oznámení o chybějícím PDF nejde založit: {$result->reason}");
         }
+    }
+
+    /**
+     * O čem je oznámení o chybějícím PDF. Rozhoduje dopad, ne druh dokumentu (zakladatel 31. 12. 2026, #2539): když ho
+     * Bára poslala nebo má poslat zákazníkovi, úkol nedokončila a řemeslník to uslyší vždy. Soubor, na který nikdo nečeká,
+     * se řídí dohodou o `$file`.
+     */
+    public static function about(bool $promised, About $file): About
+    {
+        return $promised ? About::always(AlwaysAlert::UnfinishedTask) : $file;
     }
 
     /**

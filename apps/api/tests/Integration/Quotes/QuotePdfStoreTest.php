@@ -170,7 +170,7 @@ it('render zapíše jen systém a jen soubor zakázky nabídky se sedícím otis
         ->and(($this->state)()['renders'])->toHaveCount(1)->and(($this->state)()['events'])->toHaveCount(1);
 });
 
-it('pokusy došly: log a jedna událost na verzi, nabídka zůstává odeslaná a nic se neoznamuje; hotový render nedostane nic', function () {
+it('pokusy došly: log a jedna událost na verzi, nabídka zůstává odeslaná a řemeslník dostane jedno oznámení (#2539); hotový render nedostane nic', function () {
     $revision = ($this->send)();
     $this->fake->fails = true;
     $job = new RenderQuotePdf($this->company->id, $revision);
@@ -181,7 +181,7 @@ it('pokusy došly: log a jedna událost na verzi, nabídka zůstává odeslaná 
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
 
     expect(($this->state)()['events'])->toEqual([['quote.pdf_render_failed', $this->quote, ['job_id' => ($this->jobId)(), 'revision_id' => $revision, 'attempts' => 1, 'exception' => 'render_failed']]])
-        ->and(($this->state)()['notices'])->toBe(0)->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::SENT);
+        ->and(($this->state)()['notices'])->toBe(1)->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::SENT);
     Log::shouldHaveReceived('error')->with('PDF odeslané verze nabídky nevzniklo ani po všech pokusech.', [
         'company_id' => $this->company->id, 'revision_id' => $revision, 'attempts' => 1, 'exception' => RenderFailed::class,
     ])->twice();

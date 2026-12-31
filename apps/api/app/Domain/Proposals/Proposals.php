@@ -147,19 +147,28 @@ final readonly class Proposals
      */
     public function unsettled(string $type, array $payload): bool
     {
-        return $this->withPayload($type, $payload)
-            ->where(fn (Builder $query) => $query->whereIn('status', ProposalStatus::open())
-                ->orWhere(fn (Builder $query) => $query->where('status', ProposalStatus::Answered)->whereNull('settled_at')))
-            ->exists();
+        return $this->unsettledWith($payload)->where('type', $type)->exists();
+    }
+
+    /**
+     * Čeká ve firmě z kontextu karta, po jejímž schválení odejde zákazníkovi odpověď s obsahem `$reply`?
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public function sendsReply(array $reply): bool
+    {
+        return $this->unsettledWith(['command' => ['input' => ['reply' => $reply]]])->exists();
     }
 
     /**
      * @param  array<string, mixed>  $payload
      * @return Builder<Proposal>
      */
-    private function withPayload(string $type, array $payload): Builder
+    private function unsettledWith(array $payload): Builder
     {
-        return Proposal::query()->where('type', $type)->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)]);
+        return Proposal::query()->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)])
+            ->where(fn (Builder $query) => $query->whereIn('status', ProposalStatus::open())
+                ->orWhere(fn (Builder $query) => $query->where('status', ProposalStatus::Answered)->whereNull('settled_at')));
     }
 
     /** Kdy řemeslník na návrh `$proposalId` odpověděl; `null`, když návrh není nebo odpověď nemá. */

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -110,7 +111,7 @@ it('čas, který na zákazníka místnosti nečeká, v místnosti není a klíč
     'podržení čeká na řemeslníka' => [fn (Appointments $scene) => $scene->held($scene->customer(), Appointments::slot('2026-11-12 09:00'))],
     'zakázka čeká na kontrolu řemeslníka (#738)' => [function (Appointments $scene, string $room) {
         timeAwaitingCustomer($scene);
-        Proposals::send($scene->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($scene->jobId)));
+        Proposals::send($scene->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($scene->jobId), about: About::noArea()->waiting()));
     }],
 ]);
 

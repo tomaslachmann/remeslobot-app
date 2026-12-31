@@ -13,6 +13,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Steps\Actions\RecordStep;
@@ -295,7 +296,7 @@ it('zakázka čekající na kontrolu řemeslníka (#738) je ve složce označen�
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
     $plain = Jobs::create($a->company, $a->customerId);
-    Proposals::send($a->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($a->jobId)));
+    Proposals::send($a->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($a->jobId), about: About::noArea()->waiting()));
 
     $jobs = array_column(Dossiers::of($a->company, CueSubject::ROOM, $room)['who']['open_jobs'], null, 'id');
 

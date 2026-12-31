@@ -7,7 +7,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Json\JsonObjects;
 
 /**
@@ -82,6 +84,19 @@ final readonly class AttachedPaper
             PaperVersion::query()->findOrFail($this->versionId)->customerId() !== $recipient => 'Dokument je psaný pro jiného zákazníka, tak nic neodešlo.',
             default => null,
         };
+    }
+
+    /** Má zákazník zprávu s touhle verzí, nebo mu teprve odejde? Čte ve firmě volajícího. */
+    public function inMessage(): bool
+    {
+        return RoomMessage::kept()->whereJsonContains('claims', $this->reply()['claims'])->exists();
+    }
+
+    /** Má zákazník zprávu s touhle verzí, odejde mu, nebo o ní rozhoduje karta? Čte ve firmě volajícího. */
+    public function onItsWay(): bool
+    {
+        return $this->inMessage()
+            || app(Proposals::class)->sendsReply($this->reply());
     }
 
     public function release(): ReleasePaper

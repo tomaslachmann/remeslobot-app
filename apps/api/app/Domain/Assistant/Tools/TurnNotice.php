@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
@@ -31,11 +32,11 @@ final readonly class TurnNotice
     ) {}
 
     /**
-     * Založí zprávu s textem `$text` a vrátí ID návrhu. `$what` pojmenuje zprávu v chybě.
+     * Založí zprávu s textem `$text` o `$about` a vrátí ID návrhu. `$what` pojmenuje zprávu v chybě.
      * `$customerInputId` je zpráva zákazníka, o které oznámení je: karta pak řekne kdo a co (#856). `$jobId` je zakázka,
      * kterou oznámení nese: je pak kartou poptávky té zakázky ({@see NoticeType::JOB}, #1794).
      */
-    public function tell(ToolCall $call, ToolRun $run, string $text, string $what, ?SubjectRef $subject = null, ?string $customerInputId = null, ?string $jobId = null): string
+    public function tell(ToolCall $call, ToolRun $run, string $text, string $what, About $about, ?SubjectRef $subject = null, ?string $customerInputId = null, ?string $jobId = null): string
     {
         $key = TurnKey::notice($run->idempotencyKey);
         $done = $this->actions->completed($run->actor(), RaiseProposal::class, $key);
@@ -44,7 +45,7 @@ final readonly class TurnNotice
         }
         $subject ??= $this->subjects->proposalSubjectOf($run->turn);
         $payload = ['text' => $text, ...($customerInputId === null ? [] : [NoticeType::CUSTOMER_INPUT => $customerInputId]), ...($jobId === null ? [] : [NoticeType::JOB => $jobId])];
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $key));
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $key, about: $about));
 
         return RaisedProposal::require($result, "{$what} ({$key})");
     }
@@ -55,7 +56,7 @@ final readonly class TurnNotice
      * akce odmítne jako {@see RaiseProposal::ALREADY_PENDING}. Vrátí výsledek akce; co z něj řekne modelu,
      * rozhodne nástroj. Obnovený tah dostane výsledek pod klíčem volání.
      */
-    public function tellOnce(ToolCall $call, ToolRun $run, string $text): Result
+    public function tellOnce(ToolCall $call, ToolRun $run, string $text, About $about): Result
     {
         $key = TurnKey::notice($run->idempotencyKey);
         $done = $this->actions->completed($run->actor(), RaiseProposal::class, $key);
@@ -65,6 +66,6 @@ final readonly class TurnNotice
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         $groupKey = RaiseProposal::groupKey(NoticeType::NAME, $subject, $text);
 
-        return $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key, groupKey: $groupKey));
+        return $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key, groupKey: $groupKey, about: $about));
     }
 }

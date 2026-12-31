@@ -6,12 +6,13 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RaisedOutsideTurnType;
+use App\Domain\Rules\Authorization\Inform;
 
 /**
  * O kterém návrhu přijde řemeslníkovi oznámení na telefon: jediná definice pro otevření okna i pro souhrn. Karta z jeho
  * vlastního rozhovoru s Bárou se neoznamuje, protože je právě v aplikaci (rozhodnutí orchestrátora 17. 11. 2026); karta,
  * kterou do rozhovoru přinesl kód mimo tah ({@see RaisedOutsideTurnType}), ano, jinak by se o ní nedozvěděl (#238).
- * Návrh, o kterém podle dohody dát vědět nemá ({@see Proposal::$quiet}), čeká jen v aplikaci.
+ * Na telefon jde jen návrh, o kterém má řemeslník vědět nahlas ({@see Proposal::$inform}).
  */
 final readonly class PushedProposals
 {
@@ -19,7 +20,7 @@ final readonly class PushedProposals
 
     public function includes(Proposal $proposal): bool
     {
-        if ($proposal->quiet) {
+        if ($proposal->inform !== Inform::Alert) {
             return false;
         }
         if (! in_array($proposal->subject_type, $this->subjects->ownedBySubjectUser(), true)) {

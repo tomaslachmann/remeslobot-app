@@ -8,6 +8,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\CancelForCustomer;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Assistant\AssistantMode;
@@ -23,6 +24,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Closure;
@@ -124,7 +126,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
             throw new LogicException('Zrušení termínu nevrátilo jeho ID.');
         }
         $text = (new AppointmentCancelled)->noticeText(['reason' => EndReason::Cancelled->value], null) ?? throw new LogicException('Zrušený termín nemá větu pro řemeslníka.');
-        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', new SubjectRef(AppointmentSubject::NAME, $id));
+        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', About::areaOf(ReleaseAppointment::class), new SubjectRef(AppointmentSubject::NAME, $id));
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);

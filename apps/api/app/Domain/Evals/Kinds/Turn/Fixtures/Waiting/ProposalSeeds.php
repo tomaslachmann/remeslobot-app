@@ -7,6 +7,7 @@ use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\SeedTime;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -85,7 +86,7 @@ final readonly class ProposalSeeds
      */
     private function store(TurnWorld $world, array $proposal, string $subjectType, string $subjectId): string
     {
-        $result = $this->proposals->raise(Actor::system($world->companyId), new RaiseProposal($proposal['type'], $subjectType, $subjectId, $proposal['payload'], 'eval:'.Str::uuid7()));
+        $result = $this->proposals->raise(Actor::system($world->companyId), new RaiseProposal($proposal['type'], $subjectType, $subjectId, $proposal['payload'], 'eval:'.Str::uuid7(), about: About::noArea()));
         $id = $result->data['proposal_id'] ?? null;
 
         return is_string($id) ? $id : throw new RuntimeException("Návrh ze seedu nešlo založit: {$result->reason}");

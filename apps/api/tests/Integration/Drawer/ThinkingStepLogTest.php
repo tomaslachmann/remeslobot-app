@@ -92,7 +92,7 @@ function thinkingStep(mixed $test, string $turn, ?string $version = null): array
 {
     $made = Proposals::make('approval', ['text' => 'Připomenout Novákovi nabídku?', 'command' => ['type' => 'test_command', 'input' => []]], $test->room, turnId: $turn);
     $proposal = Proposals::id(Proposals::send($test->firm, new RaiseProposal($made->type, $made->subjectType, $made->subjectId, $made->payload, $made->idempotencyKey,
-        turnId: $made->turnId, toolCallId: $made->toolCallId, agentVersion: $made->agentVersion, ruleVersionId: $version)));
+        turnId: $made->turnId, toolCallId: $made->toolCallId, agentVersion: $made->agentVersion, ruleVersionId: $version, about: $made->about)));
     $step = (string) CompanyActions::run($test->firm, new RecordStep(StepKind::Proposed, $proposal, turnId: $turn))->data['step_id'];
     Conversations::append(Actor::system($test->firm->id), $test->user->id, 'step_ref', [], stepId: $step);
 

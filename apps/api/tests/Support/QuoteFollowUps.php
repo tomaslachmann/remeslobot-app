@@ -15,7 +15,6 @@ use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\AcceptQuote;
@@ -28,6 +27,7 @@ use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Defaults\DefaultAgreements;
@@ -89,7 +89,7 @@ final class QuoteFollowUps
         $revision = Quotes::revision($company, $quote)->id;
         $card = new ApprovedCommand($company->id, 'clen', 'navrh', 'otisk', new SubjectRef('job', $job), ['quote_id' => $quote, 'preview' => ['job_title' => $title]], ['decision' => 'approve'], 'klic');
         $claim = fn (): array => [QuoteMessageClaim::of(null, $company->timezone, jobTitle: ApprovedJobTitle::approved($card))];
-        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', $claim);
+        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentKey::of($revision), 'sms', $claim);
     }
 
     /** Odeslaná nabídka zakázky `$job`; s `$message` i zpráva s odkazem do portálu. */

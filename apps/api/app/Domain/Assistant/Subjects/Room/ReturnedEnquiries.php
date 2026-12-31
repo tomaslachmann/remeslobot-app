@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\RoomCustomer;
 
 /**
@@ -49,7 +50,7 @@ final readonly class ReturnedEnquiries
                 $job = is_string($jobId) ? Job::query()->find($jobId) : null;
                 // Zakázku, kterou řemeslník mezitím dal jinému člověku, už vyřešil: karta by u Jany byla šum.
                 if ($job !== null && $job->customer_person_id === $customer && ! $this->reviews->raised($job->id)) {
-                    $this->notice->raise($event, $target, sprintf(self::TEXT, $job->title), JobsUnderReview::key($job->id));
+                    $this->notice->raise($event, $target, sprintf(self::TEXT, $job->title), JobsUnderReview::key($job->id), About::noArea()->waiting());
                 }
             }
         }

@@ -7,6 +7,7 @@ use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Informing\InformTradesman;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
@@ -24,8 +25,8 @@ use LogicException;
 /**
  * Komunikace (ADR 0051, #2537, druh vynucený kódem): má Bára řemeslníka kvůli úkonu v oblasti vyrušit? Samostatnost
  * a komunikace jsou nezávislé: „jednej sama“ neznamená „neříkej mi to“, ticho je jen výslovná dohoda tohoto druhu.
- * Co dohoda říká o úkonu, čte rozhodnutí dohod ({@see NotifyJudge}); v etapě 2 se podle ní řídí jen oznámení po
- * provedeném úkonu (karty, souhrny a push etapa 4).
+ * Co dohoda říká o úkonu, čte rozhodnutí dohod ({@see NotifyJudge}); řídí se podle ní každé oznámení
+ * řemeslníkovi ({@see InformTradesman}); karty, souhrny a porada zatím ne (#2539).
  *
  * Parametry: `mode` ({@see Inform}: `alert` dá vědět, `quiet` neruší, `log` jen deník) a volitelně oblast; bez oblasti
  * dohoda platí pro všechny. Oblast se ukládá jako `topic` jako u samostatnosti, takže na rozsahu platí v každé oblasti

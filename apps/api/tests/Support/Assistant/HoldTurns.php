@@ -14,6 +14,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Room;
+use App\Domain\Rules\Authorization\Inform;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\IsoTimeRange;
@@ -129,10 +130,10 @@ final class HoldTurns
             ->map(fn (Proposal $proposal) => $proposal->payload['kind'])->all());
     }
 
-    /** Návrhy firmy kromě otázek: druh a text zprávy. @return list<array{string, mixed}> */
+    /** Návrhy firmy kromě otázek, jak je může vidět řemeslník (bez oznámení jen v deníku): druh a text zprávy. @return list<array{string, mixed}> */
     public static function otherProposals(Appointments $scene): array
     {
-        return CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', '<>', 'question')->orderBy('created_at')->get()
+        return CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', '<>', 'question')->where('inform', '<>', Inform::Log)->orderBy('created_at')->get()
             ->map(fn (Proposal $proposal) => [$proposal->type, $proposal->payload['text'] ?? null])->all());
     }
 

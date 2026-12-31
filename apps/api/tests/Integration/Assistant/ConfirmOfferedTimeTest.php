@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -224,7 +225,7 @@ it('druhé „ano“ po domluvě: Bára se dozví, že je domluveno, nic další
 
 it('nabídku na zakázce, která čeká na kontrolu řemeslníka, Bára nenajde (#738)', function () {
     $id = offeredByTradesman($this->scene);
-    Proposals::send($this->scene->company, new RaiseProposal('notice', 'room', $this->room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($this->scene->jobId)));
+    Proposals::send($this->scene->company, new RaiseProposal('notice', 'room', $this->room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($this->scene->jobId), about: About::noArea()->waiting()));
 
     $result = acceptedInTurn($this);
 

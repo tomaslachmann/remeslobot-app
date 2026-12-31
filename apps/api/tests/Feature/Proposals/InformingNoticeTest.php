@@ -2,6 +2,7 @@
 
 use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\PendingProposals;
@@ -129,7 +130,7 @@ it('`recent_notices` nese nejvýš deset nejnovějších a říká, kolik se nev
 
 it('stejné oznámení se v týdnu neopakuje, po sedmi dnech vznikne nové (klíč skupiny)', function () {
     $company = Companies::find($this->company);
-    $raise = fn () => Proposals::send($company, new RaiseProposal('notice', 'room', $this->room, ['text' => 'Připomeň Novákovi nabídku.'], (string) Str::uuid7(), groupKey: 'notice:hash'));
+    $raise = fn () => Proposals::send($company, new RaiseProposal('notice', 'room', $this->room, ['text' => 'Připomeň Novákovi nabídku.'], (string) Str::uuid7(), groupKey: 'notice:hash', about: About::noArea()));
 
     $first = $raise();
     $this->travel(6)->days();

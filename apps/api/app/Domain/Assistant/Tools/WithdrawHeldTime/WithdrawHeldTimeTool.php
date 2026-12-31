@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\Actions\WithdrawHeldTime;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Consumers\StaleQuestions;
@@ -27,6 +28,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
@@ -208,7 +210,7 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
             throw new LogicException('Stažení termínu nevrátilo jeho ID.');
         }
         $text = (new AppointmentReleased)->noticeText(['reason' => EndReason::Withdrawn->value], null) ?? throw new LogicException('Stažená žádost nemá větu pro řemeslníka.');
-        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o stažené žádosti', new SubjectRef(AppointmentSubject::NAME, $id));
+        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o stažené žádosti', About::areaOf(ReleaseAppointment::class), new SubjectRef(AppointmentSubject::NAME, $id));
         $original = CompanyContext::run($run->turn->companyId, fn (): ?string => Appointment::query()->find($id)?->replaces_appointment_id);
         $facts = json_encode([
             'appointment_id' => $id,

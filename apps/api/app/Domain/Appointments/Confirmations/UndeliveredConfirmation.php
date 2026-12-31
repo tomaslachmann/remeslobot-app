@@ -6,6 +6,8 @@ use App\Domain\Appointments\Notices\AppointmentNoticeOnce;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 
 /**
@@ -34,7 +36,7 @@ final readonly class UndeliveredConfirmation
     /** @param  bool  $dependsOnWeekend  zpráva může odejít, když řemeslník na otázku o víkendu odpoví „smí“ */
     public function tell(string $companyId, string $appointmentId, bool $dependsOnWeekend = false): void
     {
-        $this->notices->raise($companyId, $appointmentId, "appointment:{$appointmentId}:confirmation_undelivered", fn (NoticedAppointment $noticed): string => ($noticed->customer ?? 'Zákazník')." ještě neví, že termín {$noticed->start} platí"
+        $this->notices->raise($companyId, $appointmentId, "appointment:{$appointmentId}:confirmation_undelivered", About::always(AlwaysAlert::UnfinishedTask), fn (NoticedAppointment $noticed): string => ($noticed->customer ?? 'Zákazník')." ještě neví, že termín {$noticed->start} platí"
             .$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend));
     }
 

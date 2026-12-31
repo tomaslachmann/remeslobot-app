@@ -154,7 +154,11 @@ Odděluje se „má vědět“ od „má zabzučet“. Přes `quiet` a `log` zab
 - zákazník čeká a lhůta vyprší dřív, než by se řemeslník jinak dozvěděl;
 - poslední den lhůty ze smlouvy s námi.
 
-Ostatní provozní věci jsou vidět v aplikaci potichu.
+O výjimce rozhoduje „skutečný dopad události a odpovědnost, kterou Bára převzala. Samotný typ dokumentu nebo technická chyba k tomu nestačí“ (zakladatel 31. 12. 2026) a dává ji jen kód, ne model. Nevzniklé PDF tak zní nahlas, jen když ho Bára zákazníkovi poslala nebo má poslat; soubor, na který nikdo nečeká, se řídí dohodou.
+
+Dohoda, která se sama vypnula, je vidět v aplikaci vždy a nahlas nikdy: změna chování Báry „musí být dohledatelná a viditelná, ale nevyžaduje okamžité vyrušení řemeslníka“.
+
+Ostatní provozní věci se řídí dohodou o komunikaci; co čeká na řemeslníka, zůstane v aplikaci i při `log`.
 
 ### Čas odeslání zprávy zákazníkovi
 

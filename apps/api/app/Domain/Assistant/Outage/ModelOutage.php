@@ -11,6 +11,8 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Proposals\TurnKey;
 use Closure;
@@ -74,6 +76,6 @@ final readonly class ModelOutage
     {
         $subject = $this->subjects->proposalSubjectOf($turn);
 
-        $this->notices->raise($turn->companyId, $subject->type, $subject->id, TurnKey::outage($turn->id), fn (): string => self::TEXT);
+        $this->notices->raise($turn->companyId, $subject->type, $subject->id, TurnKey::outage($turn->id), About::always(AlwaysAlert::UnfinishedTask), fn (): string => self::TEXT);
     }
 }

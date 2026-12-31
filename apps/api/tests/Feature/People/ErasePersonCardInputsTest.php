@@ -13,6 +13,7 @@ use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -104,7 +105,7 @@ function wordsOnCards(Company $company, string $tradesman, string $room, string 
     $replaced = CompanyActions::run($company, new ReplaceEditedCard($card, ['reason' => 'edited_on_card', 'facts' => ['item' => "Koupelna {$name}"]], $approval("Poslat {$name} novou odpověď?")), actor: $assistant);
 
     $text = "{$name} chce slevu.";
-    $notice = fn (): RaiseProposal => new RaiseProposal('notice', 'room', $room, ['text' => $text], (string) Str::uuid7(), groupKey: RaiseProposal::groupKey('notice', new SubjectRef('room', $room), $text));
+    $notice = fn (): RaiseProposal => new RaiseProposal('notice', 'room', $room, ['text' => $text], (string) Str::uuid7(), groupKey: RaiseProposal::groupKey('notice', new SubjectRef('room', $room), $text), about: About::noArea());
     $told = Proposals::id(Proposals::send($company, $notice()));
     $repeated = Proposals::send($company, $notice());
     $withdrawn = CompanyActions::run($company, new WithdrawProposal($told, withdrawal: ['reason' => 'price_basis_changed', 'facts' => ['item' => "Koupelna {$name}"]]), actor: $assistant);

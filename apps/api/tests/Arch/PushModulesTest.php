@@ -33,3 +33,16 @@ test('jádro push se nevětví podle platformy', function () {
         expect(preg_match("/'(ios|android)'|\\bmatch\\s*\\(|Platform::(Ios|Android)/", $code))->toBe(0, "{$path} se nesmí větvit podle platformy.");
     }
 });
+
+// Kdo se řemeslníka týká, rozhodují dohody při založení návrhu (#2539); vlastní cesta na telefon by je obešla.
+test('oznámení na telefon posílá jen push o návrzích; bezpečnost účtu je jediná výjimka', function () {
+    $senders = array_keys(array_filter(PhpFiles::under('app'), fn (string $code): bool => preg_match('/\bPushDevices \$(\w+)/', $code, $found) === 1 && preg_match('/\$(this->)?'.$found[1].'->send\(/', $code) === 1));
+
+    expect($senders)->toEqualCanonicalizing(['app/Domain/Push/SendPush.php', 'app/Domain/Users/Devices/AnnounceNewDevice.php']);
+});
+
+test('jak se řemeslník o návrhu dozví, rozhoduje jen založení návrhu', function () {
+    $deciders = array_keys(array_filter(PhpFiles::under('app'), fn (string $code): bool => preg_match('/\bInformTradesman\b(?=::class\)|\s+\$)/', $code) === 1));
+
+    expect($deciders)->toBe(['app/Domain/Proposals/Actions/RaiseProposal.php']);
+});

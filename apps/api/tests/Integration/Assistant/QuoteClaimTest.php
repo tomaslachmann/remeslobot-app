@@ -11,6 +11,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
@@ -98,7 +99,7 @@ function quoteClaimContent(int $unitPrice = 35000, string $vatMode = 'non_payer'
 /** Zakázka nabídky čeká na kontrolu řemeslníka (#738): Bára na ni u zákazníka nenaváže. */
 function quoteClaimUnderReview(Company $company, string $room, string $id): string
 {
-    Proposals::send($company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key(Quotes::load($company, $id)->job_id)));
+    Proposals::send($company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key(Quotes::load($company, $id)->job_id), about: About::noArea()->waiting()));
 
     return $id;
 }

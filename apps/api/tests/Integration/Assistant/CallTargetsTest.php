@@ -27,7 +27,10 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Rules\Authorization\Inform;
+use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -42,7 +45,7 @@ use Tests\Support\Rules;
  *
  * | Volání | Dohody | Výsledek |
  * |---|---|---|
- * | nástroj říká zakázku A | Novák: termíny sama; A: o termínech nedávej vědět | provede se, oznámení nevznikne |
+ * | nástroj říká zakázku A | Novák: termíny sama; A: o termínech nedávej vědět | provede se, oznámení je jen v deníku |
  * | nástroj říká zakázku B | totéž | provede se a řemeslník dostane oznámení |
  * | nástroj říká zakázku A | Novák: termíny sama; A: zeptej se | brána povolení nedá |
  * | nástroj říká zakázku A, zpráva ven | Novák: termíny sama a sama nepiš | brána povolení nedá |
@@ -122,7 +125,7 @@ function targetsTool(string $jobId, Effect $effect = Effect::Internal): HasCallT
     return $tool;
 }
 
-it('brána i oznámení po úkonu čtou cíle, které nástroj říká sám: tichá dohoda na zakázce volání ztiší jen její úkon', function (bool $own, bool $noticed) {
+it('brána i oznámení po úkonu čtou cíle, které nástroj říká sám: tichá dohoda na zakázce volání ztiší jen její úkon', function (bool $own, Inform $inform) {
     Rules::agree($this->scene->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);
     Rules::written($this->scene->company, 'notify', 'job', $this->scene->jobId, ['mode' => 'log', 'topic' => 'appointments']);
     targetsTool($own ? $this->scene->jobId : $this->other);
@@ -133,8 +136,8 @@ it('brána i oznámení po úkonu čtou cíle, které nástroj říká sám: tic
     $outcome = app(ExecuteAndNotifyDecision::class)->apply($call, $run, $verdict);
 
     expect($verdict->decision)->toBe(Verdict::ExecuteAndNotify->value)
-        ->and($outcome->proposalId !== null)->toBe($noticed);
-})->with(['zakázka s dohodou' => [true, false], 'jiná zakázka zákazníka' => [false, true]]);
+        ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->inform))->toBe($inform);
+})->with(['zakázka s dohodou' => [true, Inform::Log], 'jiná zakázka zákazníka' => [false, Inform::Alert]]);
 
 it('brána rozhoduje nad cílem a účinkem, které nástroj říká sám', function (string $kind, array $params, Effect $effect, string $ownDecision, string $otherDecision) {
     Rules::agree($this->scene->company, 'autonomy', 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']);

@@ -114,7 +114,7 @@ function selfDisableCard(Company $company, string $room, ?string $version, ?arra
 
     return Proposals::id(Proposals::send($company, new RaiseProposal($made->type, $made->subjectType, $made->subjectId, $made->payload, $made->idempotencyKey,
         turnId: $made->turnId, toolCallId: $made->toolCallId, agentVersion: $made->agentVersion, ruleVersionId: $version,
-        ruleSubjectType: $folder[0] ?? null, ruleSubjectId: $folder[1] ?? null)));
+        ruleSubjectType: $folder[0] ?? null, ruleSubjectId: $folder[1] ?? null, about: $made->about)));
 }
 
 /**

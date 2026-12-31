@@ -27,6 +27,7 @@ use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
@@ -178,7 +179,7 @@ final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
             throw new LogicException('Potvrzení termínu nevrátilo jeho ID.');
         }
         $text = CompanyContext::run($run->turn->companyId, fn () => (new AppointmentAgreed)->noticeText([], app(NoticedAppointments::class)->of($id)));
-        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o domluveném termínu');
+        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o domluveném termínu', About::areaOf(AcceptOfferedTime::class));
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return new ToolOutcome(self::AGREED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));

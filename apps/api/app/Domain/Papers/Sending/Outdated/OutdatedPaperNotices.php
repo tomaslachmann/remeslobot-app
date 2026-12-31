@@ -13,6 +13,8 @@ use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Rechecks\StillCurrent\PaperStillCurrentRecheck;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -65,7 +67,7 @@ final readonly class OutdatedPaperNotices implements Consumer
             return;
         }
         $text = $this->text($message, $approved, $paper);
-        $notice = $text === null ? null : $this->notices->forJobOrRoom($paper->job_id, $message->room_id, $text, $key);
+        $notice = $text === null ? null : $this->notices->forJobOrRoom($paper->job_id, $message->room_id, $text, $key, About::always(AlwaysAlert::UnfinishedTask));
         if ($notice !== null) {
             $this->consumerActions->run($actor, $notice, $key);
         }
@@ -73,16 +75,10 @@ final readonly class OutdatedPaperNotices implements Consumer
 
     private function text(RoomMessage $message, PaperVersion $approved, Paper $paper): ?string
     {
-        if ($paper->discarded_at === null && self::onItsWay($paper->latestVersion())) {
+        if ($paper->discarded_at === null && (new AttachedPaper($paper->id, $paper->latestVersion()->id))->inMessage()) {
             return null;
         }
 
         return sprintf($paper->discarded_at === null ? self::CHANGED : self::DISCARDED, $approved->title, $message->retries_unknown ? OutdatedQuoteNotices::AGAIN : '');
-    }
-
-    /** Má zákazník zprávu s verzí `$version`, nebo mu teprve odejde? */
-    private static function onItsWay(PaperVersion $version): bool
-    {
-        return RoomMessage::kept()->whereJsonContains('claims', (new AttachedPaper($version->paper_id, $version->id))->reply()['claims'])->exists();
     }
 }

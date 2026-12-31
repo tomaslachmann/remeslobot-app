@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -138,7 +139,7 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
             return ToolOutcome::error($found);
         }
         [$title, $link] = $found;
-        $notice = new PendingNotice(sprintf(self::NOTICE, $title), null, $run->turn->lastInputId);
+        $notice = new PendingNotice(sprintf(self::NOTICE, $title), null, About::noArea(), $run->turn->lastInputId);
 
         return new ToolOutcome(
             self::SENT,

@@ -13,6 +13,8 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -85,7 +87,7 @@ final readonly class UnsentReplyNotice implements Consumer
         }
         $correction = self::key($key);
         RaisedProposal::require(
-            $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, $told->subject_type, $told->subject_id, ['text' => sprintf(self::TEXT, $this->quote($message))], $correction)),
+            $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, $told->subject_type, $told->subject_id, ['text' => sprintf(self::TEXT, $this->quote($message))], $correction, about: About::always(AlwaysAlert::UnfinishedTask))),
             "Oznámení o odpovědi, která nedošla ({$correction})",
         );
     }

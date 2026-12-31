@@ -172,7 +172,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /**
-     * Oznámení, když ho dohoda chce ({@see OwnTextAgreement::notifies()}). Text složí jádro tahu až po předání ze zprávy pod
+     * Oznámení o zprávě ({@see OwnTextAgreement::noticeAbout()}). Text složí jádro tahu až po předání ze zprávy pod
      * klíčem volání a podle jejího stavu: zpráva zdržená na okno zpráv „odejde“, jinak „napsala jsem“. Obnovený tah ho
      * dostane stejně; založení drží klíč volání.
      */
@@ -182,9 +182,9 @@ final readonly class WatcherWriting implements CustomerWriting
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
 
-            return $room !== null && app(OwnTextAgreement::class)->notifies($run, $room, $focus['person_id'] ?? null, $topic)
-                ? new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null)
-                : null;
+            $about = $room === null ? null : app(OwnTextAgreement::class)->noticeAbout($run, $room, $focus['person_id'] ?? null, $topic);
+
+            return $about === null ? null : new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null, $about);
         });
     }
 }

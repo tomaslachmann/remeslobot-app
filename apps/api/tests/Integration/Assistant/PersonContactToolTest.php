@@ -11,6 +11,7 @@ use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -306,7 +307,7 @@ it('fakt contact ukáže rozpor (ověřený i neověřený telefon) a které fak
 it('open_jobs nese i zakázku, která čeká na kontrolu řemeslníka: řemeslník ji zná (#1995, okraj 5)', function () {
     $scene = Appointments::scene();
     $held = Jobs::create($scene->company, $scene->customerId, 'Schody');
-    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held), about: About::noArea()->waiting()));
     BlindFake::knows($scene->customerId, 'zákazník z přípravy testu; Bára by ho dohledala přes search_records');
 
     expect(array_column(contactBody(contactCall($scene, ['person_id' => $scene->customerId]))['open_jobs'], 'id'))->toBe([$scene->jobId, $held]);

@@ -20,6 +20,7 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\Channels\Email\EmailSubject;
 use App\Domain\Rooms\Channels\Email\Subject\Writer\SubjectWriter;
@@ -192,7 +193,7 @@ it('bez použitelného předmětu od modelu: název jediné otevřené zakázky 
     'model selže, bez zakázky' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), fn () => null, 'Hájek podlahy'],
     'model selže, dvě otevřené zakázky' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), fn (Company $a, array $c) => [shapeJob($a, $c), shapeJob($a, $c, 'Schody')], 'Hájek podlahy'],
     'model selže, zakázka uzavřená' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), fn (Company $a, array $c) => CompanyActions::run($a, new OverrideJobStatus(shapeJob($a, $c), JobStatus::Lost, 1, CloseReason::CustomerRejected)), 'Hájek podlahy'],
-    'model selže, zakázka čeká na kontrolu (#738)' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), fn (Company $a, array $c) => Proposals::send($a, new RaiseProposal('notice', 'room', $c['room'], ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key(shapeJob($a, $c)))), 'Hájek podlahy'],
+    'model selže, zakázka čeká na kontrolu (#738)' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), fn (Company $a, array $c) => Proposals::send($a, new RaiseProposal('notice', 'room', $c['room'], ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key(shapeJob($a, $c)), about: About::noArea()->waiting())), 'Hájek podlahy'],
     'číslo, které v textu není' => [fn () => FakeModel::swap([shapeSubjectReply('Cena 45 000 Kč')]), fn () => null, 'Hájek podlahy'],
     'delší než strop' => [fn () => FakeModel::swap([shapeSubjectReply(str_repeat('podlaha ', 20))]), fn () => null, 'Hájek podlahy'],
     'úsporný režim' => [fn (Company $a) => [FakeModel::swap(), DB::connection(Connections::OWNER)->table('companies')->where('id', $a->id)->update(['mode' => 'reduced', 'mode_reason' => 'hard_cap', 'previous_mode' => 'trial', 'mode_reason_at' => now()])], fn () => null, 'Hájek podlahy'],

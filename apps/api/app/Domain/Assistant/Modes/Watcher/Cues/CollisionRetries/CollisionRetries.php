@@ -20,6 +20,8 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rooms\Outbound\QuietHours;
@@ -110,7 +112,7 @@ final readonly class CollisionRetries implements Consumer
         }
         $pair = [$collision->aggregateId, $other];
         sort($pair);
-        $this->notices->raise($event->companyId, AppointmentSubject::NAME, $collision->aggregateId, "appointments:{$pair[0]}:{$pair[1]}:collision_unresolved", fn (): string => CollisionNotice::text(
+        $this->notices->raise($event->companyId, AppointmentSubject::NAME, $collision->aggregateId, "appointments:{$pair[0]}:{$pair[1]}:collision_unresolved", About::always(AlwaysAlert::CustomerWaiting), fn (): string => CollisionNotice::text(
             $this->personas->of($event->companyId)->tradesmanAddress,
             self::deadline(...$pair),
             Company::current()->timezone,

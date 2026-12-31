@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Support\Tenancy\CompanyContext;
@@ -75,7 +76,7 @@ final readonly class ReplyLink
         return [
             'notice' => new ToolNotice($linked === null ? $replyNotice : "{$linked['notice']} {$replyNotice}", afterHandOver: true),
             'endsTurn' => true,
-            'pendingNotice' => $linked === null ? null : new PendingNotice($linked['notice'], null, $turn->lastInputId),
+            'pendingNotice' => $linked === null ? null : new PendingNotice($linked['notice'], null, About::noArea(), $turn->lastInputId),
         ];
     }
 }

@@ -12,6 +12,8 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -55,7 +57,7 @@ final readonly class OutdatedReminderNotices implements Consumer
         if ($message === null || ($message->proposal_id === null && $message->confirmed_at === null) || $recheck->stillValid($message)) {
             return;
         }
-        $this->notices->raise($event->companyId, CueSubject::ROOM, $message->room_id, "outdated_reminder:{$event->id}", fn (): ?string => self::text($message));
+        $this->notices->raise($event->companyId, CueSubject::ROOM, $message->room_id, "outdated_reminder:{$event->id}", About::always(AlwaysAlert::UnfinishedTask), fn (): ?string => self::text($message));
     }
 
     private static function text(RoomMessage $message): ?string

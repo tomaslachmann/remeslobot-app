@@ -5,6 +5,8 @@ namespace App\Domain\Users\Devices;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\OwnMemberships;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
@@ -48,7 +50,7 @@ final class AnnounceNewDevice implements ShouldQueue
         foreach (UserContext::run($this->userId, fn () => OwnMemberships::active()) as $membership) {
             $companyId = $membership['company_id'];
             $result = $proposals->raise(Actor::system($companyId), new RaiseProposal(
-                NoticeType::NAME, ConversationSubject::NAME, $this->userId, ['text' => $text], 'new-device:'.$this->tokenId,
+                NoticeType::NAME, ConversationSubject::NAME, $this->userId, ['text' => $text], 'new-device:'.$this->tokenId, about: About::always(AlwaysAlert::AccountSecurity),
             ));
             $proposalId = $result->data['proposal_id'] ?? null;
             if (! $result->ok() || ! is_string($proposalId)) {

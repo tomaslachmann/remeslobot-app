@@ -11,6 +11,7 @@ use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
@@ -174,7 +175,7 @@ final readonly class TurnQuestion
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK && $notice->created_at >= Listing::customerBackSince(),
         ));
 
-        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject, $run->turn->lastInputId);
+        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', About::noArea(), $subject, $run->turn->lastInputId);
     }
 
     /**

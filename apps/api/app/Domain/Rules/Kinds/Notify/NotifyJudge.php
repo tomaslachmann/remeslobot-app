@@ -11,8 +11,8 @@ use App\Domain\Rules\Kinds\MessageAreas;
 
 /**
  * Co o úkonu říká dohoda o komunikaci ({@see NotifyKind}, ADR 0051): jak se o něm řemeslník dozví. O provedení
- * nemluví. Mluví jen o úkonu s oblastí; pro každý cíl úkonu hlasuje každá dohoda, která mluví o jeho oblasti nebo
- * tématu ({@see AreaAgreements::speaksOf()}).
+ * nemluví. Pro každý cíl úkonu hlasuje každá dohoda, která mluví o jeho oblasti nebo tématu
+ * ({@see AreaAgreements::speaksOf()}); o úkonu bez oblasti mluví jen dohoda „ve všem“ (zakladatel 31. 12. 2026, #2539).
  *
  * Zúžená dohoda (`initiated_only`) se počítá jen u zprávy, kterou Bára zahájila sama. Nese, co říkala úroveň „sama“
  * (ADR 0051, Převod `alone`), a ta úkon s podpisem ztišila, jen když ji řemeslník podepsal (#1617): nepodepsaná
@@ -25,9 +25,6 @@ final readonly class NotifyJudge implements Judge
     public function judge(Ruling $ruling): array
     {
         $act = $ruling->act;
-        if ($act->area === null) {
-            return [];
-        }
         $topics = array_map(fn (Topic $topic): string => $topic->name, $act->topics);
         $reasons = [];
         foreach ($ruling->targets as $target) {

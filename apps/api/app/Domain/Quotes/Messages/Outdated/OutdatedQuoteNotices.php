@@ -7,6 +7,8 @@ use App\Domain\Actions\ConsumerActions;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Quote;
@@ -56,7 +58,7 @@ final readonly class OutdatedQuoteNotices implements Consumer
             return;
         }
         $key = "quote:{$revisionId}:outdated_notice:{$payload['attempt']}";
-        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message->retries_unknown ? self::AGAIN : ''), $key);
+        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message->retries_unknown ? self::AGAIN : ''), $key, About::always(AlwaysAlert::UnfinishedTask));
         if ($notice !== null) {
             $this->actions->run(Actor::system($event->companyId), $notice, $key);
         }

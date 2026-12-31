@@ -7,6 +7,8 @@ use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\Recurrence;
 use App\Domain\Notebook\Reminders\SendReminders;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Notebook\NotebookEntrySubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
@@ -273,7 +275,7 @@ it('připomínka firmy A neoznámí nic firmě B', function () {
 it('pád mezi oznámením a posunem času: druhý běh oznámení nezdvojí a čas jen posune', function () {
     $id = ($this->add)('lepidlo', '2026-12-18 07:00', 'daily')->data['entry_id'];
     $due = ($this->at)('2026-12-18 07:00');
-    app(NoticeOnce::class)->raise($this->company->id, NotebookEntrySubject::NAME, $id, "notebook:{$id}:reminder:{$due->getTimestamp()}", fn () => 'Připomínka: lepidlo');
+    app(NoticeOnce::class)->raise($this->company->id, NotebookEntrySubject::NAME, $id, "notebook:{$id}:reminder:{$due->getTimestamp()}", About::always(AlwaysAlert::AskedFor), fn () => 'Připomínka: lepidlo');
 
     ($this->tick)('2026-12-18 07:00');
     ($this->tick)('2026-12-18 07:00');

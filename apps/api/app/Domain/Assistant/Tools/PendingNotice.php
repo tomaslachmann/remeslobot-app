@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Closure;
 
@@ -24,6 +25,7 @@ final readonly class PendingNotice
     public function __construct(
         public string|Closure $text,
         public ?SubjectRef $subject,
+        public About $about,
         /** Zpráva zákazníka, o které oznámení je: karta pak řekne kdo a co ({@see TurnNotice::tell()}, #856). */
         public ?string $customerInputId = null,
     ) {}

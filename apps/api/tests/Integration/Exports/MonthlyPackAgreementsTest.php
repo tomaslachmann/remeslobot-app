@@ -120,7 +120,7 @@ beforeEach(function () {
     $this->packs = fn (): array => CompanyContext::run($this->company->id, fn () => CompanyExport::query()->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (CompanyExport $export) => [$export->id, $export->month, $export->state, $export->self_started])->all());
     /** Co má řemeslník o balíku v aplikaci, od nejstaršího: [druh, text, stav]. */
-    $this->inApp = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_type', 'company_export')->orderBy('created_at')->orderBy('id')->get()
+    $this->inApp = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_type', 'company_export')->where('inform', '<>', 'log')->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $row) => [$row->type, json_decode($row->payload, true)['text'], $row->status])->all());
     $this->emails = fn (): array => array_map(fn (EmailMessage $email) => $email->to, app(FakeEmailSender::class)->sent());
     /** Dispečer zprávu odmítl definitivně (vrácená pošta). */
@@ -538,7 +538,7 @@ it('odeslaný balík řemeslník neuslyší, když odešel jinou zprávou, nebo 
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     app(EventConsumers::class)->run();
     Outbound::dispatch('2026-11-02 07:05');
-    $other = CompanyContext::run($this->company->id, fn () => app(MonthlyPackOffer::class)->informOfSent(CompanyExport::query()->sole(), 'jina-zprava'));
+    $other = CompanyContext::run($this->company->id, fn () => app(MonthlyPackOffer::class)->aboutSent(CompanyExport::query()->sole(), 'jina-zprava'));
 
     expect(CompanyActions::run($this->company, new ErasePerson($jana), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
     app(EventConsumers::class)->run();

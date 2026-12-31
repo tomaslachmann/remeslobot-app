@@ -21,6 +21,7 @@ use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
@@ -209,7 +210,7 @@ it('odpověď z tahu si pamatuje, jakou cenu řekla: 17 000 Kč neodejde, když 
 /** Stažená odpověď `$reply` podruhé jako starší zpráva „Posílám nabídku“ s odeslanou verzí nabídky `$quote`; vrátí její ID. */
 function queuedPriceSentMessage(Company $company, string $quote, RoomMessage $reply): string
 {
-    $key = CompanyContext::run($company->id, fn (): string => QuoteSentMessage::key((string) SentQuotes::latest($quote)?->id));
+    $key = CompanyContext::run($company->id, fn (): string => QuoteSentKey::of((string) SentQuotes::latest($quote)?->id));
     $copied = implode(', ', array_diff(Schema::getColumnListing('room_messages'), ['id', 'idempotency_key', 'template', 'status_reason', 'created_at', 'provider_message_id']));
     // Čas zprávy dává databáze: zpráva s odkazem vznikla dřív než odpověď, přednost má i tak.
     Outbound::at('2026-11-23 22:00');

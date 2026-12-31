@@ -20,7 +20,6 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -28,6 +27,7 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Rooms\InitiatedBy;
@@ -108,7 +108,7 @@ function acceptedQuote(Company $company, string $job, string $person, bool $mess
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     if ($message) {
         $revision = Quotes::revision($company, $quote)->id;
-        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $company->timezone)]);
+        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentKey::of($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $company->timezone)]);
     }
 
     return $quote;
@@ -234,10 +234,10 @@ it('dvě nabídky téže zakázky, novější řemeslník upravuje: odkaz odejde
     expect(CompanyActions::run($this->company, new EditQuote($edited, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue();
     $found = CompanyContext::run($this->company->id, fn () => app(QuoteToAccept::class)->of($this->novak, null));
     $sentLink = fn (string $quote): string => (string) CompanyContext::run($this->company->id, fn () => RoomMessage::query()
-        ->where('idempotency_key', QuoteSentMessage::key(Quotes::revision($this->company, $quote)->id))->value('link_ref'));
+        ->where('idempotency_key', QuoteSentKey::of(Quotes::revision($this->company, $quote)->id))->value('link_ref'));
     // `Quotes::revision()` dá u upravované nabídky koncept; klíč zprávy nese ID odeslané verze.
     $editedSent = CompanyContext::run($this->company->id, fn () => DB::table('quote_revisions')->where('quote_id', $edited)->whereNotNull('sent_at')->value('id'));
-    $editedLink = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($editedSent))->value('link_ref'));
+    $editedLink = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentKey::of($editedSent))->value('link_ref'));
 
     acceptTurn($this->company, $this->room);
     [$reply] = acceptLinks($this->company);
@@ -336,8 +336,8 @@ it('nová verze téže nabídky: odkaz ze zprávy o nejnovější verzi', functi
     expect(CompanyActions::run($this->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
         ->and(Quotes::run($this->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     $revision = Quotes::revision($this->company, $quote)->id;
-    app(PortalMessages::class)->send(Outbound::tradesman($this->company), new PortalMessageRecipient($this->job, $this->novak, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $this->company->timezone)]);
-    $newest = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($revision))->value('link_ref'));
+    app(PortalMessages::class)->send(Outbound::tradesman($this->company), new PortalMessageRecipient($this->job, $this->novak, $quote), QuoteSentTemplate::NAME, QuoteSentKey::of($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $this->company->timezone)]);
+    $newest = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentKey::of($revision))->value('link_ref'));
     Outbound::at('2026-11-23 12:00');
 
     acceptTurn($this->company, $this->room);

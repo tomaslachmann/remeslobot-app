@@ -21,6 +21,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 
 /**
@@ -143,7 +144,7 @@ final readonly class UnconfirmedAppointments implements Consumer
         if ($released === null) {
             return;
         }
-        $this->notices->raise($event->companyId, $event->aggregateId, SkippedChangeNotice::key($released), fn (NoticedAppointment $noticed): string => sprintf(
+        $this->notices->raise($event->companyId, $event->aggregateId, SkippedChangeNotice::key($released), About::areaOf(ReleaseAppointment::class), fn (NoticedAppointment $noticed): string => sprintf(
             $this->personas->of($event->companyId)->gender->pick(...self::RELEASED),
             $noticed->start,
             $noticed->customer === null ? '' : " ({$noticed->customer})",

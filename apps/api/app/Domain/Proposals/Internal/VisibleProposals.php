@@ -10,6 +10,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rules\Authorization\Inform;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,8 +66,10 @@ final readonly class VisibleProposals
     }
 
     /**
-     * Oznámení, která jen informují a jsou čerstvá ({@see Listing::freshSince()}) a nestažená. Nepotvrzují se nikým a
-     * ničím: stav `answered` (starý klient poslal „Dobře.“) je z výběru nevyřazuje, zestárnou samy.
+     * Oznámení, která jen informují a jsou čerstvá ({@see Listing::freshSince()}) a nestažená. Oznámení, o kterém řemeslník
+     * vědět nechce ({@see Inform::Log}), je jen v deníku: nevidí ho aplikace, push, Bára v rozhovoru ani
+     * večerní porada. Oznámení se nepotvrzují nikým a ničím: stav `answered` (starý klient poslal „Dobře.“) je z výběru
+     * nevyřazuje, zestárnou samy.
      *
      * @return Builder<Proposal>
      */
@@ -74,7 +77,7 @@ final readonly class VisibleProposals
     {
         $types = $this->types->informing();
 
-        return $this->visible()->where('status', '<>', ProposalStatus::Withdrawn)->where('created_at', '>=', Listing::freshSince())
+        return $this->visible()->where('inform', '<>', Inform::Log)->where('status', '<>', ProposalStatus::Withdrawn)->where('created_at', '>=', Listing::freshSince())
             ->where(function (Builder $any) use ($types): void {
                 $any->whereRaw('false');
                 foreach ($types as $type) {

@@ -26,6 +26,7 @@ use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Authorization\Consent;
+use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
@@ -282,12 +283,12 @@ final class Outbound
     }
 
     /**
-     * Návrhy firmy od nejstaršího.
+     * Návrhy firmy od nejstaršího, jak je může vidět řemeslník: bez oznámení, která jsou jen v deníku.
      *
      * @return list<Proposal>
      */
     public static function proposals(Company $company): array
     {
-        return CompanyContext::run($company->id, fn () => array_values(Proposal::query()->orderBy('created_at')->get()->all()));
+        return CompanyContext::run($company->id, fn () => array_values(Proposal::query()->where('inform', '<>', Inform::Log)->orderBy('created_at')->get()->all()));
     }
 }

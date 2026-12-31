@@ -11,14 +11,18 @@ use App\Domain\Documents\Rendering\RenderFailures;
 use App\Domain\Documents\Rendering\StoreRenderedPdf;
 use App\Domain\Papers\Actions\RecordPaperRender;
 use App\Domain\Papers\Actions\RecordPaperRenderFailure;
+use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Formats\PaperFormats;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -171,7 +175,9 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
 
         $text = app(PaperFormats::class)->get($this->format)->failureText();
 
-        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, $text, implode(':', array_filter(["paper-{$this->format}-failed", $this->paperId, (string) $this->number, $this->request])));
+        $about = RenderFailures::about($this->format === PaperRenders::PDF && new AttachedPaper($paper->id, $version->id)->onItsWay(), $this->request === null ? About::areaOf(ReleasePaper::class) : About::always(AlwaysAlert::AskedFor));
+
+        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, $text, implode(':', array_filter(["paper-{$this->format}-failed", $this->paperId, (string) $this->number, $this->request])), $about);
     }
 
     public function failureLog(): array

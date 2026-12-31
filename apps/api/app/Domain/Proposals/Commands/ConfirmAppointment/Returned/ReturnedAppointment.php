@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\ConfirmAppointment\Returned;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Confirmations\ConfirmationDelivery;
@@ -21,6 +22,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
@@ -121,7 +123,7 @@ final readonly class ReturnedAppointment implements ReturnedMatter
             return;
         }
         if (app(ConfirmationDelivery::class)->send($message->company_id, $appointment, $roomId, ConfirmationKey::after($matterId, $change->key), Consent::Agreement)) {
-            app(AppointmentNoticeOnce::class)->raise($message->company_id, $matterId, "appointment:{$matterId}:confirmation_returned:{$change->key}", fn (NoticedAppointment $noticed): string => self::sentence(self::CONFIRMED, $noticed));
+            app(AppointmentNoticeOnce::class)->raise($message->company_id, $matterId, "appointment:{$matterId}:confirmation_returned:{$change->key}", About::areaOf(AcceptOfferedTime::class), fn (NoticedAppointment $noticed): string => self::sentence(self::CONFIRMED, $noticed));
         }
     }
 

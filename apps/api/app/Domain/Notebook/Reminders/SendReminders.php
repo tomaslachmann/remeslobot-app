@@ -6,6 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Notebook\Actions\FireNotebookReminder;
 use App\Domain\Notebook\NotebookEntry;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Subjects\Notebook\NotebookEntrySubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Support\Tenancy\CompanyContext;
@@ -42,7 +44,7 @@ final readonly class SendReminders
             $key = "notebook:{$entryId}:reminder:{$dueAt->getTimestamp()}";
 
             try {
-                $this->notices->raise($companyId, NotebookEntrySubject::NAME, $entryId, $key, fn () => $this->text($companyId, $entryId));
+                $this->notices->raise($companyId, NotebookEntrySubject::NAME, $entryId, $key, About::always(AlwaysAlert::AskedFor), fn () => $this->text($companyId, $entryId));
                 $result = $this->actions->run(Actor::system($companyId), new FireNotebookReminder($entryId, $dueAt), "notebook:{$entryId}:fire:{$dueAt->getTimestamp()}");
                 $sent += $result->ok() && ($result->data['advanced'] ?? false) === true ? 1 : 0;
             } catch (Throwable $e) {

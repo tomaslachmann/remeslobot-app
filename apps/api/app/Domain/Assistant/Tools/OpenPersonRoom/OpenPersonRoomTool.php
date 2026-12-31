@@ -14,6 +14,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
@@ -109,7 +111,7 @@ final readonly class OpenPersonRoomTool implements TurnTool
             return new ToolOutcome($result->refusal === PersonRoom::NO_CONTACT ? self::NO_CONTACT : self::UNREACHABLE);
         }
         $name = $person->shownName() ?? 'člověk bez jména';
-        $this->notice->tell($call, $run, sprintf(self::NOTICE, $name), 'Odkaz do místnosti nešel založit', new SubjectRef(RoomSubject::NAME, $result->roomId));
+        $this->notice->tell($call, $run, sprintf(self::NOTICE, $name), 'Odkaz do místnosti nešel založit', About::always(AlwaysAlert::AskedFor), new SubjectRef(RoomSubject::NAME, $result->roomId));
 
         return new ToolOutcome(sprintf(self::OPENED, $name));
     }

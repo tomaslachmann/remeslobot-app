@@ -56,10 +56,10 @@ it('nová firma dostane každou činnost zapnutou výchozí dohodou', function (
 
     $stored = array_map(fn ($rule): array => Rules::stored($company, Rules::id(CompanyActions::run($company, $rule, actor: Rules::tradesman($company)))), $rules);
 
-    expect(array_map(fn (array $row): array => [$row['canonical_sentence'], $row['origin'], $row['scope_type'], json_decode($row['params'], true)], $stored))->toEqualCanonicalizing([
-        [PACK_ON, 'default', 'company', ['topic' => 'accountant_pack', 'enabled' => true]],
-        ['Každý pátek mi posílej týdenní shrnutí.', 'default', 'company', ['topic' => 'learned_week', 'enabled' => true]],
-    ])->and([activityEnabled($company), activityEnabled($company, 'learned_week')])->toBe([true, true]);
+    expect(array_map(fn (array $row): array => [$row['canonical_sentence'], $row['origin'], $row['scope_type'], json_decode($row['params'], true)], $stored))->toEqualCanonicalizing(array_map(
+        fn (OptionalActivity $activity): array => [$activity->sentence(true), 'default', 'company', ['topic' => $activity->name(), 'enabled' => true]],
+        app(OptionalActivities::class)->all(),
+    ))->and([activityEnabled($company), activityEnabled($company, 'learned_week')])->toBe([true, true]);
 });
 
 it('bez dohody je vypnutá, nová dohoda nahradí starou a jiná firma ji nevidí', function () {

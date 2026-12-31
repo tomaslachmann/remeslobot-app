@@ -126,10 +126,10 @@ Zakladatel 30. 12. 2026 doslova: „Souhlasím také s vyjmutím activity z Auth
 Seznam potvrdil zakladatel 30. a 31. 12. 2026 (#2540). Mimo něj zůstaly:
 
 - **Připomínání nabídek** už řídí samostatnost v oblasti `quote_follow_ups` („Nabídky zákazníkům sama nepřipomínej.“); druhá dohoda o témž nevznikne.
-- **Připomenutí karty po dvou hodinách** nic neposílá, zapíše jen značku, kterou nikdo nečte. Nevypíná se, smaže ho vlastní tiket.
+- **Připomenutí karty po dvou hodinách** nic neposílá, zapíše jen značku, kterou nikdo nečte. Nevypíná se, smaže ho #2595.
 - **Další zastávka** se odkládá: server ji posílá, ale mobil ji zatím neumí zobrazit (#328, #495). Volitelnou se stane s ním.
 
-Každý plánovaný příkaz a každá pravidelná činnost je volitelná, nebo má v architektonickém testu `ScheduledWorkTest` napsaný důvod, proč ne.
+Každý plánovaný příkaz a každá pravidelná činnost je volitelná, nebo má v testu `ScheduledWorkTest` napsaný důvod, proč ne.
 
 Nová firma dostane za každou volitelnou činnost výchozí dohodu „zapnuto“, viditelnou v Šuplíku.
 

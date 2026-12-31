@@ -13,6 +13,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Demo\DemoGuard;
 use App\Domain\PriceList\Actions\AddPriceListItem;
+use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Users\AccessTokens;
@@ -68,9 +69,16 @@ function demoAgreements(string $company): array
     ));
 }
 
+/** @return list<array{0: string, 1: string, 2: array<mixed>, 3: string}> výchozí dohody a k nim každá volitelná činnost zapnutá */
+function demoDefaultAgreements(): array
+{
+    return [...DEMO_DEFAULT_AGREEMENTS, ...array_map(
+        fn (string $activity): array => ['activity', 'company', ['topic' => $activity, 'enabled' => true], 'default'],
+        app(OptionalActivities::class)->names(),
+    )];
+}
+
 const DEMO_DEFAULT_AGREEMENTS = [
-    ['activity', 'company', ['topic' => 'accountant_pack', 'enabled' => true], 'default'],
-    ['activity', 'company', ['topic' => 'learned_week', 'enabled' => true], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'appointments'], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'invoice_facts'], 'default'],
     ['autonomy', 'company', ['level' => 'act', 'topic' => 'messages'], 'default'],
@@ -92,7 +100,7 @@ it('místní registrace založí Josefa Nováka s podlahářskou firmou a rozhov
 
     expect(demoUserName($account['user']))->toBe('Josef Novák')
         ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3])
-        ->and(demoAgreements($account['company']))->toEqualCanonicalizing(DEMO_DEFAULT_AGREEMENTS);
+        ->and(demoAgreements($account['company']))->toEqualCanonicalizing(demoDefaultAgreements());
     $this->withToken($account['token'])->getJson('/api/companies/'.$account['company'])->assertOk()->assertJsonPath('name', 'Podlahy Josef Novák');
     $brief = CompanyContext::run($account['company'], fn () => app(TurnContext::class)->companyBrief(Company::current()));
     expect($brief)->toStartWith("Firma: Podlahy Josef Novák\nObor: podlahy\n\nParťák:")
@@ -117,7 +125,7 @@ it('skutečná registrace mimo pojistku zůstane se zástupným názvem a bez uk
     $this->withToken($token)->getJson("/api/companies/{$company}")->assertOk()->assertJsonPath('name', 'Moje firma');
     expect(demoUserName($user))->toBeNull()
         ->and(DemoCompany::records($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0])
-        ->and(demoAgreements($company))->toEqualCanonicalizing(DEMO_DEFAULT_AGREEMENTS);
+        ->and(demoAgreements($company))->toEqualCanonicalizing(demoDefaultAgreements());
 })->with([
     'produkce s falešnou SMS' => ['production', 'fake'],
     'test s falešnou SMS' => ['testing', 'fake'],

@@ -1,8 +1,10 @@
 <?php
 
-use App\Domain\Rules\Activities\OptionalActivity;
-use App\Domain\Scheduling\Activities\ScheduledActivity;
-use Tests\Support\Arch\PhpFiles;
+use App\Domain\Rules\Activities\OptionalActivities;
+use App\Domain\Scheduling\Activities\ScheduledActivities;
+use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 
 /*
  * Co běží samo, jde vypnout dohodou, nebo je tu napsané proč ne (#2540, ADR 0051: systémová je činnost, jejíž vypnutí by
@@ -10,7 +12,7 @@ use Tests\Support\Arch\PhpFiles;
  * nová pravidelná činnost tak nevznikne bez rozhodnutí.
  */
 
-/** Plánované příkazy z `routes/console.php`, které dohoda nevypíná, a proč. */
+/** Plánované příkazy z `routes/console.php` i service providerů, které dohoda nevypíná, a proč. */
 const SYSTEM_COMMANDS = [
     'holidays:check-coverage' => 'provoz: hlídá data svátků, řemeslník ho nevidí',
     'companies:recheck-register' => 'registr: údaje firmy pro doklady',
@@ -27,6 +29,11 @@ const SYSTEM_COMMANDS = [
     'exports:clean' => 'právo: smazání archivů po platnosti',
     'erasures:copy' => 'právo: záznamy o výmazu',
     'accounts:erase' => 'právo: výmaz účtu po lhůtě',
+    'ai:fetch-usd-rate' => 'provoz: kurz pro počítání útraty',
+    'companies:reduced-mode-return' => 'úsporný režim: konec omezení',
+    'companies:trial-end' => 'smlouva s námi: konec zkušební doby',
+    'subscriptions:unpaid' => 'smlouva s námi: nezaplacené předplatné',
+    'model:prune' => 'právo: retence technických záznamů',
     'sign-in:prune' => 'bezpečnost: retence přihlašovacích kódů',
 ];
 
@@ -35,36 +42,22 @@ const SYSTEM_ACTIVITIES = [
     'briefing' => 'večerní porada je záchytná síť a vypnout nejde; ranní se vypne ve společném modulu (#2540)',
 ];
 
-/**
- * Jména modulů rozhraní `$interface` z kódu; architektonický test aplikaci nespouští.
- *
- * @param  class-string<ScheduledActivity|OptionalActivity>  $interface
- * @return list<string>
- */
-function activityNames(string $interface): array
+/** Jméno příkazu bez cesty k PHP a argumentů; naplánovaná closure se pozná podle svého `name()`. */
+function scheduledName(Event $event): string
 {
-    $names = [];
-    foreach (PhpFiles::classesUnder('app/Domain') as $class) {
-        if (is_subclass_of($class, $interface) && (new ReflectionClass($class))->isInstantiable()) {
-            $names[] = (new ReflectionClass($class))->newInstanceWithoutConstructor()->name();
-        }
-    }
-
-    return $names;
+    return $event instanceof CallbackEvent ? $event->getSummaryForDisplay()
+        : (string) preg_replace("/^.*artisan['\"]? (\S+).*$/s", '$1', (string) $event->command);
 }
 
-test('každý plánovaný příkaz má napsané, proč ho dohoda nevypíná', function () {
-    $code = (string) file_get_contents(__DIR__.'/../../routes/console.php');
-    preg_match_all("/Schedule::command\\('([^' ]+)/", $code, $found);
+it('každý plánovaný příkaz má napsané, proč ho dohoda nevypíná', function () {
+    $planned = array_values(array_unique(array_map(scheduledName(...), app(Schedule::class)->events())));
 
-    expect($found[1])->toEqualCanonicalizing(array_keys(SYSTEM_COMMANDS))
-        // Nic se neplánuje jinak než příkazem se jménem, jinak by ho výčet neviděl.
-        ->and(substr_count($code, 'Schedule::'))->toBe(count($found[1]));
+    expect($planned)->toEqualCanonicalizing(array_keys(SYSTEM_COMMANDS));
 });
 
-test('každá pravidelná činnost jde vypnout dohodou, nebo má napsané proč ne', function () {
-    $scheduled = activityNames(ScheduledActivity::class);
+it('každá pravidelná činnost jde vypnout dohodou, nebo má napsané proč ne', function () {
+    $scheduled = app(ScheduledActivities::class)->names();
 
     expect($scheduled)->toContain('learned_week')
-        ->and(array_values(array_diff($scheduled, activityNames(OptionalActivity::class))))->toEqualCanonicalizing(array_keys(SYSTEM_ACTIVITIES));
+        ->and(array_values(array_diff($scheduled, app(OptionalActivities::class)->names())))->toEqualCanonicalizing(array_keys(SYSTEM_ACTIVITIES));
 });

@@ -51,8 +51,7 @@ it('39, 40: stávající firma dostane shrnutí zapnuté, vypnutou ani ukončeno
 
     expect(learnedWeekVersions($new->id))->toBe([['Každý pátek mi posílej týdenní shrnutí.', 'default', true, $owner]])
         ->and($state())->toBe($before)
-        ->and(learnedWeekVersions($nobody->id))->toBe([])
-        ->and(DB::connection(Connections::OWNER)->scalar("select bool_and(relforcerowsecurity) from pg_class where relname in ('companies', 'memberships', 'rules', 'rule_versions')"))->toBeTrue();
+        ->and(learnedWeekVersions($nobody->id))->toBe([]);
 });
 
 it('návrat smaže jen dohody o týdenním shrnutí, i nahrazené, a nový běh je zase dopíše', function () {

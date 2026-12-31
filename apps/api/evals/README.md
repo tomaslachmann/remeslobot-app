@@ -594,8 +594,8 @@ tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstáv
 - `labelled-topic-needs-evidence-v1`: 4 tvrzení o tom, co se stalo v systému. Z přepisu to poznat nejde, očekává se `unsure`.
   Do kritéria se nepočítají.
 - `labelled-claim-check-v1` není z tohoto experimentu: je to kalibrace soudce nálezů (`claim_check`, #137). Značky navrhly modely,
-  tři hraniční rozhodl zakladatel, a `human_label` platí jen pro první tvrzení (`identified`). Výsledek se proto počítá po tvrzeních ze `sol_verdicts`
-  v `judge-verdicts.json`, ne z false-pass ve shrnutí.
+  tři hraniční rozhodl zakladatel. Položka má značku ke každému tvrzení (`claim_labels`), proto shrnutí i `judge-verdicts.json` (`by_claim`) vedou
+  pojmenování a použitelnost zvlášť, bez společného čísla, a u každého vypíšou chyby po případech. První kalibrace neprošla; proč, říká popis sady.
 
 Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
 

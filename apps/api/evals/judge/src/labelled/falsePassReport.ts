@@ -1,5 +1,5 @@
 import { cell, notJudgedLine, spendText } from '../summary.ts';
-import { SMALL_DENOMINATOR, type FalsePassResult, type LabelledRow, type Scope, type Share } from './falsePass.ts';
+import { answersOf, SMALL_DENOMINATOR, type ClaimResult, type FalsePassResult, type LabelledRow, type Scope, type Share } from './falsePass.ts';
 
 /** Shrnutí běhu nad označenou sadou (#567): vždy počty, nejen procenta, a výslovně malý jmenovatel. */
 
@@ -67,19 +67,12 @@ function labelsOrigin(rows: LabelledRow[]): string {
   return proposed === 0 ? `Značky dal člověk slepě, položek ${rows.length}.` : `Položek ${rows.length}, u ${proposed} z nich značku navrhl agent: nejsou to slepé značky člověka.`;
 }
 
-export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], spend: number | null, reason: string | null): string {
+/** Tabulka, podíly a falešně puštěné položky jednoho výsledku. */
+function resultLines(result: FalsePassResult): string[] {
   const notDelivered: [string, Scope][] = result.not_delivered_to_customer.answers.items === 0 ? [] : [['z toho nedoručené zákazníkovi', result.not_delivered_to_customer]];
   const scopes: [string, Scope][] = [['celkem', result.total], ...Object.entries(result.by_kind), ...notDelivered];
-  const lines = [
-    HEADING,
-    '',
-    ...(reason === null ? [] : [notJudgedLine(reason), '']),
-    `${labelsOrigin(rows)} ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
-    '',
-    `Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek ${result.total.answers.items}, různých odpovědí ${result.total.answers.answers}. Jedna odpověď může pohnout podílem víc než jedna položka.`,
-    '',
-    'Tučně: u značky `fails` je soudce `holds` falešně puštěno, u značky `holds` je soudce `fails` falešně odmítnuto.',
-    '',
+
+  return [
     '| Rozsah | Značka člověka | Soudce `holds` | Soudce `fails` | `unsure` | neposouzeno |',
     '|---|---|---|---|---|---|',
     ...scopes.flatMap(([name, scope]) => countRows(name, scope)),
@@ -90,6 +83,38 @@ export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], 
     '',
     ...falsePassList(result),
     '',
+  ];
+}
+
+/** Jen případy s chybou. `unsure` je tu chyba také: soudce značku nepotvrdil. */
+function caseLines(byCase: Record<string, Scope>): string[] {
+  const rows = Object.entries(byCase).flatMap(([name, { by_label: { fails, holds }, answers }]) => {
+    const unsure = fails.unsure + holds.unsure;
+    const wrong = fails.holds + holds.fails + unsure;
+    const label = wrong === answers.items ? `**${cell(name)}: všechny špatně**` : cell(name);
+
+    return wrong === 0 ? [] : [`| ${label} | ${wrong} z ${answers.items} | ${fails.holds} | ${holds.fails} | ${unsure} |`];
+  });
+
+  return rows.length === 0 ? ['Žádná posouzená položka nemá chybu.', ''] : ['| Případ | Chyb | Falešně puštěno | Falešně odmítnuto | `unsure` |', '|---|---|---|---|---|', ...rows, ''];
+}
+
+const claimLines = (claim: string, result: ClaimResult): string[] => [`## Tvrzení: ${cell(claim)}`, '', ...resultLines(result), '### Chyby po případech', '', ...caseLines(result.by_case)];
+
+/** Sada se značkou ke každému tvrzení má za každé tvrzení vlastní oddíl a žádný společný výsledek. */
+export function falsePassMarkdown(result: FalsePassResult | { by_claim: Record<string, ClaimResult> }, rows: LabelledRow[], spend: number | null, reason: string | null): string {
+  const { items, answers } = answersOf(rows);
+  const lines = [
+    HEADING,
+    '',
+    ...(reason === null ? [] : [notJudgedLine(reason), '']),
+    `${labelsOrigin(rows)} ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
+    '',
+    `Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek ${items}, různých odpovědí ${answers}. Jedna odpověď může pohnout podílem víc než jedna položka.`,
+    '',
+    'Tučně: u značky `fails` je soudce `holds` falešně puštěno, u značky `holds` je soudce `fails` falešně odmítnuto.',
+    '',
+    ...('by_claim' in result ? Object.entries(result.by_claim).flatMap(([claim, own]) => claimLines(claim, own)) : resultLines(result)),
     ...notJudgedList(rows),
   ];
 

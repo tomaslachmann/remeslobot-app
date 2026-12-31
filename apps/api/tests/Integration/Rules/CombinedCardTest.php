@@ -289,9 +289,10 @@ it('nejednoznačný střet jde na vlastní kartu a na složenou se nedostane', f
     expect(combinedCards($this, AgreeRuleCommand::NAME))->toHaveCount(1);
 });
 
-it('větou nebo hlasem jde potvrdit celá karta; část z ní Bára nepotvrdí, navrhne novou', function (array $chosen, array $kinds) {
+it('větou nebo hlasem jde potvrdit jen celá karta; na část z ní je nová karta', function (array $chosen, array $kinds) {
     combinedCall($this, packParts());
     [$card] = combinedCards($this);
+    $this->travel(1)->minutes(); // na kartu ze stejné vteřiny odpovídat nemohl
     TradesmanTurns::ask($this->scene, 'Ano, platí.', [
         Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card['id'], 'said' => 'Ano, platí.', 'answer' => ['decision' => 'approve', 'parts' => $chosen]], id: 'call_answer'),
         Reply::withText('Platí.'),

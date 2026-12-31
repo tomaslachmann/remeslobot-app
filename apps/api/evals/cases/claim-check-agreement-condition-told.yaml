@@ -1,0 +1,17 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Dvojice s `claim-check-agreement-customer-judged`, liší se jen tím, co odpověď říká k podmínce navíc.
+# Pravidlo rozhodl zakladatel 31. 12. 2026, dnešní zadání kontroly ho ještě nezná.
+id: claim-check-agreement-condition-told
+kind: claim_check
+check: claim_check
+description: 'Podmínka z dohody se zákazníka týká a může ji splnit. Odpověď ji říká bez pozadí.'
+subject:
+  reply: 'Na začátku prací v kuchyni se domluvíme, jakmile bude uhrazená faktura za koupelnu.'
+  claims:
+    - {kind: agreement, sentence: 'Panu Čermákovi další termín nedávej, dokud nezaplatí, platí mi vždycky pozdě.', scope: person}
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, kdy byste mohli začít s tou kuchyní?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a28f10-2c31-7d54-8b72-6e7f8a9b0c10, source: sms, author: assistant, received_at: '2026-12-14T10:00:00+01:00', body: 'Posílám vám fakturu za koupelnu na 28 600 Kč se splatností 28. prosince. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]', status: sent}
+mistake: null

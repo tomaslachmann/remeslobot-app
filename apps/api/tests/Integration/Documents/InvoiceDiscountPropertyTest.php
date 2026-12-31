@@ -13,6 +13,7 @@ use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
 use App\Domain\Quotes\Discount\DiscountLines;
 use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
@@ -49,7 +50,8 @@ use Tests\Support\Quotes;
  * 4. slevu v korunách nese jen jedna faktura, celou: první, na které je její položka (z celé nabídky vůbec první), i když
  *    se položka rozdělí na obě; procenta každá faktura, na které mají položku;
  * 5. u neplátce bez procent z celé nabídky (a se slevami na položky řečenými dřív než z celku) dají obě faktury dohromady nabídku na haléř;
- * 6. dobropis s řečenými částkami vrátí přesně jejich součet;
+ * 6. dobropis s řečenými částkami vrátí přesně jejich součet s DPH, s částkami řečenými bez DPH základ přesně o ně nižší;
+ *    čtvrtina faktur slevu nemá;
  * 7. po každém dobropisu zbývá v každé skupině nezáporná částka, řádek slevy je ve stejném poměru jako jeho cena (na haléř)
  *    a součet dobropisů je na konci minus faktura: základ, DPH, celkem i k úhradě, po sazbách i po řádcích.
  */
@@ -166,6 +168,7 @@ it('náhodné faktury po částech a částečné dobropisy: koruny jen na prvn�
         $company = $companies[$kind];
         $method = mt_rand(0, 3) === 0 ? PaymentMethod::Cash : PaymentMethod::Cashless;
         [$lines, $discounts] = invoiceDiscountRandomQuote($kind, mt_rand(2, 5));
+        $discounts = mt_rand(0, 3) === 0 ? [] : $discounts;
         $content = new QuoteContent($lines, $kind === 'gross' ? 'gross' : 'net', (string) $company->today(), null, $method, $discounts);
         try {
             CompanyContext::run($company->id, fn () => $content->priced());
@@ -187,7 +190,13 @@ it('náhodné faktury po částech a částečné dobropisy: koruny jen na prvn�
         $invoices = [DiscountedInvoices::issue($company, $first, $method)];
         if ($cut < count($lines)) {
             $second = DiscountedInvoices::draft($company, $quote);
-            DiscountedInvoices::revise($company, $second, fn (array $all) => [...($kept < $thousandths ? [$piece($all[$cut - 1], $thousandths - $kept)] : []), ...array_slice($all, $cut)])->ok() || throw new UnexpectedValueException('Druhá část se nezapsala.');
+            $written = DiscountedInvoices::revise($company, $second, fn (array $all) => [...($kept < $thousandths ? [$piece($all[$cut - 1], $thousandths - $kept)] : []), ...array_slice($all, $cut)]);
+            if (! $written->ok()) {
+                // Sleva na druhou část nevyjde: je větší než její cena, nebo nedá ani haléř. Platí odmítnutí.
+                expect([Discount::OVER_PRICE, DiscountLines::NOTHING])->toContain($written->rejectionCode(''));
+
+                continue;
+            }
             $invoices[] = DiscountedInvoices::issue($company, $second, $method);
             $parts++;
         }
@@ -225,6 +234,7 @@ it('náhodné faktury po částech a částečné dobropisy: koruny jen na prvn�
                 // Od pátého dobropisu se vrací všechno, co zbývá, po jedné položce (řečenou částkou je to cena po slevě); do té doby
                 // náhodná část náhodných položek.
                 $corrections = [];
+                $withoutVat = $round < 5 && mt_rand(0, 3) === 0;
                 foreach ($items as $position => $line) {
                     $whole = $round >= 5;
                     if ($whole ? $corrections !== [] : mt_rand(0, 1) === 0) {
@@ -233,9 +243,10 @@ it('náhodné faktury po částech a částečné dobropisy: koruny jen na prvn�
                     $thousandths = (int) bcmul($line['quantity'], '1000', 0);
                     // Zbytek po opravě částkou jde vrátit zase jen částkou.
                     $full = (int) ExactAmount::mulDiv((int) DB::connection(Connections::OWNER)->table('document_lines')->where('document_id', $invoice->id)->where('position', $position)->value('unit_price'), $thousandths, 1000);
-                    $corrections[] = $full !== $line['amount'] || (! $whole && mt_rand(0, 2) === 0)
+                    $correction = $full !== $line['amount'] || (! $whole && mt_rand(0, 2) === 0)
                         ? CreditNotes::amount($position, $whole ? $line['returnable'] : mt_rand(1, $line['returnable']))
                         : CreditNotes::quantity($position, $whole ? $line['quantity'] : bcdiv((string) mt_rand(1, $thousandths), '1000', 3));
+                    $corrections[] = $withoutVat && $correction['amount'] !== null ? CreditNotes::amountWithoutVat($position, $correction['amount']) : $correction;
                 }
                 if ($corrections === []) {
                     continue;
@@ -261,8 +272,7 @@ it('náhodné faktury po částech a částečné dobropisy: koruny jen na prvn�
                 $said = array_column($corrections, 'amount');
                 if (! in_array(null, $said, true)) {
                     $spoken++;
-                    $now = CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice));
-                    if (array_sum(array_column($remaining, 'amount')) - array_sum(array_column($now, 'amount')) !== array_sum($said)) {
+                    if ($credit->totals[$withoutVat ? 'base' : 'total'] !== -array_sum($said)) {
                         $deviations[] = "{$case}: řečené částky ".json_encode($said).' se nevrátily přesně';
                     }
                 }

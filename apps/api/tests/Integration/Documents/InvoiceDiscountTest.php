@@ -141,10 +141,11 @@ it('dobropis faktury se slevou, který nejde: vrátil by víc, než je po slevě
     expect([$result->ok(), $result->rejectionCode(''), $result->reason])->toBe([false, $code, $reason])
         ->and(DocumentDrafts::count($company))->toBe(2);
 })->with([
-    // Obklad stojí 7 000 Kč, po slevách zbývá ve 21 % 5 939,71 Kč; montáž 1 000 Kč, ve 12 % zbývá 942,81 Kč.
-    'částka větší než obklad po slevě' => [[CreditNotes::amount(1, 593972)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
-    'částka větší než montáž po slevě, i když se zároveň vrací celý obklad' => [[CreditNotes::quantity(1, '20'), CreditNotes::amount(3, 94282)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
-    'částka větší než položka i před slevou' => [[CreditNotes::amount(1, 700001)], 'credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími opravil víc, než je na položce faktury.'],
+    // Obklad stojí 7 000 Kč, po slevách zbývá ve 21 % 5 939,71 Kč a s DPH 7 187,05 Kč; montáž 1 000 Kč, ve 12 % zbývá
+    // 942,81 Kč a s DPH 1 055,95 Kč.
+    'částka větší než obklad po slevě' => [[CreditNotes::amount(1, 718706)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
+    'částka větší než montáž po slevě, i když se zároveň vrací celý obklad' => [[CreditNotes::quantity(1, '20'), CreditNotes::amount(3, 105596)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
+    'částka bez DPH větší než obklad po slevě' => [[CreditNotes::amountWithoutVat(1, 593972)], 'credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'],
     'nulová částka' => [[CreditNotes::amount(1, 0)], 'invalid_correction', 'Oprava musí částku položky snížit.'],
     'jen řádek slevy' => [[CreditNotes::quantity(2, '1')], 'invalid_correction', 'Dobropis musí částku faktury snížit.'],
     'řádek slevy vedle položky' => [[CreditNotes::quantity(1, '20'), CreditNotes::quantity(2, '1')], 'invalid_correction', 'Dobropis musí částku faktury snížit.'],
@@ -293,13 +294,20 @@ it('víc řečených částek v jednom dobropisu a částka s množstvím: vrát
     expect([$said->totals['payable'], $mixed->totals['payable']])->toBe([-19134, -63334]);
 });
 
-it('plátce: řečená částka je v základu cen faktury jako u faktury bez slevy', function (string $basis, int $payable) {
+it('plátce se slevou: řečená částka je s DPH u obou základů cen, bez DPH jen výslovně', function (string $basis, array $correction, array $totals) {
     $company = DiscountedInvoices::company(true, $basis);
     $content = new QuoteContent(invoiceDiscountLines(true), $basis, (string) $company->today(), null, discounts: [new AppliedDiscount(new PercentDiscount(1000), new WholeQuote)]);
     $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), $content)));
 
-    expect(PdfDocuments::creditNote($company, $invoice, [CreditNotes::amount(1, 50000)], $payable)->totals['payable'])->toBe($payable);
-})->with(['ceny bez DPH: 500 Kč a k nim 21 %' => ['net', -60500], 'ceny s DPH: 500 Kč i s daní' => ['gross', -50000]]);
+    $credit = PdfDocuments::creditNote($company, $invoice, [$correction], $totals[2]);
+
+    expect([$credit->totals['base'], $credit->totals['vat'], $credit->totals['payable']])->toBe($totals);
+})->with([
+    'ceny bez DPH, „500 Kč“' => ['net', CreditNotes::amount(1, 50000), [-41322, -8678, -50000]],
+    'ceny s DPH, „500 Kč“' => ['gross', CreditNotes::amount(1, 50000), [-41322, -8678, -50000]],
+    'ceny bez DPH, „500 bez DPH“' => ['net', CreditNotes::amountWithoutVat(1, 50000), [-50000, -10500, -60500]],
+    'ceny s DPH, „500 bez DPH“' => ['gross', CreditNotes::amountWithoutVat(1, 50000), [-50000, -10500, -60500]],
+]);
 
 it('sleva v korunách se na další fakturu vrátí až po stornu té první celé', function () {
     [$company, $quote, $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);

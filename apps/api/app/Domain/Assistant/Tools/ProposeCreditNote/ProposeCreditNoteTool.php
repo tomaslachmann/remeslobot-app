@@ -75,7 +75,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     public function definition(): Tool
     {
-        // Pole slevy skládá {@see SaidCorrections::amountField()} za běhu, proto schéma není konstanta.
+        // Pole částky skládá {@see SaidCorrections::amountFields()} za běhu, proto schéma není konstanta.
         return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'
             .'"job_id":{"type":["string","null"],"description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu); null, když faktura zakázku nemá."},'
             .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho faktury. Jinak null."},'
@@ -83,8 +83,8 @@ final readonly class ProposeCreditNoteTool implements TurnTool
             .'"corrections":{"type":["array","null"],"description":"Opravené položky faktury; null = vypiš mi položky faktury.","items":{"type":"object","properties":{'
             .'"line":{"type":"integer","minimum":1,"description":"Číslo položky z výpisu faktury."},'
             .'"quantity":{"type":["string","null"],"description":"O kolik jednotek položky méně, jako text (\"1\", \"0.5\"); jinak null."},'
-            .SaidCorrections::amountField()
-            .'},"required":["line","quantity","amount"],"additionalProperties":false}},'
+            .SaidCorrections::amountFields()
+            .'},"required":["line","quantity","amount","amount_vat"],"additionalProperties":false}},'
             .'"reason":{"type":"string","maxLength":1000,"description":"Důvod opravy slovy řemeslníka, třeba „Účtováno o hodinu víc.“"}'
             .'},"required":["job_id","document_number","corrections","reason"]}');
     }
@@ -217,7 +217,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     private static function sameChange(array $a, array $b): bool
     {
         if ($a['quantity'] === null || $b['quantity'] === null) {
-            return $a['quantity'] === $b['quantity'] && $a['amount'] === $b['amount'];
+            return $a['quantity'] === $b['quantity'] && $a['amount'] === $b['amount'] && ($a['amount_vat'] ?? null) === ($b['amount_vat'] ?? null);
         }
 
         return is_numeric($a['quantity']) && is_numeric($b['quantity']) && bccomp($a['quantity'], $b['quantity'], 3) === 0;

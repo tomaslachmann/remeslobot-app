@@ -106,7 +106,7 @@ it('podklad tahu nese částky z příkazů čekajících karet v korunách, ulo
         ->and($seen[ChangePriceListItemPriceCommand::NAME])->toEqual([...$inputs[ChangePriceListItemPriceCommand::NAME], 'unit_price' => '380 Kč'])
         ->and($seen[EditConfirmedPriceListItemCommand::NAME])->toEqual([...$inputs[EditConfirmedPriceListItemCommand::NAME], 'unit_price' => '450 Kč'])
         ->and($seen[SetOverageCapCommand::NAME])->toEqual(['overage_cap' => '300 Kč', 'expected_version' => 1])
-        ->and($seen[IssueCreditNoteCommand::NAME])->toEqual([...$inputs[IssueCreditNoteCommand::NAME], 'payable' => '-500 Kč', 'corrections' => [['line' => 1, 'quantity' => null, 'amount' => '500 Kč']]])
+        ->and($seen[IssueCreditNoteCommand::NAME])->toEqual([...$inputs[IssueCreditNoteCommand::NAME], 'payable' => '-500 Kč', 'corrections' => [['line' => 1, 'quantity' => null, 'amount' => '500 Kč', 'amount_vat' => null]]])
         ->and($seen[IssueInvoiceCommand::NAME])->toMatchArray(['document_id' => $draft, 'payable' => '2 800 Kč'])
         ->and($seen[IssueInvoiceCommand::NAME]['preview'])->toMatchArray(['buyer' => $inputs[IssueInvoiceCommand::NAME]['preview']['buyer'], 'total' => '2 800 Kč'])
         ->and($seen[IssueInvoiceCommand::NAME]['preview']['lines'][0])->toMatchArray(['name' => 'baterie', 'unit_price' => '1 400 Kč', 'total' => '2 800 Kč', 'vat_rate' => '0 %'])

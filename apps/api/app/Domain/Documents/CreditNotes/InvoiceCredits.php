@@ -4,6 +4,7 @@ namespace App\Domain\Documents\CreditNotes;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Support\Database\TransactionLock;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,29 @@ final class InvoiceCredits
         }
 
         return array_map(fn (array $list): int => ExactAmount::sum($list), $amounts);
+    }
+
+    /**
+     * DPH faktury po vystavených dobropisech podle skupiny rekapitulace ({@see DocumentTotals::group()}), ze zapečetěných
+     * rekapitulací faktury a dobropisů.
+     *
+     * @return array<string, int>
+     *
+     * @throws Rejection když se součet nevejde do `bigint`
+     */
+    public static function remainingVat(Document $invoice): array
+    {
+        $vat = [];
+        $credits = Document::query()->where('original_document_id', $invoice->id)->where('state', Document::ISSUED)->get(['totals']);
+        foreach ([$invoice, ...$credits] as $document) {
+            /** @var list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, vat: int}> $recap */
+            $recap = $document->totals['recap'] ?? [];
+            foreach ($recap as $row) {
+                $vat[DocumentTotals::group($row['vat_mode'], $row['vat_code'], $row['vat_rate_bp'])][] = $row['vat'];
+            }
+        }
+
+        return array_map(fn (array $list): int => ExactAmount::sum($list), $vat);
     }
 
     /**

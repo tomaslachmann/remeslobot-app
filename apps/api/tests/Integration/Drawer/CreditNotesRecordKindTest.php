@@ -84,7 +84,7 @@ it('model u položky dobropisu plátce vidí sazbu v procentech, ne v setinách 
         'rates' => [['code' => 'standard', 'rate_bp' => 2100, 'valid_from' => '2013-01-01', 'valid_until' => null]],
         'lines' => array_map(fn (array $line): array => [...$line, 'vat_mode' => 'standard', 'vat_code' => 'standard'], CreditNotes::INVOICE['lines']),
     ]);
-    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 10000)], -12100);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 10000)], -10000);
     expect($credit->ok())->toBeTrue((string) $credit->reason);
     $id = (string) $credit->data['document_id'];
 

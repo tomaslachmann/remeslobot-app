@@ -29,11 +29,14 @@ final class InvoiceLines
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string LISTING = 'Položky faktury %s%s: %s.%s%s Pošli propose_credit_note znovu s corrections podle toho, co řekl řemeslník, '
         .'všechny opravy, které mají platit, v jednom volání: line je číslo položky, quantity o kolik jednotek méně (text, třeba "1"), '
-        .'nebo amount sleva z položky jako číslo, jak ji říkáš (500 Kč → 500), ve stejném základu jako ceny položek.';
+        .'nebo amount, kolik peněz za položku dostane zpět, jako číslo, jak ho řekl (500 Kč → 500); je to částka s DPH, i když jsou ceny položek bez DPH, jen když řekl bez DPH, pošli k ní amount_vat without_vat.';
 
     /** Faktura se slevou (#2563): slevu vrací poměrně kód ({@see CreditNoteContent}). TODO(#746): změna textu pro model bez evalu. */
     public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: quantity vrátí cenu po slevě, nástroj slevu poměrně '
         .'dopočítá; amount vrátí přesně tu částku, kterou pošleš, nejvýš cenu položky po slevě. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
+
+    /** Za zbytkem položky, za kterou se vrací jiná částka, než je její cena (sleva, DPH). TODO(#746): změna textu pro model bez evalu. */
+    public const string RETURNABLE = ' (amount za všechno, co zbývá: %s)';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s, u položek je, co po nich zbývá. Než navrhneš další, řekni to řemeslníkovi, ať neopravuje totéž dvakrát.';
@@ -65,8 +68,8 @@ final class InvoiceLines
                 ! isset($touched[$line->id]) => $listed,
                 $left['amount'] === 0 => "{$listed}, celá opravená dobropisy",
                 default => sprintf('%s, po dobropisech zbývá %s za %s', $listed, self::quantity($left['quantity'], (string) $line->unit), SpokenAmount::of($left['amount']))
-                    // Kolik peněz za položku ještě jde vrátit, když je na ní sleva: „vrať mu všechno za obklad“ po dřívější vrácené částce.
-                    .($line->origin === QuoteLine::DISCOUNT || $left['returnable'] === $left['amount'] ? '' : ', po slevě '.SpokenAmount::of($left['returnable'])),
+                    // Kolik peněz za položku ještě jde vrátit, když je na ní sleva nebo daň: „vrať mu všechno za obklad“ po dřívější vrácené částce.
+                    .($line->origin === QuoteLine::DISCOUNT || $left['returnable'] === $left['amount'] ? '' : sprintf(self::RETURNABLE, SpokenAmount::of($left['returnable']))),
             };
         })->all();
 
@@ -116,7 +119,7 @@ final class InvoiceLines
     }
 
     /**
-     * Opravy jako věta pro model: „položka 2 o 1 h, položka 1 sleva 500 Kč“.
+     * Opravy jako věta pro model: „položka 2 o 1 h, položka 1 vrátit 500 Kč“.
      *
      * @param  list<Correction>  $corrections
      */
@@ -126,7 +129,7 @@ final class InvoiceLines
 
         return implode(', ', array_map(fn (array $correction): string => $correction['quantity'] !== null
             ? sprintf('položka %d o %s', $correction['line'], self::quantity($correction['quantity'], $units[$correction['line']] ?? ''))
-            : sprintf('položka %d sleva %s', $correction['line'], SpokenAmount::of((int) $correction['amount'])), $corrections));
+            : sprintf('položka %d vrátit %s%s', $correction['line'], SpokenAmount::of((int) $correction['amount']), ($correction['amount_vat'] ?? null) === null ? '' : ' bez DPH'), $corrections));
     }
 
     /** Základ cen položek pro plátce („ (ceny bez DPH)“, „ (ceny s DPH)“); neplátce DPH nemá, nic. */

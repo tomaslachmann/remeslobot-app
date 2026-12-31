@@ -169,7 +169,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky, bez ní mezi
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů; karta jde do rozhovoru tahu a vystaví až
     // řemeslník po schválení s podpisem.
-    'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'person_id', 'reason'],
+    'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.amount_vat', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'person_id', 'reason'],
     // Jen režim řemeslníka (#1633): zařízení řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_device_sign_out' => ['device_id'],
     // Jen režim řemeslníka (#870): adresa, odkud vyjíždí, a místo z nabídky mapy; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

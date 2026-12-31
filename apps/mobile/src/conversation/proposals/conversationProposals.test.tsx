@@ -199,7 +199,7 @@ it('podepsaná volba pošle odpověď s příznakem podpisu, odmítnutí bez ně
 });
 
 describe('karta dohody, která se kříží s jinou (#2470)', () => {
-  const because = 'Tohle se kříží s naší dohodou „Běžné zprávy zákazníkům sama nepiš.“ Mám v tom jednat sama, nebo se ptát dál?';
+  const because = 'Chceš, abych ve všem jednala sama. Máme ale domluveno, že běžné zprávy zákazníkům sama nepíšu. Mám u běžných zpráv jednat sama, nebo se ptát dál?';
   const act = { decision: 'approve', crossings: [{ between: ['0', 'v1'], decision: 'act' }], basis: 'otisk' };
   const ask = { decision: 'approve', crossings: [{ between: ['0', 'v1'], decision: 'ask' }], basis: 'otisk' };
   const crossed: OpenProposal = {

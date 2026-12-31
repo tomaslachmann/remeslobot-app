@@ -141,9 +141,13 @@ Jedna věta řemeslníka smí jednou kartou a jedním potvrzením uložit víc d
 - „Upravit“ umí jednu část odmítnout a zbytek potvrdit. Větou nebo hlasem se potvrzuje celá karta; chce-li řemeslník něco jinak, Bára místo ní navrhne novou.
 - Části jsou samostatné verze dohod se společným původem (karta), takže každou jde později změnit nebo zrušit zvlášť.
 - Chce-li některá část podpis zařízením, chce ho celá karta.
-- Odporuje-li nová dohoda platné, Bára to řekne už na kartě dohody a nabídne řešení; bez odpovědi platí přísnější. Dohodu stejného druhu a tématu na témž rozsahu nová část prostě nahradí a karta to u ní řekne. Zvláštní kartu má jen střet, který rozhodne až řemeslník (#2470).
+- Jedna i víc dohod jdou stejnou cestou: karta vlastní pravidla nemá, ukazuje výsledný stav, který spočítá společné vyhodnocení (`AgreementPreview`), a po každém výběru ho spočítá znovu (zakladatel 31. 12. 2026: „Schvaluji návrh (Recommended)“).
+- Na pořadí dohod ve větě nezáleží. Co je řečené najednou, se pozná podle společného původu zápisu: přednost má užší oblast, jinak si dohody odporují. Části karty se navzájem neruší ani nenahrazují („ve všem se ptej, termíny dál sama“: platí obojí). Dvě části, které o tomtéž na témž rozsahu říkají opak, kartu nezaloží a Bára se doptá.
+- Odporuje-li dohoda platné nebo jiné z téže karty a nejde říct, která je přesnější, dostane otázku přímo na kartě, na každou takovou dvojici jednu. Odpověď je „Jednej sama“, nebo „Ptej se dál“; může jinou otázku zrušit i přivést, proto se stav po ní počítá znovu. Potvrdit jde, až mají odpověď všechny. Otázek může být kolikkoli, od tří Bára nabídne projít je jednu po druhé.
+- Otázku skládá server z údajů obou dohod, každý druh dodá svůj kousek věty. Zásada zakladatele: „Bára mluví jako lidská asistentka. Řemeslník nepotřebuje znát pojmy jako střet, přepočet nebo vyhodnocení pravidel.“
+- Dohodu stejného druhu a tématu na témž rozsahu nová část nahradí a karta to u ní řekne.
 - Když vybraná část sama nic neudělá („posílej sama“ bez „chystej“), karta to řekne před potvrzením i po odškrtnutí. Text upozornění skládá server.
-- Karta platí proti dohodám, ze kterých vznikla. Změní-li se mezitím kterákoli z nich, neuloží se nic a Bára to řekne.
+- Souhlas nese otisk toho, co karta ukázala. Pod zámkem dohod se karta spočítá znovu; vyjde-li jinak, neuloží se nic a Bára to řekne. Jinak se uloží všechny vybrané části, nebo žádná.
 
 Vypnout dohodu jde i odškrtnutím v Šuplíku: Bára se zeptá stejnou větou jako na kartě zrušení a dohodu ukončí. Žádná záporná dohoda se kvůli tomu nezapisuje, chybějící dohoda o činnosti znamená vypnuto.
 

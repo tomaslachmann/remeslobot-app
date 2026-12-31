@@ -119,8 +119,8 @@ function previewBehavior(RulesInEffect $rules, array $targets, array $rooms, Ent
         $acts["místnost {$at} složená bez šablony"] = $messages->initiated($room, [], null, null, null, false);
         $acts["místnost {$at} odpověď"] = $messages->reply($room, []);
     }
-    // `jsonb` klíče parametrů přerovná. Podpis patří celé kartě, tedy i dohodám, které ho nechtějí; kde na něm záleží, ukážou rozhodnutí.
-    $plain = fn (RuleInEffect $rule): string => "{$rule->kind} {$rule->scopeType}:{$rule->scopeId} {$rule->sentence} ".json_encode(Arr::sortRecursive($rule->params));
+    // `jsonb` klíče parametrů přerovná.
+    $plain = fn (RuleInEffect $rule): string => "{$rule->kind} {$rule->scopeType}:{$rule->scopeId} {$rule->sentence} ".json_encode([Arr::sortRecursive($rule->params), $rule->signed]);
     // ID dohody z karty se s každým náhledem mění: střet se pozná podle dohody, ne podle ID.
     $names = array_column(array_map(fn (RuleInEffect $rule): array => [(string) $rule->versionId, $plain($rule)], $rules->everything()), 1, 0);
     $said = fn (RuleInEffect $rule): string => $plain($rule).json_encode(collect($rule->settles)->map(fn (string $id): string => $names[$id] ?? 'skončila')->unique()->sort()->values()->all());
@@ -205,7 +205,7 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekla karta, ať je na ní doh
     $outcome = fn (array $behavior): array => array_map(fn (array $decision): array => [$decision[0], $decision[1]], $behavior['decisions']);
     $ids = fn (array $rules): array => array_map(fn (RuleInEffect $each): string => (string) $each->versionId, $rules);
 
-    for ($case = 0; $case < 200; $case++) {
+    for ($case = 0; $case < 240; $case++) {
         $this->travel(1)->minutes();
         $rules = array_map(fn (int $part): AgreeRule => previewRandom($this->scopes, $part === 0 ? $case : 2 * $case + 1), range(0, mt_rand(0, 2)));
         [$before, $was, $rules, $chosen, $card, $decisions, $promised] = CompanyContext::run($this->company->id, function () use ($rules, $behavior, &$happened): array {
@@ -237,7 +237,9 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekla karta, ať je na ní doh
             return [$card, $behavior($card->then)];
         });
         $says = fn (AgreementPreview $card): array => array_map(fn (PreviewedAgreement $agreement): array => [$agreement->says, $agreement->holds, $agreement->chosen, $agreement->replaced?->versionId, $ids($agreement->ended)], $card->agreements);
-        expect($otherwise)->toBe($promised, "Opačné pořadí. {$where}")
+        // Dvě stejně široké dohody řečené najednou jmenuje rozhodnutí v pořadí, jak je zapsal; na rozhodnutí samém to nic nemění.
+        $unordered = fn (array $behavior): array => [...$behavior, 'decisions' => array_map(fn (array $decision): array => [$decision[0], $decision[1], collect($decision[2])->sort()->values()->all()], $behavior['decisions'])];
+        expect($unordered($otherwise))->toBe($unordered($promised), "Opačné pořadí. {$where}")
             ->and($reversed->open())->toBe([], $where)
             ->and($reversed->crossings)->toHaveCount(count($card->crossings), $where)
             ->and(array_reverse($says($reversed)))->toBe($says($card), $where)

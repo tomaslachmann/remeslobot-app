@@ -105,8 +105,8 @@ final readonly class Proposals
      * @param  list<CrossingDecision>  $decisions
      * @return View
      *
-     * @throws Rejection `rule_crossing_changed` kartu dnes složit nejde
-     * @throws ModelNotFoundException návrh nečeká, nebo dohody nenese
+     * @throws Rejection `rule_crossing_changed` kartu dnes složit nejde, nebo žádné dohody nenese
+     * @throws ModelNotFoundException návrh nečeká
      */
     public function agreements(string $proposalId, ?array $chosen, array $decisions): array
     {

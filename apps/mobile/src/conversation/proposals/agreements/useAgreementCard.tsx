@@ -8,6 +8,9 @@ import { CrossingQuestion } from './CrossingQuestion';
 
 const texts = proposalTexts.agreements;
 
+/** Jak dlouho náhled smí trvat, než karta řekne, že na něj čeká; rychlejší odezva nic neukáže, ať karta neproblikává. */
+export const SLOW_PREVIEW_MS = 800;
+
 /** Náhled karty po výběru `selection`; nic neukládá, neúspěch vyhodí `Rejection`. */
 export type PreviewAgreements = (proposal: OpenProposal, selection: AgreementSelection) => Promise<AgreementCard>;
 
@@ -28,13 +31,16 @@ export function useAgreementCard(proposal: OpenProposal, face: ProposalFace | nu
   const [selection, setSelection] = useState<AgreementSelection | null>(null);
   const [answered, setAnswered] = useState<Answered | null>(null);
   const [editing, setEditing] = useState(false);
+  const [slow, setSlow] = useState<AgreementSelection | null>(null);
   const basis = given?.basis;
 
   // Čeká se jen na poslední výběr: odpověď na dřívější se zahodí. Změní-li dohody někdo jiný, přijde ve výpisu nový otisk a náhled se vyžádá znovu.
   useEffect(() => {
     if (selection === null || basis === undefined || preview === undefined) return;
     let current = true;
+    const patience = setTimeout(() => setSlow(selection), SLOW_PREVIEW_MS);
     const settle = (result: { readonly card: AgreementCard } | { readonly failure: string }) => {
+      clearTimeout(patience);
       if (current) setAnswered({ selection, basis, ...result });
     };
     preview(proposal, selection).then(
@@ -44,6 +50,7 @@ export function useAgreementCard(proposal: OpenProposal, face: ProposalFace | nu
 
     return () => {
       current = false;
+      clearTimeout(patience);
     };
     // `proposal` je po každé obnově výpisu nový objekt, rozhoduje jeho otisk.
   }, [basis, preview, selection]);
@@ -84,7 +91,7 @@ export function useAgreementCard(proposal: OpenProposal, face: ProposalFace | nu
     ...(unavailable === undefined ? {} : { unavailable }),
     send: (target, key) => target.answer(answer, key, ...(signed ? [{ signed } as const] : [])),
   };
-  const beforeChoices = [face.beforeChoices, ...last.notes].filter(Boolean).join('\n');
+  const beforeChoices = [face.beforeChoices, ...last.notes, result === null && selection !== null && slow === selection ? texts.recounting : undefined].filter(Boolean).join('\n');
 
   return {
     face: {

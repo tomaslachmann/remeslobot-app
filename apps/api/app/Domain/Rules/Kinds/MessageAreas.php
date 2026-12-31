@@ -80,4 +80,7 @@ interface MessageAreas
 
     /** Oblast zpráv, které parťák zákazníkům zahajuje vlastními slovy, nebo `null`, když ji registr nemá. */
     public function ownTexts(): ?string;
+
+    /** Slova oblasti `$name` pro otázku, co má platit, nebo `null`, když oblast není. */
+    public function words(string $name): ?AreaWords;
 }

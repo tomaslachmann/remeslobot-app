@@ -5,6 +5,8 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\NotForCustomers;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Úzká oblast: poslání měsíčních podkladů účetní (#1626). Vlastní oblast, protože zprávy (`messages`) má nová firma
@@ -35,5 +37,16 @@ final readonly class AccountantPackArea implements ConfirmUntilGranted, Describe
     public function markers(): array
     {
         return [InAccountantPackArea::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return new AreaWords(
+            'u podkladů pro účetní',
+            'u zpráv s podklady pro účetní',
+            new Spoken('podklady účetní posílal{a} {sama}', 'podklady účetní posílám {sama}'),
+            new Spoken('účetní o podkladech {sama} nepsal{a}', 'účetní o podkladech {sama} nepíšu'),
+            new Spoken('účetní o podkladech mohl{a} psát', 'účetní o podkladech psát můžu'),
+        );
     }
 }

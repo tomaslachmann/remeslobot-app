@@ -226,7 +226,7 @@ it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a uká
   const { screen } = await conversation(
     () => shown,
     () => {
-      shown = [{ ...approval, asks_because: 'Tohle se kříží s naší dohodou.', answer_options: ['ask', 'act'].map((decision) => ({ decision: 'approve', crossings: [{ between: ['0', 'v1'], decision }], basis: 'otisk' })) }];
+      shown = [{ ...approval, asks_because: 'Máme ale domluveno, že zákazníkům sama nepíšu.', answer_options: ['ask', 'act'].map((decision) => ({ decision: 'approve', crossings: [{ between: ['0', 'v1'], decision }], basis: 'otisk' })) }];
 
       return { status: 422, body: { code: 'rule_crossing_changed', message: refused } };
     },
@@ -235,7 +235,7 @@ it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a uká
   await press(screen, 'Schválit');
 
   expect(textsOf(screen)).toContain(refused);
-  expect(textsOf(screen).join(' ')).toContain('Tohle se kříží s naší dohodou.');
+  expect(textsOf(screen).join(' ')).toContain('Máme ale domluveno, že zákazníkům sama nepíšu.');
   expect(buttonNamed(screen, 'Jednej sama')).toBeDefined();
 });
 

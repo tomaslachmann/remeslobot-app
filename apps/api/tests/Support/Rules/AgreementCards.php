@@ -2,11 +2,11 @@
 
 namespace Tests\Support\Rules;
 
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ShowsAgreements;
 use App\Domain\Rules\Preview\CrossingDecision;
-use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 

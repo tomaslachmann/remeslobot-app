@@ -10,6 +10,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\DescribesNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\HoldsOwnTexts;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Oblast zpráv: slibující šablona, která nepatří k termínům ani penězům, třeba upomínka (zakladatel 5. 11. 2026:
@@ -76,5 +78,16 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
     public function markers(): array
     {
         return [InMessagesArea::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return new AreaWords(
+            'u běžných zpráv',
+            'u běžných zpráv',
+            new Spoken('běžné zprávy zákazníkům psal{a} {sama}', 'běžné zprávy zákazníkům píšu {sama}'),
+            new Spoken('běžné zprávy zákazníkům {sama} nepsal{a}', 'běžné zprávy zákazníkům {sama} nepíšu'),
+            new Spoken('běžné zprávy zákazníkům mohl{a} psát', 'běžné zprávy zákazníkům psát můžu'),
+        );
     }
 }

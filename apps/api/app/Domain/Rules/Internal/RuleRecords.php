@@ -107,7 +107,8 @@ final class RuleRecords
         }
 
         return array_map(function (AgreeRule $rule) use ($context, $now): string {
-            $draft = RuleDraft::from($rule, $context->companyId(), $context->signedBy);
+            // Podpis karty patří dohodě, která ho chce: ostatním by dal i to, co karta neřekla (podepsané „nedávej vědět“ mlčí i o penězích).
+            $draft = RuleDraft::from($rule, $context->companyId(), $rule->needsSignature() ? $context->signedBy : null);
             if ($rule->supersedes === null) {
                 return self::insert($context, Rule::query()->create(['state' => RuleState::Active, 'version' => 1]), $draft, $now, null)['rule_version_id'];
             }

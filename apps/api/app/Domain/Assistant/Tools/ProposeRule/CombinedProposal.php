@@ -41,11 +41,11 @@ final readonly class CombinedProposal
     /** Ke které dohodě výsledek patří. TODO(#746): text pro model bez evalu. */
     private const string PART = 'U dohody „%s“: ';
 
-    /** Kolik otázek na střety už je na jednu kartu hodně (zakladatel 31. 12. 2026: bez limitu, od tří nabídnout po jednom). */
+    /** Od kolika otázek Bára nabídne projít je jednu po druhé (zakladatel 31. 12. 2026: bez limitu, od tří nabídnout). */
     private const int MANY_QUESTIONS = 3;
 
     /** TODO(#746): text pro model bez evalu. */
-    private const string OFFER_ONE_BY_ONE = 'Karta se ho ptá na %d střety mezi dohodami. Řekni mu to a nabídni, že je projdete po jednom: když bude chtít, navrhni dohody jednu po druhé, každou na vlastní kartě.';
+    private const string OFFER_ONE_BY_ONE = 'Karta se ho ptá na několik věcí, celkem %d. Řekni mu to takhle, jen s tímhle počtem slovem: „Potřebuju si s tebou ujasnit ještě tři věci. Můžeš mi odpovědět na kartě, nebo je spolu projdeme jednu po druhé.“ Když je bude chtít projít, navrhni dohody jednu po druhé, každou na vlastní kartě.';
 
     /** TODO(#746): text pro model bez evalu. */
     private const string WAITS_COMBINED = 'Nic se nenavrhlo: na tuhle dohodu už čeká karta, na které je víc dohod (%s). '

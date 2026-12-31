@@ -107,7 +107,7 @@ final readonly class AgreementPreview
             $completed = array_map(fn (CardPart $part): AgreeRule => self::completed($part, $written, $picked, $rules, $kept), $written);
             $then = $rules->assuming(...array_values($completed));
             $open = array_map(fn (Crossing $crossing): PreviewedCrossing => self::crossing($crossing, $written, $decisions),
-                $crossings->of($then, array_values(array_map(fn (PreviewedCrossing $each): Crossing => new Crossing(...$each->agreements), array_filter($kept, fn (PreviewedCrossing $each): bool => $each->acts === false)))));
+                $crossings->of($then, array_values(array_map(fn (PreviewedCrossing $each): Crossing => $each->crossing, array_filter($kept, fn (PreviewedCrossing $each): bool => $each->acts === false)))));
             $answered = array_values(array_filter($open, fn (PreviewedCrossing $crossing): bool => $crossing->acts !== null));
             $kept = [...$kept, ...$answered];
         } while ($answered !== []);
@@ -142,7 +142,7 @@ final readonly class AgreementPreview
     }
 
     /**
-     * Střet slovy karty: dohoda z karty první, ze dvou z karty ta dřívější.
+     * Střet slovy karty: dohoda z karty první, ze dvou z karty ta, která úkon pouští. Na pořadí dohod na kartě tak nezáleží.
      *
      * @param  array<int, CardPart>  $written
      * @param  list<CrossingDecision>  $decisions
@@ -150,11 +150,11 @@ final readonly class AgreementPreview
     private static function crossing(Crossing $crossing, array $written, array $decisions): PreviewedCrossing
     {
         $ends = array_map(fn (RuleInEffect $rule): array => [array_find_key($written, fn (CardPart $part): bool => $part->versionId === $rule->versionId), $rule], [$crossing->allows, $crossing->holds]);
-        usort($ends, fn (array $a, array $b): int => ($a[0] ?? self::MAX_PARTS) <=> ($b[0] ?? self::MAX_PARTS));
+        usort($ends, fn (array $a, array $b): int => ($a[0] === null) <=> ($b[0] === null));
         [$one, $other] = $ends;
         $between = [(string) ($one[0] ?? $one[1]->versionId), (string) ($other[0] ?? $other[1]->versionId)];
 
-        return new PreviewedCrossing($between, [$one[1], $other[1]], array_find($decisions, fn (CrossingDecision $decision): bool => $decision->isAbout($between))?->acts);
+        return new PreviewedCrossing($between, [$one[1], $other[1]], $crossing, array_find($decisions, fn (CrossingDecision $decision): bool => $decision->isAbout($between))?->acts);
     }
 
     /** @param  array<int, CardPart>  $picked */

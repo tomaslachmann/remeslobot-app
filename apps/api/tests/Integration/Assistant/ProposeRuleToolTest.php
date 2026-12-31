@@ -20,7 +20,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
@@ -145,7 +145,7 @@ it('„Nabídky urguj po pěti dnech“: karta s větou a rozsahem, bez souhlasu
         'origin_ref' => $cardId,
         'confirmed_by' => $this->scene->workerId,
     ])
-        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AgreeRule::class)->sole()))
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AgreeRules::class)->sole()))
         ->actor_kind->toBe('tradesman')
         ->outcome->toBe('ok');
 });
@@ -401,17 +401,13 @@ it('výpis platných dohod na rozsahu je od novější a nese jen ten rozsah', f
     expect(array_column($inForce, 'id'))->toBe([$newer, $older]);
 });
 
-// Review #1265 kolo 2 L1: tón platí vždy jen jeden; `none` by starý tón bez řečí vystřídal, proto výpis a nahrazení.
-it('tón se supersedes none na rozsahu s tónem kartu nezaloží: Bára dostane výpis a pokyn nahradit', function () {
-    $old = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykám.'));
+// Review #1265 kolo 2 L1: tón platí vždy jen jeden; nahrazení pozná server a karta ho řekne, i když model tvrdí, že nic nemění.
+it('tón se supersedes none na rozsahu s tónem: karta sama řekne, že starý nahradí', function () {
+    Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykám.');
 
-    $model = ruleCall($this->scene, 'Zákazníkům vykej.', ['kind' => 'tone', 'sentence' => 'Zákazníkům vykám.', 'scope' => 'company', 'supersedes' => ProposeRuleTool::NO_REPLACEMENT]);
-    [$text, $error] = ruleResult($model);
-    [$listing, $instruction] = explode("\n\n", $text, 2);
+    ruleCall($this->scene, 'Zákazníkům vykej.', ['kind' => 'tone', 'sentence' => 'Zákazníkům vykám.', 'scope' => 'company', 'supersedes' => ProposeRuleTool::NO_REPLACEMENT]);
 
-    expect([$instruction, $error])->toBe([ProposeRuleTool::SAME_SCOPE_SINGLE, false])
-        ->and(array_column(json_decode($listing, true, flags: JSON_THROW_ON_ERROR)['body']['in_force'], 'id'))->toBe([$old])
-        ->and(ruleCards($this->scene))->toBe([]);
+    expect(ruleCards($this->scene)[0]['payload']['text'])->toStartWith('Mám se tím řídit? „Zákazníkům vykám.“ Nahradí dohodu „Zákazníkům tykám.“');
 });
 
 // Odvozený fake: id nahrazované dohody vezme Bára z výpisu platných dohod, který jí nástroj v tahu vrátil.

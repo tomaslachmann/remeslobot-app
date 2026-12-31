@@ -8,6 +8,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\DescribesBan;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Úzká oblast: potvrzení, že Bára zprávu od zákazníka předala (šablona `receipt_confirmation` z myšlení, #56). Zakladatel
@@ -64,5 +66,16 @@ final readonly class MessageReceiptsArea implements ConfirmUntilGranted, Describ
     public function markers(): array
     {
         return [self::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return new AreaWords(
+            'u potvrzení přijetí zpráv',
+            'u potvrzení přijetí zpráv',
+            new Spoken('zákazníkům {sama} potvrzoval{a}, že jejich zpráva dorazila', 'zákazníkům {sama} potvrzuju, že jejich zpráva dorazila'),
+            new Spoken('zákazníkům {sama} nepotvrzoval{a}, že jejich zpráva dorazila', 'zákazníkům {sama} nepotvrzuju, že jejich zpráva dorazila'),
+            new Spoken('zákazníkům mohl{a} potvrzovat, že jejich zpráva dorazila', 'zákazníkům můžu potvrzovat, že jejich zpráva dorazila'),
+        );
     }
 }

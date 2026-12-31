@@ -94,10 +94,11 @@ export const proposalTexts = {
     holds: 'už platí',
     edit: 'Upravit',
     approveChosen: 'Potvrdit vybrané',
-    /** Proč potvrdit nejde, řekne čtečka u vypnutého tlačítka. TODO(#2538): návrhy znění, čekají na schválení. */
-    nothingChosen: 'Nic není vybrané.',
-    unanswered: 'Nejdřív odpověz na všechny otázky.',
-    recounting: 'Přepočítávám, co bude platit.',
+    /** Proč potvrdit nejde, řekne čtečka u vypnutého tlačítka (schválil zakladatel 31. 12. 2026). */
+    nothingChosen: 'Vyber alespoň jednu část dohody.',
+    unanswered: 'Ještě mi chybí tvoje odpověď.',
+    /** Na kartě jen při pomalé odezvě, ať neproblikává. */
+    recounting: 'Ověřuju, co bude platit…',
   },
   /** Karta termínu od řemeslníka (#1600): jak nazve čas; volby agenta, ke kontrole zakladatelem. */
   appointment: {

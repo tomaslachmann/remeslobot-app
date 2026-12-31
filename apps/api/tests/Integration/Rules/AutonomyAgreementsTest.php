@@ -10,7 +10,6 @@ use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Actions\Targets\Certainty;
 use App\Domain\Actions\Targets\Relation;
 use App\Domain\Actions\Targets\Target;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
@@ -38,7 +37,6 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
-use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -164,7 +162,6 @@ it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po s
     $input = ['about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments']];
     TradesmanTurns::ask($this->scene, 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', [
         Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_rule'),
-        fn (Prompt $prompt) => Reply::withToolCall(ProposeRuleTool::NAME, [...$input, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]], id: 'call_rule_again'),
         Reply::withText('Potvrď to na kartě.'),
     ]);
     Turns::drainEvents();

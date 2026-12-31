@@ -8,6 +8,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\DescribesInitiatedNotify;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Úzká oblast: připomenutí odeslané nabídky, na kterou zákazník nereagoval (šablona `quote_follow_up`, #56). Zakladatel
@@ -68,5 +70,16 @@ final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, Describe
     public function markers(): array
     {
         return [self::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return new AreaWords(
+            'u připomínek nabídek',
+            'u připomínek nabídek',
+            new Spoken('nabídky připomínal{a} {sama}', 'nabídky připomínám {sama}'),
+            new Spoken('nabídky zákazníkům {sama} nepřipomínal{a}', 'nabídky zákazníkům {sama} nepřipomínám'),
+            new Spoken('nabídky zákazníkům mohl{a} připomínat', 'nabídky zákazníkům připomínat můžu'),
+        );
     }
 }

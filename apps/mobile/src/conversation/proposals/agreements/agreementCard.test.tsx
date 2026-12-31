@@ -6,6 +6,7 @@ import { buttonNamed, byLabel, labelledOf, readableOf, renderNative, rerenderNat
 import { faceOf, ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalAnswer, ProposalChoice } from '@/conversation/proposals/proposalModule';
 import { previewQuery, type AgreementCard, type AgreementSelection } from './agreementCard';
+import { SLOW_PREVIEW_MS } from './useAgreementCard';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -17,15 +18,18 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
  */
 
 beforeEach(() => resetNativeSystem());
-afterEach(unmountAll);
+afterEach(async () => {
+  vi.useRealTimers();
+  await unmountAll();
+});
 
 const PREPARE = 'Každý měsíc připravím podklady pro účetní.';
 const REPLACES = 'Nahradí dosavadní dohodu „Podklady pro účetní nechystej.“';
 const SEND = 'Balík jí pošlu bez tvého potvrzení.';
 const NOTHING = 'Podklady pro účetní ale dál chystat nebudu.';
-const MONEY = '„O penězích nepiš.“ se kříží s naší dohodou „U Nováka jednej sama.“ Mám v tom jednat sama, nebo se ptát dál?';
-const REMIND = '„Nabídky připomínej.“ se kříží s naší dohodou „Zákazníkům nepiš.“ Mám v tom jednat sama, nebo se ptát dál?';
-const RECOUNTING = 'Přepočítávám, co bude platit.';
+const MONEY = 'Chceš, abych zákazníkům o penězích sama nepsala. Máme ale domluveno, že ve všem jednám sama. Mám u zpráv o penězích jednat sama, nebo se ptát dál?';
+const REMIND = 'Chceš, abych nabídky připomínala sama. Máme ale domluveno, že zákazníkům sama nepíšu. Mám u připomínek nabídek udělat výjimku?';
+const RECOUNTING = 'Ověřuju, co bude platit…';
 
 const crossing = (between: [string, string], question: string, decision: 'act' | 'ask' | null = null) => ({ between, question, decision });
 
@@ -116,13 +120,13 @@ it('„Upravit“ nic nepošle, jen dá vybrat; po odškrtnutí jde potvrdit až
 it('dva střety: potvrdit jde, až má odpověď každý, a odpovědi odejdou s kartou', async () => {
   const asks = [crossing(['0', 'v1'], REMIND), crossing(['1', 'v2'], MONEY)];
   const { view, sent, asked, reply } = await show(proposalOf(card({ crossings: asks }), { asks_because: `${REMIND} ${MONEY}` }));
-  expect([has(view, REMIND), has(view, MONEY), blocked(view)]).toEqual([true, true, 'Nejdřív odpověz na všechny otázky.']);
+  expect([has(view, REMIND), has(view, MONEY), blocked(view)]).toEqual([true, true, 'Ještě mi chybí tvoje odpověď.']);
   expect(textsOf(view).filter((text) => text.includes(REMIND))).toHaveLength(1);
 
   await tap(choice(view, 'Jednej sama'));
   expect(choice(view, 'Jednej sama')?.props.accessibilityState.checked).toBe(true);
   await reply({ crossings: [crossing(['0', 'v1'], REMIND, 'act'), crossing(['1', 'v2'], MONEY)] });
-  expect(blocked(view)).toBe('Nejdřív odpověz na všechny otázky.');
+  expect(blocked(view)).toBe('Ještě mi chybí tvoje odpověď.');
 
   await tap(choice(view, 'Ptej se dál', 1));
   expect(previewQuery(asked[1]!.selection)).toEqual({ parts: '0,1', act: '0:v1', ask: '1:v2' });
@@ -160,6 +164,20 @@ it('platí jen odpověď na poslední výběr: pozdější náhled staršího v�
   expect(blocked(view, 'Potvrdit vybrané')).toBeUndefined();
 });
 
+it('že náhled trvá, řekne karta až po chvíli; rychlá odezva neproblikne', async () => {
+  const { view, reply } = await show(proposalOf(card()));
+  await tap(buttonNamed(view, 'Upravit'));
+  vi.useFakeTimers();
+  await tap(byLabel(view, SEND));
+  await act(async () => vi.advanceTimersByTime(SLOW_PREVIEW_MS - 1));
+  expect(has(view, RECOUNTING)).toBe(false);
+  await act(async () => vi.advanceTimersByTime(1));
+  expect(has(view, RECOUNTING)).toBe(true);
+
+  await reply({});
+  expect(has(view, RECOUNTING)).toBe(false);
+});
+
 it('výpadek náhledu karta řekne, potvrdit nedá, „Ne“ jde a další ťuknutí se zeptá znovu', async () => {
   const { view, sent, asked, reply, fail } = await show(proposalOf(card({ crossings: [crossing(['0', 'v1'], REMIND)] })));
   await tap(choice(view, 'Jednej sama'));
@@ -194,7 +212,7 @@ it('bez jediné vybrané dohody potvrdit nejde a čtečka řekne proč', async (
   await tap(byLabel(view, SEND));
   await reply({});
 
-  expect(blocked(view, 'Potvrdit vybrané')).toBe('Nic není vybrané.');
+  expect(blocked(view, 'Potvrdit vybrané')).toBe('Vyber alespoň jednu část dohody.');
 });
 
 it('dohoda, která už platí, má štítek a vybírat se nedá; z jediné zbylé se nevybírá', async () => {

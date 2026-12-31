@@ -7,6 +7,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\AsksAboutOwnTexts;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Oblast peněz: šablona, která zákazníkovi slibuje nebo potvrzuje něco o penězích. Žádná taková šablona zatím není;
@@ -53,5 +55,10 @@ final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted
     public function markers(): array
     {
         return [InMoneyArea::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return AreaWords::about($this->about(), 'u peněz', new Spoken('peníze vyřizoval{a} {sama}', 'peníze vyřizuju {sama}'));
     }
 }

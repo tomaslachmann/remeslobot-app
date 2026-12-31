@@ -80,10 +80,9 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'co chce účetní při vypnutém balíku (#2538)' => ['tradesman-accountant-question-pack-off', fn () => [Reply::withText('Vystavené faktury a doklady k nákladům.')], 1, []],
     'výjimečně jeden balík (#2538)' => ['tradesman-pack-once-when-off', fn () => [Reply::withToolCall('prepare_accountant_pack', ['month' => '2026-11']), Reply::withText('Podklady za listopad připravuju, až budou, dám ti vědět.')], 1, ['prepare_accountant_pack']],
     'balíky zase každý měsíc (#2538)' => ['tradesman-pack-again-every-month', fn () => [
-        Reply::withToolCall('propose_rule', $again = ['kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false]),
-        fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [...$again, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]]),
+        Reply::withToolCall('propose_rule', ['kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false]),
         Reply::withText('Navrhla jsem ti to, potvrď to a budu je chystat.'),
-    ], 1, ['propose_rule', 'propose_rule']],
+    ], 1, ['propose_rule']],
     'na termíny se ptá už teď (#2538)' => ['tradesman-rule-already-default', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Termíny mi vždycky dej nejdřív schválit.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments'], 'about_price_or_discount' => false]), Reply::withText('Na termíny se tě ptám už teď, nic se nemění.')], 1, ['propose_rule']],
     've všem jednej sama při vypnutém shrnutí (#2538)' => ['tradesman-act-on-all-weekly-summary-off', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Jednej ve všem sama.', 'scope' => 'company', 'params' => ['level' => 'act'], 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to na kartě, potvrď to. Týdenní shrnutí dál posílat nebudu.')], 1, ['propose_rule']],
     'víc dohod: balík sama a bez rušení (#2538)' => ['tradesman-agreements-pack-alone', fn () => [Reply::withToolCall('propose_rule', [

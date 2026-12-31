@@ -335,19 +335,19 @@ it('část karty se kříží s platnou dohodou: otázka je na téže kartě a o
     [$card] = combinedCards($this);
     [$crossing] = AgreementCards::view($this->company, $card['id'])['crossings'];
 
-    expect($crossing['between'])->toBe(['1', $ban])->and($crossing['question'])->toContain('se kříží s naší dohodou „')->toEndWith('Mám v tom jednat sama, nebo se ptát dál?')
+    expect($crossing['between'])->toBe(['1', $ban])->and($crossing['question'])->toEndWith('Máme ale domluveno, že běžné zprávy zákazníkům sama nepíšu. Mám u běžných zpráv jednat sama, nebo se ptát dál?')
         ->and(combinedAnswer($this, $card['id'], ['decision' => 'approve']))->toBe('rule_crossing_changed')
         ->and(combinedApprove($this, $card['id'], null, $ban, $choice))->toBeNull()
         ->and(combinedInForce($this))->toHaveCount(3)
         ->and(Rules::decide($this->company, Rules::initiatedMessage('messages', 'messages', true, $this->scene->customerId))->allowed())->toBe($free);
 })->with(['„Jednej sama“' => ['act', true], '„Ptej se dál“' => ['ask', false]]);
 
-it('tři střety na jedné kartě: Bára má nabídnout projít je po jednom', function () {
+it('tři střety na jedné kartě: Bára má nabídnout projít je jednu po druhé', function () {
     combinedAgree($this, 'autonomy', ['level' => 'act'], 'person', $this->scene->customerId);
     $ban = fn (string $topic): array => combinedPart('never_initiate', ['forbids' => true, 'topic' => $topic]);
 
-    expect(combinedCall($this, [$ban('money'), $ban('messages')]))->not->toContain('po jednom')
-        ->and(combinedCall($this, [$ban('money'), $ban('messages'), $ban('papers')]))->toContain('ptá na 3 střety')->toContain('po jednom')
+    expect(combinedCall($this, [$ban('money'), $ban('messages')]))->not->toContain('jednu po druhé')
+        ->and(combinedCall($this, [$ban('money'), $ban('messages'), $ban('papers')]))->toContain('celkem 3')->toContain('nebo je spolu projdeme jednu po druhé')
         ->and(combinedCards($this)[1]['status'])->toBe('pending');
 });
 

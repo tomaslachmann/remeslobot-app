@@ -56,7 +56,7 @@ final readonly class AgreementChoice
 
         return new AnswerOptions(
             [...(count($approvals) === 2 ? $approvals : []), $decline],
-            because: implode(' ', array_map(fn (PreviewedCrossing $crossing): string => $this->question->of($crossing, $preview), $open)),
+            because: implode(' ', array_map(fn (PreviewedCrossing $crossing): string => $this->question->of($crossing), $open)),
         );
     }
 
@@ -105,7 +105,7 @@ final readonly class AgreementChoice
             'notes' => $preview->notes,
             'crossings' => array_map(fn (PreviewedCrossing $crossing): array => [
                 'between' => $crossing->between,
-                'question' => $this->question->of($crossing, $preview),
+                'question' => $this->question->of($crossing),
                 'decision' => $crossing->acts === null ? null : self::decision($crossing->between, $crossing->acts)[ProposesAgreements::DECISION],
             ], $preview->crossings),
             'basis' => $preview->basis(),

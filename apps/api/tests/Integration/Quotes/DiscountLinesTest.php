@@ -227,5 +227,5 @@ it('sleva na položku, která v nabídce není, zmizí; ostatní slevy zůstanou
 
     expect(array_map(fn (QuoteLine $row) => $row->name, $rows))->toBe(['Obklad', 'Sleva 500 Kč'])
         ->and($totals->payable)->toBe(650000)
-        ->and($kept)->toEqual([wholeDiscount(new AmountDiscount(50000))]);
+        ->and($kept)->toEqual([1 => wholeDiscount(new AmountDiscount(50000))]);
 });

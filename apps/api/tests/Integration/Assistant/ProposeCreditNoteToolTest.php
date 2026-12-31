@@ -173,7 +173,7 @@ it('faktura se slevou: Bára posílá jen položky a slevu vrátí poměrně kó
         ['corrections' => [['line' => 1, 'quantity' => '4', 'amount' => null, 'amount_vat' => null]]],
     );
 
-    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '').$advice, false])
+    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, DiscountedInvoices::number($company, 1), '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '').$advice, false])
         ->and($discount)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis musí částku faktury snížit.'.$advice, true])
         ->and($over)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'.$advice, true])
         // 4 h po 650 Kč a půlka slevy 500 Kč: −2 600 + 250.

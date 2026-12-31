@@ -10,7 +10,9 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Quote;
 use App\Support\Database\TransactionLock;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -22,6 +24,9 @@ use LogicException;
  *
  * Kolik ze slevy řádek dal, na něm stojí od výpočtu (`document_lines.discount_no`, `discount_given`) a s dobropisy klesá
  * ({@see RemainingInvoice::discountsGiven()}). Sleva, která se opakuje (procenta), je k dispozici vždy celá.
+ *
+ * Pevná sleva řečená bez DPH má k dispozici díl každé sazby zvlášť, jak ji rozdělila přijatá nabídka
+ * ({@see AppliedDiscount::splitByRate()}); uvnitř sazby je zase celá na první faktuře.
  *
  * Koncept drží všechny slevy z nabídky a slevu nerezervuje: k dispozici se počítá při každém ocenění, takže co se uvolní
  * nebo rozdá mezitím, se projeví. Poslední slovo má vystavení, u jedné nabídky jdou za sebou ({@see self::lock()}).
@@ -68,15 +73,22 @@ final readonly class DiscountsLeft
         }
         $invoices = Document::query()->where('quote_id', $quoteId)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all();
         $carried = array_map(fn (Document $invoice): array => RemainingInvoice::of($invoice)->discountsGiven(), $invoices);
-        $left = [];
+        $quoted = array_any($discounts, fn (AppliedDiscount $discount): bool => $discount->splitByRate()) ? self::quoted($quoteId) : [];
+        $left = $discounts;
         $given = [];
-        foreach ($discounts as $index => $discount) {
-            $amounts = $discount->givenOnce() ? array_filter(array_map(fn (array $of): int => $of[$index + 1] ?? 0, $carried)) : [];
-            $left[$index] = $discount->reducedTo($discount->discount->value() - ExactAmount::sum(array_values($amounts)));
-            foreach ($amounts as $at => $amount) {
-                $on = $discount->reducedTo($amount);
-                $given[$index][] = sprintf(self::SAID, DraftLines::spokenDiscounts($on === null ? [] : [$on], DraftLines::of($invoices[$at]))[0] ?? '', IssuedPayment::numberOf($invoices[$at]) ?? '');
+        foreach (array_filter($discounts, fn (AppliedDiscount $discount): bool => $discount->givenOnce()) as $index => $discount) {
+            $amounts = $discount->splitByRate() ? $quoted[$index + 1] ?? [] : $discount->amounts();
+            foreach ($carried as $at => $of) {
+                $on = $discount->withAmounts($of[$index + 1] ?? []);
+                if ($on === null) {
+                    continue;
+                }
+                foreach ($on->amounts() as $code => $amount) {
+                    $amounts[$code] = ExactAmount::subtract($amounts[$code] ?? 0, $amount);
+                }
+                $given[$index][] = sprintf(self::SAID, DraftLines::spokenDiscounts([$on], DraftLines::of($invoices[$at]))[0] ?? '', IssuedPayment::numberOf($invoices[$at]) ?? '');
             }
+            $left[$index] = $discount->withAmounts($amounts);
         }
 
         return new self(array_filter($left), $given);
@@ -98,42 +110,45 @@ final readonly class DiscountsLeft
     }
 
     /**
-     * Slevy k dispozici, které na dokladu s položkami `$lines` jsou: z celé nabídky a na položky, které na něm jsou.
+     * Slevy k dispozici, které na dokladu s položkami `$lines` jsou: na položky, které na něm jsou, a z celé nabídky, ta
+     * dělená mezi sazby jen v jeho sazbách. Klíč je pořadí v nabídce.
      *
      * @param  list<DraftLine>  $lines
-     * @return list<AppliedDiscount>
+     * @return array<int, AppliedDiscount>
      */
     public function on(array $lines): array
     {
-        return array_values(array_filter($this->left, fn (AppliedDiscount $discount): bool => self::applies($discount, $lines)));
+        $keys = array_map(fn (DraftLine $line): ?int => $line->key, $lines);
+        $codes = array_map(fn (DraftLine $line): string => $line->vatCode ?? '', $lines);
+        $applied = array_filter($this->left, fn (AppliedDiscount $discount): bool => $discount->target->itemKey() === null || in_array($discount->target->itemKey(), $keys, true));
+
+        return array_filter(array_map(fn (AppliedDiscount $discount): ?AppliedDiscount => $discount->within($codes), $applied));
     }
 
     /**
-     * Zapsaný koncept `$draft` nese jinou slevu, než jaká je teď k dispozici: jiná faktura ji mezitím dostala, nebo dobropis
-     * uvolnil.
-     */
-    public static function changedSince(Document $draft): bool
-    {
-        $left = self::ofDraft($draft)->left;
-        $stored = self::stored($draft);
-        $lines = DraftLines::of($draft);
-
-        return array_any($draft->discounts(), fn (AppliedDiscount $discount, int $index): bool => $discount->givenOnce() && self::applies($discount, $lines)
-            && ($stored[$index + 1] ?? 0) !== (isset($left[$index]) ? $left[$index]->discount->value() : 0));
-    }
-
-    /**
-     * Věty o slevách, které zapsaný koncept `$draft` nese a jiná faktura je mezitím dostala.
+     * Čím se slevy v korunách, které nese zapsaný koncept `$draft`, liší od těch, které jsou teď k dispozici: jestli vůbec
+     * (`changed`; jiná faktura je mezitím dostala, nebo je dobropis uvolnil) a věty o těch, které dostala jiná (`taken`).
      *
-     * @return list<string>
+     * @return array{changed: bool, taken: list<string>}
      */
-    public static function takenFrom(Document $draft): array
+    public static function change(Document $draft): array
     {
         $now = self::ofDraft($draft);
+        $on = $now->on(DraftLines::of($draft));
         $stored = self::stored($draft);
-        $taken = array_filter($now->given, fn (int $index): bool => ($stored[$index + 1] ?? 0) > (isset($now->left[$index]) ? $now->left[$index]->discount->value() : 0), ARRAY_FILTER_USE_KEY);
+        $changed = false;
+        $taken = [];
+        foreach (array_filter($draft->discounts(), fn (AppliedDiscount $discount): bool => $discount->givenOnce()) as $index => $discount) {
+            $was = $discount->withAmounts($stored[$index + 1] ?? [])?->amounts() ?? [];
+            $is = isset($on[$index]) ? $on[$index]->amounts() : [];
+            if (array_any($was, fn (int $amount, string $code): bool => $amount > ($is[$code] ?? 0))) {
+                array_push($taken, ...$now->given[$index] ?? []);
+            }
+            // Pořadí sazeb nerozhoduje.
+            $changed = $changed || $was != $is;
+        }
 
-        return array_merge(...array_values($taken));
+        return ['changed' => $changed, 'taken' => $taken];
     }
 
     /**
@@ -154,27 +169,33 @@ final readonly class DiscountsLeft
      */
     public static function assertNotTaken(Document $draft): void
     {
-        $taken = self::takenFrom($draft);
+        $taken = self::change($draft)['taken'];
         if ($taken !== []) {
             throw new Rejection(self::GIVEN, implode(' ', $taken));
         }
     }
 
-    /** @param  list<DraftLine>  $lines */
-    private static function applies(AppliedDiscount $discount, array $lines): bool
-    {
-        $key = $discount->target->itemKey();
-
-        return $key === null || array_any($lines, fn (DraftLine $line): bool => $line->key === $key);
-    }
-
-    /** @return array<int, int> kolik z každé slevy (pořadí od 1) nesou zapsané řádky konceptu */
+    /** @return array<int, array<string, int>> kolik z každé slevy (pořadí od 1) nesou ve které sazbě zapsané řádky konceptu */
     private static function stored(Document $draft): array
     {
-        /** @var array<int, int> $stored */
-        $stored = DB::table('document_lines')->where('document_id', $draft->id)->whereNotNull('discount_no')->groupBy('discount_no')
-            ->selectRaw('discount_no, sum(discount_given)::bigint as given')->pluck('given', 'discount_no')->all();
+        return self::byRate(DB::table('document_lines')->where('document_id', $draft->id));
+    }
 
-        return $stored;
+    /** @return array<int, array<string, int>> kolik z každé slevy (pořadí od 1) dala které sazbě přijatá verze nabídky */
+    private static function quoted(string $quoteId): array
+    {
+        return self::byRate(DB::table('quote_lines')->where('revision_id', Quote::query()->whereKey($quoteId)->select('accepted_revision_id')));
+    }
+
+    /** @return array<int, array<string, int>> */
+    private static function byRate(Builder $lines): array
+    {
+        $amounts = [];
+        /** @var object{discount_no: int, vat_code: string|null, discount_given: int} $row */
+        foreach ($lines->whereNotNull('discount_no')->get(['discount_no', 'vat_code', 'discount_given']) as $row) {
+            $amounts[$row->discount_no][$row->vat_code ?? ''] = $row->discount_given;
+        }
+
+        return $amounts;
     }
 }

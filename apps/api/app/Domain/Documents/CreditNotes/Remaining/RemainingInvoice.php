@@ -72,8 +72,21 @@ final readonly class RemainingInvoice
     /** Je v ceně položky odečtená sleva? */
     public function discounts(int $position): bool
     {
-        return array_any(array_keys($this->lines), fn (int $at): bool => $this->isDiscount($at) && $at > $position && $this->group($at) === $this->group($position)
-            && in_array($this->lines[$at]['discounted_line_key'], [null, $this->lines[$position]['line_key']], true));
+        return array_any(array_keys($this->lines), fn (int $at): bool => $this->isDiscount($at) && in_array($position, $this->priced($at), true));
+    }
+
+    /**
+     * Řádky, ze kterých se odečetl řádek slevy `$discount`: řádky faktury před ním ve stejné skupině rekapitulace, u slevy
+     * na položku jen řádky té položky a jejích slev, jak je skládá {@see DiscountLines}.
+     *
+     * @return array<int> pořadí řádků
+     */
+    private function priced(int $discount): array
+    {
+        $key = $this->lines[$discount]['discounted_line_key'];
+
+        return array_filter(array_keys($this->lines), fn (int $at): bool => $at < $discount && $this->group($at) === $this->group($discount)
+            && ($key === null || $key === ($this->lines[$at]['line_key'] ?? $this->lines[$at]['discounted_line_key'])));
     }
 
     /** @return numeric-string */
@@ -142,10 +155,10 @@ final readonly class RemainingInvoice
     }
 
     /**
-     * Kolik z každé slevy nabídky (podle pořadí od 1) řádky slev po vystavených dobropisech ještě dávají: s vrácenou
-     * částí řádku klesne ve stejném poměru i to, co řádek ze slevy dal.
+     * Kolik z každé slevy nabídky (podle pořadí od 1) a ve které sazbě (podle kódu, `''` = bez sazby) řádky slev po
+     * vystavených dobropisech ještě dávají: s vrácenou částí řádku klesne ve stejném poměru i to, co řádek ze slevy dal.
      *
-     * @return array<int, int>
+     * @return array<int, array<string, int>>
      *
      * @throws Rejection když se částka nevejde do `bigint`
      */
@@ -154,11 +167,11 @@ final readonly class RemainingInvoice
         $given = [];
         foreach ($this->lines as $position => $line) {
             if ($line['discount_no'] !== null) {
-                $given[$line['discount_no']][] = ExactAmount::mulDiv((int) $line['discount_given'], -$this->amount($position), -$this->original($position));
+                $given[$line['discount_no']][$line['vat_code'] ?? ''] = ExactAmount::mulDiv((int) $line['discount_given'], -$this->amount($position), -$this->original($position));
             }
         }
 
-        return array_map(ExactAmount::sum(...), $given);
+        return $given;
     }
 
     /**
@@ -303,9 +316,8 @@ final readonly class RemainingInvoice
     }
 
     /**
-     * Stav, ve kterém má každý řádek slevy svůj díl ze zbylé ceny: klesne ve stejném poměru jako cena, ze které se odečetl,
-     * tedy řádky faktury před ním ve stejné skupině rekapitulace, u slevy na položku jen řádky té položky a jejích slev, jak
-     * je skládá {@see DiscountLines}. Poměr se bere z celé faktury, ne z posledního dobropisu, takže na pořadí ani počtu
+     * Stav, ve kterém má každý řádek slevy svůj díl ze zbylé ceny: klesne ve stejném poměru jako cena, ze které se odečetl
+     * ({@see self::priced()}). Poměr se bere z celé faktury, ne z posledního dobropisu, takže na pořadí ani počtu
      * dobropisů nezáleží a s poslední vrácenou položkou je sleva přesně na nule.
      *
      * @throws Rejection když se částka nevejde do `bigint`
@@ -314,10 +326,7 @@ final readonly class RemainingInvoice
     {
         $settled = $this;
         foreach (array_filter(array_keys($this->lines), $this->isDiscount(...)) as $position) {
-            $discount = $this->lines[$position];
-            $key = $discount['discounted_line_key'];
-            $priced = array_filter(array_keys($this->lines), fn (int $at): bool => $at < $position && $this->group($at) === $this->group($position)
-                && ($key === null || $key === ($this->lines[$at]['line_key'] ?? $this->lines[$at]['discounted_line_key'])));
+            $priced = $this->priced($position);
             $whole = ExactAmount::sum(array_values(array_map($this->original(...), $priced)));
             $share = ExactAmount::mulDiv($this->original($position), $settled->total($priced), $whole);
             $settled = $settled->reduced($position, ExactAmount::subtract($settled->amount($position), $share));

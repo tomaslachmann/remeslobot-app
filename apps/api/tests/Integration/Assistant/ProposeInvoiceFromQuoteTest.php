@@ -267,7 +267,7 @@ it('druhá faktura z téže nabídky: sleva v korunách je už na první, Bára 
     ($this->call)(['quote_id' => $quote]);
     $draft = fn (): string => CompanyContext::run($company->id, fn () => (string) Document::query()->where('state', Document::DRAFT)->value('id'));
     $first = DiscountedInvoices::issue($company, $draft());
-    $given = ' Sleva 500 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám. Řekni to řemeslníkovi.';
+    $given = ' Sleva 500 Kč už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám. Řekni to řemeslníkovi.';
 
     [$second, $error] = ($this->call)(['quote_id' => $quote]);
     $version = DocumentDrafts::load($company, $draft())->version;
@@ -300,7 +300,7 @@ it('rozpracovaná faktura, jejíž slevu mezitím dostala jiná: další volán�
     [$text, $error] = ($this->call)(['job_id' => $this->job]);
 
     expect($error)->toBeFalse()
-        ->and($text)->toContain(' Sleva 500 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám. Řekni to řemeslníkovi.')
+        ->and($text)->toContain(' Sleva 500 Kč už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám. Řekni to řemeslníkovi.')
         ->and(array_column(($this->drafts)()[0][1], 0))->toBe(['Práce'])
         ->and(($this->cards)())->toBe([['withdrawn', 1150000], ['pending', 1200000]]);
 });

@@ -31,6 +31,9 @@ use App\Support\Time\LocalDate;
  * položky (zakladatel 27. 12. 2026). Sleva, jejíž cíl v nabídce není (položka zmizela), zmizí s ním. Řádky slevy
  * rozdělené mezi víc sazeb mají sazbu v názvu. Podle druhu ani cíle slevy se tu nic nevětví.
  *
+ * Sleva, kterou mezi sazby rozdělila už přijatá nabídka ({@see AppliedDiscount::splitByRate()}, #2563), se na faktuře podruhé
+ * nedělí: v každé sazbě se odečte díl, který z ní zbývá.
+ *
  * DPH sám nepočítá: cenu skupiny dává {@see RecapRow} týmž vzorcem jako {@see DocumentTotals}.
  */
 final class DiscountLines
@@ -46,7 +49,7 @@ final class DiscountLines
      * @param  list<QuoteLine>  $items  položky v pořadí
      * @param  ComputedTotals  $priced  součty samotných položek ve stejném pořadí
      * @param  array<int, AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny; klíč je pořadí (od 0), které nese řádek slevy
-     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: list<AppliedDiscount>}
+     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: array<int, AppliedDiscount>} slevy, které na dokladu zůstaly, s původním klíčem
      *
      * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING} a odmítnutí výpočtu (`DocumentTotals`)
      */
@@ -65,7 +68,7 @@ final class DiscountLines
      * @param  list<QuoteLine>  $items  položky nabídky v pořadí
      * @param  ComputedTotals  $priced  součty samotných položek ve stejném pořadí
      * @param  array<int, AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny; klíč je pořadí (od 0), které nese řádek slevy
-     * @return array{0: list<QuoteLine>, 1: list<AppliedDiscount>} řádky nabídky i s řádky slev a slevy, jejichž cíl v nabídce je
+     * @return array{0: list<QuoteLine>, 1: array<int, AppliedDiscount>} řádky nabídky i s řádky slev a slevy, jejichž cíl v nabídce je, s původním klíčem
      *
      * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING}
      */
@@ -81,6 +84,9 @@ final class DiscountLines
             $recap[$key] = [$item->vatMode, $item->vatCode, $priced->lines[$index]['vat_rate_bp']];
             $sums[$key] = ExactAmount::sum([$sums[$key] ?? 0, $priced->lines[$index]['amount']]);
         }
+        // Ze slevy rozdělené mezi sazby platí na doklad jen díly sazeb, které na něm jsou.
+        $codes = array_map(fn (QuoteLine $item): string => $item->vatCode ?? '', $items);
+        $discounts = array_filter(array_map(fn (AppliedDiscount $applied): ?AppliedDiscount => $applied->within($codes), $discounts));
         $scopes = array_map(fn (AppliedDiscount $applied): array => $applied->target->scope($items), $discounts);
         $kept = array_filter($scopes);
         // Stabilně od nejužší: sleva na položku je součást ceny, ze které se počítá sleva z celé nabídky.
@@ -102,11 +108,7 @@ final class DiscountLines
                 $outside = $sums[$key] - $amount - ($rows[$key] ?? 0);
                 $prices[$key] = $price($key, $sums[$key]) - $price($key, $outside);
             }
-            $reduction = $applied->discount->reduction(array_sum($prices), $applied->spoken($items));
-            if ($reduction < 1) {
-                throw new Rejection(self::NOTHING, sprintf('Sleva %s nevyjde ani na haléř.', $applied->spoken($items)));
-            }
-            $parts = array_filter(self::split($reduction, $prices));
+            $parts = self::parts($applied, $prices, array_map(fn (array $group): string => $group[1] ?? '', $recap), $items);
             $lines = [];
             foreach ($parts as $key => $part) {
                 $amount = self::amount($part, $sums[$key], fn (int $sum): int => $price($key, $sum));
@@ -130,7 +132,7 @@ final class DiscountLines
             }
         }
 
-        return [$result, array_values(array_intersect_key($discounts, $kept))];
+        return [$result, array_intersect_key($discounts, $kept)];
     }
 
     /**
@@ -148,6 +150,38 @@ final class DiscountLines
         }
 
         return $amounts;
+    }
+
+    /**
+     * O kolik sleva `$applied` sníží cenu které skupiny: její díl té sazby, když je mezi sazby už rozdělená, jinak v poměru
+     * cen skupin.
+     *
+     * @param  array<string, int>  $prices  ceny skupin, ze kterých se odečítá
+     * @param  array<string, string>  $codes  kód sazby každé skupiny
+     * @param  list<QuoteLine>  $items
+     * @return array<string, int> jen skupiny, kterých se dotkne
+     *
+     * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING}
+     */
+    private static function parts(AppliedDiscount $applied, array $prices, array $codes, array $items): array
+    {
+        if ($applied->shares === null) {
+            $reduction = $applied->discount->reduction(array_sum($prices), $applied->spoken($items));
+            if ($reduction < 1) {
+                throw new Rejection(self::NOTHING, sprintf('Sleva %s nevyjde ani na haléř.', $applied->spoken($items)));
+            }
+
+            return array_filter(self::split($reduction, $prices));
+        }
+        $parts = [];
+        foreach ($prices as $key => $price) {
+            $share = $applied->reducedTo($applied->shares[$codes[$key]] ?? 0);
+            if ($share !== null) {
+                $parts[$key] = $share->discount->reduction($price, $share->spoken($items));
+            }
+        }
+
+        return $parts;
     }
 
     /**

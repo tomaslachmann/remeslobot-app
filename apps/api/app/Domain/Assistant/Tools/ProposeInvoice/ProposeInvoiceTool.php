@@ -203,10 +203,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 $missing = $quote === null && ($said === null || $said === []) && ($existing === null || DraftLines::of($existing) === []);
                 $lines = $quote->lines ?? ($said === null || $missing ? null : SaidInvoiceLines::from($said, $existing === null ? [] : DraftLines::of($existing)));
                 // O slevě na jiné faktuře se mluví, jen když ji koncept nesl nebo se bere z nabídky.
-                $given = $quote?->discounts->given() ?? ($existing === null ? [] : DiscountsLeft::takenFrom($existing));
-                $discounted = $existing !== null && DiscountsLeft::changedSince($existing);
+                $change = $existing === null ? ['changed' => false, 'taken' => []] : DiscountsLeft::change($existing);
 
-                return [$existing, $lines, $given, $discounted, SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
+                return [$existing, $lines, $quote?->discounts->given() ?? $change['taken'], $change['changed'], SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
             });
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());

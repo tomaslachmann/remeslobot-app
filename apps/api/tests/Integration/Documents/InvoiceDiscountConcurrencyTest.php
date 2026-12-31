@@ -51,5 +51,5 @@ it('dvě souběžná vystavení z téže nabídky: slevu v korunách nese jedna 
     }
     sort($said);
 
-    expect($said)->toBe(['Sleva 500 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám.', 'ok']);
+    expect($said)->toBe(['Sleva 500 Kč už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám.', 'ok']);
 });

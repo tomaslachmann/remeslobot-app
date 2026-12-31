@@ -87,6 +87,12 @@ final class DiscountedInvoices
         return DocumentDrafts::load($company, $draft);
     }
 
+    /** Číslo `$nth`. faktury firmy v letošní řadě. */
+    public static function number(Company $company, int $nth): string
+    {
+        return $company->today()->year.str_pad((string) $nth, 6, '0', STR_PAD_LEFT);
+    }
+
     /**
      * Řádky dokladu `$id` v pořadí: název, množství, cena za jednotku, původ a klíč řádku.
      *

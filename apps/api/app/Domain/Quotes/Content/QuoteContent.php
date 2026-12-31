@@ -87,7 +87,7 @@ final readonly class QuoteContent
     /**
      * Řádky verze i s řádky slev, jejich součty a slevy, které ve verzi zůstaly (sleva na položku, která v ní není, zmizí).
      *
-     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: list<AppliedDiscount>}
+     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: array<int, AppliedDiscount>}
      *
      * @throws Rejection
      */

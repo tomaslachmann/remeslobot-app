@@ -13,7 +13,11 @@ use App\Domain\Quotes\Discount\Targets\Targets;
  */
 final readonly class AppliedDiscount
 {
-    public function __construct(public Discount $discount, public DiscountTarget $target) {}
+    /**
+     * @param  array<string, int>|null  $shares  díly slevy podle kódu sazby (`''` = bez sazby), když je mezi sazby už rozdělená
+     *                                           ({@see self::splitByRate()}); jejich součet je hodnota slevy
+     */
+    public function __construct(public Discount $discount, public DiscountTarget $target, public ?array $shares = null) {}
 
     /**
      * Sleva z uloženého tvaru; `null`, když ji z něj nejde přečíst.
@@ -36,6 +40,49 @@ final readonly class AppliedDiscount
     public function givenOnce(): bool
     {
         return $this->discount->fixed();
+    }
+
+    /**
+     * Rozděluje se fakturám po sazbách tak, jak ji mezi ně rozdělila přijatá nabídka? Pevná sleva z celé nabídky řečená bez
+     * DPH: kdyby připadla na jinou sazbu než v nabídce, základ by seděl, ale DPH ne a zákazník by zaplatil jinou částku, než
+     * přijal (zakladatel 31. 12. 2026: „Rozdělit podle sazeb“). Sleva s DPH tenhle problém nemá a sleva na položku jde s ní.
+     */
+    public function splitByRate(): bool
+    {
+        return $this->givenOnce() && $this->discount->meaning() === Discount::WITHOUT_VAT && $this->target->itemKey() === null;
+    }
+
+    /**
+     * Kolik slevy je v které sazbě; sleva, která rozdělená není, je celá pod `''`.
+     *
+     * @return array<string, int>
+     */
+    public function amounts(): array
+    {
+        return $this->shares ?? ['' => $this->discount->value()];
+    }
+
+    /**
+     * Táž sleva, ze které zbývá `$left` ve tvaru {@see self::amounts()}; `null`, když nic.
+     *
+     * @param  array<string, int>  $left
+     */
+    public function withAmounts(array $left): ?self
+    {
+        $left = array_filter($left, fn (int $amount): bool => $amount > 0);
+        $reduced = $this->reducedTo(array_sum($left));
+
+        return $reduced === null || ! $this->splitByRate() ? $reduced : new self($reduced->discount, $this->target, $left);
+    }
+
+    /**
+     * Co ze slevy platí na doklad, jehož položky mají kódy sazeb `$codes`; `null`, když v jeho sazbách žádný díl nemá.
+     *
+     * @param  list<string>  $codes
+     */
+    public function within(array $codes): ?self
+    {
+        return $this->shares === null ? $this : $this->withAmounts(array_intersect_key($this->shares, array_flip($codes)));
     }
 
     /** Táž sleva na totéž, ze které zbývá `$left` ({@see Discount::reducedTo()}); `null`, když nic. */

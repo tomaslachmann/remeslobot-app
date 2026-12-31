@@ -50,6 +50,7 @@ use Tests\Support\Quotes;
  * | částečný dobropis | s položkou se poměrně vrátí i sleva; dobropis zbytku dorovná fakturu na haléř |
  * | faktura po částech z téže nabídky | koruny (z celé nabídky i na položku) jen na první vystavené; druhou s nimi vystavit nejde |
  * | dobropis k první faktuře, pak další faktura z téže nabídky | dostane díl slevy, který se vrátil: storno obkladu z 8 000 − 500 → „Sleva 437,50 Kč“, dohromady 7 500 Kč |
+ * | plátce, 10 000 Kč bez DPH z obkladu 70 000 (21 %) a montáže 10 000 (12 %), fakturuje se po částech | montáž nese 1 250, obklad 8 750, v kterémkoli pořadí; dohromady přijatých 83 912,50 Kč |
  * | koncept založený před stornem první faktury | slevu po stornu zase nese; karta z doby před ním se nevystaví |
  * | položka se slevou rozdělená na dva řádky | sleva platí na oba |
  * | k faktuře přibude položka (vícepráce) | koruny zůstanou, procenta na položku se nemění; karta ukáže řádky slev jako slevy |
@@ -231,7 +232,7 @@ it('faktura po částech: sleva v korunách je celá na první vystavené faktu�
     expect($waiting)->toBe(['Obklad', 'Sleva 10 % – Obklad', 'Montáž', 'Sleva 10 %', 'Sleva 500 Kč'])
         // 7 000 − 700 − 630 − 500.
         ->and($first->totals['payable'])->toBe(517000)
-        ->and([$refused->ok(), $refused->rejectionCode(''), $refused->reason])->toBe([false, 'discount_already_given', 'Sleva 500 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám.'])
+        ->and([$refused->ok(), $refused->rejectionCode(''), $refused->reason])->toBe([false, 'discount_already_given', 'Sleva 500 Kč už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám.'])
         ->and($revised->ok())->toBeTrue()
         ->and(array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $second)))->toBe([['Montáž', 10000], ['Sleva 10 %', -10000]])
         ->and($issued->totals['payable'])->toBe(90000);
@@ -258,7 +259,7 @@ it('sleva v korunách na položku, která se fakturuje na dvakrát, je celá na 
     $refused = Issuing::run($company, $card);
     DiscountedInvoices::revise($company, $next, $half);
 
-    expect($refused->reason)->toBe('Sleva 300 Kč na položku „Obklad“ už je na faktuře 2026000001, na tuhle ji znovu nedávám.')
+    expect($refused->reason)->toBe('Sleva 300 Kč na položku „Obklad“ už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám.')
         ->and([$first->totals['payable'], DiscountedInvoices::issue($company, $next)->totals['payable']])->toBe([320000, 350000]);
 });
 
@@ -363,6 +364,105 @@ it('vrácená polovina položky: na další faktuře je k dispozici polovina sle
         ->and($first->totals['payable'] - 335000 + DiscountedInvoices::issue($company, $rest)->totals['payable'])->toBe(770000);
 });
 
+/** Přijatá nabídka plátce: obklad 70 000 Kč (21 %), montáž 10 000 Kč (12 %), sleva 10 000 Kč bez DPH; k úhradě 83 912,50 Kč. */
+function invoiceDiscountBeforeVat(array $before = []): array
+{
+    $company = DiscountedInvoices::company(true);
+    $lines = [
+        new QuoteLine('Obklad', '20.000', Unit::SquareMetre, 350000, 'standard', 'standard', 'said', key: 1),
+        new QuoteLine('Montáž', '10.000', Unit::Hour, 100000, 'standard', 'reduced', 'said', key: 2),
+    ];
+    $discounts = [...$before, new AppliedDiscount(new AmountDiscount(1000000, beforeVat: true), new WholeQuote)];
+
+    return [$company, DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), new QuoteContent($lines, 'net', (string) $company->today(), null, discounts: $discounts))];
+}
+
+it('sleva bez DPH ve dvou sazbách: každá sazba nese svůj díl z nabídky a zákazník zaplatí přijatou cenu', function (array $parts, array $rows, array $before = []) {
+    [$company, $quote] = invoiceDiscountBeforeVat($before);
+    $said = [];
+    $paid = 0;
+    foreach ($parts as $part) {
+        $draft = DiscountedInvoices::draft($company, $quote);
+        DiscountedInvoices::revise($company, $draft, fn (array $lines) => array_map(fn (array $of): DraftLine => new DraftLine($lines[$of[0]]->name, $of[1], $lines[$of[0]]->unit, $lines[$of[0]]->unitPrice, $lines[$of[0]]->vatCode, 'said'), $part));
+        $paid += DiscountedInvoices::issue($company, $draft)->totals['payable'];
+        $said[] = array_map(fn (array $row): array => [$row[0], $row[2]], array_values(array_filter(DiscountedInvoices::rows($company, $draft), fn (array $row): bool => $row[3] === QuoteLine::DISCOUNT)));
+    }
+
+    expect($said)->toBe($rows)->and($paid)->toBe(8391250)->and(Quotes::revision($company, $quote)->totals['payable'])->toBe(8391250);
+})->with([
+    'nejdřív montáž' => [[[[1, '10']], [[0, '20']]], [[['Sleva 1 250 Kč bez DPH', -125000]], [['Sleva 8 750 Kč bez DPH', -875000]]]],
+    'nejdřív obklad' => [[[[0, '20']], [[1, '10']]], [[['Sleva 8 750 Kč bez DPH', -875000]], [['Sleva 1 250 Kč bez DPH', -125000]]]],
+    'obklad na dvakrát: díl sazby celý na první' => [[[[0, '10']], [[0, '10'], [1, '10']]], [[['Sleva 8 750 Kč bez DPH', -875000]], [['Sleva 1 250 Kč bez DPH', -125000]]]],
+    'vše najednou' => [[[[0, '20'], [1, '10']]], [[['Sleva 10 000 Kč bez DPH (21 %)', -875000], ['Sleva 10 000 Kč bez DPH (12 %)', -125000]]]],
+    'před ní sleva na položku, která v nabídce není' => [[[[1, '10']], [[0, '20']]], [[['Sleva 1 250 Kč bez DPH', -125000]], [['Sleva 8 750 Kč bez DPH', -875000]]], [new AppliedDiscount(new AmountDiscount(500), new QuoteItem(9))]],
+]);
+
+it('sleva bez DPH ve dvou sazbách po stornu: vrátí se díl té sazby, ze které položka je', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $first = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, $quote));
+    PdfDocuments::creditNote($company, $first, [CreditNotes::quantity(2, '10')], -980000);
+    $next = DiscountedInvoices::draft($company, $quote);
+    $all = array_column(DiscountedInvoices::rows($company, $next), 0);
+    DiscountedInvoices::revise($company, $next, fn (array $lines) => [$lines[1]]);
+
+    expect($all)->toBe(['Obklad', 'Montáž', 'Sleva 1 250 Kč bez DPH'])
+        ->and(DiscountedInvoices::issue($company, $next)->totals['payable'])->toBe(980000);
+});
+
+it('sleva bez DPH: koncept s vyčerpaným dílem jedné sazby se proti zápisu nezměnil a nic mu nechybí', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $first = DiscountedInvoices::draft($company, $quote);
+    DiscountedInvoices::revise($company, $first, fn (array $lines) => [$lines[1]]);
+    DiscountedInvoices::issue($company, $first);
+    $second = DiscountedInvoices::draft($company, $quote);
+
+    expect(CompanyContext::run($company->id, fn () => DiscountsLeft::change(DocumentDrafts::load($company, $second))))->toBe(['changed' => false, 'taken' => []]);
+});
+
+it('sleva s DPH se po sazbách nedělí: celá je na první faktuře, i když je na ní jen jedna sazba', function () {
+    [$company, $quote, $draft] = invoiceDiscountDraft(true, [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    DiscountedInvoices::revise($company, $draft, fn (array $lines) => [$lines[1]]);
+    $paid = [DiscountedInvoices::issue($company, $draft)->totals['payable']];
+    $second = DiscountedInvoices::draft($company, $quote);
+    DiscountedInvoices::revise($company, $second, fn (array $lines) => [$lines[0]]);
+    $paid[] = DiscountedInvoices::issue($company, $second)->totals['payable'];
+
+    // Montáž 1 120 − 500, obklad 8 470; nabídka 9 590 − 500 = 9 090 Kč.
+    expect($paid)->toBe([62000, 847000])->and(Quotes::revision($company, $quote)->totals['payable'])->toBe(909000);
+});
+
+it('sleva bez DPH: položka v sazbě, kterou nabídka nemá, z ní nic nedostane a sleva nezmizela', function () {
+    $company = DiscountedInvoices::company(true);
+    $quote = DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), new QuoteContent([new QuoteLine('Obklad', '20.000', Unit::SquareMetre, 350000, 'standard', 'standard', 'said', key: 1)], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(1000000, beforeVat: true), new WholeQuote)]));
+    $draft = DiscountedInvoices::draft($company, $quote);
+    $lists = [];
+    $both = DiscountedInvoices::revise($company, $draft, fn (array $lines) => [...$lines, new DraftLine('Montáž', '10', Unit::Hour, 100000, 'reduced', 'said')]);
+    $lists[] = array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $draft));
+    $other = DiscountedInvoices::revise($company, $draft, fn (array $lines) => [$lines[1]]);
+    $lists[] = array_map(fn (array $row): array => [$row[0], $row[2]], DiscountedInvoices::rows($company, $draft));
+
+    expect($lists)->toBe([[['Obklad', 350000], ['Montáž', 100000], ['Sleva 10 000 Kč bez DPH', -1000000]], [['Montáž', 100000]]])
+        ->and([$both->data['dropped_discounts'], $other->data['dropped_discounts']])->toBe([[], []])
+        ->and(CompanyContext::run($company->id, fn () => DiscountsLeft::change(DocumentDrafts::load($company, $draft))))->toBe(['changed' => false, 'taken' => []]);
+});
+
+it('sleva bez DPH: díl sazby větší než cena na faktuře se odmítne a díl, který mezitím dostala jiná, se podruhé nevystaví', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $drafts = array_map(fn (int $at): string => DiscountedInvoices::draft($company, $quote), [0, 1, 2]);
+    $small = DiscountedInvoices::revise($company, $drafts[0], fn (array $lines) => [new DraftLine('Montáž', '1', Unit::Hour, 100000, 'reduced', 'said')]);
+    foreach ([1, 1, 0] as $draft => $line) {
+        DiscountedInvoices::revise($company, $drafts[$draft], fn (array $lines) => [$lines[$line]]);
+    }
+    $cards = array_map(fn (string $draft) => Issuing::action($company, $draft), $drafts);
+    $results = array_map(fn ($card) => Issuing::run($company, $card), $cards);
+    $change = fn (string $draft): array => CompanyContext::run($company->id, fn () => DiscountsLeft::change(DocumentDrafts::load($company, $draft)));
+
+    expect($small->reason)->toBe('Sleva 1 250 Kč bez DPH je větší než cena 1 000 Kč, ze které se odečítá.')
+        ->and([$results[0]->ok(), $results[1]->rejectionCode(''), $results[2]->ok()])->toBe([true, 'discount_already_given', true])
+        ->and($results[1]->reason)->toBe('Sleva 1 250 Kč bez DPH už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám.')
+        ->and($change($drafts[1])['changed'])->toBeTrue();
+});
+
 it('koncept založený před stornem první faktury slevu neztratí a karta z doby před ním se nevystaví', function () {
     [$company, $quote, $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $second = DiscountedInvoices::draft($company, $quote);
@@ -394,7 +494,7 @@ it('sleva rozdaná po dílech: věta u každé faktury řekne, kolik jí opravdu
     $refused = Issuing::run($company, $card);
 
     expect([$waiting[0], $waiting[2]])->toBe(['Sleva 437,50 Kč', -43750])
-        ->and([$refused->rejectionCode(''), $refused->reason])->toBe(['discount_already_given', 'Sleva 62,50 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám. Sleva 437,50 Kč už je na faktuře 2026000002, na tuhle ji znovu nedávám.']);
+        ->and([$refused->rejectionCode(''), $refused->reason])->toBe(['discount_already_given', 'Sleva 62,50 Kč už je na faktuře '.DiscountedInvoices::number($company, 1).', na tuhle ji znovu nedávám. Sleva 437,50 Kč už je na faktuře '.DiscountedInvoices::number($company, 2).', na tuhle ji znovu nedávám.']);
 });
 
 it('faktura stornovaná celá už slevu nenese, takže ji věta nejmenuje', function () {
@@ -404,14 +504,14 @@ it('faktura stornovaná celá už slevu nenese, takže ji věta nejmenuje', func
     $card = Issuing::action($company, $drafts[1]);
     DiscountedInvoices::issue($company, $drafts[0]);
 
-    expect(Issuing::run($company, $card)->reason)->toBe('Sleva 500 Kč už je na faktuře 2026000002, na tuhle ji znovu nedávám.');
+    expect(Issuing::run($company, $card)->reason)->toBe('Sleva 500 Kč už je na faktuře '.DiscountedInvoices::number($company, 2).', na tuhle ji znovu nedávám.');
 });
 
 it('sleva na položku, která v konceptu není, není změna, kvůli které by se koncept přepisoval', function () {
     [$company, , $draft] = invoiceDiscountDraft(false, [new AppliedDiscount(new AmountDiscount(30000), new QuoteItem(1))]);
     DiscountedInvoices::revise($company, $draft, fn (array $lines) => [$lines[1]]);
 
-    expect(CompanyContext::run($company->id, fn () => DiscountsLeft::changedSince(DocumentDrafts::load($company, $draft))))->toBeFalse();
+    expect(CompanyContext::run($company->id, fn () => DiscountsLeft::change(DocumentDrafts::load($company, $draft))))->toBe(['changed' => false, 'taken' => []]);
 });
 
 it('plátce: vrácený díl slevy s DPH dostane nová faktura a dohromady to dá nabídku', function (string $basis, int $rounding) {

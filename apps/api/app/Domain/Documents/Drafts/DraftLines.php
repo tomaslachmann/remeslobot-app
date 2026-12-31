@@ -106,7 +106,7 @@ final readonly class DraftLines
      * Slevy `$discounts` slovy, jak je řemeslník řekl, s názvy položek `$lines`: „500 Kč“, „10 % na položku „Obklad““.
      * Pro věty Báry; nic se nepočítá.
      *
-     * @param  list<AppliedDiscount>  $discounts
+     * @param  array<int, AppliedDiscount>  $discounts
      * @param  list<DraftLine>  $lines  položky, mezi kterými se hledá položka slevy podle klíče řádku
      * @return list<string>
      */
@@ -115,7 +115,7 @@ final readonly class DraftLines
         // Název položky se hledá jen podle klíče; režim DPH k němu potřeba není.
         $named = array_map(fn (DraftLine $line): QuoteLine => new QuoteLine($line->name, $line->quantity, $line->unit, $line->unitPrice, '', $line->vatCode, $line->origin, key: $line->key), $lines);
 
-        return array_map(fn (AppliedDiscount $discount): string => $discount->spoken($named), $discounts);
+        return array_map(fn (AppliedDiscount $discount): string => $discount->spoken($named), array_values($discounts));
     }
 
     /**

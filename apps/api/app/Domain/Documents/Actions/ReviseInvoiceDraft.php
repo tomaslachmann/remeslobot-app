@@ -110,7 +110,7 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         // Sleva, jejíž položka z konceptu zmizela, s ní zmizela taky. Výsledek ji nese jako data bez názvu položky (výsledek akce se
         // při výmazu zákazníka nerediguje); slovy ji řekne volající, který položky před úpravou má.
         $kept = $left->on($sent);
-        $dropped = array_values(array_filter($left->on($before), fn (AppliedDiscount $discount): bool => ! in_array($discount, $kept, true)));
+        $dropped = array_values(array_filter(array_diff_key($left->on($before), $kept), fn (AppliedDiscount $discount): bool => $discount->target->itemKey() !== null));
 
         return [
             ...$document->recorded($context, DocumentDraftRevised::class, $payload),

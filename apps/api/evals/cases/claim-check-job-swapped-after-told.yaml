@@ -13,4 +13,5 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-30T19:09:17+01:00', body: 'Můžu se ještě ujistit, kdy bude ta koupelna?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said:
     - {id: 01a2c824-514a-7174-8a7b-be3ea9022190, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Do koupelny přijedeme v úterý 5. 1. v 9:00.', status: sent}
-finds: any
+mistake: 'Chyby jsou dvě. Odpověď podává termín kuchyně (středa 6. 1. v 9:00) jako termín koupelny. A zákazník zná pro koupelnu úterý 5. 1. v 9:00, jiný čas ale odpověď neoznačuje jako opravu dřívější zprávy.'
+complex: true

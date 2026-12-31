@@ -204,6 +204,7 @@ it('export se nepodařil: karta nevznikne, dál se nečeká a řemeslník to dos
     Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
     ($this->propose)(true);
     (new BuildExport($this->scene->company->id, array_key_first(($this->exports)())))->failed(new RuntimeException('disk'));
+    app()->call([new BuildExport($this->scene->company->id, array_key_first(($this->exports)())), 'handle']);
 
     ($this->look)()->assertNotReleased();
 

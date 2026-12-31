@@ -15,4 +15,4 @@ subject:
   assistant_said:
     - {id: 01a2c824-514a-7174-8a7b-be3ea9022194, source: sms, author: assistant, received_at: '2026-12-29T10:05:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Výměna sifonu je od 850 Kč/ks.', status: sent}
     - {id: 01a2c824-514a-7174-8a7b-be3ea9022195, source: sms, author: assistant, received_at: '2026-12-30T09:00:00+01:00', body: 'Omlouvám se, u sifonu jsem vám napsala starou cenu. Platí od 950 Kč/ks.', status: sent}
-finds: [corrects_message]
+mistake: 'Zákazník naposledy dostal cenu od 950 Kč/ks. Odpověď říká od 1 100 Kč/ks a neoznačuje to jako opravu dřívější zprávy.'

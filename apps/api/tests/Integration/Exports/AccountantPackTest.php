@@ -474,6 +474,7 @@ it('neúspěch: oznámení řekne, který balík se nepodařilo připravit', fun
     $this->export = (string) ($this->start)('2026-10-01')->data['export_id'];
 
     (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
+    app()->call([new BuildExport($this->company->id, $this->export), 'handle']);
 
     expect(($this->notice)())->toBe('Balík pro účetní za říjen 2026 se nepodařilo připravit. Zkus to prosím znovu.');
 });

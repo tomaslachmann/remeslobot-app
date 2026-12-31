@@ -5,9 +5,11 @@ use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\People\Actions\ErasePerson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -16,6 +18,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\Queue\InProcessWorker;
@@ -43,6 +46,7 @@ beforeEach(function () {
     InProcessWorker::swap($this->app);
     Outbound::at('2026-10-20 10:00');
     $this->company = Companies::create('Hájek podlahy');
+    $this->customer = People::create($this->company, 'Karel Zákazník', '+420602555333');
     $this->phone = TradesmanPhone::of($this->company->id, Proposals::tradesman($this->company));
     AccountantPacks::cost($this->company);
     /** Nastaví dohody: samostatnost poslání, kdy dát vědět, čas ranní porady a jestli je zapsaná účetní. */
@@ -84,6 +88,10 @@ beforeEach(function () {
         File::deleteDirectory(config('files.root'));
         File::put(config('files.root'), '');
     };
+    /** Vymaže zákazníka, o kterém balík mluvit mohl: neodeslané balíky tím přestanou platit. */
+    $this->erase = function (): void {
+        expect(People::run($this->company, new ErasePerson($this->customer))->ok())->toBeTrue();
+    };
     $this->notices = fn (): int => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count());
 });
 
@@ -124,6 +132,78 @@ it('balík, který se v noci nepodařilo složit, ohlásí až ráno, právě je
         ->and(($this->workers)('2026-11-03 08:00'))->toBe([[NIGHT_PACK_FAILED], []]);
     File::delete(config('files.root'));
 });
+
+it('balík nejde složit ve dne: po prvním a druhém pokusu ticho, po třetím to řemeslník uslyší právě jednou i s „nedávej vědět“', function (string $mode) {
+    ($this->agreed)('act', $mode);
+    ($this->started)('2026-11-02 08:00');
+    ($this->failing)();
+
+    foreach (['08:01', '08:05'] as $attempt) {
+        expect(($this->workers)("2026-11-02 {$attempt}"))->toBe([[], []])->and(($this->notices)())->toBe(0);
+    }
+    foreach (['08:10', '08:20'] as $after) {
+        expect(($this->workers)("2026-11-02 {$after}"))->toBe([[NIGHT_PACK_FAILED], []])->and(($this->notices)())->toBe(1);
+    }
+    File::delete(config('files.root'));
+})->with(['quiet', 'log']);
+
+it('oznámení o nesloženém balíku spadne třikrát: neztratí se a přijde právě jednou, ve dne i ráno', function (string $start, array $attempts, array $announcements, string $told) {
+    ($this->agreed)('act', 'log');
+    ($this->started)($start);
+    ($this->failing)();
+    $failures = 0;
+    DB::listen(function (QueryExecuted $query) use (&$failures): void {
+        if (str_starts_with($query->sql, 'insert into "proposals"') && $failures < 3) {
+            $failures++;
+            throw new RuntimeException('Databáze neodpovídá.');
+        }
+    });
+
+    foreach ([...$attempts, ...$announcements] as $at) {
+        expect(($this->workers)($at))->toBe([[], []]);
+    }
+    expect($failures)->toBe(3)
+        ->and(($this->workers)($told))->toBe([[NIGHT_PACK_FAILED], []])
+        ->and(($this->workers)(CarbonImmutable::parse($told)->addHour()->format('Y-m-d H:i')))->toBe([[NIGHT_PACK_FAILED], []]);
+    File::delete(config('files.root'));
+})->with([
+    've dne' => ['2026-11-02 08:00', ['2026-11-02 08:01', '2026-11-02 08:05', '2026-11-02 08:10'], ['2026-11-02 08:15', '2026-11-02 08:20'], '2026-11-02 08:35'],
+    'ráno' => ['2026-11-02 21:59', ['2026-11-02 22:15', '2026-11-02 22:20', '2026-11-02 22:30'], ['2026-11-03 07:00', '2026-11-03 07:05', '2026-11-03 07:10'], '2026-11-03 07:25'],
+]);
+
+it('výmaz člověka zahodí balík, o kterém řemeslník ještě neví: ozve se právě jednou i s „nedávej vědět“, v noci až ráno', function (string $mode, string $start, ?string $built, string $erased, string $told) {
+    ($this->agreed)('act', $mode);
+    ($this->started)($start);
+    $built === null || ($this->workers)($built);
+    Outbound::at($erased);
+    ($this->erase)();
+
+    expect($this->phone->received())->toBe([])
+        ->and(($this->workers)($told))->toBe([[NIGHT_PACK_FAILED], []])
+        ->and(($this->workers)(CarbonImmutable::parse($told)->addHour()->format('Y-m-d H:i')))->toBe([[NIGHT_PACK_FAILED], []]);
+})->with(['quiet', 'log'])->with([
+    'připravuje se ve dne' => ['2026-11-02 08:00', null, '2026-11-02 08:01', '2026-11-02 08:02'],
+    'připravuje se v noci' => ['2026-11-02 21:59', null, '2026-11-02 22:10', '2026-11-03 07:00'],
+    'hotový čeká na ráno' => ['2026-11-02 21:59', '2026-11-02 22:15', '2026-11-02 23:00', '2026-11-03 07:00'],
+]);
+
+it('výmaz člověka v noci: o balíku, který řemeslník mezitím poslal nebo si o něj řekl znovu, ani po vypnutí činnosti ráno nic nepřijde', function (Closure $meanwhile) {
+    ($this->agreed)('act');
+    ($this->started)('2026-11-02 21:59');
+    ($this->workers)('2026-11-02 22:15');
+    Outbound::at('2026-11-02 22:40');
+    $meanwhile($this->company);
+    $before = ($this->workers)('2026-11-02 22:40');
+    Outbound::at('2026-11-02 23:00');
+    ($this->erase)();
+
+    expect(($this->workers)('2026-11-03 07:00'))->toBe($before)
+        ->and($before[0])->not->toContain(NIGHT_PACK_FAILED);
+})->with([
+    'odeslaný' => [fn (Company $company) => AccountantPacks::send($company, (string) DB::connection(Connections::OWNER)->table('person_roles')->where('role', 'accountant')->value('person_id'), CompanyContext::run($company->id, fn () => CompanyExport::query()->sole()->id))],
+    'nahrazený' => [fn (Company $company) => AccountantPacks::pack($company, '2026-10-01')],
+    'vypnutá činnost' => [fn (Company $company) => Rules::activity($company, false)],
+]);
 
 it('balík se v noci nepodařilo složit a řemeslník si řekl o nový: ráno je ticho', function () {
     ($this->agreed)('ask');

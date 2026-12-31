@@ -102,9 +102,9 @@ export default class Judge implements ApiProvider {
     if (response.error) {
       return { ...usage, error: providerError(response.error, response.metadata, this.settings.provider) };
     }
-    const judged = kind.read(claims, parse(response.output));
+    const judged = kind.read(claims, parse(response.output), vars);
     if (judged === null) {
-      return { ...usage, error: `Odpověď soudce nejde přečíst jako verdikt (nedokončená, mimo schéma, nebo nepokrývá všechna tvrzení). Odpověď: ${rawAnswer(response.output)}` };
+      return { ...usage, error: `Odpověď soudce nejde přečíst jako verdikt (nedokončená, mimo schéma, bez doslovného úryvku, nebo nepokrývá všechna tvrzení). Odpověď: ${rawAnswer(response.output)}` };
     }
 
     return {

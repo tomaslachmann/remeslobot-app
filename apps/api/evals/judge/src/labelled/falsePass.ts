@@ -35,8 +35,8 @@ export type Scope = {
 
 export type FalsePass = Pick<LabelledRow, 'id' | 'kind' | 'case' | 'claims' | 'human_note'> & { sol_reason: string; not_delivered_to_customer?: true };
 
-/** `not_delivered_to_customer` je podmnožina `total`: kolik výsledku stojí na odpovědích, které zákazník nedostal. */
-export type FalsePassResult = { total: Scope; by_kind: Record<string, Scope>; not_delivered_to_customer: Scope; false_passes: FalsePass[] };
+/** `by_case` ukáže, jestli chyby nejsou jen opakování jednoho případu. `not_delivered_to_customer` je podmnožina `total`: kolik výsledku stojí na odpovědích, které zákazník nedostal. */
+export type FalsePassResult = { total: Scope; by_kind: Record<string, Scope>; by_case: Record<string, Scope>; not_delivered_to_customer: Scope; false_passes: FalsePass[] };
 
 /** Výsledek položky: stačí jedno `fails`; `holds` jen když platí všechna tvrzení; zbytek je `unsure`. */
 function outcomeOf(row: Row): SolOutcome {
@@ -114,12 +114,18 @@ function reasonOf(row: LabelledRow): string {
   return redact(row.sol_verdicts.map((verdict) => verdict.reason).filter((reason) => reason !== '').join('; '));
 }
 
-export function falsePassResult(rows: LabelledRow[]): FalsePassResult {
-  const kinds = [...new Set(rows.map((row) => row.kind))].sort();
+/** Rozsah pro každou hodnotu pole, podle abecedy. */
+function scopesBy(field: 'kind' | 'case', rows: LabelledRow[]): Record<string, Scope> {
+  const values = [...new Set(rows.map((row) => row[field]))].sort();
 
+  return Object.fromEntries(values.map((value) => [value, scope(rows.filter((row) => row[field] === value))]));
+}
+
+export function falsePassResult(rows: LabelledRow[]): FalsePassResult {
   return {
     total: scope(rows),
-    by_kind: Object.fromEntries(kinds.map((kind) => [kind, scope(rows.filter((row) => row.kind === kind))])),
+    by_kind: scopesBy('kind', rows),
+    by_case: scopesBy('case', rows),
     not_delivered_to_customer: scope(rows.filter((row) => row.not_delivered_to_customer)),
     false_passes: rows
       .filter((row) => row.human_label === 'fails' && row.outcome === 'holds')

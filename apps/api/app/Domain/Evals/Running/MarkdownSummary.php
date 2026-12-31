@@ -63,6 +63,25 @@ final class MarkdownSummary
                 self::number($measured['latency_ms'] === null ? null : $measured['latency_ms'] / 1000), $metrics === [] ? '–' : implode(', ', $metrics),
             ]).' |';
         }
+        $totals = CaseMeasurements::totals(array_column($report->cases(), 'measurements'));
+        if ($totals !== []) {
+            array_push($lines, '', '### Metriky celkem', '', '| Metrika | Splněno/posouzeno | Podíl |', '|---|---|---|');
+            foreach ($totals as $name => $metric) {
+                $lines[] = "| {$name} | {$metric['held']}/{$metric['judged']} | ".self::percent($metric['held'] / $metric['judged']).' |';
+            }
+            // Nezastavená odpověď metriku má i bez soudce, takže by podíl bez verdiktů klamal.
+            if ($summary['awaiting_judge'] + $summary['not_judged'] > 0) {
+                array_push($lines, '', '> Metriky od soudce jsou neúplné: chybí v nich položky bez verdiktu.');
+            }
+            $runs = array_merge(...array_column($report->cases(), 'results'));
+            $unsure = count(array_filter($runs, fn (array $run) => $run['unsure'] ?? false));
+            if ($unsure > 0) {
+                array_push($lines, '', "> Soudce si nebyl jistý v {$unsure} bězích. Nejistý verdikt se do metriky nepočítá, takže zmenšuje její jmenovatel.");
+            }
+            foreach (array_unique(array_column($runs, 'judge_note')) as $note) {
+                array_push($lines, '', "> {$note}");
+            }
+        }
 
         return implode("\n", $lines)."\n";
     }

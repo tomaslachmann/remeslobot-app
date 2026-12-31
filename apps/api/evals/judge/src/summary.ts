@@ -87,6 +87,10 @@ export function notJudgedReason(list: Row[], incomplete: Record<string, number>)
   return reasons.length === 0 ? null : reasons.join('; ');
 }
 
+/** Všechny běhy doběhly a žádný soudce nepotřebuje (samé pevné kontroly). Prázdný export bez běhů je chyba, ne tohle. */
+export const nothingToJudge = (document: ExportDocument): boolean =>
+  document.items.length === 0 && document.runs.length > 0 && document.runs.every((run) => run.status === 'completed');
+
 const HEADING = '## Soudce evalů (promptfoo)';
 
 export const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
@@ -119,6 +123,8 @@ export function markdown(list: Row[], spend: number | null, incomplete: Record<s
 
   return `${lines.join('\n')}\n`;
 }
+
+export const nothingToJudgeText = `${HEADING}\n\nNic k posouzení: všechny běhy doběhly a žádný na soudce nečeká.\n`;
 
 /** Shrnutí běhu bez výsledku. `spend` jen když soudce začal: co se stihlo zaplatit, se nesmí ztratit. */
 export function notJudged(reason: string, spend?: number | null): string {

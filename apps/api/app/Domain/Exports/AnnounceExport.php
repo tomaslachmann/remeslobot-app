@@ -3,10 +3,8 @@
 namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Targets\Effect;
 use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
-use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
@@ -14,7 +12,6 @@ use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Authorization\Inform;
-use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
@@ -30,8 +27,9 @@ use RuntimeException;
  * nezdvojí. Větu dává druh exportu ({@see ExportKinds}), vzniká bez volání modelu.
  *
  * Hotový balík pro účetní místo oznámení přijde jako karta s odesláním, nebo ho Bára podle dohody rovnou pošle
- * ({@see MonthlyPackOffer}, #2538). U balíku, který složila sama od sebe, říkají dohody i to, jestli dá vědět na telefon;
- * kdo si o export řekl, dozví se to vždy a hned. S balíkem, který složila sama, Bára v noci nepřijde.
+ * ({@see MonthlyPackOffer}, #2538). Export, který se nepodařilo připravit, řekne vždy i na telefon, ať o něm dohody
+ * říkají cokoli (zakladatel 31. 12. 2026, #2539). Kdo si o export řekl, dozví se to hned; s balíkem, který složila
+ * sama, Bára v noci nepřijde.
  */
 final readonly class AnnounceExport
 {
@@ -48,11 +46,17 @@ final readonly class AnnounceExport
      */
     private const int ANNOUNCED_WITHIN_MINUTES = 5;
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization, private Activities $activities, private MorningBriefing $mornings) {}
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private Activities $activities, private MorningBriefing $mornings) {}
 
     public function ready(CompanyExport $export): void
     {
         if ($this->waitsForMorning($export)) {
+            return;
+        }
+        if ($export->expired()) {
+            // Balík čekal na ráno a mezitím ho zahodil výmaz člověka: řemeslník o něm ještě neví a připravený už není.
+            $this->failed($export);
+
             return;
         }
         $step = $this->steps->record(
@@ -73,17 +77,13 @@ final readonly class AnnounceExport
         }
     }
 
-    /** Nesložený balík nemá příjemce: o tom, který Bára skládala sama, rozhodují dohody celé firmy. */
+    /** Volá se, až když se export sám už nedokončí: pokusy došly ({@see BuildExport::failed()}), nebo ho zahodil výmaz člověka. */
     public function failed(CompanyExport $export): void
     {
-        if ($this->waitsForMorning($export)) {
+        if ($this->waitsForMorning($export) || ! CompanyContext::run($export->company_id, fn (): bool => $this->awaited($export))) {
             return;
         }
-        $inform = $export->self_started ? CompanyContext::run($export->company_id, fn (): ?Inform => $this->informOfFailure($export)) : Inform::Alert;
-        if ($inform === null) {
-            return;
-        }
-        $this->notice($export, $this->kinds->get($export->kind)->failedText($export), $inform);
+        $this->notice($export, $this->kinds->get($export->kind)->failedText($export));
     }
 
     /**
@@ -101,12 +101,11 @@ final readonly class AnnounceExport
         return true;
     }
 
-    /** Jak dát vědět, že se balík, který Bára skládala sama, nepodařilo složit; `null`, když řemeslník činnost mezitím vypnul, nebo si o balík řekl znovu. */
-    private function informOfFailure(CompanyExport $export): ?Inform
+    /** Stojí o export ještě někdo? Ne, když ho nahradil novější, ani o balík, který Bára skládala sama a řemeslník činnost mezitím vypnul. */
+    private function awaited(CompanyExport $export): bool
     {
-        return $this->activities->enabled(MonthlyPackActivity::NAME) && CompanyExport::newest($export->kind, $export->month)?->id === $export->id
-            ? $this->authorization->decide(Actor::system($export->company_id), SharePack::class, [], Effect::Outward)->inform
-            : null;
+        return CompanyExport::newest($export->kind, $export->month)?->id === $export->id
+            && (! $export->self_started || $this->activities->enabled(MonthlyPackActivity::NAME));
     }
 
     /**

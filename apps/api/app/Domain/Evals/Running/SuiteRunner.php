@@ -141,6 +141,7 @@ final readonly class SuiteRunner
             'cache_write_tokens' => array_sum(array_map(fn ($call) => ($call->usage()->cacheWriteShortTokens ?? 0) + ($call->usage()->cacheWriteLongTokens ?? 0), $calls)),
             'cost_microusd' => $ledger->runCost(),
             'details' => $result->details,
+            'metrics' => $result->metrics,
             'judgments' => $judgments,
             'not_judged' => 0,
         ];

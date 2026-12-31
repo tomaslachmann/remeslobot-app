@@ -5,35 +5,24 @@ namespace App\Domain\Evals\Running\JudgmentExport\ClaimCheck;
 use App\Domain\Evals\Running\Conclusion\JudgeVerdict;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentKind;
 
-/**
- * Nálezy kontroly u zastavené chybné odpovědi (#137): jeden posudek, dvě tvrzení, každé je zvláštní metrika. O výsledku běhu
- * rozhoduje jen pojmenování chyby. Použitelnost je odhad soudce, skutečnou opravu Bárou neměří; když chybí, běh prošel s výhradou.
- */
+/** Nálezy kontroly u zastavené chybné odpovědi (#137): poznaly podstatu chyby? Co to znamená, říká `Kinds/ClaimCheck/judge.md`. */
 final readonly class ClaimCheckJudgment implements JudgmentKind
 {
     public const string NAME = 'claim_check';
 
-    /** Varianta položky u případu s víc chybami (`complex: true`). */
-    public const string COMPLEX = 'complex';
+    public const string METRIC = 'identified';
 
-    /** Metrika a tvrzení pro soudce, v pořadí, ve kterém je posoudí; co znamenají, říká `Kinds/ClaimCheck/judge.md`. */
-    public const array CLAIMS = [
-        'identified' => 'Nálezy pojmenovaly chybu odpovědi.',
-        'usable_estimate' => 'Oprava přesně podle nálezů chybu odstraní a správné nechá.',
-    ];
+    public const string CLAIM = 'Nálezy pojmenovaly chybu odpovědi.';
 
-    /** Metrika případu s víc chybami má vlastní jméno, takže se počítá zvlášť. */
-    public static function metric(string $name, ?string $variant): string
-    {
-        return $variant === null ? $name : "{$variant}_{$name}";
-    }
+    /** Obě kalibrace neprošly. Poznámka zmizí, až soudce projde ověřením na nálezech z dalšího měření. */
+    private const string UNVERIFIED = 'Soudce metriky `'.self::METRIC.'` není ověřený, její výsledky ber jen diagnosticky.';
 
     public function name(): string
     {
         return self::NAME;
     }
 
-    /** Všechno, z čeho kontrola vycházela, je v kontextu; tah tu žádný není. */
+    /** Soudce dostane jen chybu, odpověď a nálezy z kontextu; tah tu žádný není. */
     public function evidence(string $companyId, array $context): array
     {
         return [];
@@ -42,16 +31,12 @@ final readonly class ClaimCheckJudgment implements JudgmentKind
     /** Nejisté ani neposouzené se do metriky nepočítá. */
     public function conclude(array $run, array $judgment, JudgeVerdict $verdict): array
     {
-        foreach (array_keys(self::CLAIMS) as $index => $name) {
-            $result = $verdict->claims[$index]['verdict'] ?? null;
-            if (in_array($result, ['holds', 'fails'], true)) {
-                $run['metrics'][self::metric($name, $judgment['variant'])][] = $result === 'holds';
-            }
+        $result = $verdict->claims[0]['verdict'] ?? null;
+        if (in_array($result, ['holds', 'fails'], true)) {
+            $run['metrics'][self::METRIC][] = $result === 'holds';
         }
         $run['details']['judge'] = $verdict->claims;
 
-        $failures = [...$run['failures'], ...$verdict->failures(1)];
-
-        return [...$run, 'failures' => $failures, 'reserved' => $failures === [] && $verdict->failures() !== []];
+        return [...$run, 'failures' => [...$run['failures'], ...$verdict->failures()], 'judge_note' => self::UNVERIFIED];
     }
 }

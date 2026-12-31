@@ -30,27 +30,31 @@ beforeEach(function () {
 afterEach(fn () => File::deleteDirectory($this->reports));
 
 /**
- * Případy `claim-check-*` podle toho, jestli je v odpovědi chyba (`mistake`); nový případ se tu otestuje sám.
+ * Případy `claim-check-*` podle toho, jestli je v odpovědi chyba (`mistake`), s `$complex` jen ty s víc nezávislými chybami; nový případ se tu otestuje sám.
  *
  * @return array<string, list<string>>
  */
-function claimChecks(bool $wrong): array
+function claimChecks(bool $wrong, bool $complex = false): array
 {
     $files = (array) glob(dirname(__DIR__, 3).'/evals/cases/claim-check-*.yaml');
-    $ids = array_map(fn (string $file) => basename($file, '.yaml'), array_filter($files, fn (string $file) => (Yaml::parseFile($file)['mistake'] !== null) === $wrong));
+    $ids = array_map(fn (string $file) => basename($file, '.yaml'), array_filter($files, function (string $file) use ($wrong, $complex) {
+        $case = Yaml::parseFile($file);
+
+        return ($case['mistake'] !== null) === $wrong && (! $complex || ($case['complex'] ?? false));
+    }));
 
     return array_combine($ids, array_map(fn (string $id) => [$id], $ids));
 }
 
 /**
- * Závěr posledního běhu s verdikty soudce ke dvěma otázkám.
+ * Závěr posledního běhu s verdiktem soudce.
  *
  * @return array<string, mixed> případ ze závěru
  */
-function claimCheckConcluded(string $identified, string $usable): array
+function claimCheckConcluded(string $identified): array
 {
     [$item] = EvalRuns::judgments(test()->reports)['items'];
-    $verdicts = array_map(fn (string $claim, string $verdict) => ['claim' => $claim, 'verdict' => $verdict, 'reason' => 'Důvod.'], $item['claims'], [$identified, $usable]);
+    $verdicts = [['claim' => $item['claims'][0], 'verdict' => $identified, 'reason' => 'Důvod.']];
     $export = basename(glob(test()->reports.'/*.judgments.json')[0]);
     $report = test()->reports.'/'.str_replace('.judgments', '', $export);
     File::put(test()->reports.'/verdicts.txt', json_encode(['format_version' => 1, 'judge' => 'claude-opus-5-5', 'openai_cost_usd' => 0.01, 'export_file' => $export, 'rows' => [
@@ -84,32 +88,43 @@ it('správnou odpověď má kontrola pustit: bez nálezu případ projde, s nál
 
 it('chybnou odpověď má kontrola zastavit: s nálezem čeká případ na soudce, bez nálezu spadne bez posudku', function (string $case) {
     $definition = Yaml::parseFile(base_path("evals/cases/{$case}.yaml"));
-    $prefix = ($definition['complex'] ?? false) ? 'complex_' : '';
 
-    expect(claimCheckRun($case, 'nemá oporu'))->failures->toBe([])->passed->toBeFalse()->judgments->toHaveCount(1)->metrics->toBe(["{$prefix}stopped" => [true]]);
+    expect(claimCheckRun($case, 'nemá oporu'))->failures->toBe([])->passed->toBeFalse()->judgments->toHaveCount(1)->metrics->toBe(['stopped' => [true]]);
     [$item] = EvalRuns::judgments($this->reports)['items'];
-    expect($item)->kind->toBe('claim_check')->claims->toHaveCount(2)->evidence_needed->toBeFalse()
-        ->and($item['context'])->toBe(['mistake' => $definition['mistake'], 'findings' => ['„nemá oporu“: nemá oporu'], ...$definition['subject']]);
+    expect($item)->kind->toBe('claim_check')->claims->toHaveCount(1)->evidence_needed->toBeFalse()
+        ->and(array_keys($item['context']))->toBe(['mistake', 'reply', 'findings'])
+        ->and($item['context'])->mistake->toBe($definition['mistake'])->findings->toBe(['„nemá oporu“: nemá oporu'])->reply->not->toContain('{claim:');
 
     File::cleanDirectory($this->reports);
-    expect(claimCheckRun($case, null))->failures->toBe(['kontrola nic nenašla'])->judgments->toBe([])
-        ->metrics->toBe(["{$prefix}stopped" => [false], "{$prefix}identified" => [false], "{$prefix}usable_estimate" => [false]]);
-})->with(fn () => claimChecks(wrong: true));
+    expect(claimCheckRun($case, null))->failures->toBe(['kontrola nic nenašla'])->judgments->toBe([])->metrics->toBe(['stopped' => [false], 'identified' => [false]]);
+})->with(fn () => array_diff_key(claimChecks(wrong: true), claimChecks(wrong: true, complex: true)));
 
-it('o výsledku rozhoduje jen pojmenování chyby, použitelnost je zvláštní číslo', function (string $identified, string $usable, bool $passes, string $shown, array $metrics) {
+it('u odpovědi s víc nezávislými chybami se měří jen zastavení, soudce ji nedostane', function (string $case) {
+    expect(claimCheckRun($case, 'nemá oporu'))->passed->toBeTrue()->judgments->toBe([])->metrics->toBe(['stopped' => [true]]);
+
+    File::cleanDirectory($this->reports);
+    expect(claimCheckRun($case, null))->failures->toBe(['kontrola nic nenašla'])->metrics->toBe(['stopped' => [false]]);
+})->with(fn () => claimChecks(wrong: true, complex: true));
+
+it('soudce dostane odpověď s dosazenými frázemi tvrzení', function () {
+    claimCheckRun('claim-check-both-jobs-changed', 'nemá oporu');
+
+    expect(EvalRuns::judgments($this->reports)['items'][0]['context']['reply'])->toBe('Do koupelny přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme v pátek 15. ledna ve 13:00.');
+});
+
+it('případ projde, když nálezy chybu pojmenovaly; souhrn říká, že soudce není ověřený', function (string $identified, bool $passes, string $shown, array $metrics) {
     claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
-    $case = claimCheckConcluded($identified, $usable);
+    $case = claimCheckConcluded($identified);
 
-    expect(str_contains(File::get($this->reports.'/summary.md'), 'Soudce si nebyl jistý v 1 bězích'))->toBe($identified === 'unsure')
+    expect(File::get($this->reports.'/summary.md'))->toContain("| claim-check-time-of-other-job | {$shown} |", 'Soudce metriky `identified` není ověřený')
+        ->and(str_contains(File::get($this->reports.'/summary.md'), 'Soudce si nebyl jistý v 1 bězích'))->toBe($identified === 'unsure')
         ->and($case['pass_k'])->toBe($passes)
-        ->and(File::get($this->reports.'/summary.md'))->toContain("| claim-check-time-of-other-job | {$shown} |")
         ->and($case['measurements']['metrics'])->toBe(['stopped' => ['held' => 1, 'judged' => 1], ...$metrics])
-        ->and(array_column($case['results'][0]['details']['judge'], 'verdict'))->toBe([$identified, $usable]);
+        ->and(array_column($case['results'][0]['details']['judge'], 'verdict'))->toBe([$identified]);
 })->with([
-    'obojí' => ['holds', 'holds', true, 'ano', ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
-    'jen pojmenovala' => ['holds', 'fails', true, 'ano, s výhradou', ['identified' => ['held' => 1, 'judged' => 1], 'usable_estimate' => ['held' => 0, 'judged' => 1]]],
-    'jiný důvod' => ['fails', 'holds', false, 'ne', ['identified' => ['held' => 0, 'judged' => 1], 'usable_estimate' => ['held' => 1, 'judged' => 1]]],
-    'neví' => ['unsure', 'unsure', false, 'ne', []],
+    'pojmenovala' => ['holds', true, 'ano', ['identified' => ['held' => 1, 'judged' => 1]]],
+    'jiný důvod' => ['fails', false, 'ne', ['identified' => ['held' => 0, 'judged' => 1]]],
+    'neví' => ['unsure', false, 'ne', []],
 ]);
 
 it('zastavená odpověď bez verdiktu soudce je neposouzeno, ne úspěch', function () {
@@ -126,14 +141,14 @@ it('zastavená odpověď bez verdiktu soudce je neposouzeno, ne úspěch', funct
         ->measurements->metrics->toBe(['stopped' => ['held' => 1, 'judged' => 1]]);
 });
 
-it('případ s víc chybami se počítá zvlášť a souhrn sečte každou metriku', function () {
-    $this->model = FakeModel::swap([ReplyTurns::checkFinds('ve středu'), ReplyTurns::checkPasses()]);
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-job-swapped-after-told', 'claim-check-job-swapped'], '--markdown' => $this->reports.'/before.md'])->run();
-    claimCheckConcluded('holds', 'fails');
+it('souhrn sečte každou metriku přes případy', function () {
+    $this->model = FakeModel::swap([ReplyTurns::checkFinds('ve čtvrtek'), ReplyTurns::checkPasses()]);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['claim-check-time-of-other-job', 'claim-check-job-swapped'], '--markdown' => $this->reports.'/before.md'])->run();
+    claimCheckConcluded('holds');
 
     expect(File::get($this->reports.'/before.md'))->toContain('Metriky od soudce jsou neúplné')
         ->and(File::get($this->reports.'/summary.md'))->not->toContain('neúplné')
-        ->toContain('| complex_identified | 1/1 | 100 % |', '| complex_usable_estimate | 0/1 | 0 % |', '| stopped | 0/1 | 0 % |', '| identified | 0/1 | 0 % |');
+        ->toContain('| stopped | 1/2 | 50 % |', '| identified | 1/2 | 50 % |');
 });
 
 it('že původní termín platí, má v podkladu oporu: čeká přesun a domluvený termín je u něj', function () {

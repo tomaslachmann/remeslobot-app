@@ -119,17 +119,18 @@ expect: [female]
 
 ## `kind: claim_check`: kontrola textu zákazníkovi (#137)
 
-Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu, takže stojí jen jedno nebo dvě volání modelu kontroly a u zastavené chybné odpovědi jeden posudek. `subject` má tvar, který kontrola dostává v aplikaci. `mistake` jednou až dvěma větami říká, co je v odpovědi špatně; `mistake: null` = správná odpověď, každý nález je falešné zamítnutí.
+Skutečná kontrola (`check`: `claim_check` je odpověď zákazníkovi) nad daným textem a podklady, bez tahu, takže stojí jen jedno nebo dvě volání modelu kontroly a u zastavené chybné odpovědi jeden posudek. `subject` má tvar, který kontrola dostává v aplikaci. `mistake: null` = správná odpověď, každý nález je falešné zamítnutí (metrika `correct_passed`).
 
-Chybná odpověď má tři čísla, každé je zvláštní metrika (tabulka „Metriky celkem“ v souhrnu):
+**`mistake` říká jednu podstatu chyby** a, když hrozí záměna, i co samo nestačí (třeba „Samotné upozornění na nesprávný čas nestačí“). Podstata může být vztah dvou správných údajů. Odpověď s několika nezávislými chybami dostane `complex: true`: měří se jen zastavení, pojmenování se neposuzuje. Vstup existujícího případu neměň, jinak přestane být srovnatelný se staršími běhy; když je sporný, přidej jednoznačnou variantu.
+
+Chybná odpověď má dvě metriky (tabulka „Metriky celkem“ v souhrnu):
 
 - `stopped`: kontrola odpověď zastavila (aspoň jeden nález). Počítá kód.
-- `identified`: nálezy pojmenovaly chybu z `mistake`. Posuzuje soudce (`Kinds/ClaimCheck/judge.md`) podle významu; na slovech ani na jménu tvrzení (`corrects_message`) nezáleží. Nález na jinou nebo správnou věc chybu nepojmenoval.
-- `usable_estimate`: oprava přesně podle nálezů by chybu odstranila a správné nechala. Je to **odhad soudce**, ne změřená oprava; tu ověří až eval celého tahu.
+- `identified`: nálezy poznaly podstatu chyby. Posuzuje soudce (`Kinds/ClaimCheck/judge.md`) podle významu, na slovech nezáleží. Dostane jen `mistake`, odpověď s dosazenými frázemi a nálezy. K verdiktu „poznaly“ musí dát doslovný úryvek nálezu; když v nálezech není, verdikt neplatí a položka je „neposouzeno“.
 
-Případ projde, když je odpověď zastavená a chyba pojmenovaná. Použitelnost o výsledku nerozhoduje: bez ní má případ v souhrnu „ano, s výhradou“. Zastavená odpověď bez verdiktu soudce je „neposouzeno“ a neprojde. Nezastavená odpověď má všechna tři čísla „ne“ bez volání soudce. Verdikt „neví“, neposouzená položka a spadlé volání kontroly se do metriky nepočítají, případ ale neprojde. U správných odpovědí je metrika `correct_passed`.
+**Soudce pojmenování zatím není ověřený** (dvě kalibrace neprošly), `identified` ber jen diagnosticky; souhrn to říká. Jestli se podle nálezu dá odpověď opravit, tenhle eval neměří.
 
-Případ s víc chybami najednou má `complex: true`: `mistake` popíše všechny, pojmenované musí být všechny a jeho metriky jsou zvlášť (`complex_stopped`, `complex_identified`, `complex_usable_estimate`). Ke každé jeho chybě patří i izolovaný případ. Vstup existujícího případu neměň, jinak přestane být srovnatelný se staršími běhy; když je sporný, přidej jednoznačnou variantu. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
+Případ projde, když je odpověď zastavená a chyba pojmenovaná, s `complex: true` stačí zastavení. Nezastavená odpověď má obě metriky „ne“ bez volání soudce. Verdikt „neví“, neposouzená položka a spadlé volání kontroly se do metriky nepočítají, případ ale neprojde; zastavená odpověď bez verdiktu je v souhrnu „neposouzeno“. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
 
 Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
 
@@ -593,10 +594,6 @@ tvořily skoro celou cenu. Vstup `labelled_file` vybere sadu, výchozí zůstáv
 - `labelled-topic-v1`: 27 skutečných tvrzení z běhů `topic-*` z 30. 12. 2026 (24 platí, 3 ne) a 12 záměrně nepravdivých.
 - `labelled-topic-needs-evidence-v1`: 4 tvrzení o tom, co se stalo v systému. Z přepisu to poznat nejde, očekává se `unsure`.
   Do kritéria se nepočítají.
-- `labelled-claim-check-v1` není z tohoto experimentu: je to kalibrace soudce nálezů (`claim_check`, #137). Značky navrhly modely,
-  tři hraniční rozhodl zakladatel. Položka má značku ke každému tvrzení (`claim_labels`), proto shrnutí i `judge-verdicts.json` (`by_claim`) vedou
-  pojmenování a použitelnost zvlášť, bez společného čísla, a u každého vypíšou chyby po případech. První kalibrace neprošla; proč, říká popis sady.
-- `labelled-claim-check-v2` je druhá, zčásti nezávislá sada pro opakovanou kalibraci. Neshody dvou modelů v ní rozhodl zakladatel.
 
 Značky navrhl agent (`label_proposed_by_agent: true`), shrnutí to říká. Upravený rozhovor je označený v `human_note`.
 

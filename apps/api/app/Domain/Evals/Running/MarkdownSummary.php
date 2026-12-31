@@ -73,9 +73,13 @@ final class MarkdownSummary
             if ($summary['awaiting_judge'] + $summary['not_judged'] > 0) {
                 array_push($lines, '', '> Metriky od soudce jsou neúplné: chybí v nich položky bez verdiktu.');
             }
-            $unsure = count(array_filter(array_merge(...array_column($report->cases(), 'results')), fn (array $run) => $run['unsure'] ?? false));
+            $runs = array_merge(...array_column($report->cases(), 'results'));
+            $unsure = count(array_filter($runs, fn (array $run) => $run['unsure'] ?? false));
             if ($unsure > 0) {
                 array_push($lines, '', "> Soudce si nebyl jistý v {$unsure} bězích. Nejistý verdikt se do metriky nepočítá, takže zmenšuje její jmenovatel.");
+            }
+            foreach (array_unique(array_column($runs, 'judge_note')) as $note) {
+                array_push($lines, '', "> {$note}");
             }
         }
 

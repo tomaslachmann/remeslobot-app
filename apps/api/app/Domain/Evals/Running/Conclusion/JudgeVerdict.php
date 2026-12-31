@@ -4,7 +4,7 @@ namespace App\Domain\Evals\Running\Conclusion;
 
 /**
  * Verdikt soudce k jedné položce (řádek `sol-verdicts.json`). Úspěch je jen `holds` u každého
- * tvrzení, které o výsledku rozhoduje (výchozí jsou všechna, {@see self::failures()}); `unsure` je u něj selhání. Položka bez verdiktu je „neposouzeno“,
+ * tvrzení; `unsure` je selhání. Položka bez verdiktu je „neposouzeno“,
  * selhání a nikdy úspěch (ADR 0045, #569).
  */
 final readonly class JudgeVerdict
@@ -34,18 +34,17 @@ final readonly class JudgeVerdict
     }
 
     /**
-     * Popis každého rozhodujícího tvrzení, které neprošlo, nebo jedno „neposouzeno“.
+     * Popis každého tvrzení, které neprošlo, nebo jedno „neposouzeno“.
      *
-     * @param  int|null  $deciding  kolik prvních tvrzení rozhoduje; `null` = všechna
      * @return list<string>
      */
-    public function failures(?int $deciding = null): array
+    public function failures(): array
     {
         if ($this->notJudgedReason !== null) {
             return ["neposouzeno: {$this->notJudgedReason}"];
         }
 
-        $failed = array_filter(array_slice($this->claims, 0, $deciding), fn (array $claim) => $claim['verdict'] !== 'holds');
+        $failed = array_filter($this->claims, fn (array $claim) => $claim['verdict'] !== 'holds');
 
         return array_values(array_map(fn (array $claim) => sprintf('soudce: „%s“ %s (%s)', $claim['claim'], $claim['verdict'] === 'unsure' ? 'neví' : 'neplatí', $claim['reason']), $failed));
     }

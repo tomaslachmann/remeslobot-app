@@ -1,7 +1,7 @@
 import { guardedMain, judgeRows, writeVerdicts, type Env } from '../main.ts';
 import Judge from '../Judge.ts';
 import { notJudgedReason, report } from '../summary.ts';
-import { claimResults, falsePassResult, labelledRows, SMALL_DENOMINATOR } from './falsePass.ts';
+import { falsePassResult, labelledRows, SMALL_DENOMINATOR } from './falsePass.ts';
 import { falsePassMarkdown } from './falsePassReport.ts';
 import { readLabelledSet, toExportDocument } from './labelledSet.ts';
 
@@ -13,8 +13,7 @@ import { readLabelledSet, toExportDocument } from './labelledSet.ts';
 async function judgeSet(setPath: string, verdictsPath: string, judge: Judge, summaryFile: string | undefined): Promise<number> {
   const items = readLabelledSet(setPath);
   const rows = labelledRows(items, await judgeRows(toExportDocument(items), judge));
-  const byClaim = claimResults(rows);
-  const result = byClaim ? { by_claim: byClaim } : falsePassResult(rows);
+  const result = falsePassResult(rows);
   const reason = notJudgedReason(rows, {});
   const spend = judge.spend();
   writeVerdicts(verdictsPath, judge, spend, { small_denominator_below: SMALL_DENOMINATOR, ...result, rows });

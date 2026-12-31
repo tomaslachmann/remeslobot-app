@@ -21,8 +21,6 @@ export type LabelledItem = {
   text: string[];
   context: unknown;
   human_label: HumanLabel;
-  /** Značka ke každému tvrzení zvlášť, v pořadí `claims`. Má ji celá sada, nebo žádná položka; výsledek se pak počítá po tvrzeních. */
-  claim_labels?: HumanLabel[];
   human_note: string | null;
   /** Důkazy z tahu ve tvaru exportu, volitelné: `labelled-v1` je nemá. Soudci jdou přes moduly druhů (#601). */
   evidence?: unknown;
@@ -39,12 +37,6 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const EVIDENCE_LISTS = ['turns', 'steps', 'actions', 'contexts', 'terminal_tool_results'];
 
 const isEvidence = (value: unknown): boolean => isRecord(value) && EVIDENCE_LISTS.every((list) => Array.isArray(value[list]));
-
-const isLabel = (value: unknown): value is HumanLabel => (HUMAN_LABELS as readonly unknown[]).includes(value);
-
-/** Značka položky musí odpovídat značkám tvrzení stejně, jako se skládá verdikt: `holds`, jen když platí všechna. */
-const areClaimLabels = (labels: unknown, claims: string[], itemLabel: unknown): boolean =>
-  Array.isArray(labels) && labels.length === claims.length && labels.every(isLabel) && itemLabel === (labels.includes('fails') ? 'fails' : 'holds');
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(isText);
 
@@ -65,12 +57,8 @@ function problemOf(item: unknown): string | null {
   if (!isRecord(item.context) || Object.keys(item.context).length === 0) {
     return `${item.id} nemá data pro soudce`;
   }
-  if (!isLabel(item.human_label)) {
+  if (!(HUMAN_LABELS as readonly unknown[]).includes(item.human_label)) {
     return `${item.id} nemá značku člověka holds nebo fails`;
-  }
-
-  if (item.claim_labels !== undefined && !areClaimLabels(item.claim_labels, item.claims, item.human_label)) {
-    return `${item.id} nemá claim_labels jako značku ke každému tvrzení, nebo jim neodpovídá human_label`;
   }
 
   if (item.evidence !== undefined && !isEvidence(item.evidence)) {
@@ -105,10 +93,6 @@ export function readLabelledSet(path: string): LabelledItem[] {
   const labelled = items as LabelledItem[];
   if (new Set(labelled.map((item) => item.id)).size !== labelled.length) {
     throw new Error('označená sada má dvě položky se stejným id');
-  }
-
-  if (new Set(labelled.map((item) => item.claim_labels === undefined)).size > 1) {
-    throw new Error('claim_labels musí mít všechny položky označené sady, nebo žádná');
   }
 
   return labelled;

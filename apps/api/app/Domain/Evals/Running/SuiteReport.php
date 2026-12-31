@@ -27,7 +27,7 @@ use App\Domain\Evals\Running\Conclusion\Conclusion;
  * @phpstan-import-type Measurements from CaseMeasurements
  *
  * @phpstan-type Judgment array{id: string, kind: string, variant: string|null, claims: int}
- * @phpstan-type Run array{run: int, passed: bool, failures: list<string>, model_calls: int, model_call_ids: list<string|null>, latency_ms: int, input_tokens: int, output_tokens: int, cache_read_tokens?: int, cache_write_tokens?: int, cost_microusd: int|null, details: array<string, mixed>, metrics?: array<string, list<bool>>, judgments: list<Judgment>, not_judged: int, reserved?: bool, unsure?: bool}
+ * @phpstan-type Run array{run: int, passed: bool, failures: list<string>, model_calls: int, model_call_ids: list<string|null>, latency_ms: int, input_tokens: int, output_tokens: int, cache_read_tokens?: int, cache_write_tokens?: int, cost_microusd: int|null, details: array<string, mixed>, metrics?: array<string, list<bool>>, judgments: list<Judgment>, not_judged: int, unsure?: bool, judge_note?: string}
  * @phpstan-type CaseSummary array{id: string, kind: string, runs: int, passed_runs: int, pass_rate: float|null, pass_k: bool|null, awaiting_judge: int, cost_microusd: int|null, measurements: Measurements, results: list<Run>}
  * @phpstan-type RunCalls array{case: string, run: int, counted: bool, model_calls: list<array<string, mixed>>}
  * @phpstan-type Summary array{cases: int, k: int, cases_pass_k: int, pass_k: float|null, runs: int, passed_runs: int, pass_1: float|null, cost_microusd: int|null, awaiting_judge: int, not_judged: int}
@@ -131,14 +131,13 @@ final readonly class SuiteReport
 
     /**
      * pass^k případu slovy: `nedoběhl`, `čeká na soudce` a `neposouzeno` (selhal jen na chybějícím verdiktu) nejsou výsledek.
-     * `s výhradou` říká jen něco navíc o případu, který prošel (`reserved` běhu).
      *
      * @param  CaseSummary  $case
      */
     public function passKText(array $case): string
     {
         return match ($case['pass_k']) {
-            true => array_filter(array_column($case['results'], 'reserved')) === [] ? 'ano' : 'ano, s výhradou',
+            true => 'ano',
             false => array_filter($case['results'], fn (array $run) => count($run['failures']) > $run['not_judged']) === [] ? 'neposouzeno' : 'ne',
             null => $case['runs'] === $this->repeat ? 'čeká na soudce' : 'nedoběhl',
         };

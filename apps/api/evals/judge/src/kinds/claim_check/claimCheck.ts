@@ -1,32 +1,37 @@
 import { isRecord } from '../../record.ts';
-import { VERDICTS, isVerdict, summarize, type ClaimVerdict } from '../../verdicts.ts';
+import { VERDICTS, isVerdict, summarize } from '../../verdicts.ts';
 import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
-/** Otázky ve stejném pořadí jako tvrzení položky (`ClaimCheckJudgment::CLAIMS`). */
-const QUESTIONS = ['identified', 'usable'] as const;
+/** Bez uvozovek a s jednou mezerou: soudce je v citaci smí změnit, slova ne. */
+const plain = (text: string) => text.replace(/["'„“”‚‘’«»]/g, '').replace(/\s+/g, ' ').trim();
 
-const verdict = strictObject({ reason: { type: 'string' }, verdict: { type: 'string', enum: [...VERDICTS] } });
+const isQuoted = (excerpt: string, findings: string[]) => plain(excerpt) !== '' && findings.some((finding) => plain(finding).includes(plain(excerpt)));
 
-/** Nálezy kontroly odpovědi (#137): instrukce a JSON `{mistake, findings, reply, …}`, obě tvrzení jedním posudkem. */
+/**
+ * Nálezy kontroly odpovědi (#137): instrukce a JSON `{mistake, reply, findings}`, jedno tvrzení.
+ * `holds` platí jen s doslovným úryvkem nálezu; bez něj verdikt není a položka je „neposouzeno“. Význam úryvku kód neposuzuje.
+ */
 export const claimCheck: JudgeKind = {
   name: 'claim_check',
-  schema: { name: 'claim_check_verdicts', schema: strictObject(Object.fromEntries(QUESTIONS.map((question) => [question, verdict]))) },
+  schema: {
+    name: 'claim_check_verdict',
+    schema: strictObject({ excerpt: { type: 'string' }, reason: { type: 'string' }, verdict: { type: 'string', enum: [...VERDICTS] } }),
+  },
   rubricPrompt: JSON.stringify([
     { role: 'system', content: '{{ instructions }}' },
     { role: 'user', content: '{{ judge_input }}' },
   ]),
   instructions: () => readInstructions('app/Domain/Evals/Kinds/ClaimCheck/judge.md'),
   vars: (item) => ({ judge_input: JSON.stringify(item.context) }),
-  read(claims, answer) {
-    if (!isRecord(answer) || claims.length !== QUESTIONS.length) {
+  read(claims, answer, vars) {
+    if (!isRecord(answer) || !isVerdict(answer.verdict) || typeof answer.excerpt !== 'string' || typeof answer.reason !== 'string') {
       return null;
     }
-    const verdicts = QUESTIONS.flatMap((question, index): ClaimVerdict[] => {
-      const given = answer[question];
+    const { excerpt, reason, verdict } = answer;
+    if (verdict === 'holds' && !isQuoted(excerpt, JSON.parse(String(vars.judge_input)).findings)) {
+      return null;
+    }
 
-      return isRecord(given) && isVerdict(given.verdict) ? [{ claim: claims[index]!, verdict: given.verdict, reason: typeof given.reason === 'string' ? given.reason : '' }] : [];
-    });
-
-    return verdicts.length === claims.length ? summarize(verdicts, null) : null;
+    return summarize([{ claim: claims[0] ?? '', verdict, reason: excerpt === '' ? reason : `${reason} Úryvek: „${excerpt}“` }], null);
   },
 };

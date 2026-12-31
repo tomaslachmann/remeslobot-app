@@ -1,35 +1,62 @@
 ---
-status: accepted, upřesněno ADR 0041
+status: accepted, upřesněno ADR 0041; mozek hovoru změněn 13. 11. 2026
 ---
 
-# V telefonu přemýšlí náš tah parťáka, hlasová platforma je jen ucho a ústa
+# V telefonu přemýšlí Realtime ve `voice`, nástroje a data jsou naše
 
-Hotová hlasová platforma (ADR 0034) má vlastní model a umí volat naše nástroje. Nepoužijeme to: platforma volá náš **tah parťáka** jako vlastní model. Dostane přepis a vrátí text k vyslovení a commandy. Scénář, oznámení AI, kontrola nástrojů proti scénáři a obrana proti prompt injection tak běží na jednom švu pro výlohu, e-mail i telefon a mají jedny testy. Dva mozky by se dřív nebo později rozešly v tom, co smí zákazníkovi slíbit.
+Hovor vede mozek ve službě `voice`: relace OpenAI Realtime (ADR 0034). Rozumí řeči, odpovídá a volá nástroje. Na data ale mozek sám nesahá: nástroje provádí Laravel pod **branou nástrojů** (ADR 0041) se skutečnými daty; každé volání nástroje jde pod stejnou bránou jako z našeho tahu. Je to cesta, která byla v původním znění zálohou (model v hlasové vrstvě volá naše nástroje pod stejnou bránou).
 
-## Upřesnění (ADR 0041)
+Zakladatel 13. 11. 2026 (#1006): „Realtime bude tady mozek, protože tah by přidal moc latence, jen bude napojené PoC na naše nástroje a workflow.“ 14. 11. 2026: „protože realtime musi byt mnozek a ne ucho“.
 
-Pro jakoukoli hlasovou vrstvu platí:
+## Jak hovor běží
 
-- Tah dostane dokončenou promluvu a vrátí **celé `reply_customer`** po kontrole tvrzení, ne stream. Telefonní varianta má pole `control` (`transfer_to_tradesman`, `take_message`, `hang_up`), které hlasová vrstva provede po dohrání odpovědi. Věty s cenou nebo časem renderuje kód v mluvené podobě.
-- `control` od modelu platí jen s odpovědí, která kontrolou prošla. Šablona předání zazní a kód nastaví `control = take_message` ve třech případech: odpověď neprojde kontrolou ani napodruhé, místnost je v režimu „mluvím jen já“, nebo je dosažen denní strop tahů na zákazníka (invariant odchozí zprávy, ADR 0041). Při samostatnosti `ask` zazní šablona předání bez `take_message`: `reply_customer` jde řemeslníkovi jako návrh a hovor pokračuje.
-- Schválenou odpověď z hovoru (při `ask` nebo „mluvím jen já“) pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038).
-- Úvodní věta s oznámením AI je z kódu a je první zprávou kanálu `phone` v místnosti volajícího.
-- Nejvýš jeden tah v letu na hovor.
-- Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas (`skip_extraction`) a model se nevolá. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
+- Laravel dodá na začátku hovoru prompt, scénář a definice nástrojů režimu `phone` v kanonickém formátu nezávislém na providerovi.
+- Nástroje z hovoru provádí Laravel pod branou nástrojů se skutečnými daty. Strop je 5 volání nástrojů na jednu promluvu volajícího (zakladatel 27. 12. 2026: „Na promluvu“).
+- Hovor se průběžně zapisuje do místnosti volajícího, a to jen to, co zaznělo.
+- Hovor je jeden tah `phone` bez volání modelu v Laravelu a nedrží místnost. Po denním stropu jde hovor bez mozku. Při samostatnosti `ask` a v režimu „mluvím jen já“ jde hovor jen se zápisem (zakladatel 14. 11. 2026: „Hovor jen se zápisem (Recommended)“): Bára se představí, vyslechne, zapíše vzkaz nebo poptávku a nic neslíbí; řemeslník odpoví později SMS.
+- Řízení hovoru (zavěsit, přepojit, vzkaz) jsou nástroje relace a provedou se po dohrání zkontrolované odpovědi.
+- Úvodní věta s oznámením AI je z kódu (zakladatel 14. 11. 2026: „Kód (Recommended)“), předsyntetizovaná, a Realtime pokračuje po ní. Z kódu jsou i přemosťovací fráze a záložní věty.
+- **Zvuk hovoru se neukládá**, ukládá se jen přepis (zakladatel 12. 11. 2026: „Neukládat zvuk (Recommended)“). Ani Vonage hovor nenahrává a úvodní věta ohlašuje jen AI. Výjimkou je dev režim kvůli evalům a ladění (zakladatel: „ale budeme ukládat hovory teď v dev módu, ok ? skrz evaly a lzeni“): nahrává se jen tam, úvodní věta to ohlásí a záznam zůstává mimo git.
 
-Se službou `voice` (navržená změna ADR 0034, přijme ji #18) platí navíc:
+## Kontrola vět
 
-- Kontrakt je **vlastní HTTP** v interní síti (`/internal/phone/calls`, `/turns`, `/end`, podepsané HMAC), ne streamovaný endpoint platformy ve tvaru OpenAI. Normativní tvar (endpointy, idempotence, chybové odpovědi) je v návrhu `docs/fable/system-nad-agentem.md`, §2.2 „Kontrakt `voice` ↔ Laravel“, dokud ho #120 nepřevede do schémat v `packages/contracts`.
-- Než tah odpoví, `voice` přehraje přemosťovací frázi z cache; fráze a záložní věty dostane z kódu.
-- Když volající pokračuje dřív, než odpověď zazní, `voice` odpověď zahodí a pošle spojenou promluvu; zpráva zahozeného tahu zůstane v historii jako nevyslovená a její akce jsou idempotentní.
+Každou odpověď mozku kontroluje ve `voice` nezávislý soudce vět (ADR 0041), v blokujícím nebo optimistickém režimu.
+
+- Výchozí režim v pilotu: „Rozhodne měření ve spiku (Recommended)“. Poskytovatel soudce: „Porovnat ve spiku (Recommended)“ (OpenAI proti jinému poskytovateli, například Gemini Flash, Haiku).
+- V blokujícím režimu po zamítnutí přijde **nová odpověď bez omluvy** (Realtime dostane důvod a odpoví znovu).
+- Když zamítnutá věta mohla zaznít, následuje opravná věta. Nejvýš jedna oprava na obrat.
+- Když neprojde ani opravná odpověď: šablona předání a vzkaz.
+
+## Skákání do řeči
+
+V pilotu je zapnuté („Zapnout jako v PoC“). Přerušená odpověď se do historie zapíše jen v té části, která zazněla.
+
+## Kontrakt `voice` ↔ Laravel
+
+Vlastní HTTP v interní síti, podepsané HMAC: `/calls`, `/calls/{call_id}/utterances`, `/calls/{call_id}/sentences`, `/calls/{call_id}/tools/{name}` s výsledkem `{ text, is_error, decision }` a `/calls/{call_id}/end` (tvar podle PoC #1006, `routes/api.php` a `PhonePocController.php` ve větvi `spike/18-turns`). Normativní tvar (pole, idempotence, chybové odpovědi) je ve schématech v `packages/contracts` (#1008). Přehled je v návrhu `docs/fable/system-nad-agentem.md`, §2.2.
+
+## Zálohy a co zůstává
+
+- Zálohy při výpadku Realtime, soudce, Laravelu a hlasu: hovor nesmí padnout. Každá záloha přepojí na řemeslníka bez Laravelu, nebo řekne „ozveme se“ a zavěsí (#254).
 - Když Laravel nebo model neodpoví, `voice` přehraje předsyntetizovanou větu a přepojí hovor na mobil řemeslníka bez Laravelu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
-- Kontrakt v pilotu nemá kanál z Laravelu do běžícího hovoru. V pilotu přepojuje jen parťák přes `control = transfer_to_tradesman`; převzetí hovoru řemeslníkem (živý přepis v aplikaci, „Převzít“) kontrakt rozšíří v další fázi spolu s barge-inem.
+- Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas a model se nevolá. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
+- Schválenou odpověď z hovoru pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038). Když řemeslník po hovoru něco změní nebo odpoví (jiný termín, odpověď na dotaz z hovoru, cena), i po hovoru jen se zápisem, zpráva dojde volajícímu (#1032). Při `ask` a „mluvím jen já“ jde hovor jen se zápisem, v hovoru návrh `reply_customer` nevzniká a řemeslník odpoví později SMS.
+- Úvodní věta je první zprávou kanálu `phone` v místnosti volajícího.
+- Převzetí hovoru řemeslníkem (živý přepis v aplikaci, „Převzít“) zůstává v další fázi.
 
-## Considered Options
+## Další rozhodnutí zakladatele ze spiku (#1005), doslova
 
-- Model a prompt v hlasové platformě, která volá naše nástroje přes webhook: nižší latence a méně práce, ale scénář by se psal dvakrát a testy švu 3 by telefon nepokryly. Zůstává jako záloha, když spike latence nevyjde; každé volání nástroje pak jde pod stejnou bránou nástrojů jako z našeho tahu (ADR 0041).
+- Cena: „Ano, jen od řemeslníka“.
+- Číslo volajícího: „dál ještě asi ukládat rovnou číslo ze kterého se volá, ne ?“
+- Poptávky: „a při těchto dotazech nemluvit o zakázkách, ale poptávkách ještě.“
+
+## Nahrazeno 13. 11. 2026
+
+Původní rozhodnutí: v telefonu přemýšlel náš tah parťáka a hlasová platforma jen převáděla řeč. Tah dostal dokončenou promluvu a vrátil celé `reply_customer` po kontrole tvrzení, s polem `control`, nejvýš jeden tah v letu na hovor, kontrakt `/turns`. Pro telefon nic z toho neplatí a `/turns` se nepoužívá. Důvodem byla latence.
 
 ## Consequences
 
-- Tah parťáka vrací celou odpověď po kontrole, ne stream. Cíl je medián 1,5 s od konce promluvy do první věty odpovědi a přemosťovací fráze do 0,5 s; ověří spike #18.
-- Hlasová platforma nemá přístup k datům ani logiku; je to adaptér jako výloha nebo SMS.
+- Mozek hovoru je mimo Laravel a mimo port `App\Domain\Ai` (úzká výjimka v ADR 0041). Nová pravidla pro zápis a akce se dělají v bráně nástrojů v Laravelu.
+- Cíl latence z 2. 11. 2026 (medián 1,5 s od konce promluvy do první věty odpovědi, přemosťovací fráze do 0,5 s) PoC nesplnilo (`docs/research/09-hlas-telefon-spike.md`).
+- Práh pro zálohy je 2 s (zakladatel 27. 12. 2026: „Práh platí, změřit znovu“): po zkrácení odpovědí a nastavení modelu se zpoždění změří znovu (#2498) a podle výsledku se rozhodne o zálohách (ADR 0034).
+- `voice` do databáze nesahá; s Laravelem mluví jen kontraktem.

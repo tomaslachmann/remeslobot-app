@@ -632,7 +632,7 @@ _Kód_: `persons.contact_refused`, SetContactRefusal, `refuse_contact`, `contact
 _Avoid_: odhlášení, blokace
 
 **Zpráva**:
-Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
+Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor se zapisuje po zprávách: promluvy volajícího a vyslovené odpovědi Báry, jen co zaznělo; zvuk se neukládá, jen přepis (ADR 0036).
 _Kód_: Message
 _Avoid_: komunikace, notifikace
 
@@ -944,6 +944,30 @@ _Avoid_: typ kontroly, režim kontroly
 Text Báry pro zákazníka s frázemi z tvrzení, který prošel kontrolou tvrzení. Jediný text modelu, který smí k zákazníkovi bez schválení řemeslníkem.
 _Kód_: CheckedReply
 _Avoid_: volný text
+
+**Soudce vět**:
+Nezávislá kontrola ve službě `voice`, která v telefonu posuzuje každou větu mozku hovoru (OpenAI Realtime), místo kontroly tvrzení. Poskytovatele určí měření (ADR 0041, oddíl „Telefon“).
+_Avoid_: kontrola tvrzení (ta je pro psané odpovědi), soudce evalů
+
+**Blokující kontrola**:
+Režim kontroly vět v telefonu, ve kterém věta zazní až po verdiktu soudce. Po zamítnutí Bára odpoví znovu bez omluvy.
+_Avoid_: blokování
+
+**Optimistická kontrola**:
+Režim kontroly vět v telefonu, ve kterém věta zazní hned a soudce ji posuzuje souběžně. Zamítnutá věta mohla zaznít, pak následuje opravná odpověď.
+_Avoid_: kontrola po odeslání
+
+**Opravná odpověď**:
+Odpověď Báry v telefonu po zamítnutí soudcem, když zamítnutá věta mohla zaznít („Pardon, udělala jsem chybu. Má to být: …“). Nejvýš jedna na obrat volajícího; když neprojde ani ona, zazní šablona předání a zapíše se vzkaz.
+_Avoid_: kompenzační zpráva (ta je psaná a po odeslání)
+
+**Přerušená odpověď**:
+Odpověď v telefonu, do které volající skočil do řeči. Do historie se zapíše jen ta část, která zazněla.
+_Avoid_: nevyslovená odpověď (ta nezazněla vůbec)
+
+**Hovor jen se zápisem**:
+Hovor při samostatnosti „zeptá se“ nebo v režimu „mluvím jen já“: Bára se představí, vyslechne, zapíše vzkaz nebo poptávku a nic neslíbí; řemeslník odpoví později SMS.
+_Avoid_: hovor bez mozku (ten je po denním stropu), hlasová schránka
 
 **Šablona zprávy**:
 Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona patří do oblasti samostatnosti, i když nic nového neslibuje: termíny (`appointments`; potvrzený termín, „ozvu se do …“, připomínka, připomenutí domluveného termínu, omluva), zprávy (`messages`), peníze (`money`), připomínání nabídek (`quote_follow_ups`), potvrzení přijetí (`message_receipts`). Každá šablona zařazení říká výslovně, výchozí oblast není (#1613). O šabloně z myšlení rozhoduje dohoda o samostatnosti její oblasti (bez povolení návrh pro řemeslníka, s povolením odejde a řemeslník dostane oznámení); pouští ji u termínů, připomínání nabídek a potvrzení přijetí, jinde jde vždy na kartu (#56). Zařazení říká modul šablony, ne text ani model. Když se žádná šablona nehodí, napíše myšlení zákazníkovi vlastní text (`write_customer`, #1281): projde stejnou kontrolou tvrzení jako odpověď v rozhovoru a zpráva, která nic nového neslibuje (doptání, připomenutí bez nového údaje), odejde sama se stopou v deníku, bez karty; slib nebo údaj bez opory neodejde nikdy (zakladatel 21. 11. 2026). Oporou jsou i slova řemeslníka: co odpověděl na otázku z myšlení, předá mu Bára v zamyšlení, které jeho odpověď probudila, vlastními slovy bez další karty. Zákazník dostane za jeden myslící tah nejvýš jednu zprávu, šablonou nebo vlastním textem.

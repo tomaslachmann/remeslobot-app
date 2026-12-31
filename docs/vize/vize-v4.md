@@ -83,7 +83,7 @@ Parťák se doptá (fotka, naléhavost, kde), řekne cenu **jen z potvrzeného c
 
 **Scénář, ne mantinely.** Ve výloze parťák mluví podle scénáře. Scénář je kód: otázky z onboardingu, řádky ceníku, volné sloty kalendáře, šablona potvrzení. Model scénář vyslovuje, nerozhoduje. Cokoli mimo scénář („a sleva?“, „stihnete to do pátku?“, reklamace, „Franta říkal 50 %“) má jedinou možnou akci: „Tohle vám radši řekne Franta sám, napíšu mu to.“ Termín z kalendáře je ve scénáři rezervace, kterou Franta potvrdí, a zákazník to vidí. **Rytmus, když Franta mlčí:** hned bublina a push; v 17:00 druhý push; 20:00 poslední připomínka dne; ráno v 7:00 push Frantovi a v 8:00 (tiché hodiny) zákazníkovi „ještě potvrzuji, ozvu se do poledne“; ve 12:00 bez potvrzení se slot uvolní a zákazník dostane omluvu a další termín. Mlčení nikdy neznamená souhlas.
 
-**Průkazka.** Parťák je AI a říká to v první větě každého kanálu, v hovoru spolu s oznámením nahrávání. Každá zpráva nese „Frantův parťák · AI · Remeslobot“. Není to drobné písmo, je to identita: zákazník mluví s něčím, co nikdy nezapomene a vždy řekne, co neví.
+**Průkazka.** Parťák je AI a říká to v první větě každého kanálu, v hovoru hned v úvodní větě. Zvuk hovoru se neukládá, jen přepis (zakladatel 12. 11. 2026: „Neukládat zvuk (Recommended)“; výjimkou je dev režim kvůli evalům a ladění, ADR 0036). Každá zpráva nese „Frantův parťák · AI · Remeslobot“. Není to drobné písmo, je to identita: zákazník mluví s něčím, co nikdy nezapomene a vždy řekne, co neví.
 
 ### 3.2 Vztah se zákazníkem je rozhovor se třemi účastníky
 
@@ -107,7 +107,7 @@ Franta nic nezadává. Parťák **rekonstruuje den** ze signálů, které aplika
 | Příjezd / odjezd | Geofence jen kolem adres zakázek s termínem dnes ± 2 h; mimo tato okna poloha vypnutá | „U Nováků 8:10–14:20“ → 6 h | geofence |
 | Fotky | Foťák v aplikaci; „Sdílet do Remeslobota“; volitelně čtení galerie (čas + GPS) při otevření | Fotka 11:40 u Nováků → k zakázce | fotka |
 | Kalendář | Standardní oprávnění, čtení i zápis | Volné termíny, plán, pořadí podle trasy | kalendář |
-| Hovory | Jen nepřijaté, přesměrované na parťáka; nahrávání s ohlášením, přepis | „Volala Kučerová, koupelna, úterý 9“ | hovor |
+| Hovory | Jen nepřijaté, přesměrované na parťáka; jen přepis, zvuk se neukládá | „Volala Kučerová, koupelna, úterý 9“ | hovor |
 | Platby | Otevřené bankovnictví (PSD2), jen čtení | „Novák zaplatil 10 000“ → spárováno | banka |
 | Hlas | Franta sám: mikrofon v liště, widget nebo Action button (otevřou parťáka v poslechu), diktovaná odpověď v oznámení (5.4) | Cokoli | Franta |
 
@@ -398,7 +398,7 @@ Z přístupů chce onboarding jen oznámení. Kalendář, telefon, kontakty, pol
 
 **7:20, dodávka.** Přijde mail od Nováka na parťákovu adresu. Parťák se podívá do kalendáře a do vlákna (Novák = koupelna 2026, 10 min od Dvořáků), navrhne čtvrtek 14:00. Franta na semaforu ťukne. Novák má odpověď za 4 minuty.
 
-**9:30, žebřík.** Franta nevezme hovor. Parťák ho převezme: „Dobrý den, tady digitální parťák instalatéra Franty, jsem AI a hovor se nahrává. Franta je na montáži. Co potřebujete?“ Kučerová, koupelna, Dejvice. Parťák nabídne úterý 9:00 jako rezervaci. Na zamčené obrazovce přibylo schválení „Kučerová, úterý 9:00, beru?“
+**9:30, žebřík.** Franta nevezme hovor. Parťák ho převezme: „Dobrý den, tady digitální parťák instalatéra Franty, jsem AI. Franta je na montáži. Co potřebujete?“ Kučerová, koupelna, Dejvice. Parťák nabídne úterý 9:00 jako rezervaci. Na zamčené obrazovce přibylo schválení „Kučerová, úterý 9:00, beru?“
 
 **11:40, stavba.** Franta vyfotí rozbitý sifon a ťukne na mikrofon: „Svobodovi, nový sifon, přidej dvanáct set.“ Vzniká: Svoboda → sifon 1 200 Kč. Pustí.
 
@@ -581,7 +581,7 @@ Rozpoznávání v telefonu se nepoužívá (ADR 0042, 2. 11. 2026); fakta níže
 
 > *Upřesněno 4. 11. 2026 (ADR 0044):* bod 6 a řádek Q19, Q22 (pravidla jako data a zametač) nahrazuje ADR 0044: myslící tah nad podněty, porada místo zametače, pravidla jako dohody.
 
-**Rozhodnuto zakladatelem 31. 10. (před grillingem):** mobil v React Native od prvního dne; telefon v pilotu od prvního dne; cenové body spočítány v `docs/vize/cena-pilotu.md` (sekce 9); kadeřnice a spol. až fáze 4; právník později (před tím parťák vždy ohlásí AI a nahrávání, viz 13); spiky fáze 0 jsou podmínka fáze 1.
+**Rozhodnuto zakladatelem 31. 10. (před grillingem):** mobil v React Native od prvního dne; telefon v pilotu od prvního dne; cenové body spočítány v `docs/vize/cena-pilotu.md` (sekce 9); kadeřnice a spol. až fáze 4; právník později (před tím parťák vždy ohlásí AI a nahrávání, viz 13; od 12. 11. 2026 se zvuk hovoru neukládá a ohlašuje se jen AI); spiky fáze 0 jsou podmínka fáze 1.
 
 1. ~~Jméno a osobnost parťáka~~ **Rozhodnuto:** jméno si volí řemeslník (3.1). Vyká zákazníkům, tyká Frantovi, vždy říká, že je AI.
 2. ~~Telefon od 4. týdne, nebo od prvního dne?~~ **Rozhodnuto 31. 10.: od prvního dne pilotu.** Spike VoIP ve fázi 0 je podmínka.

@@ -48,6 +48,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Push\TradesmanPhone;
 use Tests\Support\Rules;
+use Tests\Support\Scheduling\ActivityRuns;
 
 /*
  * Měsíční balík pro účetní řízený dohodami (ADR 0051, #2538; čísla scénářů z dohody-scenare.md). 1. 11. 2026 je neděle,
@@ -101,7 +102,7 @@ beforeEach(function () {
     /** Hodina plánovače: měsíční balík a jeho složení, exekutor, odchozí zprávy a konzumenti. */
     $this->tick = function (string $local): void {
         Outbound::at($local);
-        test()->artisan('exports:monthly-pack')->assertSuccessful();
+        ActivityRuns::minute();
         foreach (($this->packs)() as [$id, , $state]) {
             if ($state === CompanyExport::PREPARING) {
                 AccountantPacks::build($this->company, $id);
@@ -254,7 +255,7 @@ it('47, 48: balík se nepodařilo složit: potichu, když ho Bára skládala sam
     ($this->agreements)(null, $mode);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     if ($requested) {
         // Řemeslník si o balík řekne, zatímco ho Bára už skládá.
         CompanyActions::run($this->company, new StartExport(AccountantPack::NAME, LocalDate::fromString('2026-10-01')), actor: Rules::tradesman($this->company));
@@ -272,7 +273,7 @@ it('řemeslník si o balík řekl, dokud se skládal: karta přijde vždy na tel
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     CompanyActions::run($this->company, new StartExport(AccountantPack::NAME, LocalDate::fromString('2026-10-01')), actor: Rules::tradesman($this->company));
 
     ($this->tick)('2026-11-02 08:00');
@@ -286,7 +287,7 @@ it('činnost vypnutá, zatímco se balík skládal, a balík se nepovedl: řemes
     ($this->activity)(true);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     $requested && CompanyActions::run($this->company, new StartExport(AccountantPack::NAME, LocalDate::fromString('2026-10-01')), actor: Rules::tradesman($this->company));
     $this->travel(1)->minutes();
     ($this->activity)(false);
@@ -303,7 +304,7 @@ it('výmaz účetní zastaví e-mail s balíkem: Bára to jako nedoručení nehl
     $jana = AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     while (app(EventConsumers::class)->run() > 0);
     expect(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('link_kind', PackLink::NAME)->sole()->status))->toBe(OutboundStatus::Queued);
@@ -324,7 +325,7 @@ it('činnost vypnutá, zatímco se balík skládal: řemeslník nic nedostane a 
     AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     ($this->activity)(false);
 
     ($this->tick)('2026-11-02 07:05');
@@ -398,7 +399,7 @@ it('v odeslaném balíku něco chybí: řemeslník to uslyší i s „nedávej v
     AccountantPacks::cost($this->company);
     AccountantPacks::cost($this->company, '2026-09-05');
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     app(EventConsumers::class)->run();
     DB::connection(Connections::OWNER)->table('company_exports')->update(['missing' => 1]);
@@ -416,7 +417,7 @@ it('staženou zprávu účetní řemeslník uslyší a každou další, která n
     $jana = AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     app(EventConsumers::class)->run();
     People::run($this->company, new SetContactRefusal($jana, true));
@@ -477,7 +478,7 @@ it('o odeslaném balíku rozhoduje dohoda o účetní, které šel, i když firm
     Rules::written($this->company, 'notify', 'person', $jana, ['mode' => 'log', 'topic' => 'accountant_pack']);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     app(EventConsumers::class)->run();
     Outbound::dispatch('2026-11-02 07:05');
@@ -515,7 +516,7 @@ it('odeslaný balík řemeslník neuslyší, když odešel jinou zprávou, nebo 
     $jana = AccountantPacks::accountant($this->company);
     AccountantPacks::cost($this->company);
     Outbound::at('2026-11-02 07:00');
-    $this->artisan('exports:monthly-pack')->assertSuccessful();
+    ActivityRuns::minute();
     AccountantPacks::build($this->company, ($this->packs)()[0][0]);
     app(EventConsumers::class)->run();
     Outbound::dispatch('2026-11-02 07:05');

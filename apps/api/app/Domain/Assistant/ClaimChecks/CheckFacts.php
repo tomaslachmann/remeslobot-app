@@ -230,7 +230,7 @@ final readonly class CheckFacts
      * nejstaršího volání. Jen pro odpověď v rozhovoru se zákazníkem: výsledky těch nástrojů jsou psané pro něj, výsledky
      * z rozhovoru s řemeslníkem jsou interní. Proto to nejsou podklady tahu ({@see of()}), dodá je nástroj odpovědi.
      *
-     * @return list<array{kind: string, content: array{tool: string, result: string|array<string, mixed>}}>
+     * @return list<array{kind: string, content: array{tool: string, result: string|array<array-key, mixed>}}>
      */
     public function performed(AssistantTurn $turn): array
     {
@@ -244,7 +244,7 @@ final readonly class CheckFacts
      * Údaje výsledku (JSON na jeho posledním řádku) bez vět nad nimi: ty Báře radí a smí nést i interní dohodu řemeslníka.
      * Výsledek bez údajů je věta sama, třeba že poznámka čeká na řemeslníka.
      *
-     * @return string|array<string, mixed>
+     * @return string|array<array-key, mixed>
      */
     private static function data(string $result): string|array
     {

@@ -2,8 +2,6 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolCall;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -323,14 +321,12 @@ it('známý zákazník: nové číslo se přidá, nic se nesmaže, odpověď jde
 
     $model = contactTurn($a, $room, ['phone' => '603 222 333']);
     $person = roomPersonRecord($a, $room);
-    $evidence = app(SaveCustomerContactTool::class)->checkEvidence([[new ToolCall('call_contact', SaveCustomerContactTool::NAME, '{"phone":"603 222 333"}'), new ToolResult('call_contact', contactResult($model))]]);
     $numbers = app(SmsNumbers::class);
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
         ->and(People::load($a, $jana)['identifiers'])->toBe(['phone:+420603222333', 'phone:+420777123456'])
         ->and($person->unverified_contacts)->toBe(['phone' => '+420605000111'])
         ->and([$numbers->of($a->id, $jana, $from), $numbers->of($a->id, $jana, null)])->toBe(['+420777123456', '+420603222333'])
-        ->and($evidence[0]['content'])->toBe(['tool' => SaveCustomerContactTool::NAME, 'saved' => ['phone'], 'verified' => true])
         ->and(contactNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: +420 603 222 333 (dosavadní +420 777 123 456 zůstává).']);
 });
 

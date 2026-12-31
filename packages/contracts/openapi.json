@@ -3030,6 +3030,128 @@
                 }
             }
         },
+        "/companies/{company}/drawer/agreements/{version}/ending": {
+            "get": {
+                "operationId": "companies.drawer.agreements.ending",
+                "description": "Stejn\u00e1 v\u011bta, jakou se B\u00e1ra pt\u00e1 v rozhovoru: kter\u00e1 dohoda skon\u010d\u00ed, pro koho plat\u00ed a co bude platit potom. Nic nem\u011bn\u00ed.\nDohoda, kter\u00e1 mezit\u00edm skon\u010dila nebo ji nahradila jin\u00e1, i dohoda jin\u00e9 firmy je odm\u00edtnut\u00ed `rule_not_in_force`.",
+                "summary": "Ot\u00e1zka p\u0159ed vypnut\u00edm dohody",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerRuleEndingResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerRuleEndingResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/agreements/{version}/end": {
+            "post": {
+                "operationId": "companies.drawer.agreements.end",
+                "description": "`version` je `rule_version_id` z p\u0159ihr\u00e1dky. Dohoda p\u0159estane platit, jako by \u0159emesln\u00edk jej\u00ed ukon\u010den\u00ed potvrdil v rozhovoru;\nz\u00e1porn\u00e1 dohoda se m\u00edsto n\u00ed nezapisuje. Vypnout ji m\u016f\u017ee ka\u017ed\u00fd aktivn\u00ed \u010dlen firmy. U\u017e ukon\u010den\u00e1 dohoda je odm\u00edtnut\u00ed `rule_already_ended`, mezit\u00edm\nzm\u011bn\u011bn\u00e1 `rule_version_not_current`, dohoda jin\u00e9 firmy 404.",
+                "summary": "Vypne dohodu",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/days": {
             "get": {
                 "operationId": "companies.drawer.days.index",
@@ -11566,6 +11688,18 @@
                     "sections"
                 ],
                 "title": "DrawerResource"
+            },
+            "DrawerRuleEndingResource": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "question"
+                ],
+                "title": "DrawerRuleEndingResource"
             },
             "DrawerRuleResource": {
                 "type": "object",

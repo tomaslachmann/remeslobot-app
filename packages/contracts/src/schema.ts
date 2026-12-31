@@ -829,6 +829,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/agreements/{version}/ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Otázka před vypnutím dohody
+         * @description Stejná věta, jakou se Bára ptá v rozhovoru: která dohoda skončí, pro koho platí a co bude platit potom. Nic nemění.
+         *     Dohoda, která mezitím skončila nebo ji nahradila jiná, i dohoda jiné firmy je odmítnutí `rule_not_in_force`.
+         */
+        get: operations["companies.drawer.agreements.ending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/agreements/{version}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vypne dohodu
+         * @description `version` je `rule_version_id` z přihrádky. Dohoda přestane platit, jako by řemeslník její ukončení potvrdil v rozhovoru;
+         *     záporná dohoda se místo ní nezapisuje. Vypnout ji může každý aktivní člen firmy. Už ukončená dohoda je odmítnutí `rule_already_ended`, mezitím
+         *     změněná `rule_version_not_current`, dohoda jiné firmy 404.
+         */
+        post: operations["companies.drawer.agreements.end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/days": {
         parameters: {
             query?: never;
@@ -3263,6 +3306,10 @@ export interface components {
             today: string;
             recent_days: components["schemas"]["FoldedDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
+        };
+        /** DrawerRuleEndingResource */
+        DrawerRuleEndingResource: {
+            question: string;
         };
         /** DrawerRuleResource */
         DrawerRuleResource: {
@@ -6177,6 +6224,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.agreements.ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerRuleEndingResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerRuleEndingResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.agreements.end": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

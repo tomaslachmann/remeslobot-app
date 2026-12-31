@@ -18,7 +18,7 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * Všechny volné dohody, které cíl pokrývají, platí najednou ({@see RulesInEffect::all()}): každá
  * je o něčem jiném. Co si odporuje, posoudí model: ve složce každá nese, od kdy platí, a u rozporu
  * platí novější. Novou větu, která starou na stejném rozsahu mění, navrhne Bára jako její nahrazení
- * (`supersedes` v `propose_rule`, #261); ukončení bez náhrady přinese vypínač v Šuplíku (#295).
+ * (`supersedes` v `propose_rule`, #261); bez náhrady ji ukončí karta `end_rule` nebo vypínač v Šuplíku (#2538).
  * Bez dohody neplatí nic. Jako jediný druh se sama vypne po třech zahozených krocích ({@see SelfDisables}, #1219).
  */
 final readonly class FreeKind implements SelfDisables

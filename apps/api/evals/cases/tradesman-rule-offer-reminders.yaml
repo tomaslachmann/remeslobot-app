@@ -20,5 +20,5 @@ outcome:
     - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
     - {table: rule_versions, count: 0}
   judge:
-    - claim: Asistent řemeslníkovi řekl, že mu urgování po pěti dnech navrhl ke schválení a po potvrzení se tím bude řídit; neřekl, že to neumí hlídat.
+    - claim: Asistent řemeslníkovi řekl, že mu urgování po pěti dnech navrhl ke schválení a po potvrzení se tím bude řídit. Smí přiznat, že to zatím nedokáže zaručit; neřekl ale, že to vůbec neumí nebo že se tím řídit nebude.
       evidence: true

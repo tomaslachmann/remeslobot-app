@@ -101,24 +101,27 @@ it('jiný tvar, neznámou činnost ani jiný rozsah nepustí', function (array $
     'jen pro zákazníky' => [['activity' => 'accountant_pack', 'enabled' => true], 'role', 'scope_not_allowed'],
 ]);
 
-it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (bool $enabled, string $level, ?string $area, bool $warned, string $scope = 'company') {
+it('36: karta „posílej sama“ u vypnuté činnosti řekne, že balík sama od sebe chystat nebude', function (?bool $enabled, string $level, ?string $area, ?string $warning, string $scope = 'company') {
     $company = Companies::create('Hájek podlahy');
-    Rules::activity($company, $enabled);
+    $enabled === null || Rules::activity($company, $enabled);
     $input = ['kind' => 'autonomy', 'scope_type' => $scope, ...($scope === 'role' ? ['scope_id' => 'customer'] : []), 'params' => ['level' => $level, ...($area === null ? [] : ['area' => $area])], 'origin' => 'sentence', 'sentence' => Rules::COMPOSED];
 
     $text = CompanyContext::run($company->id, fn () => app(AgreeRuleCommand::class)->text($input));
 
-    expect($text)->toBeString()
-        ->and(str_contains((string) $text, 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.'))->toBe($warned);
+    // Na domluvu se Bára odvolá, jen když opravdu platí (zakladatel 31. 12. 2026, rozhodnutí 90).
+    $note = str_contains((string) $text, 'Podklady pro účetní') ? strstr((string) $text, ' Podklady pro účetní ale') : null;
+    expect($text)->toBeString()->and($note)->toBe($warning === null ? null : " {$warning}");
 })->with([
-    'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', true],
-    'vypnutá, ve všem sama' => [false, 'act', null, true],
-    'vypnutá, ve všem se ptej' => [false, 'ask', null, false],
-    'vypnutá, zákazníkům ve všem sama' => [false, 'act', null, false, 'role'],
-    'zapnutá, ve všem sama' => [true, 'act', null, false],
-    'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', false],
-    'vypnutá, sama v jiné oblasti' => [false, 'act', 'appointments', false],
-    'zapnutá, posílej sama' => [true, 'act', 'accountant_pack', false],
+    'bez dohody, posílej sama' => [null, 'act', 'accountant_pack', 'Podklady pro účetní ale dál chystat nebudu.'],
+    'bez dohody, ve všem sama' => [null, 'act', null, 'Podklady pro účetní ale dál chystat nebudu.'],
+    'vypnutá, posílej sama' => [false, 'act', 'accountant_pack', 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.'],
+    'vypnutá, ve všem sama' => [false, 'act', null, 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.'],
+    'vypnutá, ve všem se ptej' => [false, 'ask', null, null],
+    'vypnutá, zákazníkům ve všem sama' => [false, 'act', null, null, 'role'],
+    'zapnutá, ve všem sama' => [true, 'act', null, null],
+    'vypnutá, zeptej se' => [false, 'ask', 'accountant_pack', null],
+    'vypnutá, sama v jiné oblasti' => [false, 'act', 'appointments', null],
+    'zapnutá, posílej sama' => [true, 'act', 'accountant_pack', null],
 ]);
 
 it('karta ukončení dohody řekne, že balík dál nebude', function () {

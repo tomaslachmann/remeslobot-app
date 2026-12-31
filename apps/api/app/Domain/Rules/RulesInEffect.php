@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Kinds\AgreementRelation;
-use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -168,16 +167,6 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Platné dohody druhu v celé firmě: parametry a jak konkrétní je jejich rozsah ({@see ChangesNothing}).
-     *
-     * @return list<array{params: array<array-key, mixed>, specificity: int}>
-     */
-    public function withSpecificity(string $kind): array
-    {
-        return array_map(fn (object $row): array => ['params' => self::paramsOf($row), 'specificity' => $this->scopes->get($row->scope_type)->specificity()], $this->candidates($this->kinds->get($kind)->name(), null));
-    }
-
-    /**
      * Všechny platné dohody firmy od nejkonkrétnějšího rozsahu, na stejné úrovni od novější: jedno čtení pro rozhodnutí
      * o úkonu, ze kterého si každý druh vybere dohody svého cíle bez dalšího dotazu.
      *
@@ -189,20 +178,35 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Přidá předpokládané dohody a vynechá platné, které by jejich zápis nahradil nebo ukončil. U druhu, jehož dohody platí
-     * najednou (volné věty), nahradí nová jen tu, kterou řemeslník nahradit řekl.
+     * Platné dohody, které by zápis předpokládaných ({@see self::assuming()}) nahradil nebo ukončil, od novější.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function displaced(): array
+    {
+        return $this->newestFirst(array_filter($this->candidates(null, null), $this->isDisplaced(...)));
+    }
+
+    /**
+     * Přidá předpokládané dohody a vynechá platné, které by jejich zápis nahradil nebo ukončil.
      *
      * @param  list<VersionRow>  $rows
      * @return list<VersionRow>
      */
     private function withAssumed(array $rows): array
     {
-        $stays = array_filter($rows, fn (object $row): bool => ! array_any($this->assumed, fn (array $assumed): bool => $this->displaces($assumed['row'], $assumed['supersedes'], $row)));
+        return [...array_values(array_filter($rows, fn (object $row): bool => ! $this->isDisplaced($row))), ...array_column($this->assumed, 'row')];
+    }
 
-        return [...array_values($stays), ...array_column($this->assumed, 'row')];
+    /** @param  VersionRow  $row */
+    private function isDisplaced(object $row): bool
+    {
+        return array_any($this->assumed, fn (array $assumed): bool => $this->displaces($assumed['row'], $assumed['supersedes'], $row));
     }
 
     /**
+     * U druhu, jehož dohody platí najednou (volné věty), nahradí nová jen tu, kterou řemeslník nahradit řekl.
+     *
      * @param  VersionRow  $new
      * @param  VersionRow  $row
      */

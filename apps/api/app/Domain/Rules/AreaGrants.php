@@ -43,12 +43,12 @@ interface AreaGrants
     public function lock(ActionContext $context, string $for, ?EntityRef $entity): void;
 
     /**
-     * Věty dohod, které povolení oblasti `$area` pro `$for` ukončí (užší oblast na stejném rozsahu domluvená jinak): karta je
+     * Věty dohod, které povolení `$agreement` ({@see self::agreement()}) ukončí (užší oblast na stejném rozsahu domluvená jinak): karta je
      * řekne dřív, než řemeslník povolí (zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“).
      *
      * @return list<string>
      */
-    public function ends(string $area, string $for, ?EntityRef $entity): array;
+    public function ends(AgreeRule $agreement): array;
 
     /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama“), s odkazem na kartu `$proposalId`; dohodu

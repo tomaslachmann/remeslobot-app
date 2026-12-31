@@ -31,9 +31,9 @@ final readonly class MonthlyPackActivity implements OptionalActivity
     }
 
     /** Znění zakladatel 31. 12. 2026; {@see self::endedOff()} 30. 12. 2026. */
-    public function staysOff(): string
+    public function staysOff(bool $agreed): string
     {
-        return 'Podklady pro účetní ale dál chystat nebudu. Máme domluveno, že je nepřipravuju.';
+        return 'Podklady pro účetní ale dál chystat nebudu.'.($agreed ? ' Máme domluveno, že je nepřipravuju.' : '');
     }
 
     public function endedOff(TradesmanAddress $address): string

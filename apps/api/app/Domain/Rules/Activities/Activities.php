@@ -12,6 +12,9 @@ interface Activities
     /** Je činnost `$name` zapnutá? Bez dohody ne. */
     public function enabled(string $name): bool;
 
+    /** Řekl řemeslník, že činnost `$name` Bára dělat nemá? Vypnutá je i bez dohody ({@see self::enabled()}). */
+    public function refused(string $name): bool;
+
     /**
      * Co ví model v tahu řemeslníka i ve složce myšlení, ať vypnutou činnost sama nenabídne: věty o tom, co Bára sama od
      * sebe nedělá; bez vypnuté činnosti nic. TODO(#746): text pro model bez evalu.

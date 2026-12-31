@@ -174,7 +174,7 @@ Noční zeď je produktové rozhodnutí o slušnosti vůči zákazníkovi, ne do
 
 ### Věta, kterou Bára nezatřídí
 
-Uloží se jako volná dohoda a karta i Šuplík to řeknou: „Budu se tím řídit, ale zatím to nedokážu zaručit.“. V pilotu tak skončí i „o víkendech mi nepiš“, protože okno pro push s rozsahem člen přijde až po pilotu.
+Uloží se jako volná dohoda a karta i Šuplík to řeknou: „Budu se tím řídit, ale zatím to nedokážu zaručit.“ V pilotu tak skončí i „o víkendech mi nepiš“, protože okno pro push s rozsahem člen přijde až po pilotu.
 
 ### Co do `Authorization` nepatří
 

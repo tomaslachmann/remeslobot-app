@@ -3,14 +3,12 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
@@ -41,7 +39,7 @@ use LogicException;
  * Jestli Bára o úkonu, který provedla sama, dá vědět, samostatnost neříká: to je dohoda o komunikaci (`NotifyKind`,
  * ADR 0051). Bez ní dá vědět.
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -63,7 +61,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         self::ACT => '%s jednej sama.',
     ];
 
-    public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
+    public function __construct(private MessageAreas $areas) {}
 
     /** Dává úroveň `$level` parťákovi povolení oblasti? */
     public static function grants(string $level): bool
@@ -195,9 +193,10 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function cardNote(array $params, ScopeType $scope): ?string
     {
         $area = AreaAgreements::topicOf($params);
-        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : app(Activities::class)->off($area);
+        $activities = app(Activities::class);
+        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : $activities->off($area);
 
-        return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff(), $off));
+        return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff($activities->refused($activity->name())), $off));
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string
@@ -218,32 +217,6 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function provable(): string
     {
         return 'úroveň '.self::ACT.' („jednej sama“) v jedné oblasti (area); všechny oblasti naráz ani '.self::ASK.' ne';
-    }
-
-    /**
-     * Nic nezmění „zeptej se“, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, podle které by Bára
-     * jednala sama (bez dohody se zeptá i tak). „Zeptej se“ v kterékoli jiné oblasti změní i dohodu o zprávách, ať platí na
-     * jakémkoli rozsahu, protože drží i zprávy vlastními slovy ({@see self::heldTopic()}, #1617). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
-     * úkonu nedeklaruje ({@see ActionAreas::declared()}): brána by se ptala dál (review #1804 S1).
-     * TODO(#746): změna textu pro model bez evalu.
-     */
-    public function unchanged(array $params, int $specificity, array $agreements): ?string
-    {
-        $area = AreaAgreements::topicOf($params);
-        if (self::grants(self::levelOf($params))) {
-            $declared = $this->actions->declared();
-
-            return ($area === null ? $declared === [] : ! in_array($area, $declared, true))
-                ? 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'
-                : null;
-        }
-        $held = $this->heldTopic($params);
-        $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
-
-        return array_any(AreaAgreements::related($area, $this->areas), fn (?string $each): bool => AreaAgreements::anyChanged($agreements, $each, $specificity, $grants))
-            || ($area !== $held && AreaAgreements::anyChanged($agreements, $held, PHP_INT_MAX, $grants))
-            ? null
-            : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
     }
 
     /**

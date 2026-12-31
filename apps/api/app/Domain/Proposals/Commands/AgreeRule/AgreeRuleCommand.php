@@ -21,6 +21,7 @@ use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
+use App\Domain\Rules\RulesInEffect;
 use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -162,7 +163,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     {
         return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?RuleInEffect {
             try {
-                return $this->crossings->of($this->preview($input)->then);
+                return $this->crossings->of(app(RulesInEffect::class)->assuming(self::rule($input)));
             } catch (Rejection|ModelNotFoundException) {
                 return null;
             }

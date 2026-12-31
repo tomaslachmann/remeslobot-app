@@ -16,7 +16,6 @@ use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Initiator;
 use App\Domain\Rules\Authorization\Topic;
 use App\Domain\Rules\Internal\RuleLocks;
-use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
@@ -182,9 +181,11 @@ final readonly class AutonomyRules implements AreaGrants
             : [CompanyScopeType::NAME, CompanyContext::active()];
     }
 
-    public function ends(string $area, string $for, ?EntityRef $entity): array
+    public function ends(AgreeRule $agreement): array
     {
-        return array_map(fn (RuleInEffect $rule): string => $rule->sentence, $this->contradicted($area, $this->onScope($for, $entity)));
+        $ended = array_filter($this->rules->onScope($agreement->kind, $agreement->scopeType, (string) $agreement->scopeId), fn (RuleInEffect $rule): bool => in_array($rule->versionId, $agreement->ends ?? [], true));
+
+        return array_values(array_map(fn (RuleInEffect $rule): string => $rule->sentence, $ended));
     }
 
     public function agreement(string $area, string $for, ?EntityRef $entity, string $proposalId, ?string $settles = null): AgreeRule
@@ -196,9 +197,10 @@ final readonly class AutonomyRules implements AreaGrants
         $before = $replaced === null ? [] : array_values(array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, array_filter($this->rules->everything(), $replaced->settledWith(...))));
 
         // Větu dohody skládá druh z parametrů sám.
-        return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId,
-            ends: array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->contradicted($area, $onScope)),
+        $grant = fn (string ...$ends): AgreeRule => new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::ACT, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId, ends: array_values($ends),
             settles: [...($settles === null ? [] : [$settles]), ...$before]);
+
+        return $grant(...$this->ended($grant()));
     }
 
     public function lets(AgreeRule $agreement, array $acts): bool
@@ -220,15 +222,20 @@ final readonly class AutonomyRules implements AreaGrants
     }
 
     /**
-     * Dohody z `$onScope`, které povolení oblasti `$area` ukončí: užší s jinou úrovní, jako u každé nové dohody
-     * ({@see AreaAgreements::relation()}).
+     * ID dohod, které by zápis povolení `$grant` ukončil, jak je řekne i karta dohody ({@see RulesInEffect::displaced()});
+     * povolení, které zapsat nejde, neukončí nic a karta ho nenabídne ({@see self::lets()}).
      *
-     * @param  list<RuleInEffect>  $onScope
-     * @return list<RuleInEffect>
+     * @return list<string>
      */
-    private function contradicted(string $area, array $onScope): array
+    private function ended(AgreeRule $grant): array
     {
-        return array_values(array_filter($onScope, fn (RuleInEffect $rule): bool => AreaAgreements::relation(['level' => AutonomyKind::ACT, 'topic' => $area], $rule->params, 'level', $this->areas) === AgreementRelation::Contradicts));
+        try {
+            $gone = array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $this->rules->assuming($grant)->displaced());
+        } catch (Rejection) {
+            return [];
+        }
+
+        return array_values(array_diff($gone, [$grant->supersedes]));
     }
 
     /**

@@ -17,10 +17,12 @@ final readonly class ActivityAgreements implements Activities
 
     public function enabled(string $name): bool
     {
-        return array_any(
-            $this->rules->layered(ActivityKind::NAME, $this->targets->company()),
-            fn (RuleInEffect $rule): bool => ActivityKind::activityOf($rule->params) === $name && ActivityKind::enables($rule->params),
-        );
+        return $this->agreed($name, true);
+    }
+
+    public function refused(string $name): bool
+    {
+        return $this->agreed($name, false);
     }
 
     public function forModel(): array
@@ -33,5 +35,13 @@ final readonly class ActivityAgreements implements Activities
     public function off(?string $area = null): array
     {
         return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! $this->enabled($activity->name())));
+    }
+
+    private function agreed(string $name, bool $enabled): bool
+    {
+        return array_any(
+            $this->rules->layered(ActivityKind::NAME, $this->targets->company()),
+            fn (RuleInEffect $rule): bool => ActivityKind::activityOf($rule->params) === $name && ActivityKind::enables($rule->params) === $enabled,
+        );
     }
 }

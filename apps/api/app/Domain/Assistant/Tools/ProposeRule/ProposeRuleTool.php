@@ -257,7 +257,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
                 $agreement = $command->preview($input)->agreements[0];
                 $ends = array_map(fn (RuleInEffect $rule): string => (string) $rule->versionId, $agreement->ended);
                 $input = $ends === [] ? $input : [...$input, 'ends' => $ends];
-                $sameScope = $this->proof->refusal($module, $input) ?? $this->scopes->noChange($agreement, $subject) ?? $this->scopes->sameScope($agreement, $supersedes);
+                $sameScope = $this->proof->refusal($module, $input) ?? $this->scopes->noChange($agreement, $subject, $command->preview(...)) ?? $this->scopes->sameScope($agreement, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }

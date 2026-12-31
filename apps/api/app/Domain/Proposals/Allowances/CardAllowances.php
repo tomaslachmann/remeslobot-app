@@ -161,8 +161,9 @@ final readonly class CardAllowances
         };
         $offered = [];
         foreach ($candidates as $for) {
-            if ($this->grants->lets($this->grants->agreement($area, $for, $entity, $proposalId, $standing->heldBy), $acts)) {
-                $ends = $this->grants->ends($area, $for, $entity);
+            $agreement = $this->grants->agreement($area, $for, $entity, $proposalId, $standing->heldBy);
+            if ($this->grants->lets($agreement, $acts)) {
+                $ends = $this->grants->ends($agreement);
                 $offered[] = [self::AREA => $area, self::FOR => $for, ...($ends === [] ? [] : [self::ENDS => $ends])];
             }
         }

@@ -246,17 +246,6 @@ it('konec dohody „napřed ukaž“ řekne, že odpovědi zase odcházejí rovn
     expect($after)->toBe(['sentences' => ['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'], 'asks' => false, 'members' => false]);
 });
 
-it('„odpovídej rovnou“ nic nemění jen tam, kde „napřed ukaž“ neplatí', function (array $agreements, bool $changes) {
-    $reason = app(CustomerRepliesKind::class)->unchanged(['show_first' => false], 30, $agreements);
-
-    expect($reason === null)->toBe($changes);
-})->with([
-    'žádná dohoda' => [[], false],
-    'firma napřed ukázat' => [[['params' => ['show_first' => true], 'specificity' => 0]], true],
-    'firma odpovídej' => [[['params' => ['show_first' => false], 'specificity' => 0]], false],
-    'napřed ukázat jen na konkrétnějším rozsahu' => [[['params' => ['show_first' => true], 'specificity' => 40]], false],
-]);
-
 it('zpráva na pokyn řemeslníka odejde bez karty, ať dohoda vznikla před ní, nebo až když čeká ve frontě', function (bool $before) {
     Rules::messagesDefault($this->company);
     $jana = WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');

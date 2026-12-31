@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Drafts;
 use App\Domain\Actions\Rejection;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Totals\ComputedTotals;
@@ -26,8 +27,8 @@ use Illuminate\Support\Facades\DB;
  * ({@see write()}) a vystavení je přečte ({@see of()}, {@see DocumentContent::fromDraft()}); jiný zdroj obsahu
  * faktury před vystavením není.
  *
- * Slevy (#2563) drží koncept tak, jak je řemeslník řekl (`documents.discounts`), stejně jako verze nabídky: řádky slev
- * z nich při každém ocenění dopočítá týž modul ({@see DiscountLines::applied()}), takže po úpravě položek koruny
+ * Slevy (#2563) drží koncept všechny tak, jak je řemeslník řekl (`documents.discounts`), stejně jako verze nabídky: řádky
+ * slev z toho, co z nich je k dispozici ({@see DiscountsLeft}), při každém ocenění dopočítá týž modul ({@see DiscountLines::applied()}), takže po úpravě položek koruny
  * zůstanou a procenta se přepočtou. Položky ({@see $lines}) řádky slev neobsahují; řádky dokladu i s nimi dává
  * {@see content()} a součty ({@see $totals}) jsou součty těchto řádků.
  *
@@ -43,7 +44,6 @@ final readonly class DraftLines
      * @param  LocalDate  $taxableDate  den plnění, ke kterému se počítalo
      * @param  PaymentMethod  $method  způsob platby, se kterým se počítalo
      * @param  list<QuoteLine>  $rows  řádky dokladu v pořadí: položky a mezi nimi řádky slev
-     * @param  list<AppliedDiscount>  $discounts  slevy, které na dokladu zůstaly (sleva na položku, která v něm není, zmizí)
      */
     private function __construct(
         public array $lines,
@@ -53,7 +53,6 @@ final readonly class DraftLines
         private LocalDate $taxableDate,
         private PaymentMethod $method,
         private array $rows,
-        public array $discounts,
     ) {}
 
     /**
@@ -61,7 +60,7 @@ final readonly class DraftLines
      * Odmítnutí položky nese v datech její pořadí (`line`, od 1). Ze slev `$discounts` dopočítá řádky slev.
      *
      * @param  list<DraftLine>  $lines
-     * @param  list<AppliedDiscount>  $discounts  slevy konceptu, jak je řemeslník řekl
+     * @param  array<int, AppliedDiscount>  $discounts  slevy k dispozici ({@see DiscountsLeft}) podle pořadí mezi slevami dokladu
      *
      * @throws Rejection `document_lines_required`, `unknown_price_list_item`, odmítnutí položky ({@see DraftLine::forTotals()}),
      *                   výpočtu (`DocumentTotals`) a slevy ({@see DiscountLines::applied()})
@@ -82,9 +81,9 @@ final readonly class DraftLines
         self::assertItemsExist($lines);
         $totals = DocumentTotals::compute($items, $prices->priceBasis, $taxableDate, $method, $prices->rates);
         $quoted = array_map(fn (DraftLine $line, LineItem $item): QuoteLine => $line->quoteLine($item), $lines, $items);
-        [$rows, $totals, $kept] = DiscountLines::applied($quoted, $totals, $discounts, $prices->priceBasis, $taxableDate, $method, $prices->rates);
+        [$rows, $totals] = DiscountLines::applied($quoted, $totals, $discounts, $prices->priceBasis, $taxableDate, $method, $prices->rates);
 
-        return new self($lines, $items, $totals, $prices->priceBasis, $taxableDate, $method, $rows, $kept);
+        return new self($lines, $items, $totals, $prices->priceBasis, $taxableDate, $method, $rows);
     }
 
     /**
@@ -148,7 +147,7 @@ final readonly class DraftLines
             $rate = $this->totals->lines[$index]['vat_rate_bp'];
             // Řádek slevy položku konceptu nemá: nese jen to, co mu dal výpočet slevy, i s klíčem položky, na kterou sleva je.
             $content[] = $row->origin === QuoteLine::DISCOUNT
-                ? [...(new DraftLine($row->name, $row->quantity, $row->unit, $row->unitPrice, $row->vatCode, $row->origin))->content(new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rate), 'discounted_line_key' => $row->discountedKey]
+                ? [...(new DraftLine($row->name, $row->quantity, $row->unit, $row->unitPrice, $row->vatCode, $row->origin))->content(new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rate), 'discounted_line_key' => $row->discountedKey, 'discount_no' => $row->discountNo, 'discount_given' => $row->discountGiven]
                 : $this->lines[$next]->content($this->items[$next++], $rate);
         }
         /** @var non-empty-list<ContentLine> $content doklad má aspoň jednu položku */
@@ -186,14 +185,12 @@ final readonly class DraftLines
     }
 
     /**
-     * Přepíše řádky konceptu `$draft` těmito ({@see DocumentLines::replace()}) i s příznakem odhadu sazby a uloží
-     * slevy, které na dokladu zůstaly.
+     * Přepíše řádky konceptu `$draft` těmito ({@see DocumentLines::replace()}) i s příznakem odhadu sazby. Slevy konceptu
+     * nemění: drží je všechny, i když teď na dokladu některá není.
      */
     public function write(Document $draft): void
     {
         DocumentLines::replace($draft, $this->content(), array_map(fn (bool $estimated) => ['vat_estimated' => $estimated], $this->estimated()));
-        $draft->discounts = array_map(fn (AppliedDiscount $discount): array => $discount->data(), $this->discounts);
-        $draft->save();
     }
 
     /**

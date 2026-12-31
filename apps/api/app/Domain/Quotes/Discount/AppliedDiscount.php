@@ -38,6 +38,14 @@ final readonly class AppliedDiscount
         return $this->discount->fixed();
     }
 
+    /** Táž sleva na totéž, ze které zbývá `$left` ({@see Discount::reducedTo()}); `null`, když nic. */
+    public function reducedTo(int $left): ?self
+    {
+        $discount = $this->discount->reducedTo($left);
+
+        return $discount === null ? null : new self($discount, $this->target);
+    }
+
     /** @return array<string, int|string> tvar k uložení */
     public function data(): array
     {

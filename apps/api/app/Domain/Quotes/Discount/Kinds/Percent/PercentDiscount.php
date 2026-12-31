@@ -52,6 +52,11 @@ final readonly class PercentDiscount implements Discount
         return false;
     }
 
+    public function reducedTo(int $left): self
+    {
+        return $this;
+    }
+
     public function meaning(): string
     {
         return self::WITH_VAT;

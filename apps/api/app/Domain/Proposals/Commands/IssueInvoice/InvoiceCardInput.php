@@ -9,6 +9,7 @@ use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
@@ -86,7 +87,7 @@ final class InvoiceCardInput
         [$terms, $paymentRejection] = self::terms($method, $dueDays, $bankAccountId);
         $day = Company::current()->today();
         $draftLines = DraftLines::of($draft);
-        $priced = DocumentContent::priced($draftLines, $day, $method, $draft->discounts());
+        $priced = DocumentContent::priced($draftLines, $day, $method, DiscountsLeft::ofDraft($draft)->left);
         $lines = $priced->content();
         $totals = $priced->totals->toArray();
         $supplier = Parties::supplier(Company::current(), $terms?->bankAccount);

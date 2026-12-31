@@ -28,7 +28,7 @@ use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
-use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -197,14 +197,16 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $said = $call->input['lines'] ?? null;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         try {
-            [$existing, $lines, $discounts, $terms, $missing] = CompanyContext::run($company, function () use ($call, $owner, $target, $quote, $said, $subject): array {
+            [$existing, $lines, $given, $discounted, $terms, $missing] = CompanyContext::run($company, function () use ($call, $owner, $target, $quote, $said, $subject): array {
                 $existing = $target ?? InvoiceJob::draft($owner);
                 // Žádné položky z volání, z nabídky ani v konceptu: `lines` null i prázdné znamená totéž.
                 $missing = $quote === null && ($said === null || $said === []) && ($existing === null || DraftLines::of($existing) === []);
                 $lines = $quote->lines ?? ($said === null || $missing ? null : SaidInvoiceLines::from($said, $existing === null ? [] : DraftLines::of($existing)));
-                $discounts = $quote->discounts ?? DiscountsGivenOnce::of($existing?->quote_id, $existing?->discounts() ?? []);
+                // O slevě na jiné faktuře se mluví, jen když ji koncept nesl nebo se bere z nabídky.
+                $given = $quote?->discounts->given() ?? ($existing === null ? [] : DiscountsLeft::takenFrom($existing));
+                $discounted = $existing !== null && DiscountsLeft::changedSince($existing);
 
-                return [$existing, $lines, $discounts, SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
+                return [$existing, $lines, $given, $discounted, SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
             });
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());
@@ -222,14 +224,14 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $draft;
         }
         $before = CompanyContext::run($company, fn () => DraftLines::of($draft));
-        // Bez položek z volání zůstanou uložené; zapíšou se znovu, jen když slevu konceptu mezitím dostala jiná faktura.
-        $replaced = $this->revise($draft, $before, $lines ?? $before, $discounts->left, $quote?->quoteId, $run);
+        // Bez položek z volání zůstanou uložené; zapíšou se znovu, jen když se mezitím změnilo, kolik slevy je k dispozici.
+        $replaced = $this->revise($draft, $before, $lines ?? $before, $discounted, $quote?->quoteId, $run);
         if ($replaced instanceof ToolOutcome) {
             return $replaced;
         }
         // Odkud položky jsou a co faktura nese za slevu.
         $from = ($quote === null ? '' : QuoteInvoice::SENTENCE)
-            .CompanyContext::run($company, fn () => InvoiceDiscounts::sentence($draft->refresh(), $quote !== null, $lines !== null, $discounts->given));
+            .CompanyContext::run($company, fn () => InvoiceDiscounts::sentence($draft->refresh(), $quote !== null, $lines !== null || $discounted, $given));
 
         return $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from, $before, $replaced);
     }
@@ -282,20 +284,19 @@ final readonly class ProposeInvoiceTool implements TurnTool
      * ({@see ChangedLines}) a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis
      * neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
-     * Slevy zapisuje úprava konceptu sama: z přijaté nabídky `$quoteId`, jinak nechá slevy konceptu; `$discounts` jsou ty, které
-     * po ní na faktuře budou, a tady jen řeknou, jestli je co zapsat. Sleva na položku, která v konceptu už není, zmizí s ní
+     * Slevy zapisuje úprava konceptu sama: z přijaté nabídky `$quoteId`, jinak nechá slevy konceptu. Sleva na položku, která v konceptu už není, zmizí s ní
      * a věta to řekne.
      *
      * @param  list<DraftLine>  $before  položky konceptu před zápisem
      * @param  list<DraftLine>  $lines
-     * @param  list<AppliedDiscount>  $discounts
+     * @param  bool  $discounted  koncept nese jinou slevu, než jaká je teď k dispozici
      */
-    private function revise(Document $draft, array $before, array $lines, array $discounts, ?string $quoteId, ToolRun $run): string|ToolOutcome
+    private function revise(Document $draft, array $before, array $lines, bool $discounted, ?string $quoteId, ToolRun $run): string|ToolOutcome
     {
         // Zdroj položek, které v konceptu už jsou, drží server (#1464), ne opis modelu; stejně ho převezme úprava konceptu.
         // Bez toho by nezměněný seznam bez ID prošel do akce, posunul verzi a nahradil kartu s prázdnou změnou.
         $lines = KeptSources::onto($before, $lines);
-        $same = $discounts == $draft->discounts() && ($quoteId === null || $quoteId === $draft->quote_id);
+        $same = ! $discounted && ($quoteId === null || $quoteId === $draft->quote_id);
         if ($same && count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === []) {
             return '';
         }

@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
-use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 
@@ -21,7 +21,7 @@ final class InvoiceDiscounts
     /** Nové položky v konceptu, který slevu z nabídky už nese (review #2564 S2, L2). TODO(#746): změna textu pro model bez evalu. */
     public const string KEPT = ' Faktura i s těmihle položkami dál nese slevu z přijaté nabídky: %s. Řekni řemeslníkovi, že je v částce odečtená.';
 
-    /** Za větou o slevě, kterou už nese dřívější faktura ({@see DiscountsGivenOnce}). TODO(#746): změna textu pro model bez evalu. */
+    /** Za větou o slevě, kterou už nese dřívější faktura ({@see DiscountsLeft}). TODO(#746): změna textu pro model bez evalu. */
     public const string TELL = ' Řekni to řemeslníkovi.';
 
     /** Faktura z nadiktovaných položek k zakázce s přijatou nabídkou se slevou. TODO(#746): změna textu pro model bez evalu. */
@@ -31,15 +31,15 @@ final class InvoiceDiscounts
     /**
      * Věty o slevě konceptu `$draft` po zápisu, nebo prázdný text.
      *
-     * @param  bool  $dictated  položky přišly z volání, ne z nabídky ani z konceptu
-     * @param  list<string>  $given  věty o slevách, které už nese dřívější faktura ({@see DiscountsGivenOnce})
+     * @param  bool  $changed  položky přišly z volání, ne z nabídky ani z konceptu, nebo se mezitím změnilo, kolik slevy je k dispozici
+     * @param  list<string>  $given  věty o slevách, které už nese dřívější faktura ({@see DiscountsLeft})
      */
-    public static function sentence(Document $draft, bool $fromQuote, bool $dictated, array $given): string
+    public static function sentence(Document $draft, bool $fromQuote, bool $changed, array $given): string
     {
         $said = $given === [] ? '' : ' '.implode(' ', $given).self::TELL;
-        $carried = DraftLines::spokenDiscounts($draft->discounts(), DraftLines::of($draft));
+        $carried = DraftLines::spokenDiscounts(DiscountsLeft::ofDraft($draft)->on($lines = DraftLines::of($draft)), $lines);
         if ($carried !== []) {
-            return $said.($fromQuote || $dictated ? sprintf($fromQuote ? self::FROM_QUOTE : self::KEPT, implode(', ', $carried)) : '');
+            return $said.($fromQuote || $changed ? sprintf($fromQuote ? self::FROM_QUOTE : self::KEPT, implode(', ', $carried)) : '');
         }
 
         // Koncept z nabídky slevu nemá z důvodu, který už zazněl (dřívější faktura, zmizelá položka), nebo ji nabídka nemá.

@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
@@ -35,7 +35,7 @@ it('dvě souběžná vystavení z téže nabídky: slevu v korunách nese jedna 
     $owner->beginTransaction();
     $processes = [];
     try {
-        $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key(DiscountsGivenOnce::LOCK, $quote)]);
+        $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key(DiscountsLeft::LOCK, $quote)]);
         foreach ($drafts as $draft) {
             $processes[] = AppProcess::start(DISCOUNT_RACE_SCRIPT, [$company->id, $draft]);
         }

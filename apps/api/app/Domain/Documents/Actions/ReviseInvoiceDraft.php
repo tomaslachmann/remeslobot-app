@@ -17,7 +17,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
-use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Drafts\Keys\KeptLineKeys;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
@@ -49,8 +49,8 @@ use App\Domain\Quotes\Quote;
  *
  * Slevy (#2563) koncept drží, jak je řemeslník řekl, a řádky slev se dopočítají při každém zápisu ({@see DraftLines}):
  * po úpravě položek koruny zůstanou a procenta se přepočtou, jako u nabídky. S `$quoteId` koncept slevy nahradí slevami
- * přijaté verze té nabídky a pamatuje si ji; bez něj mu zůstanou jeho. Sleva v korunách, kterou už nese jiná
- * vystavená faktura z téže nabídky, se nezapíše ({@see DiscountsGivenOnce}). Klíč řádku položky, která v konceptu už je, drží
+ * přijaté verze té nabídky a pamatuje si ji; bez něj mu zůstanou jeho. Ze slevy v korunách se zapíše řádek jen na to, co
+ * z ní nenesou jiné vystavené faktury z téže nabídky ({@see DiscountsLeft}). Klíč řádku položky, která v konceptu už je, drží
  * akce sama ({@see KeptLineKeys}); sleva na položku, která v konceptu už není, zmizí s ní a výsledek to řekne
  * (`dropped_discounts`). Sleva větší než cena, ze které se odečítá, je odmítnutí a nezapíše se nic.
  *
@@ -90,25 +90,27 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         }
         $before = DraftLines::of($document);
         $sent = KeptLineKeys::onto($before, KeptSources::onto($before, $this->lines));
-        $discounts = $document->discounts();
         if ($this->quoteId !== null) {
             // Nabídka jiné zakázky je pro tenhle doklad neexistující.
             $quote = Quote::query()->where('job_id', $document->job_id)->findOrFail($this->quoteId);
             [, $discounts] = AcceptedQuoteLines::of($quote);
             $document->quote_id = $quote->id;
+            $document->discounts = array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts);
+            $document->save();
         }
-        $discounts = DiscountsGivenOnce::of($document->quote_id, $discounts)->left;
+        $left = DiscountsLeft::ofDraft($document);
         $prices = CompanyPrices::current([]);
-        $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless, $discounts);
+        $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless, $left->left);
         DraftLineSources::assert($document, $sent);
         $changes = $lines->changes($before);
         $lines->write($document);
         AggregateVersion::advance($document, $this->expectedVersion);
         $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];
 
-        // Sleva, jejíž položka v konceptu není, se nezapsala. Výsledek ji nese jako data bez názvu položky (výsledek akce se
+        // Sleva, jejíž položka z konceptu zmizela, s ní zmizela taky. Výsledek ji nese jako data bez názvu položky (výsledek akce se
         // při výmazu zákazníka nerediguje); slovy ji řekne volající, který položky před úpravou má.
-        $dropped = array_values(array_udiff($discounts, $lines->discounts, fn (AppliedDiscount $a, AppliedDiscount $b): int => $a->data() <=> $b->data()));
+        $kept = $left->on($sent);
+        $dropped = array_values(array_filter($left->on($before), fn (AppliedDiscount $discount): bool => ! in_array($discount, $kept, true)));
 
         return [
             ...$document->recorded($context, DocumentDraftRevised::class, $payload),

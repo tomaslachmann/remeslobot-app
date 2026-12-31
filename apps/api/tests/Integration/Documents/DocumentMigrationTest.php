@@ -60,19 +60,19 @@ it('CHECK snímku je ověřený i nad řádky, které byly před migrací dne vy
 it('sleva na faktuře jde vrátit a znovu nasadit; s řádky slev na dokladech vrátit nejde', function () {
     $company = Companies::create('Hájek');
     OwnerMigration::down(INVOICE_DISCOUNT_LINES_MIGRATION);
-    $without = array_map(fn (array $column) => Schema::connection(Connections::OWNER)->hasColumn(...$column), [['documents', 'discounts'], ['documents', 'quote_id'], ['document_lines', 'line_key'], ['document_lines', 'discounted_line_key']]);
+    $without = array_map(fn (array $column) => Schema::connection(Connections::OWNER)->hasColumn(...$column), [['documents', 'discounts'], ['documents', 'quote_id'], ['document_lines', 'line_key'], ['document_lines', 'discounted_line_key'], ['document_lines', 'discount_no'], ['document_lines', 'discount_given']]);
     OwnerMigration::up(INVOICE_DISCOUNT_LINES_MIGRATION);
 
     $content = Quotes::content()->withDiscounts([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $draft = DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), $content));
 
-    expect($without)->toBe([false, false, false, false])
+    expect($without)->toBe([false, false, false, false, false, false])
         ->and(array_map(fn (array $row) => [$row[3], $row[4]], DiscountedInvoices::rows($company, $draft)))->toBe([['said', 1], ['discount', null]])
         ->and(fn () => OwnerMigration::down(INVOICE_DISCOUNT_LINES_MIGRATION))->toThrow(RuntimeException::class, 'Doklady mají řádky slev')
         ->and(Schema::connection(Connections::OWNER)->hasColumn('documents', 'discounts'))->toBeTrue();
 });
 
-it('řádek slevy na dokladu má zápornou cenu a nenese klíč řádku; klíč řádku je na dokladu jen jednou', function (string $set, string $constraint) {
+it('řádek slevy na dokladu má zápornou cenu a ví, kolik ze které slevy dal; klíč řádku nenese', function (string $set, string $constraint) {
     $company = Companies::create('Hájek');
     $content = Quotes::content()->withDiscounts([new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $draft = DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), $content));
@@ -83,6 +83,8 @@ it('řádek slevy na dokladu má zápornou cenu a nenese klíč řádku; klíč 
 })->with([
     'kladná cena' => ['unit_price = 100', 'document_lines_discount_check'],
     'klíč řádku' => ['line_key = 7', 'document_lines_discount_check'],
-    'klíč položky, na kterou je sleva, u položky' => ["origin = 'said', unit_price = 100, discounted_line_key = 1", 'document_lines_discounted_line_key_check'],
-    'klíč položky podruhé' => ["origin = 'said', unit_price = 100, line_key = 1", 'document_lines_line_key_unique'],
+    'klíč položky, na kterou je sleva, u položky' => ["origin = 'said', unit_price = 100, discount_no = null, discount_given = null, discounted_line_key = 1", 'document_lines_discounted_line_key_check'],
+    'kolik řádek ze slevy dal, bez toho, ze které' => ['discount_no = null', 'document_lines_discount_given_check'],
+    'řádek, který ze slevy nic nedal' => ['discount_given = 0', 'document_lines_discount_given_check'],
+    'díl slevy u položky' => ["origin = 'said', unit_price = 100", 'document_lines_discount_given_check'],
 ]);

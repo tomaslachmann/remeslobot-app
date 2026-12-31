@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Totals\SpokenAmount;
 use Illuminate\Support\Facades\DB;
 
@@ -66,7 +67,7 @@ final class InvoiceDraftFacts
             ...(isset($from[$index]) ? ['from' => $from[$index]] : []),
         ], $stored, array_keys($stored));
 
-        $discounts = DraftLines::spokenDiscounts($draft->discounts(), $stored);
+        $discounts = DraftLines::spokenDiscounts(DiscountsLeft::ofDraft($draft)->on($stored), $stored);
 
         return ['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines, ...($discounts === [] ? [] : ['discounts' => $discounts])];
     }

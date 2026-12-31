@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Schema;
  * řemeslník řekl (`discounts`), a řádek slevy má původ `discount` a zápornou cenu. Položka faktury z nabídky nese klíč
  * řádku nabídky (`line_key`), kterým se drží sleva na položku; nadiktovaná položka ani řádek slevy klíč nemají.
  * Řádek slevy na položku nese v `discounted_line_key` klíč té položky (sleva z celé nabídky ho nemá): dobropis podle něj
- * vrací slevu poměrně. Faktura z přijaté nabídky si drží, ze které je (`documents.quote_id`): sleva v korunách
- * je jen na první z nich (zakladatel 31. 12. 2026).
+ * vrací slevu poměrně. Klíč položky má na dokladu víc řádků, když je na ně položka rozdělená. Faktura z přijaté nabídky si
+ * drží, ze které je (`documents.quote_id`), a řádek slevy, která z jejích slev to je (`discount_no`, pořadí od 1) a kolik z ní
+ * dal (`discount_given`): na další fakturu je k dispozici jen zbytek (zakladatel 31. 12. 2026).
  * Položka dobropisu, která opravuje řádek slevy, má jeho původ i cenu. Data se nepřevádějí: faktura se slevou dosud
  * vzniknout nemohla.
  */
@@ -24,10 +25,12 @@ return new class extends Migration
         Schema::table('documents', fn (Blueprint $table) => CompanyTable::foreign($table, 'quote_id', 'quotes')->nullable());
         DB::statement('alter table document_lines add column line_key integer');
         DB::statement('alter table document_lines add column discounted_line_key integer');
-        DB::statement('alter table document_lines add constraint document_lines_line_key_unique unique (company_id, document_id, line_key)');
+        DB::statement('alter table document_lines add column discount_no smallint');
+        DB::statement('alter table document_lines add column discount_given bigint');
         DB::statement('alter table document_lines drop constraint document_lines_origin_check');
         DB::statement("alter table document_lines add constraint document_lines_origin_check check (origin in ('price_list', 'measurement', 'said', 'discount'))");
         DB::statement("alter table document_lines add constraint document_lines_discount_check check (origin <> 'discount' or (unit_price < 0 and line_key is null and price_list_item_id is null and not vat_estimated and source_cost_id is null))");
+        DB::statement("alter table document_lines add constraint document_lines_discount_given_check check (num_nonnulls(discount_no, discount_given) = 0 or (num_nonnulls(discount_no, discount_given) = 2 and origin = 'discount' and discount_no > 0 and discount_given > 0))");
         DB::statement("alter table document_lines add constraint document_lines_discounted_line_key_check check (discounted_line_key is null or origin = 'discount')");
     }
 
@@ -39,6 +42,8 @@ return new class extends Migration
         DB::statement('alter table document_lines drop constraint document_lines_discount_check');
         DB::statement('alter table document_lines drop constraint document_lines_origin_check');
         DB::statement("alter table document_lines add constraint document_lines_origin_check check (origin in ('price_list', 'measurement', 'said'))");
+        DB::statement('alter table document_lines drop column discount_given');
+        DB::statement('alter table document_lines drop column discount_no');
         DB::statement('alter table document_lines drop column discounted_line_key');
         DB::statement('alter table document_lines drop column line_key');
         DB::statement('alter table documents drop column quote_id');

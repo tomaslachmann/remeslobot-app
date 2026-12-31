@@ -43,6 +43,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
@@ -82,6 +83,7 @@ use Tests\Support\Quotes;
  * | koncept z nadiktovaných položek, potom `quote_id` nabídky se slevou a stejnými položkami | koncept slevu dostane, i když se položky nemění |
  * | karta „Vystavit fakturu?“ založená dřív, než zákazník přijal nabídku se slevou; faktura bez zakázky přiřazená k takové zakázce | vystaví se, co řemeslník viděl; přiřadí se |
  * | nadiktované položky do konceptu z nabídky se slevou | sleva zůstane, Bára dostane, že je v částce odečtená |
+ * | rozpracovaná faktura, dobropis k první vrátil polovinu slevy | koncept nese „Sleva 250 Kč“ a Bára to řekne |
  * | další faktura z téže nabídky, sleva v korunách | slevu nenese a Bára řekne, na které faktuře je; po stornu první ji nese |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
@@ -301,6 +303,29 @@ it('rozpracovaná faktura, jejíž slevu mezitím dostala jiná: další volán�
         ->and($text)->toContain(' Sleva 500 Kč už je na faktuře 2026000001, na tuhle ji znovu nedávám. Řekni to řemeslníkovi.')
         ->and(array_column(($this->drafts)()[0][1], 0))->toBe(['Práce'])
         ->and(($this->cards)())->toBe([['withdrawn', 1150000], ['pending', 1200000]]);
+});
+
+it('rozpracovaná faktura, které dobropis k první faktuře uvolnila polovinu slevy: další volání ji zapíše a Bára řekne skutečný zbytek', function () {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job, content: discountedQuoteContent());
+    ($this->call)(['quote_id' => $quote]);
+    $first = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, $quote));
+    ($this->call)(['job_id' => $this->job]);
+    // Z 12 000 − 500 se vrátí polovina, tedy i 250 Kč ze slevy.
+    PdfDocuments::creditNote($company, $first, [CreditNotes::quantity(1, '0.5')], -575000);
+
+    [$text, $error] = ($this->call)(['job_id' => $this->job]);
+    $rows = array_column(($this->drafts)()[0][1], 0);
+    [$again] = ($this->call)(['job_id' => $this->job]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('dál nese slevu z přijaté nabídky: 250 Kč. Řekni řemeslníkovi, že je v částce odečtená.')
+        ->and(CompanyContext::run($company->id, fn () => InvoiceDraftFacts::data(Document::query()->where('state', Document::DRAFT)->sole()))['discounts'] ?? null)->toBe(['250 Kč'])
+        ->and($text)->not->toContain('znovu nedávám')
+        ->and($rows)->toBe(['Práce', 'Sleva 250 Kč'])
+        ->and(array_column(array_slice(($this->cards)(), -1), 1))->toBe([1175000])
+        // Podruhé se nic nezměnilo, takže o slevě nemluví.
+        ->and($again)->not->toContain('dál nese slevu');
 });
 
 it('koncept faktury bez slevy: věta s konceptem o slevě nemluví', function () {

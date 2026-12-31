@@ -52,6 +52,8 @@ final readonly class QuoteLine
         public bool $vatEstimated = false,
         public ?int $key = null,
         public ?int $discountedKey = null,
+        public ?int $discountNo = null,
+        public ?int $discountGiven = null,
     ) {}
 
     /** Táž položka s klíčem řádku `$key`. */
@@ -62,11 +64,12 @@ final readonly class QuoteLine
 
     /**
      * Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá; `$discountedKey` je
-     * klíč položky, na kterou sleva je (`null` = z celé nabídky).
+     * klíč položky, na kterou sleva je (`null` = z celé nabídky), `$no` pořadí slevy mezi slevami dokladu (od 1) a `$given` kolik z ní
+     * řádek dává v tom, v čem se sleva počítá (sleva 500 Kč s DPH je na řádku bez DPH 413,22 Kč, ale dává 500).
      */
-    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode, ?int $discountedKey): self
+    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode, ?int $discountedKey, int $no, int $given): self
     {
-        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT, discountedKey: $discountedKey);
+        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT, discountedKey: $discountedKey, discountNo: $no, discountGiven: $given);
     }
 
     /**

@@ -17,7 +17,8 @@ use App\Domain\Units\Unit;
  * | obklad posunutý a zároveň změněný, název jen jednou | 1 zůstane |
  * | obklad přejmenovaný na svém místě | 1 zmizí (jiný název je jiná položka) |
  * | obklad pryč, na jeho místě montáž | montáž má 2, klíč 1 nedostane nikdo |
- * | dva „Obklad“ po úpravě, oba jiné než uložený | 1 nedostane žádný (nejde poznat který) |
+ * | dva „Obklad“ po úpravě za tutéž cenu, dohromady nejvýš 20 m² | rozdělená položka, 1 mají oba |
+ * | dva „Obklad“ po úpravě, oba jiné než uložený, s jinou cenou nebo dohromady víc | rozdělení to není; klíč jen podle místa a názvu |
  * | dva stejné „Obklad“, uložený stál první / druhý | klíč zůstane na jeho místě |
  * | dva „Obklad“ před úpravou i po ní, ten s klíčem změněný na svém místě | klíč zůstane na místě (stejné místo a název) |
  * | položka s klíčem ve vstupu (z nabídky) | klíč se jinam nepřidělí podruhé |
@@ -47,7 +48,10 @@ it('položka, která v konceptu zůstává, si klíč řádku podrží a cizí h
     'posunutá a změněná, název jen jednou' => [[keptLine('Doprava', '1', 30000), keptLine('Obklad', '30', 35000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [null, 1, 2, null]],
     'přejmenovaná na místě' => [[keptLine('Dlažba', '20', 35000), keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [null, 2, null]],
     'obklad pryč, na jeho místě montáž' => [[keptLine('Montáž', '10', 10000), keptLine('Lišty', '1', 50000)], [2, null]],
-    'dva změněné obklady' => [[keptLine('Montáž', '10', 10000), keptLine('Obklad', '5', 35000), keptLine('Obklad', '15', 35000)], [2, null, null]],
+    'dva změněné obklady' => [[keptLine('Montáž', '10', 10000), keptLine('Obklad', '5', 35000), keptLine('Obklad', '15', 35000)], [2, 1, 1]],
+    'obklad rozdělený na dvě části a každá stojí jinak' => [[keptLine('Montáž', '10', 10000), keptLine('Obklad', '5', 35000), keptLine('Obklad', '15', 40000)], [2, null, null]],
+    'obklad na svém místě a vedle něj další, dohromady víc' => [[keptLine('Obklad', '15', 35000), keptLine('Obklad', '5.001', 35000)], [1, null]],
+    'fakturuje se jen část, na dvou řádcích' => [[keptLine('Obklad', '5', 35000), keptLine('Obklad', '5', 35000)], [1, 1]],
     'jen jeden z poslaných dostane klíč' => [[keptLine('Obklad', '20', 35000), keptLine('Obklad', '20', 35000)], [1, null]],
 ]);
 
@@ -58,6 +62,17 @@ it('dvě stejné položky: klíč zůstane na místě, kde uložená položka st
 
     expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([null, 4]);
 });
+
+it('rozdělená položka zůstane rozdělená i po další úpravě a zase ji jde spojit', function (array $sent, array $keys) {
+    $stored = [keptLine('Obklad', '10.000', 35000, 1), keptLine('Montáž', '10.000', 10000, 2), keptLine('Obklad', '10.000', 35000, 1)];
+
+    expect(array_map(fn (DraftLine $line) => $line->key, KeptLineKeys::onto($stored, $sent)))->toBe($keys);
+})->with([
+    'jiné dělení' => [[keptLine('Obklad', '12', 35000), keptLine('Obklad', '8', 35000), keptLine('Montáž', '10', 10000)], [1, 1, 2]],
+    'na tři části' => [[keptLine('Obklad', '5', 35000), keptLine('Obklad', '5', 35000), keptLine('Obklad', '10', 35000)], [1, 1, 1]],
+    'spojená' => [[keptLine('Obklad', '20', 35000), keptLine('Montáž', '10', 10000)], [1, 2]],
+    'obklad navíc' => [[keptLine('Obklad', '10', 35000), keptLine('Montáž', '10', 10000), keptLine('Obklad', '10', 35000), keptLine('Obklad', '1', 35000)], [1, 2, 1, null]],
+]);
 
 it('klíč, který položka nese ve vstupu, se jiné položce podruhé nepřidělí', function () {
     // Faktura z nabídky: položky přijdou s klíči nabídky; nadiktovaná „Obklad“ bez klíče je jiná položka.

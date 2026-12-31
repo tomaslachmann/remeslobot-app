@@ -45,7 +45,7 @@ final class DiscountLines
      *
      * @param  list<QuoteLine>  $items  položky v pořadí
      * @param  ComputedTotals  $priced  součty samotných položek ve stejném pořadí
-     * @param  list<AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny
+     * @param  array<int, AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny; klíč je pořadí (od 0), které nese řádek slevy
      * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: list<AppliedDiscount>}
      *
      * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING} a odmítnutí výpočtu (`DocumentTotals`)
@@ -64,7 +64,7 @@ final class DiscountLines
     /**
      * @param  list<QuoteLine>  $items  položky nabídky v pořadí
      * @param  ComputedTotals  $priced  součty samotných položek ve stejném pořadí
-     * @param  list<AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny
+     * @param  array<int, AppliedDiscount>  $discounts  slevy v pořadí, v jakém byly řečeny; klíč je pořadí (od 0), které nese řádek slevy
      * @return array{0: list<QuoteLine>, 1: list<AppliedDiscount>} řádky nabídky i s řádky slev a slevy, jejichž cíl v nabídce je
      *
      * @throws Rejection {@see Discount::OVER_PRICE}, {@see self::NOTHING}
@@ -116,7 +116,7 @@ final class DiscountLines
                 $mode = VatModes::registered()->get($recap[$key][0]);
                 $printed = $mode->printedRate($recap[$key][2]);
                 $rate = count($parts) > 1 ? $printed ?? $mode->printedLabel() : null;
-                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0 && $printed !== null, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1], $applied->target->itemKey())];
+                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0 && $printed !== null, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1], $applied->target->itemKey(), $index + 1, $part)];
             }
             $placed[] = ['scope' => $scope, 'rows' => $lines];
         }

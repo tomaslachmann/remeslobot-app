@@ -31,7 +31,7 @@ use LogicException;
  * faktury liší od vzorce), takže další dobropisy na něj navážou a s poslední vrácenou položkou skupiny se srovná.
  *
  * @phpstan-type LineState array{quantity: numeric-string, lumps: int}
- * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, line_key: int|null, discounted_line_key: int|null}
+ * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, line_key: int|null, discounted_line_key: int|null, discount_no: int|null, discount_given: int|null}
  * @phpstan-type Credit array{numeric-string, string, int}
  */
 final readonly class RemainingInvoice
@@ -49,7 +49,7 @@ final readonly class RemainingInvoice
     {
         /** @var array<int, InvoiceLine> $lines */
         $lines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')
-            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id', 'line_key', 'discounted_line_key'])
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id', 'line_key', 'discounted_line_key', 'discount_no', 'discount_given'])
             ->keyBy('position')->map(fn (object $line) => (array) $line)->all();
         $items = array_map(fn (array $line) => self::item($line, $line['quantity'], $line['unit_price']), array_values($lines));
         $state = array_map(fn (array $line) => ['quantity' => $line['quantity'], 'lumps' => 0], $lines);
@@ -139,6 +139,26 @@ final readonly class RemainingInvoice
         }
 
         return $shares;
+    }
+
+    /**
+     * Kolik z každé slevy nabídky (podle pořadí od 1) řádky slev po vystavených dobropisech ještě dávají: s vrácenou
+     * částí řádku klesne ve stejném poměru i to, co řádek ze slevy dal.
+     *
+     * @return array<int, int>
+     *
+     * @throws Rejection když se částka nevejde do `bigint`
+     */
+    public function discountsGiven(): array
+    {
+        $given = [];
+        foreach ($this->lines as $position => $line) {
+            if ($line['discount_no'] !== null) {
+                $given[$line['discount_no']][] = ExactAmount::mulDiv((int) $line['discount_given'], -$this->amount($position), -$this->original($position));
+            }
+        }
+
+        return array_map(ExactAmount::sum(...), $given);
     }
 
     /**
@@ -284,8 +304,8 @@ final readonly class RemainingInvoice
 
     /**
      * Stav, ve kterém má každý řádek slevy svůj díl ze zbylé ceny: klesne ve stejném poměru jako cena, ze které se odečetl,
-     * tedy řádky faktury od jeho položky (u slevy z celé nabídky od první) po něj, ve stejné skupině rekapitulace, jak je
-     * skládá {@see DiscountLines}. Poměr se bere z celé faktury, ne z posledního dobropisu, takže na pořadí ani počtu
+     * tedy řádky faktury před ním ve stejné skupině rekapitulace, u slevy na položku jen řádky té položky a jejích slev, jak
+     * je skládá {@see DiscountLines}. Poměr se bere z celé faktury, ne z posledního dobropisu, takže na pořadí ani počtu
      * dobropisů nezáleží a s poslední vrácenou položkou je sleva přesně na nule.
      *
      * @throws Rejection když se částka nevejde do `bigint`
@@ -296,8 +316,8 @@ final readonly class RemainingInvoice
         foreach (array_filter(array_keys($this->lines), $this->isDiscount(...)) as $position) {
             $discount = $this->lines[$position];
             $key = $discount['discounted_line_key'];
-            $from = $key === null ? 1 : (int) array_find_key($this->lines, fn (array $line): bool => $line['line_key'] === $key);
-            $priced = array_filter(array_keys($this->lines), fn (int $at): bool => $at >= $from && $at < $position && $this->group($at) === $this->group($position));
+            $priced = array_filter(array_keys($this->lines), fn (int $at): bool => $at < $position && $this->group($at) === $this->group($position)
+                && ($key === null || $key === ($this->lines[$at]['line_key'] ?? $this->lines[$at]['discounted_line_key'])));
             $whole = ExactAmount::sum(array_values(array_map($this->original(...), $priced)));
             $share = ExactAmount::mulDiv($this->original($position), $settled->total($priced), $whole);
             $settled = $settled->reduced($position, ExactAmount::subtract($settled->amount($position), $share));

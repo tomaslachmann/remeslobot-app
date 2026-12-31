@@ -10,11 +10,13 @@ use App\Domain\Documents\Drafts\DraftLine;
  * úplný seznam položek bez klíčů a sleva na položku se drží klíčem. Úprava konceptu ({@see ReviseInvoiceDraft}) proto
  * položce bez klíče převezme klíč uložené položky téže identity; klíč ve vstupu nese jen položka převzatá z nabídky.
  *
- * Identita položky, jen přesnou shodou a jedna k jedné, v tomhle pořadí:
+ * Identita položky, jen přesnou shodou, v tomhle pořadí (kromě poslední jedna k jedné):
  * 1. položka shodná ve všech polích na stejném místě;
  * 2. položka shodná ve všech polích jinde (posunutá);
  * 3. položka na stejném místě se stejným názvem (změnila se cena, množství, jednotka nebo sazba);
  * 4. položka s názvem, který má mezi zbylými uloženými i mezi zbylými poslanými jen jedna (posunutá a změněná).
+ * 5. položka rozdělená na víc řádků: poslané řádky, které se od uložené liší jen množstvím a dohromady ho mají nejvýš
+ *    stejné, dostanou její klíč všechny, takže sleva na položku platí na všechny ({@see self::split()}).
  * Klíč, který nejde přiřadit jednoznačně, se na cizí položku nepřilepí: zmizí a sleva na tu položku s ním, což se
  * volající dozví z výsledku úpravy. Text položek se nevykládá, jen porovnává na rovnost.
  */
@@ -54,7 +56,39 @@ final class KeptLineKeys
             $assign($at, count($named) === 1 && count(self::named($kept, $old)) === 1 ? array_key_first($named) : null);
         }
 
+        return self::split($stored, array_values($lines));
+    }
+
+    /**
+     * Řádky `$lines`, na které je rozdělená uložená položka (třeba obklad 20 m² na 10 a 10 m²), s jejím klíčem. Víc množství,
+     * než položka měla, je položka navíc, ne rozdělení, a klíč nedostane.
+     *
+     * @param  list<DraftLine>  $stored
+     * @param  list<DraftLine>  $lines
+     * @return list<DraftLine>
+     */
+    private static function split(array $stored, array $lines): array
+    {
+        foreach (array_unique(array_filter(array_map(fn (DraftLine $line): ?int => $line->key, $stored), is_int(...))) as $key) {
+            $whole = array_filter($stored, fn (DraftLine $line): bool => $line->key === $key);
+            $parts = array_filter($lines, fn (DraftLine $line): bool => in_array($line->key, [null, $key], true)
+                && array_all($whole, fn (DraftLine $old): bool => array_diff($line->changedFields($old), ['quantity']) === []));
+            if (count($parts) > 1 && bccomp(self::quantity($parts), self::quantity($whole), 3) <= 0) {
+                $lines = array_replace($lines, array_map(fn (DraftLine $line): DraftLine => $line->withKey($key), $parts));
+            }
+        }
+
         return array_values($lines);
+    }
+
+    /**
+     * @param  array<int, DraftLine>  $lines
+     * @return numeric-string
+     */
+    private static function quantity(array $lines): string
+    {
+        // Množství, které číslo není, odmítne až ocenění položky; tady se rozdělení jen nepozná.
+        return array_reduce($lines, fn (string $sum, DraftLine $line): string => bcadd($sum, is_numeric($line->quantity) ? $line->quantity : '999999999', 3), '0');
     }
 
     /**

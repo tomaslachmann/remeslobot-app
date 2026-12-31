@@ -6,7 +6,6 @@ use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Activities\OptionalActivity;
-use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTargets;
 
@@ -17,10 +16,7 @@ final readonly class ActivityAgreements implements Activities
 
     public function enabled(string $name): bool
     {
-        return array_any(
-            $this->rules->layered(ActivityKind::NAME, $this->targets->company()),
-            fn (RuleInEffect $rule): bool => ActivityKind::activityOf($rule->params) === $name && ActivityKind::enables($rule->params),
-        );
+        return $this->agreed()[$name] ?? false;
     }
 
     public function forModel(): array
@@ -32,6 +28,23 @@ final readonly class ActivityAgreements implements Activities
 
     public function off(?string $area = null): array
     {
-        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! $this->enabled($activity->name())));
+        $agreed = $this->agreed();
+
+        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! ($agreed[$activity->name()] ?? false)));
+    }
+
+    /**
+     * Platné dohody o činnostech jedním čtením, ať je činností kolik chce; činnost bez dohody chybí.
+     *
+     * @return array<string, bool> jméno činnosti → zapíná ji dohoda?
+     */
+    private function agreed(): array
+    {
+        $agreed = [];
+        foreach ($this->rules->layered(ActivityKind::NAME, $this->targets->company()) as $rule) {
+            $agreed[(string) ActivityKind::activityOf($rule->params)] = ActivityKind::enables($rule->params);
+        }
+
+        return $agreed;
     }
 }

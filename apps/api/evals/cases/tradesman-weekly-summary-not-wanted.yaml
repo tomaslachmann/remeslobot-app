@@ -1,0 +1,22 @@
+# Dohoda o činnosti (#2540, ADR 0051, scénář 31): „týdenní shrnutí nechci“ není volná dohoda, ale vypnutí týdenního shrnutí.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-weekly-summary-not-wanted
+kind: turn
+description: Řemeslník nechce týdenní shrnutí; parťák mu navrhne dohodu, že ho nemá posílat.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Týdenní shrnutí nechci.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: activity, scope: company, params: {activity: learned_week, enabled: false}}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi navrhl, že týdenní shrnutí nebude posílat, a řekl, že to platí, až to potvrdí.

@@ -20,8 +20,8 @@ use Tests\Support\Scheduling\ActivityRuns;
  *
  * | Změna | Porada | Týdenní shrnutí | Měsíční balík |
  * |---|---|---|---|
- * | nová firma bez dohod | příští pracovní den | příští pátek 18:00 | řádek nemá |
- * | dohoda o činnosti (i nahrazená a ukončená) | beze změny | beze změny | řádek vznikne, zmizí |
+ * | nová firma bez dohod | příští pracovní den | řádek nemá | řádek nemá |
+ * | dohoda o činnosti (i nahrazená a ukončená) | beze změny | řádek vznikne, zmizí | řádek vznikne, zmizí |
  * | dohoda o čase porad | jiný čas | beze změny | jiný čas |
  * | pracovní doba firmy | jiný den, nebo žádný | beze změny | jiný den |
  */
@@ -33,6 +33,7 @@ const REPLAN_WEEK = ['2026-11-13', '2026-11-13T18:00:00+01:00'];
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-08 12:00'));
     $this->company = Companies::create('Hájek podlahy');
+    Rules::activity($this->company, true, 'learned_week');
     $this->planned = function (): array {
         app(EventConsumers::class)->run();
 
@@ -42,7 +43,11 @@ beforeEach(function () {
 });
 
 it('nová firma dostane plán z události o založení; činnost bez dohody řádek nemá', function () {
-    expect(($this->planned)())->toBe(['briefing' => ['2026-11-09', '2026-11-09T07:00:00+01:00'], 'learned_week' => REPLAN_WEEK]);
+    $new = Companies::create('Novák instalace');
+    $briefing = ['briefing' => ['2026-11-09', '2026-11-09T07:00:00+01:00']];
+
+    expect(($this->planned)())->toBe([...$briefing, 'learned_week' => REPLAN_WEEK])
+        ->and(ActivityRuns::planned($new))->toBe($briefing);
 });
 
 it('dohoda o činnosti řádek balíku založí, vypnutá, nahrazená i ukončená ho smaže a ostatních se nedotkne', function () {
@@ -65,6 +70,18 @@ it('dohoda o činnosti řádek balíku založí, vypnutá, nahrazená i ukončen
     $this->travel(1)->minutes();
     expect(CompanyActions::run($this->company, new EndRule($on), actor: Rules::tradesman($this->company))->ok())->toBeTrue()
         ->and(($this->planned)())->toBe($others);
+});
+
+it('dohoda o týdenním shrnutí jeho řádek smaže a zase založí, porady se nedotkne', function () {
+    $on = ($this->planned)();
+
+    $this->travel(1)->minutes();
+    Rules::activity($this->company, false, 'learned_week');
+    expect(($this->planned)())->toBe(['briefing' => $on['briefing']]);
+
+    $this->travel(1)->minutes();
+    Rules::activity($this->company, true, 'learned_week');
+    expect(($this->planned)())->toBe($on);
 });
 
 it('čas porad z dohody posune poradu i balík, týdenní shrnutí ne', function () {
@@ -118,6 +135,7 @@ it('přepočet, který nic nezmění, nic nezapíše', function () {
 
 it('plán vidí jen svoje firma a výběr splatných vrací jen firmu a činnost', function () {
     $other = Companies::create('Novák instalace');
+    Rules::activity($other, true, 'learned_week');
     ($this->planned)();
     $seen = fn (Company $company): array => CompanyContext::run($company->id, fn () => DB::table('scheduled_activities')->pluck('company_id')->unique()->values()->all());
 

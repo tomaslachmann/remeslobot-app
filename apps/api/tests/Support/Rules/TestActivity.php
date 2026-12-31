@@ -6,7 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Rules\Activities\OptionalActivity;
 
-/** Druhá volitelná činnost, dokud má aplikace jen jednu: dohody o různých činnostech platí vedle sebe (scénář 49). */
+/** Volitelná činnost navíc k těm z aplikace: dohody o různých činnostech platí vedle sebe (scénář 49). */
 final readonly class TestActivity implements OptionalActivity
 {
     public const string NAME = 'test_activity';

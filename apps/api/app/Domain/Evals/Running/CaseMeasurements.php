@@ -3,7 +3,7 @@
 namespace App\Domain\Evals\Running;
 
 /**
- * Měření případu pro srovnání dvou běhů sady (před změnou a po ní): průměr na běh a pojmenované metriky z tvrzení soudce.
+ * Měření případu pro srovnání dvou běhů sady (před změnou a po ní): průměr na běh a pojmenované metriky z tvrzení soudce nebo z kódu případu.
  * Nic z toho nerozhoduje, jestli případ prošel. Vstupní tokeny jsou celý prompt, tedy i část čtená z cache a zapsaná do
  * ní; report z doby, kdy se cache nezapisovala, je proto nezná (`null`), stejně jako nálezy kontroly. Latence je součet čekání na model, ne čas nástrojů.
  *
@@ -38,6 +38,24 @@ final class CaseMeasurements
             'latency_ms' => self::mean($runs, fn (array $run): int => $run['latency_ms']),
             'metrics' => $metrics,
         ];
+    }
+
+    /**
+     * Metriky všech případů dohromady, podle jména.
+     *
+     * @param  list<Measurements>  $measurements
+     * @return array<string, array{held: int, judged: int}>
+     */
+    public static function totals(array $measurements): array
+    {
+        $totals = [];
+        foreach (array_column($measurements, 'metrics') as $metrics) {
+            foreach ($metrics as $name => $metric) {
+                $totals[$name] = ['held' => ($totals[$name]['held'] ?? 0) + $metric['held'], 'judged' => ($totals[$name]['judged'] ?? 0) + $metric['judged']];
+            }
+        }
+
+        return $totals;
     }
 
     /**

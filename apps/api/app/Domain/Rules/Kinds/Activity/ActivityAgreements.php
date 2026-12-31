@@ -6,7 +6,6 @@ use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Activities\OptionalActivities;
 use App\Domain\Rules\Activities\OptionalActivity;
-use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTargets;
 
@@ -17,31 +16,45 @@ final readonly class ActivityAgreements implements Activities
 
     public function enabled(string $name): bool
     {
-        return $this->agreed($name, true);
-    }
-
-    public function refused(string $name): bool
-    {
-        return $this->agreed($name, false);
+        return $this->agreed()[$name] ?? false;
     }
 
     public function forModel(): array
     {
-        $off = array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $this->off());
+        $off = array_map(fn (OptionalActivity $activity): string => $activity->sentence(false), $this->off($this->agreed()));
 
         return $off === [] ? [] : ['never_on_your_own' => $off];
     }
 
-    public function off(?string $area = null): array
+    public function staysOff(?string $area = null): array
     {
-        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ($area === null || $this->areas->of($activity->action())?->name() === $area) && ! $this->enabled($activity->name())));
+        $agreed = $this->agreed();
+        $off = array_filter($this->off($agreed), fn (OptionalActivity $activity): bool => $area === null || $this->areas->of($activity->action())?->name() === $area);
+
+        return array_values(array_map(fn (OptionalActivity $activity): string => $activity->staysOff(isset($agreed[$activity->name()])), $off));
     }
 
-    private function agreed(string $name, bool $enabled): bool
+    /**
+     * @param  array<string, bool>  $agreed
+     * @return list<OptionalActivity> činnosti, které dohoda nezapíná: vypnuté i bez dohody
+     */
+    private function off(array $agreed): array
     {
-        return array_any(
-            $this->rules->layered(ActivityKind::NAME, $this->targets->company()),
-            fn (RuleInEffect $rule): bool => ActivityKind::activityOf($rule->params) === $name && ActivityKind::enables($rule->params) === $enabled,
-        );
+        return array_values(array_filter($this->activities->all(), fn (OptionalActivity $activity): bool => ! ($agreed[$activity->name()] ?? false)));
+    }
+
+    /**
+     * Platné dohody o činnostech jedním čtením, ať je činností kolik chce; činnost bez dohody chybí.
+     *
+     * @return array<string, bool> jméno činnosti → zapíná ji dohoda?
+     */
+    private function agreed(): array
+    {
+        $agreed = [];
+        foreach ($this->rules->layered(ActivityKind::NAME, $this->targets->company()) as $rule) {
+            $agreed[(string) ActivityKind::activityOf($rule->params)] = ActivityKind::enables($rule->params);
+        }
+
+        return $agreed;
     }
 }

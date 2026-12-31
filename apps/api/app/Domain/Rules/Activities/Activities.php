@@ -12,9 +12,6 @@ interface Activities
     /** Je činnost `$name` zapnutá? Bez dohody ne. */
     public function enabled(string $name): bool;
 
-    /** Řekl řemeslník, že činnost `$name` Bára dělat nemá? Vypnutá je i bez dohody ({@see self::enabled()}). */
-    public function refused(string $name): bool;
-
     /**
      * Co ví model v tahu řemeslníka i ve složce myšlení, ať vypnutou činnost sama nenabídne: věty o tom, co Bára sama od
      * sebe nedělá; bez vypnuté činnosti nic. TODO(#746): text pro model bez evalu.
@@ -24,9 +21,10 @@ interface Activities
     public function forModel(): array;
 
     /**
-     * Vypnuté činnosti; s `$area` jen ty, jejichž akce patří do téhle oblasti.
+     * Věty karty povolení o vypnutých činnostech ({@see OptionalActivity::staysOff()}); s `$area` jen o těch, jejichž
+     * akce patří do téhle oblasti. Na domluvu se odvolá jen ta, kterou vypíná platná dohoda.
      *
-     * @return list<OptionalActivity>
+     * @return list<string>
      */
-    public function off(?string $area = null): array;
+    public function staysOff(?string $area = null): array;
 }

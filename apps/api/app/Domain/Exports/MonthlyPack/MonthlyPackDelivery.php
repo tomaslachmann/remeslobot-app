@@ -21,7 +21,8 @@ use Illuminate\Support\Arr;
 /**
  * Jak dopadl e-mail účetní s balíkem (#2538). Když definitivně neodejde nebo se nedoručí, řemeslník se to
  * dozví vždy, i když o balících vědět nechce (scénář 19). O balíku, který Bára poslala sama podle dohody, mu řekne i to, že
- * odešel, a jestli o něm dá vědět, říkají dohody: potichu je jen v aplikaci, a když vědět nechce, úspěch zůstane v deníku. Opakování po dočasné chybě
+ * odešel. Jestli o něm dá vědět, říká {@see MonthlyPackOffer::informOfSent()}: potichu je jen v aplikaci, a když vědět nechce,
+ * úspěch zůstane v deníku; neúplný balík řekne vždy. Opakování po dočasné chybě
  * patří dispečerovi zpráv a tady se neřeší; stažení, na které se Bára ptá sama, taky ne.
  */
 final readonly class MonthlyPackDelivery implements Consumer
@@ -64,8 +65,6 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         $inform = $this->offer->informOfSent($export, $message->idempotency_key);
-        // Neúplný balík je problém jako nepovedené odeslání: řemeslník ho uslyší vždycky (zakladatel 30. 12. 2026: „Ano, i na telefon“).
-        $inform = $inform !== null && $export->missing > 0 ? Inform::Alert : $inform;
         if ($inform !== null && $inform !== Inform::Log) {
             $this->announce->notice($export, self::text(self::SENT, $export).PackNotes::of($export), $inform, 'sent');
         }

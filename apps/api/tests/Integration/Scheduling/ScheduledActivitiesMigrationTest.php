@@ -41,6 +41,7 @@ it('stávající firmy naplánuje, vyřízené pozná a zmeškané dožene; vypn
     foreach ([$done, $missed, $off] as $company) {
         Proposals::tradesman($company);
         Rules::activity($company, $company !== $off);
+        Rules::activity($company, true, 'learned_week');
         AccountantPacks::cost($company);
         Memories::remember($company, 'Lepidlo bereme u Nováka.');
     }

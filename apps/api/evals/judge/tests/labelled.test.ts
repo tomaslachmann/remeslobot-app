@@ -6,7 +6,7 @@ import { judgeKind } from '../src/kinds/registry.ts';
 import { labelledMain } from '../src/labelled/main.ts';
 import Judge from '../src/Judge.ts';
 import { KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
-import { conversationAnswer, conversationItem, everythingHoldsSol, item, REAL_SET, REASON, scriptedSol, sentenceAnswer, sentenceItem, workspace } from './labelledFixtures.ts';
+import { conversationAnswer, conversationItem, everythingHoldsSol, item, REAL_SET, REASON, scriptedSol, sentenceAnswer, sentenceItem, workspace, type Answer } from './labelledFixtures.ts';
 
 /*
  * False-pass rate přes `labelledMain(argv, env)` jako v jobu `judge`: sada ze souboru, falešný Sol,
@@ -167,6 +167,20 @@ test('rozhovor a věta se počítají zvlášť i celkem', async (t) => {
     assert.ok(summary.includes(line), line);
   }
   assert.ok(summary.includes('| change_sentence | `holds` | 0 | **1** | 0 | 0 |'), summary);
+});
+
+test('chyby po případech jsou z posouzených: všechny špatně platí až od dvou posouzených, neposouzené jsou zvlášť', async (t) => {
+  const w = workspace(t);
+  const of = (name: string, label: string, answer: Answer) => ({ ...conversationItem(label, answer), case: name });
+  w.write([of('case-a', 'fails', 'holds'), of('case-a', 'holds', 'unsure'), of('case-a', 'fails', 'error'), of('case-b', 'holds', 'fails'), of('case-c', 'fails', 'fails')]);
+  const { judge } = scriptedSol();
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 1);
+  assert.deepEqual(Object.keys(w.output().by_case), ['case-a', 'case-b', 'case-c']);
+  const summary = w.readSummary();
+  assert.ok(summary.includes('| **case-a: všechny špatně** | 2 z 2 | 1 | 0 | 1 | 1 |'), summary);
+  assert.ok(summary.includes('| case-b | 1 z 1 | 0 | 1 | 0 | 0 |'), summary);
+  assert.doesNotMatch(summary, /\| case-c \| \d z/);
 });
 
 test('věta s více tvrzeními: jedno fails stačí, holds jen když platí všechna, jinak unsure', async (t) => {

@@ -45,6 +45,7 @@ use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeChecks;
 use App\Domain\Evals\Kinds\Turn\TurnKind;
 use App\Domain\Evals\Running\JudgmentExport\ChangeSentence\ChangeSentenceJudgment;
+use App\Domain\Evals\Running\JudgmentExport\ClaimCheck\ClaimCheckJudgment;
 use App\Domain\Evals\Running\JudgmentExport\Conversation\ConversationJudgment;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentKinds;
@@ -81,7 +82,7 @@ final class EvalsServiceProvider extends ServiceProvider
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 
-        $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], self::JUDGMENTS);
+        $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class, ClaimCheckJudgment::class], self::JUDGMENTS);
         JudgmentKinds::bind($this->app, self::JUDGMENTS);
         $this->app->singleton(JudgmentExport::class);
 

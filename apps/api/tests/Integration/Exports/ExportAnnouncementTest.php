@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -133,34 +132,37 @@ it('když v archivu něco chybí, oznámení řekne, kde je seznam', function ()
     expect(($this->notices)())->toBe([AnnounceExport::READY.AnnounceExport::READY_INCOMPLETE]);
 });
 
-it('neúspěch: oznámení ho řekne a krok v deníku nevznikne', function () {
+it('neúspěch: se stavem se zařadí úloha, která ho oznámí jednou, a krok v deníku nevznikne', function () {
     (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
+
+    expect(($this->notices)())->toBe([]);
+    // První úlohu zařadil StartExport, druhou zápis neúspěchu.
+    Queue::assertPushed(BuildExport::class, 2);
+
+    ($this->build)();
+    ($this->build)();
 
     expect(($this->notices)())->toBe([AnnounceExport::FAILED])->and(($this->steps)())->toBe([]);
 });
 
-it('hotový export, u kterého došly pokusy na oznámení, zůstane hotový: řemeslník se to dozví a log neříká, že se nesložil', function () {
-    Sleep::fake();
+it('hotový export, u kterého došly pokusy na oznámení, zůstane hotový: úloha se zařadí znovu, nejdéle den od založení', function () {
     Log::spy();
-    $attempts = failingNotices(4);
+    $attempts = failingNotices(3);
     foreach (range(1, 3) as $attempt) {
         expect(fn () => ($this->build)())->toThrow(RuntimeException::class);
     }
-    expect(($this->notices)())->toBe([]);
 
     (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('oznámení'));
 
-    expect($attempts)->toHaveCount(5)->and(($this->notices)())->toBe([AnnounceExport::READY])->and(($this->steps)())->toHaveCount(1)
+    expect(Queue::pushed(BuildExport::class, fn (BuildExport $job) => $job->delay !== null))->toHaveCount(1)
+        ->and(($this->notices)())->toBe([]);
+    ($this->build)();
+    expect($attempts)->toHaveCount(4)->and(($this->notices)())->toBe([AnnounceExport::READY])->and(($this->steps)())->toHaveCount(1)
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('company_exports')->value('state')))->toBe('ready');
-    Log::shouldHaveReceived('error')->withArgs(fn (string $message) => str_contains($message, 'je hotový, ale oznámení'))->once();
+    Log::shouldHaveReceived('error')->withArgs(fn (string $message) => str_contains($message, 'nepodařilo oznámit'))->once();
     Log::shouldNotHaveReceived('error', fn (string $message) => str_contains($message, 'nepodařilo složit'));
-});
 
-it('oznámení o neúspěchu, které napoprvé spadne, se zopakuje', function () {
-    Sleep::fake();
-    $attempts = failingNotices(1);
-
-    (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
-
-    expect($attempts)->toHaveCount(2)->and(($this->notices)())->toBe([AnnounceExport::FAILED]);
+    $this->travel(25)->hours();
+    (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('oznámení'));
+    expect(Queue::pushed(BuildExport::class, fn (BuildExport $job) => $job->delay !== null))->toHaveCount(1);
 });

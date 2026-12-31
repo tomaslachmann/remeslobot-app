@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Activities\Activities;
-use App\Domain\Rules\Activities\OptionalActivity;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
@@ -193,10 +192,9 @@ final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements
     public function cardNote(array $params, ScopeType $scope): ?string
     {
         $area = AreaAgreements::topicOf($params);
-        $activities = app(Activities::class);
-        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : $activities->off($area);
+        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : app(Activities::class)->staysOff($area);
 
-        return $off === [] ? null : implode(' ', array_map(fn (OptionalActivity $activity): string => $activity->staysOff($activities->refused($activity->name())), $off));
+        return $off === [] ? null : implode(' ', $off);
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

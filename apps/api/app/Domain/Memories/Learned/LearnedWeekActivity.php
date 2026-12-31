@@ -10,6 +10,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\LearnedWeek\LearnedWeekKind;
+use App\Domain\Rules\Activities\Activities;
 use App\Domain\Scheduling\Activities\PlannedRun;
 use App\Domain\Scheduling\Activities\ScheduledActivity;
 use App\Support\Tenancy\CompanyContext;
@@ -28,19 +29,23 @@ use Throwable;
  * Jedno shrnutí na člena, firmu a týden: ID záznamu je odvozené z firmy, člena a dne konce týdne,
  * takže opakovaný běh za týž týden nic nepřidá, ani když Bára mezitím něco zapomněla (záznam je už
  * zapsaný), a člen dvou firem dostane shrnutí v každé z nich. Selhání u jednoho člena se nahlásí
- * a ostatní členové shrnutí dostanou; týden se pak zkusí znovu. Dohodou shrnutí vypnout nejde.
+ * a ostatní členové shrnutí dostanou; týden se pak zkusí znovu. Vypnuté dohodou
+ * ({@see LearnedWeekSummary}) nic nepřipíše a v plánu není.
  */
 final readonly class LearnedWeekActivity implements ScheduledActivity
 {
-    public function __construct(private Conversation $conversation, private LearnedWeek $week, private LearnedAgreements $agreements) {}
+    public function __construct(private Conversation $conversation, private LearnedWeek $week, private LearnedAgreements $agreements, private Activities $activities) {}
 
     public function name(): string
     {
-        return 'learned_week';
+        return LearnedWeekSummary::NAME;
     }
 
-    public function next(CarbonImmutable $now, ?LocalDate $since): PlannedRun
+    public function next(CarbonImmutable $now, ?LocalDate $since): ?PlannedRun
     {
+        if (! $this->activities->enabled(LearnedWeekSummary::NAME)) {
+            return null;
+        }
         $timezone = Company::current()->timezone;
 
         return LearnedWeek::next($timezone, $since ?? $timezone->localDate($now), $now);

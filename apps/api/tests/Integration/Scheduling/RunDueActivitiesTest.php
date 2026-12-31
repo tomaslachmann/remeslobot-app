@@ -265,6 +265,7 @@ it('po výpadku se porada dožene do dvou hodin, delší výpadek ji přeskočí
 ]);
 
 it('po výpadku se páteční shrnutí dožene do šesti hodin, pak až za další týden; i bez nových pamětí se naplánuje dál', function (string $back, int $summaries) {
+    Rules::activity($this->company, true, 'learned_week');
     Memories::remember($this->company, 'Lepidlo bereme u Nováka.');
     Companies::memberOfBoth($this->company, Companies::create('Novák instalace'));
     app(EventConsumers::class)->run();

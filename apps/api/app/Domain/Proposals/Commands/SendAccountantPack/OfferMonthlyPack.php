@@ -106,10 +106,13 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         return $this->personas->of($export->company_id)->tradesmanAddress->pick(...$question);
     }
 
-    /** Jak dát podle dohod vědět o poslání balíku účetní `$accountantId`. */
+    /**
+     * Jak dát podle dohod vědět o poslání balíku účetní `$accountantId`. Neúplný balík je problém jako nepovedené
+     * odeslání: řemeslník ho uslyší vždycky (zakladatel 30. 12. 2026: „Ano, i na telefon“).
+     */
     private function inform(CompanyExport $export, string $accountantId): Inform
     {
-        return $this->authorization->decide(Actor::system($export->company_id), SharePack::class, new SharePack($export->id, $accountantId)->targets(), Effect::Outward)->inform;
+        return $export->missing > 0 ? Inform::Alert : $this->authorization->decide(Actor::system($export->company_id), SharePack::class, new SharePack($export->id, $accountantId)->targets(), Effect::Outward)->inform;
     }
 
     private static function key(CompanyExport $export): string

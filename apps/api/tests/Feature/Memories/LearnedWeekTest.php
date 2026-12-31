@@ -28,6 +28,7 @@ use Tests\Support\Users\SignIns;
  * Týdenní shrnutí „Tento týden jsem se naučila“ (#286, K5: zlepšování musí být vidět). Týden firmy
  * končí v pátek v 18:00 jejího pásma (Praha, v listopadu UTC+1). Shrnutí skládá kód bez modelu,
  * jen když něco přibylo, jednou za týden a člena, a jen z toho, co člen smí vidět. Zákazníkovi nic.
+ * Vypnout jde dohodou (#2540); firma z registrace ho má zapnuté.
  */
 
 /** Pátek 13. 11. 2026 v 18:30 v Praze: týden 6. 11. 18:00 – 13. 11. 18:00 právě skončil. */
@@ -150,6 +151,9 @@ it('shrnutí přijde jen po konci týdne a dožene se jen pár hodin', function 
 it('týden přes změnu času končí v pátek v 18:00 místního času, ne o hodinu vedle', function () {
     // Týden 23. 10. 18:00 SELČ (16:00 UTC) – 30. 10. 18:00 SEČ (17:00 UTC); v neděli 25. 10. se mění čas.
     $this->travelTo('2026-10-23 15:59:00');
+    // Firma i její výchozí dohody musí v říjnu už platit.
+    ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
+    $this->firm = Companies::find($this->company);
     Memories::remember($this->firm, 'Před začátkem týdne.');
     $this->travelTo('2026-10-23 16:00:00');
     Memories::remember($this->firm, 'Na začátku týdne.');
@@ -180,6 +184,7 @@ it('člen dostane paměť firmy a svoje zvyky, zvyky kolegy ne; jiná firma nic'
     Memories::remember($this->firm, 'Majitel má mezi 12 a 13 klid.', 'tradesman', $this->user->id, 'preference');
     Memories::remember($this->firm, 'Pavel nebere hovory po páté.', 'tradesman', $colleague, 'preference');
     $foreign = Companies::create('Novák instalace');
+    Rules::activity($foreign, true, 'learned_week');
     Memories::remember($foreign, 'Cizí firma: zvonit třikrát.');
 
     learnedWeekRun($this, LEARNED_WEEK_DUE, $foreign);
@@ -191,6 +196,7 @@ it('člen dostane paměť firmy a svoje zvyky, zvyky kolegy ne; jiná firma nic'
 
 it('člen dvou firem dostane shrnutí v každé z nich', function () {
     $second = Companies::create('Novák instalace');
+    Rules::activity($second, true, 'learned_week');
     $both = Companies::memberOfBoth($this->firm, $second);
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
     Memories::remember($second, 'Klíče od skladu má Pavel.');
@@ -330,6 +336,7 @@ it('dohodu z návrhu, kterou řemeslník do pátku nahradil, shrnutí neukáže 
 it('dva členi dostanou tytéž dohody a dvě firmy každá jen své, i když má firma jen dohodu', function () {
     [$colleague, $colleagueToken] = learnedWeekColleague($this);
     $second = Companies::create('Novák instalace');
+    Rules::activity($second, true, 'learned_week');
     $both = Companies::memberOfBoth($this->firm, $second);
     $this->travelTo('2026-11-10 09:00:00');
     Rules::agree($this->firm, 'free', 'company', null, 'První firma.', origin: 'proposal');
@@ -356,4 +363,41 @@ it('záznam jen s paměťmi dohody nehledá: bez ID se kniha dohod nečte', func
     });
 
     expect($queries)->toBe([[], []]);
+});
+
+it('31: „Týdenní shrnutí mi neposílej“ ho v pátek nepřipíše a z plánu zmizí, jiné firmě chodí dál; po zapnutí zase přijde', function () {
+    $second = Companies::create('Novák instalace');
+    Rules::activity($second, true, 'learned_week');
+    Companies::memberOfBoth($this->firm, $second);
+    $this->travel(1)->minutes();
+    Rules::activity($this->firm, false, 'learned_week');
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+    Memories::remember($second, 'Klíče od skladu má Pavel.');
+
+    learnedWeekRun($this, LEARNED_WEEK_DUE, $second);
+
+    expect(Conversations::events($this->company))->toBe([])
+        ->and(ActivityRuns::planned($this->firm))->not->toHaveKey('learned_week')
+        ->and(Conversations::events($second->id))->toHaveCount(1);
+
+    $this->travelTo('2026-11-16 09:00:00');
+    Rules::activity($this->firm, true, 'learned_week');
+    Memories::remember($this->firm, 'Zvonit dvakrát, mají psa.');
+    learnedWeekRun($this, '2026-11-16 09:00:00');
+    learnedWeekRun($this, '2026-11-20 17:30:00');
+
+    expect(learnedWeekTexts($this))->toBe([['Zvonit dvakrát, mají psa.']]);
+});
+
+it('vypnuté mezi naplánováním a pátkem se nepřipíše, i když plán změnu ještě nezpracoval', function () {
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+    ActivityRuns::plan($this->firm);
+    $this->travel(1)->minutes();
+    Rules::activity($this->firm, false, 'learned_week');
+
+    $this->travelTo(LEARNED_WEEK_DUE);
+    $this->artisan('activities:run-due')->assertSuccessful();
+
+    expect(learnedWeekTexts($this))->toBe([])
+        ->and(ActivityRuns::planned($this->firm))->not->toHaveKey('learned_week');
 });

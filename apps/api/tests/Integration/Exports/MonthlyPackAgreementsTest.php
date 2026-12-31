@@ -10,6 +10,7 @@ use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
@@ -67,8 +68,8 @@ use Tests\Support\Scheduling\ActivityRuns;
  * | 19 | jako 6, e-mail se definitivně nedoručil | zpráva a telefon |
  * | 26, 27 | činnost vypnutá, řemeslník si o balík řekne (i v úsporném režimu) | jednou se složí, dohoda zůstane |
  * | 36 | „posílej sama“, činnost vypnutá | nic |
- * | 47 | potichu nebo „nedávej vědět“, balík se nepodařilo složit | zpráva jen v aplikaci |
- * | 48 | totéž, ale o balík si řekl | zpráva a telefon |
+ * | 47, 48 | potichu nebo „nedávej vědět“, balík se nepodařilo složit, sama od sebe i na přání | zpráva a telefon |
+ * | 48a | „zeptej se“ a potichu nebo „nedávej vědět“, v balíku něco chybí | karta a telefon |
  */
 
 uses(CleanDatabase::class);
@@ -250,7 +251,7 @@ it('vyžádaný StartExport při vypnuté činnosti: balík se složí a řemesl
         ->and(Rules::inEffect($this->company, 'activity')?->versionId)->toBe($off);
 })->with(['běžný režim' => false, 'úsporný režim' => true]);
 
-it('47, 48: balík se nepodařilo složit: potichu, když ho Bára skládala sama; na přání vždy s oznámením', function (string $mode, bool $requested) {
+it('47, 48: balík se nepodařilo složit: řemeslník to uslyší i přes ticho, ať ho Bára skládala sama, nebo na přání', function (string $mode, bool $requested) {
     ($this->activity)(true);
     ($this->agreements)(null, $mode);
     AccountantPacks::cost($this->company);
@@ -262,10 +263,26 @@ it('47, 48: balík se nepodařilo složit: potichu, když ho Bára skládala sam
     }
     [[$export]] = ($this->packs)();
     (new BuildExport($this->company->id, $export))->failed(null);
+    AccountantPacks::build($this->company, $export);
 
     expect(($this->inApp)())->toBe([['notice', MONTHLY_FAILED, 'pending']])
-        ->and($this->phone->buzzed())->toBe($requested ? [MONTHLY_FAILED] : []);
+        ->and($this->phone->buzzed())->toBe([MONTHLY_FAILED]);
 })->with(['quiet', 'log'])->with(['sama od sebe' => false, 'na přání' => true]);
+
+it('48a: v balíku, na který se Bára ptá, něco chybí: karta přijde i přes ticho na telefon', function (string $mode) {
+    ($this->activity)(true);
+    ($this->agreements)('ask', $mode);
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+    Outbound::at('2026-11-02 07:00');
+    ActivityRuns::minute();
+    [[$export]] = ($this->packs)();
+    CompanyActions::run($this->company, new FinishExport($export, now()->addDay()->toImmutable(), missing: 1));
+    AccountantPacks::build($this->company, $export);
+
+    expect(array_column(($this->inApp)(), 0))->toBe(['approval'])
+        ->and($this->phone->buzzed())->toBe([MONTHLY_CARD.' Něco v balíku chybí, seznam je v něm přiložený.']);
+})->with(['quiet', 'log']);
 
 it('řemeslník si o balík řekl, dokud se skládal: karta přijde vždy na telefon a balík neodejde, i když ho Bára smí poslat sama', function () {
     ($this->activity)(true);
@@ -293,6 +310,7 @@ it('činnost vypnutá, zatímco se balík skládal, a balík se nepovedl: řemes
     ($this->activity)(false);
 
     (new BuildExport($this->company->id, ($this->packs)()[0][0]))->failed(null);
+    AccountantPacks::build($this->company, ($this->packs)()[0][0]);
 
     expect(array_column(($this->inApp)(), 1))->toBe($requested ? [MONTHLY_FAILED] : [])
         ->and($this->phone->buzzed())->toBe($requested ? [MONTHLY_FAILED] : []);

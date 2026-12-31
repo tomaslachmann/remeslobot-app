@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -34,10 +35,8 @@ final class BuildExport implements ShouldQueue
     /** Fronta exportů s vlastním workerem (`config/queue.php`, služba `worker-exports`). */
     public const string QUEUE = 'exports';
 
-    /** Kolikrát zkusí oznámení {@see self::failed()} a kolik milisekund mezi pokusy počká. */
-    private const int ANNOUNCE_TIMES = 3;
-
-    private const int ANNOUNCE_PAUSE_MS = 1000;
+    /** Za kolik minut se oznámení, na které došly pokusy, zkusí znovu. */
+    private const int ANNOUNCE_AGAIN_AFTER_MINUTES = 10;
 
     public int $tries = 3;
 
@@ -65,7 +64,7 @@ final class BuildExport implements ShouldQueue
         }
         $export = $this->export();
         if ($begun->data['state'] !== CompanyExport::PREPARING) {
-            // Dřívější pokus archiv dokončil a spadl až na oznámení, nebo oznámení čekalo na ráno.
+            // Výsledek už je zapsaný a zbývá ho oznámit: neúspěch ({@see FinishExport}), spadlé oznámení, nebo čekalo na ráno.
             $this->announce($export, $announce);
 
             return;
@@ -82,24 +81,23 @@ final class BuildExport implements ShouldQueue
     }
 
     /**
-     * Pokusy došly. Hotový export spadl až na oznámení: není neúspěšný, jen se o něm řemeslník ještě nedozvěděl.
-     * Laravel `failed()` neopakuje, proto má oznámení pokusy tady; klíče z ID exportu ho nezdvojí.
+     * Pokusy došly. Neúspěch se zapíše i s úlohou, která ho oznámí ({@see FinishExport}). Export s výsledkem spadl až na
+     * oznámení: úloha se zařadí znovu, nejdéle do {@see CompanyExport::QUEUED_AT_MOST_HOURS} od založení exportu; klíče
+     * z ID exportu oznámení nezdvojí.
      */
     public function failed(?Throwable $exception): void
     {
-        $announce = app(AnnounceExport::class);
         $export = $this->export();
         $context = ['company_id' => $this->companyId, 'export_id' => $this->exportId, 'exception' => $exception === null ? null : $exception::class];
-        if ($export->state === CompanyExport::READY) {
-            Log::error('Export dat firmy je hotový, ale oznámení o něm se nepodařilo.', $context);
-            retry(self::ANNOUNCE_TIMES, fn () => $announce->ready($export), self::ANNOUNCE_PAUSE_MS);
+        if ($export->state === CompanyExport::PREPARING) {
+            Log::error('Export dat firmy se nepodařilo složit.', $context);
+            $this->finish(app(Actions::class), app(ArchiveStore::class), new FinishExport($this->exportId, null));
 
             return;
         }
-        Log::error('Export dat firmy se nepodařilo složit.', $context);
-        if ($export->state === CompanyExport::PREPARING) {
-            $this->finish(app(Actions::class), app(ArchiveStore::class), new FinishExport($this->exportId, null));
-            retry(self::ANNOUNCE_TIMES, fn () => $announce->failed($export), self::ANNOUNCE_PAUSE_MS);
+        Log::error('Výsledek exportu dat firmy se nepodařilo oznámit.', $context);
+        if ($export->created_at->addHours(CompanyExport::QUEUED_AT_MOST_HOURS)->isFuture()) {
+            Bus::dispatch(new self($this->companyId, $this->exportId)->delay(CarbonImmutable::now()->addMinutes(self::ANNOUNCE_AGAIN_AFTER_MINUTES)));
         }
     }
 
@@ -131,12 +129,12 @@ final class BuildExport implements ShouldQueue
         }
     }
 
-    /** Hotový export oznámí; export, který mezitím nahradil nový ({@see StartExport}), neříká nic. */
+    /** Oznámí, jak export dopadl; o neúspěšném, který mezitím nahradil nový ({@see StartExport}), {@see AnnounceExport::failed()} mlčí. */
     private function announce(CompanyExport $export, AnnounceExport $announce): void
     {
         if ($export->state === CompanyExport::READY) {
             $announce->ready($export);
-        } elseif ($export->state === CompanyExport::FAILED && $export->self_started) {
+        } elseif ($export->state === CompanyExport::FAILED) {
             $announce->failed($export);
         }
     }

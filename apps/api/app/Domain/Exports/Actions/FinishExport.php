@@ -11,8 +11,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,7 +22,8 @@ use Illuminate\Support\Str;
  * Jak dopadlo složení exportu (#71): hotový archiv s koncem platnosti, nebo neúspěch (`$expiresAt` = null). Zapisuje
  * jen systém (úloha). S hotovým archivem se v téže transakci zapíše i jeho obsah (`company_export_items`), takže obsah má
  * právě hotový export. Hotový export všech dat ukončí platnost dřívějším (zakladatel 23. 12. 2026: „nový export nahradí
- * starší“), jejich archivy pak smaže úloha. Export, který se už nepřipravuje, nechá být; výsledek nese stav, který platí.
+ * starší“), jejich archivy pak smaže úloha. Neúspěch zařadí v téže transakci úlohu, která ho
+ * řemeslníkovi oznámí ({@see BuildExport}). Export, který se už nepřipravuje, nechá být; výsledek nese stav, který platí.
  */
 final readonly class FinishExport implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
@@ -51,6 +54,10 @@ final readonly class FinishExport implements Action, ConcernsNoCustomer, Confirm
         ]);
         if ($state === CompanyExport::READY) {
             $this->recordItems($export);
+        }
+        if ($state === CompanyExport::FAILED) {
+            // Databázová fronta je na stejném spojení, stejně jako u {@see StartExport}: neúspěch bez oznámení nezůstane.
+            Bus::dispatch(new BuildExport($export->company_id, $export->id));
         }
         $replaced = $state === CompanyExport::READY ? $this->replaceEarlier($export) : [];
 

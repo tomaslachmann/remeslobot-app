@@ -20,6 +20,7 @@ use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
@@ -48,6 +49,9 @@ use Carbon\CarbonImmutable;
  *
  * Otázka „ceník se změnil“ (#99) u konceptu nenastává: položka konceptu drží cenu, kterou řemeslník viděl, a pozdější
  * změna ceníku ji nemění. Novou cenou ceníku se počítá jen po úpravě konceptu (`ReviseInvoiceDraft`).
+ *
+ * Sleva v korunách z celé nabídky, kterou mezitím nese jiná vystavená faktura z téže nabídky, se podruhé nevystaví
+ * ({@see DiscountsGivenOnce}, #2563).
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,
  * otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`) dřív, než se vezme číslo.
@@ -147,6 +151,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             throw new Rejection('corrective_document_not_supported', 'Doklad, který opravuje jiný doklad, takhle vystavit nejde.');
         }
 
+        DiscountsGivenOnce::assertLeft($document);
         $payment = PaymentTerms::resolve($this->paymentMethod, $this->dueDays, $this->bankAccountId);
         // Jeden okamžik vystavení pro den plnění i rok řady; sloupec `issued_at` drží celé sekundy.
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();

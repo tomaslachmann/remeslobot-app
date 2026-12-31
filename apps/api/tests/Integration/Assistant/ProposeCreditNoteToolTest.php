@@ -72,7 +72,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | „o hodinu víc“, pak „a ještě sleva 500 na pokládku“ | druhá karta nahradí první, Bára dostane „položka 2 o 1 h“; výpis řekne, co na kartě čeká |
  * | k faktuře už je dobropis za 1 h | výpis „po dobropisech zbývá 7 h za 4 550 Kč“ a pokyn říct to řemeslníkovi |
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
- * | faktura se slevou (#2563) | výpis jmenuje řádek slevy a řekne, jak ho opravit; všechny položky bez slevy vrátit nejde, se slevou ano (−4 700 Kč) |
+ * | faktura se slevou (#2563) | výpis jmenuje řádek slevy a řekne, že ho Bára neposílá; „o 4 h míň“ vrátí i půlku slevy (−2 350 Kč); jen slevu ani víc, než je po slevě, vrátit nejde |
  * | jediná faktura, neznámé číslo | „faktura … mezi vystavenými není, vystavené jsou: …“ |
  * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
@@ -157,33 +157,31 @@ it('bez oprav Bára dostane položky faktury a nic nevznikne', function () {
         ->and($invoice)->toBeString();
 });
 
-it('faktura se slevou: výpis jmenuje řádek slevy a řekne, jak ho opravit; celá faktura jde vrátit i se slevou, bez ní ne', function () {
-    $company = $this->scene->company;
-    Issuing::bankAccount($company);
-    DocumentDrafts::withDocumentDetails($company);
-    $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
-    DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
-
-    [$listing, $over, $whole] = ($this->call)([], ['corrections' => [['line' => 1, 'quantity' => '8', 'amount' => null]]], ['corrections' => [['line' => 1, 'quantity' => '8', 'amount' => null], ['line' => 2, 'quantity' => '1', 'amount' => null]]]);
-
-    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '')
-        .' Faktura má řádky slevy (záporná cena). Řádek slevy se opravuje jen přes quantity: "1" je celá sleva. Dobropis nesmí vrátit víc, než je na faktuře po slevě: když se vrací všechny položky, oprav celé i řádky slev.', false])
-        ->and($over)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis by vrátil víc, než kolik je na faktuře po slevě.', true])
-        ->and($whole)->toBe([($this->pending)('-4 700 Kč'), false]);
-});
-
-it('faktura se slevou po dobropisu půlky práce i půlky slevy: výpis řekne, co zbývá z položky i z řádku slevy', function () {
+it('faktura se slevou: Bára posílá jen položky a slevu vrátí poměrně kód; výpis řekne, jak na to a co zbývá', function () {
     $company = $this->scene->company;
     Issuing::bankAccount($company);
     DocumentDrafts::withDocumentDetails($company);
     $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
     $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
-    // 4 h po 650 Kč a půlka slevy 500 Kč: −2 600 + 250.
-    expect(CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '4'), CreditNotes::quantity(2, '0.5')], -235000)->ok())->toBeTrue();
+    $advice = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: s vrácenou částí položky vrátí nástroj poměrně i slevu, takže dobropis vyjde na míň, než je cena položky před slevou. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
 
-    [[$listing]] = ($this->call)([]);
+    [$listing, $discount, $over, $half] = ($this->call)(
+        [],
+        ['corrections' => [['line' => 2, 'quantity' => '1', 'amount' => null]]],
+        ['corrections' => [['line' => 1, 'quantity' => null, 'amount' => 4701]]],
+        ['corrections' => [['line' => 1, 'quantity' => '4', 'amount' => null]]],
+    );
 
-    expect($listing)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 0.5 paušál za -250 Kč.');
+    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '').$advice, false])
+        ->and($discount)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis musí částku faktury snížit.'.$advice, true])
+        ->and($over)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'.$advice, true])
+        // 4 h po 650 Kč a půlka slevy 500 Kč: −2 600 + 250.
+        ->and($half)->toBe([($this->pending)('-2 350 Kč'), false]);
+
+    expect(CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '4')], -235000)->ok())->toBeTrue();
+    [[$after]] = ($this->call)([]);
+
+    expect($after)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 1 paušál za -250 Kč.');
 });
 
 it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblastí; souhlas s podpisem vystaví −650 Kč', function (bool $granted) {

@@ -7,6 +7,7 @@ use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Printing\DocumentPdf;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Pdf\PageOverflow;
@@ -75,8 +76,9 @@ final class PdfDocuments
      */
     public static function creditNote(Company $company, Document $invoice, ?array $corrections = null, ?int $payable = null, string $reason = CreditNotes::REASON): Document
     {
-        $lines = CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')->pluck('quantity')->all());
-        $corrections ??= array_map(fn (int $i) => CreditNotes::quantity($i + 1, (string) $lines[$i]), array_keys($lines));
+        // Slevu vrátí dobropis s položkami sám (#2563), mezi opravy nepatří.
+        $lines = CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $invoice->id)->where('origin', '<>', QuoteLine::DISCOUNT)->orderBy('position')->pluck('quantity', 'position')->all());
+        $corrections ??= array_map(fn (int $position) => CreditNotes::quantity($position, (string) $lines[$position]), array_keys($lines));
         $payable ??= -(int) ($invoice->totals['payable'] ?? 0);
         $result = CreditNotes::run($company, IssueCreditNote::direct(CreditNotes::draft($company, $invoice->id), 1, $corrections, $payable, $reason));
         $result->ok() || throw new UnexpectedValueException("Dobropis se nevystavil: {$result->reason}");

@@ -189,6 +189,7 @@ final readonly class DraftLine
             'source_cost_id' => $this->sourceCostId,
             'source_receipt_line_id' => $this->sourceReceiptLineId,
             'line_key' => $this->key,
+            'discounted_line_key' => null,
         ];
     }
 }

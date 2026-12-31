@@ -16,6 +16,8 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsGivenOnce;
 use App\Domain\Documents\Drafts\Keys\KeptLineKeys;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
@@ -24,6 +26,7 @@ use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Quote;
 
 /**
  * Přepíše položky konceptu faktury úplným seznamem a posune verzi konceptu (#1487; zakladatel 25. 11. 2026: „polozky
@@ -45,8 +48,9 @@ use App\Domain\Quotes\Discount\AppliedDiscount;
  * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
  *
  * Slevy (#2563) koncept drží, jak je řemeslník řekl, a řádky slev se dopočítají při každém zápisu ({@see DraftLines}):
- * po úpravě položek koruny zůstanou a procenta se přepočtou, jako u nabídky. `$discounts` `null` slevy konceptu nechá;
- * seznam je nahradí (faktura z přijaté nabídky převezme její slevy). Klíč řádku položky, která v konceptu už je, drží
+ * po úpravě položek koruny zůstanou a procenta se přepočtou, jako u nabídky. S `$quoteId` koncept slevy nahradí slevami
+ * přijaté verze té nabídky a pamatuje si ji; bez něj mu zůstanou jeho. Sleva v korunách z celé nabídky, kterou už nese jiná
+ * vystavená faktura z téže nabídky, se nezapíše ({@see DiscountsGivenOnce}). Klíč řádku položky, která v konceptu už je, drží
  * akce sama ({@see KeptLineKeys}); sleva na položku, která v konceptu už není, zmizí s ní a výsledek to řekne
  * (`dropped_discounts`). Sleva větší než cena, ze které se odečítá, je odmítnutí a nezapíše se nic.
  *
@@ -57,10 +61,9 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
 {
     /**
      * @param  list<DraftLine>  $lines  úplný seznam položek v pořadí na dokladu, bez řádků slev
-     * @param  list<array<string, int|string>>|null  $discounts  slevy dokladu, jak je řemeslník řekl, v uloženém tvaru
-     *                                                           ({@see AppliedDiscount::data()}; vstup akce se zapisuje jako data); `null` = beze změny
+     * @param  string|null  $quoteId  přijatá nabídka zakázky dokladu, ze které jsou položky a převezmou se slevy; `null` = slevy konceptu
      */
-    public function __construct(public string $documentId, public int $expectedVersion, public array $lines, public ?array $discounts = null) {}
+    public function __construct(public string $documentId, public int $expectedVersion, public array $lines, public ?string $quoteId = null) {}
 
     public static function personalInput(): array
     {
@@ -70,7 +73,7 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
     /**
      * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>, dropped_discounts: list<array<string, int|string>>}
      *
-     * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí položek a slev ({@see DraftLines::priced()})
+     * @throws Rejection `person_erased`, `document_issued`, `corrective_document_not_supported`, odmítnutí nabídky ({@see AcceptedQuoteLines::of()}), položek a slev ({@see DraftLines::priced()})
      *                   a zdrojů položek ({@see DraftLineSources})
      */
     public function handle(ActionContext $context): array
@@ -87,7 +90,14 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         }
         $before = DraftLines::of($document);
         $sent = KeptLineKeys::onto($before, KeptSources::onto($before, $this->lines));
-        $discounts = $this->discounts === null ? $document->discounts() : array_values(array_filter(array_map(AppliedDiscount::from(...), $this->discounts)));
+        $discounts = $document->discounts();
+        if ($this->quoteId !== null) {
+            // Nabídka jiné zakázky je pro tenhle doklad neexistující.
+            $quote = Quote::query()->where('job_id', $document->job_id)->findOrFail($this->quoteId);
+            [, $discounts] = AcceptedQuoteLines::of($quote);
+            $document->quote_id = $quote->id;
+        }
+        $discounts = DiscountsGivenOnce::of($document->quote_id, $discounts)->left;
         $prices = CompanyPrices::current([]);
         $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless, $discounts);
         DraftLineSources::assert($document, $sent);

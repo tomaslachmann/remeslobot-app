@@ -146,9 +146,9 @@ final readonly class DraftLines
         $next = 0;
         foreach ($this->rows as $index => $row) {
             $rate = $this->totals->lines[$index]['vat_rate_bp'];
-            // Řádek slevy položku konceptu nemá: nese jen to, co mu dal výpočet slevy.
+            // Řádek slevy položku konceptu nemá: nese jen to, co mu dal výpočet slevy, i s klíčem položky, na kterou sleva je.
             $content[] = $row->origin === QuoteLine::DISCOUNT
-                ? (new DraftLine($row->name, $row->quantity, $row->unit, $row->unitPrice, $row->vatCode, $row->origin))->content(new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rate)
+                ? [...(new DraftLine($row->name, $row->quantity, $row->unit, $row->unitPrice, $row->vatCode, $row->origin))->content(new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rate), 'discounted_line_key' => $row->discountedKey]
                 : $this->lines[$next]->content($this->items[$next++], $rate);
         }
         /** @var non-empty-list<ContentLine> $content doklad má aspoň jednu položku */

@@ -52,6 +52,9 @@ interface Discount
      */
     public function meanings(): array;
 
+    /** Je to pevná částka, která se dá jen jednou (koruny), ne podíl z ceny každého dokladu (procenta)? */
+    public function fixed(): bool;
+
     /** Který z {@see self::meanings()} je tahle sleva. */
     public function meaning(): string;
 

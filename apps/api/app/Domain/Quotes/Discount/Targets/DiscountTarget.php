@@ -27,6 +27,9 @@ interface DiscountTarget
      */
     public function data(): array;
 
+    /** Klíč řádku položky, na kterou sleva je; `null`, když je ze všech položek. */
+    public function itemKey(): ?int;
+
     /**
      * Pořadí položek (od 0), na které sleva platí; prázdné, když cíl v nabídce není.
      *

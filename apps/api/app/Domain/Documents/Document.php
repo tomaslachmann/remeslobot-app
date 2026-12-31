@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $number
  * @property Carbon|null $issued_at
  * @property string|null $original_document_id
+ * @property string|null $quote_id přijatá nabídka, ze které faktura převzala položky a slevy (#2563); jinak `null`
  * @property string|null $taxable_date den plnění (CONTEXT: Datum plnění), `Y-m-d`
  * @property string|null $issue_date den vystavení v časovém pásmu firmy v okamžiku vystavení, `Y-m-d`
  * @property string|null $due_date splatnost (CONTEXT: Splatnost): den vystavení plus lhůta, `Y-m-d`

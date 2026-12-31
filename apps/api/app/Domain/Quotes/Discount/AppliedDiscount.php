@@ -29,6 +29,15 @@ final readonly class AppliedDiscount
         return $discount === null || $target === null ? null : new self($discount, $target);
     }
 
+    /**
+     * Dá se jen jednou, i když se nabídka fakturuje po částech (pevná částka z celé nabídky; zakladatel 31. 12. 2026: „Celá
+     * na první faktuře“)? Procenta se počítají na každou fakturu a sleva na položku jde se svou položkou.
+     */
+    public function givenOnce(): bool
+    {
+        return $this->discount->fixed() && $this->target->itemKey() === null;
+    }
+
     /** @return array<string, int|string> tvar k uložení */
     public function data(): array
     {

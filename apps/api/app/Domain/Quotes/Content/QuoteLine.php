@@ -51,6 +51,7 @@ final readonly class QuoteLine
         public ?string $priceListItemId = null,
         public bool $vatEstimated = false,
         public ?int $key = null,
+        public ?int $discountedKey = null,
     ) {}
 
     /** Táž položka s klíčem řádku `$key`. */
@@ -59,10 +60,13 @@ final readonly class QuoteLine
         return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $key);
     }
 
-    /** Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá. */
-    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode): self
+    /**
+     * Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá; `$discountedKey` je
+     * klíč položky, na kterou sleva je (`null` = z celé nabídky).
+     */
+    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode, ?int $discountedKey): self
     {
-        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT);
+        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT, discountedKey: $discountedKey);
     }
 
     /**

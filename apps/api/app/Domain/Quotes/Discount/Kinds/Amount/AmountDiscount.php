@@ -53,6 +53,11 @@ final readonly class AmountDiscount implements Discount
         return [self::WITH_VAT => new self($this->amount), self::WITHOUT_VAT => new self($this->amount, beforeVat: true)];
     }
 
+    public function fixed(): bool
+    {
+        return true;
+    }
+
     public function meaning(): string
     {
         return $this->beforeVat ? self::WITHOUT_VAT : self::WITH_VAT;

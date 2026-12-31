@@ -22,6 +22,11 @@ final readonly class WholeQuote implements DiscountTarget
         return [];
     }
 
+    public function itemKey(): ?int
+    {
+        return null;
+    }
+
     public function scope(array $items): array
     {
         return array_keys($items);

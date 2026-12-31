@@ -1,24 +1,34 @@
 <?php
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\CreditNotes\CreditNoteContent;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\DiscountLines;
 use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DiscountedInvoices;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PdfDocuments;
+use Tests\Support\Quotes;
 
 /*
  * Peníze faktury se slevou na náhodných dokladech (#2563): 4 500 nabídek s pevným semínkem (plátce bez DPH i s DPH,
@@ -32,9 +42,43 @@ use Tests\Support\Documents\DiscountedInvoices;
  *
  * Běží přes skutečné ocenění konceptu (`DocumentContent::priced`) a výpočet opravy (`DocumentTotals::correction`);
  * zápis do databáze a vystavení hlídá `InvoiceDiscountTest`.
+ *
+ * Druhý test jde celou cestou přes databázi (nabídka → faktury po částech → částečné dobropisy). Položky nabídky se náhodně
+ * rozdělí na dvě faktury a každá se náhodnými dobropisy vrátí celá:
+ *
+ * 4. slevu v korunách z celé nabídky nese jen první faktura, celou; ostatní slevy každá faktura, na které mají položku;
+ * 5. u neplátce bez procent z celé nabídky (a se slevami na položky řečenými dřív než z celku) dají obě faktury dohromady nabídku na haléř;
+ * 6. po každém dobropisu zbývá v každé skupině nezáporná částka, řádek slevy je ve stejném poměru jako jeho cena (na haléř)
+ *    a součet dobropisů je na konci minus faktura: základ, DPH, celkem i k úhradě, po sazbách i po řádcích.
  */
 
 uses(CleanDatabase::class);
+
+/**
+ * Náhodné položky a slevy nabídky plátce bez DPH (`net`), s DPH (`gross`), nebo neplátce (`none`).
+ *
+ * @return array{non-empty-list<QuoteLine>, non-empty-list<AppliedDiscount>}
+ */
+function invoiceDiscountRandomQuote(string $kind, int $count): array
+{
+    $lines = [];
+    for ($i = 0; $i < $count; $i++) {
+        $quantity = mt_rand(0, 1) === 1 ? mt_rand(1, 30).'.000' : mt_rand(0, 9).'.'.str_pad((string) mt_rand(1, 999), 3, '0', STR_PAD_LEFT);
+        $price = mt_rand(0, 4) === 0 ? mt_rand(1, 300) : mt_rand(100, 500000);
+        $code = $kind === 'none' ? null : ['standard', 'reduced'][mt_rand(0, 1)];
+        $lines[] = new QuoteLine("Položka {$i}", $quantity, Unit::Piece, $price, $kind === 'none' ? 'non_payer' : 'standard', $code, 'said', key: $i + 1);
+    }
+    $discounts = [];
+    for ($d = mt_rand(1, 4); $d > 0; $d--) {
+        $type = mt_rand(0, 3);
+        $discount = $type === 0
+            ? new PercentDiscount([mt_rand(1, 3000), mt_rand(1, 9900)][mt_rand(0, 1)])
+            : new AmountDiscount(mt_rand(0, 3) === 0 ? mt_rand(1, 300) : mt_rand(100, 300000), beforeVat: $type === 3);
+        $discounts[] = new AppliedDiscount($discount, mt_rand(0, 1) === 0 ? new QuoteItem(mt_rand(1, $count)) : new WholeQuote);
+    }
+
+    return [$lines, $discounts];
+}
 
 it('4 500 náhodných nabídek se slevou (přes 3 000 jich výpočet přijme): faktura vyjde jako nabídka a dobropis celé faktury je její zrcadlo', function () {
     mt_srand(256317);
@@ -47,22 +91,7 @@ it('4 500 náhodných nabídek se slevou (přes 3 000 jich výpočet přijme): f
     for ($case = 0; $case < 4500; $case++) {
         $kind = ['net', 'gross', 'none'][$case % 3];
         $method = mt_rand(0, 3) === 0 ? PaymentMethod::Cash : PaymentMethod::Cashless;
-        $count = mt_rand(1, 5);
-        $lines = [];
-        for ($i = 0; $i < $count; $i++) {
-            $quantity = mt_rand(0, 1) === 1 ? mt_rand(1, 30).'.000' : mt_rand(0, 9).'.'.str_pad((string) mt_rand(1, 999), 3, '0', STR_PAD_LEFT);
-            $price = mt_rand(0, 4) === 0 ? mt_rand(1, 300) : mt_rand(100, 500000);
-            $code = $kind === 'none' ? null : ['standard', 'reduced'][mt_rand(0, 1)];
-            $lines[] = new QuoteLine("Položka {$i}", $quantity, Unit::Piece, $price, $kind === 'none' ? 'non_payer' : 'standard', $code, 'said', key: $i + 1);
-        }
-        $discounts = [];
-        for ($d = mt_rand(1, 4); $d > 0; $d--) {
-            $type = mt_rand(0, 3);
-            $discount = $type === 0
-                ? new PercentDiscount([mt_rand(1, 3000), mt_rand(1, 9900)][mt_rand(0, 1)])
-                : new AmountDiscount(mt_rand(0, 3) === 0 ? mt_rand(1, 300) : mt_rand(100, 300000), beforeVat: $type === 3);
-            $discounts[] = new AppliedDiscount($discount, mt_rand(0, 1) === 0 ? new QuoteItem(mt_rand(1, $count)) : new WholeQuote);
-        }
+        [$lines, $discounts] = invoiceDiscountRandomQuote($kind, mt_rand(1, 5));
 
         $problems = CompanyContext::run($companies[$kind]->id, function () use ($lines, $discounts, $kind, $date, $method, &$priced, &$discounted) {
             try {
@@ -121,4 +150,139 @@ it('4 500 náhodných nabídek se slevou (přes 3 000 jich výpočet přijme): f
         // Ať test nehlídá prázdnou množinu: většinu náhodných nabídek výpočet přijme a mají řádek slevy.
         ->and($priced)->toBeGreaterThan(3000)
         ->and([$priced, $discounted])->toBe([$priced, $priced]);
+});
+
+it('náhodné faktury po částech a částečné dobropisy: koruny jen na první faktuře a dobropisy dají na haléř fakturu', function () {
+    mt_srand(256399);
+    $companies = ['net' => DiscountedInvoices::company(true), 'gross' => DiscountedInvoices::company(true, 'gross'), 'none' => DiscountedInvoices::company(false)];
+    $wanted = 60;
+    $deviations = [];
+    [$parts, $credits, $given, $compared] = [0, 0, 0, 0];
+
+    for ($case = 0; $case < $wanted; $case++) {
+        $kind = ['net', 'gross', 'none'][$case % 3];
+        $company = $companies[$kind];
+        $method = mt_rand(0, 3) === 0 ? PaymentMethod::Cash : PaymentMethod::Cashless;
+        [$lines, $discounts] = invoiceDiscountRandomQuote($kind, mt_rand(2, 5));
+        $content = new QuoteContent($lines, $kind === 'gross' ? 'gross' : 'net', (string) $company->today(), null, $method, $discounts);
+        try {
+            CompanyContext::run($company->id, fn () => $content->priced());
+        } catch (Rejection) {
+            continue;
+        }
+        $quote = DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), $content);
+        $cut = mt_rand(1, count($lines) - 1);
+        $first = DiscountedInvoices::draft($company, $quote);
+        if (! DiscountedInvoices::revise($company, $first, fn (array $all) => array_slice($all, 0, $cut))->ok()) {
+            // Celá sleva se na první část nevejde: platí odmítnutí, fakturuje se celá nabídka.
+            $cut = count($lines);
+        }
+        $invoices = [DiscountedInvoices::issue($company, $first, $method)];
+        if ($cut < count($lines)) {
+            $second = DiscountedInvoices::draft($company, $quote);
+            DiscountedInvoices::revise($company, $second, fn (array $all) => array_slice($all, $cut))->ok() || throw new UnexpectedValueException('Druhá část se nezapsala.');
+            $invoices[] = DiscountedInvoices::issue($company, $second, $method);
+            $parts++;
+        }
+
+        $once = array_map(fn (Document $invoice): int => count(array_filter($invoice->discounts(), fn (AppliedDiscount $discount) => $discount->givenOnce())), $invoices);
+        $fixed = count(array_filter($discounts, fn (AppliedDiscount $discount) => $discount->givenOnce()));
+        $given += $fixed > 0 && count($invoices) === 2 ? 1 : 0;
+        if ($once !== array_slice([$fixed, 0], 0, count($invoices))) {
+            $deviations[] = "{$case}: slevy v korunách ".json_encode($once);
+        }
+        // Procenta z celku se na každé části zaokrouhlí zvlášť. Na části s jedinou položkou má sleva na ni a z celku stejnou šíři
+        // a rozhoduje pořadí řečení ({@see DiscountLines}), takže porovnat jde jen nabídky, kde slevy na položky zazněly dřív.
+        $order = array_map(fn (AppliedDiscount $discount): bool => $discount->target instanceof WholeQuote, $discounts);
+        $sorted = $order;
+        sort($sorted);
+        $comparable = $kind === 'none' && $order === $sorted && ! array_any($discounts, fn (AppliedDiscount $discount) => $discount->target instanceof WholeQuote && ! $discount->givenOnce());
+        $compared += $comparable && count($invoices) === 2 ? 1 : 0;
+        if ($comparable && array_sum(array_map(fn (Document $invoice): int => $invoice->totals['total'], $invoices)) !== Quotes::revision($company, $quote)->totals['total']) {
+            $deviations[] = "{$case}: části nedají nabídku";
+        }
+
+        foreach ($invoices as $invoice) {
+            $sums = [];
+            for ($round = 0; $round < 40; $round++) {
+                $remaining = CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice));
+                $items = array_filter($remaining, fn (array $line): bool => $line['amount'] > 0);
+                if ($items === []) {
+                    break;
+                }
+                // Od pátého dobropisu se vrátí všechno, co zbývá; do té doby náhodná část náhodných položek.
+                $corrections = [];
+                foreach ($items as $position => $line) {
+                    $whole = $round >= 5;
+                    if (! $whole && mt_rand(0, 1) === 0) {
+                        continue;
+                    }
+                    $thousandths = (int) bcmul($line['quantity'], '1000', 0);
+                    // Zbytek po opravě částkou jde vrátit zase jen částkou.
+                    $full = (int) ExactAmount::mulDiv((int) DB::connection(Connections::OWNER)->table('document_lines')->where('document_id', $invoice->id)->where('position', $position)->value('unit_price'), $thousandths, 1000);
+                    $corrections[] = $full !== $line['amount'] || (! $whole && mt_rand(0, 2) === 0)
+                        ? CreditNotes::amount($position, $whole ? $line['amount'] : mt_rand(1, $line['amount']))
+                        : CreditNotes::quantity($position, $whole ? $line['quantity'] : bcdiv((string) mt_rand(1, $thousandths), '1000', 3));
+                }
+                if ($corrections === []) {
+                    continue;
+                }
+                $day = $company->today();
+                $made = CompanyContext::run($company->id, function () use ($invoice, $corrections, $day): ?DocumentContent {
+                    try {
+                        return CreditNoteContent::of($invoice, $corrections, CreditNotes::REASON, 14, $day);
+                    } catch (Rejection) {
+                        return null;
+                    }
+                });
+                if ($made === null) {
+                    // Částka větší než po slevě, nebo oprava, která nic nevrací: zbytek faktury po slevě za nulu už vrátit nejde.
+                    if ($round >= 5) {
+                        break;
+                    }
+
+                    continue;
+                }
+                $credit = PdfDocuments::creditNote($company, $invoice, $corrections, $made->totals->payable);
+                $credits++;
+                foreach (['base', 'vat', 'total', 'payable'] as $field) {
+                    $sums[$field] = ($sums[$field] ?? 0) + $credit->totals[$field];
+                }
+                foreach ($credit->totals['recap'] as $row) {
+                    foreach (['base', 'vat', 'total'] as $field) {
+                        $slot = "{$row['vat_mode']}|{$row['vat_rate_bp']}|{$field}";
+                        $sums[$slot] = ($sums[$slot] ?? 0) + $row[$field];
+                    }
+                }
+                $groups = [];
+                $rows = DiscountedInvoices::rows($company, $invoice->id);
+                foreach (CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice)) as $position => $line) {
+                    $rate = $invoice->totals['lines'][$position - 1]['vat_rate_bp'];
+                    $groups[$rate] = ($groups[$rate] ?? 0) + $line['amount'];
+                    if ($rows[$position - 1][3] === QuoteLine::DISCOUNT && ($line['amount'] > 0 || $line['amount'] < $rows[$position - 1][2])) {
+                        $deviations[] = "{$case}: řádek slevy {$position} mimo meze";
+                    }
+                }
+                if (min($groups) < 0) {
+                    $deviations[] = "{$case}: sazba pod nulou";
+                }
+            }
+            $left = array_sum(array_column(CompanyContext::run($company->id, fn () => CreditNoteContent::remaining($invoice)), 'amount'));
+            $expected = array_map(fn (string $field): int => $invoice->totals[$field] + ($sums[$field] ?? 0), ['base', 'vat', 'total', 'payable']);
+            if ($left !== 0 || $expected !== [0, 0, 0, 0]) {
+                $deviations[] = "{$case}: po dobropisech zbývá {$left} ".json_encode($expected);
+            }
+            foreach ($invoice->totals['recap'] as $row) {
+                foreach (['base', 'vat', 'total'] as $field) {
+                    if ($row[$field] + ($sums["{$row['vat_mode']}|{$row['vat_rate_bp']}|{$field}"] ?? 0) !== 0) {
+                        $deviations[] = "{$case}: sazba {$row['vat_rate_bp']} nedá {$field}";
+                    }
+                }
+            }
+        }
+    }
+    fwrite(STDERR, "faktur po částech {$parts}, s korunami {$given}, porovnaných s nabídkou {$compared}, dobropisů {$credits}\n");
+
+    expect($deviations)->toBe([])
+        ->and([$parts >= intdiv($wanted, 5), $given >= intdiv($wanted, 12), $credits >= $wanted, $compared > 0])->toBe([true, true, true, true]);
 });

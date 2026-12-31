@@ -180,7 +180,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
             $corrections = Corrections::from($corrections, 'invalid_correction');
             $content = CreditNoteContent::of($invoice, $corrections, $reason, PaymentTerms::DEFAULT_DUE_DAYS, Company::current()->today());
         } catch (Rejection $rejection) {
-            return ToolOutcome::error(CreditNoteTarget::NOT_PROPOSED.$rejection->getMessage());
+            return ToolOutcome::error(CreditNoteTarget::NOT_PROPOSED.$rejection->getMessage().InvoiceLines::discountRows($invoice));
         }
 
         return ['corrections' => $corrections, 'payable' => $content->totals->payable, 'reason' => $reason, 'due_days' => PaymentTerms::DEFAULT_DUE_DAYS, 'tax' => TaxNote::of($content->totals->toArray()) ?? ''];

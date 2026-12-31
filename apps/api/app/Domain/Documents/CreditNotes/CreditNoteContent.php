@@ -11,6 +11,7 @@ use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Units\Unit;
 use App\Support\Text\Blank;
 use App\Support\Time\LocalDate;
@@ -29,11 +30,10 @@ use LogicException;
  * nepřetáhne haléř. Strop se hlídá po položkách napříč všemi dobropisy faktury: množství ani částka položky nesmí
  * jít pod nulu.
  *
- * Faktura se slevou (#2563) má řádky slev se zápornou částkou. Oprava takového řádku je zrcadlo: jeho částku posouvá
- * k nule (položka dobropisu je kladná) a přes nulu nesmí. Dobropis celé faktury tak opraví položky i řádky slev a je
- * jejím přesným zrcadlem po řádcích i po sazbách. Aby dobropis nevrátil víc, než zákazník po slevě zaplatil, nesmí
- * po opravách žádná skupina rekapitulace faktury (režim a sazba) zůstat záporná: kdo vrací všechny položky skupiny,
- * musí vrátit i její slevu.
+ * Faktura se slevou (#2563) má řádky slev se zápornou částkou. Opravují se jen položky; s vrácenou částí položky se vrátí
+ * poměrně i sleva (zakladatel 28. 12. 2026: „Vracet poměrně se slevou“) a počítá ji tady kód ({@see self::discountShares()}).
+ * Dobropisy proto nevrátí víc, než zákazník po slevě zaplatil, a dobropis celé faktury je její přesné zrcadlo po řádcích
+ * i po sazbách. Oprava samotného řádku slevy by fakturu zdražila, odmítne se.
  *
  * Sazba je ta, kterou položka faktury zapečetila ke dni plnění faktury (§ 42 odst. 7 písm. a ZDPH), ne sazba ke
  * dni dobropisu; dobropis sám má den plnění `$taxableDate` (den opravy). Základ ceny je faktury. Způsob platby
@@ -46,10 +46,13 @@ use LogicException;
  *
  * @phpstan-type Correction array{line: int, quantity: string|null, amount: int|null}
  * @phpstan-type LineState array{quantity: numeric-string, lumps: int}
- * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null}
+ * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, line_key: int|null, discounted_line_key: int|null}
  */
 final class CreditNoteContent
 {
+    /** Dobropis, který nic nevrací: oprava samotné slevy, nebo položek, které po slevě nic nestály. */
+    private const string NOT_LOWER = 'Dobropis musí částku faktury snížit.';
+
     /**
      * @param  Document  $invoice  vystavená faktura, kterou dobropis opravuje
      * @param  list<Correction>  $corrections  `line` je pořadí položky na faktuře (od 1); vyplněné je právě jedno z `quantity` a `amount`
@@ -68,25 +71,33 @@ final class CreditNoteContent
         }
         [$invoiceLines, $before, $state] = self::history($invoice);
         usort($corrections, fn (array $a, array $b) => $a['line'] <=> $b['line']);
-        $lines = [];
-        $items = [];
+        $after = $state;
+        $credits = [];
 
         foreach ($corrections as $index => $correction) {
             $original = $invoiceLines[$correction['line']] ?? null;
             if ($original === null || ($index > 0 && $corrections[$index - 1]['line'] === $correction['line'])) {
                 throw new Rejection('invalid_correction', 'Každá opravená položka musí být na faktuře a v dobropisu jen jednou.', ['line' => $correction['line']]);
             }
-            [$quantity, $unit, $unitPrice] = self::credited($correction, $original);
-            [$item, $after] = self::applied($original, $state[$original['id']], [$quantity, $unit, $unitPrice]);
-            // Oprava jde proti řádku faktury: položku snižuje (dobropis je záporný), řádek slevy vrací k nule. Oprava, která
-            // částku řádku tím směrem neposune (nulová cena nebo cena s opačným znaménkem, nebo tak malé množství, že se
-            // částka zbylého množství nezmění), se odmítne.
-            if (($item->amount() <=> 0) !== -self::sign($original)) {
+            if (self::isDiscount($original)) {
+                throw new Rejection('invalid_correction', self::NOT_LOWER, ['line' => $correction['line']]);
+            }
+            $credit = self::credited($correction, $original);
+            [$item, $after[$original['id']]] = self::applied($original, $state[$original['id']], $credit);
+            // Dobropis musí být záporný: oprava, která částku položky nesníží (nulová nebo záporná cena, nebo tak malé
+            // množství, že se částka zbylého množství nezmění), se odmítne.
+            if ($item->amount() >= 0) {
                 throw new Rejection('invalid_correction', 'Oprava musí částku položky snížit.', ['line' => $correction['line']]);
             }
-            $items[] = $item;
-            $state[$original['id']] = $after;
-            self::assertWithinLine($correction['line'], $original, $after);
+            self::assertWithinLine($correction['line'], $original, $after[$original['id']]);
+            $credits[$correction['line']] = [$item, $credit];
+        }
+        self::assertPaid($invoiceLines, $state, $after, $corrections);
+        $credits += self::discountShares($invoiceLines, $after);
+        ksort($credits);
+        $lines = [];
+        foreach ($credits as $position => [, [$quantity, $unit, $unitPrice]]) {
+            $original = $invoiceLines[$position];
             $lines[] = [
                 'name' => $original['name'],
                 'quantity' => $quantity,
@@ -100,18 +111,20 @@ final class CreditNoteContent
                 'corrected_line_id' => $original['id'],
             ];
         }
-        self::assertGroupsNotNegative($invoiceLines, $state);
-        self::assertLowersInvoice(array_column($lines, 'vat_rate_bp'), $items);
         $method = PaymentMethod::from($invoice->payment_method);
         $invoiceDay = LocalDate::fromString($invoice->taxable_date);
         $totals = DocumentTotals::correction(
             $before,
-            $items,
+            array_column($credits, 0),
             $invoice->price_basis,
             $invoiceDay,
             $method,
             self::sealedRates(array_values($invoiceLines), $invoiceDay),
         );
+        // Se slevou 100 % vrácená položka nic nevrací. Fakturu, která je celá za nulu, stornovat jde.
+        if ($totals->total >= 0 && ($invoice->totals['total'] ?? 0) !== 0) {
+            throw new Rejection('invalid_correction', self::NOT_LOWER);
+        }
         /** @var array{number: string, iban: string}|null $account */
         $account = $invoice->supplier_snapshot['bank_account'] ?? null;
 
@@ -148,7 +161,7 @@ final class CreditNoteContent
     {
         /** @var array<int, InvoiceLine> $invoiceLines */
         $invoiceLines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')
-            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id'])
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id', 'line_key', 'discounted_line_key'])
             ->keyBy('position')->map(fn (object $line) => (array) $line)->all();
         $byId = array_column($invoiceLines, null, 'id');
         $before = array_map(fn (array $line) => self::item($line, $line['quantity'], $line['unit_price']), array_values($invoiceLines));
@@ -256,61 +269,96 @@ final class CreditNoteContent
     }
 
     /**
-     * Znaménko řádku faktury: položka je kladná (i nulová se opravuje jako položka), řádek slevy záporný.
+     * Opravy řádků slev k opravám položek: řádek slevy klesne ve stejném poměru jako cena, ze které se odečetl, tedy
+     * řádky faktury od jeho položky (u slevy z celé nabídky od první) po něj, ve stejné skupině rekapitulace. Poměr se bere
+     * z celé faktury, ne z posledního dobropisu, takže na pořadí ani počtu dobropisů nezáleží a s poslední vrácenou
+     * položkou je sleva přesně na nule. Co už dřívější dobropisy ze slevy vrátily, se odečte.
      *
-     * @param  InvoiceLine  $original
+     * @param  array<int, InvoiceLine>  $invoiceLines
+     * @param  array<string, LineState>  $state  stav řádků po opravách položek
+     * @return array<int, array{LineItem, array{numeric-string, string, int}}> položka výpočtu a `[množství, jednotka, cena]` řádku dobropisu podle pořadí řádku slevy
      *
      * @throws Rejection když se částka nevejde do `bigint`
      */
-    private static function sign(array $original): int
+    private static function discountShares(array $invoiceLines, array $state): array
     {
-        return self::item($original, $original['quantity'], $original['unit_price'])->amount() < 0 ? -1 : 1;
+        $shares = [];
+        foreach (array_filter($invoiceLines, self::isDiscount(...)) as $position => $discount) {
+            $key = $discount['discounted_line_key'];
+            $from = $key === null ? 1 : (int) array_find_key($invoiceLines, fn (array $line): bool => $line['line_key'] === $key);
+            $priced = array_filter($invoiceLines, fn (array $line, int $at): bool => $at >= $from && $at < $position && self::group($line) === self::group($discount), ARRAY_FILTER_USE_BOTH);
+            $whole = ExactAmount::sum(array_values(array_map(self::original(...), $priced)));
+            $left = ExactAmount::sum(array_values(array_map(fn (array $line): int => self::lineAmount($line, $state[$line['id']]), $priced)));
+            // Záporná: o kolik je řádek slevy pod svým dílem ze zbylé ceny.
+            $share = ExactAmount::subtract(self::lineAmount($discount, $state[$discount['id']]), ExactAmount::mulDiv(self::original($discount), $left, $whole));
+            if ($share !== 0) {
+                $credit = ['-1.000', Unit::LumpSum->value, $share];
+                [$item, $state[$discount['id']]] = self::applied($discount, $state[$discount['id']], $credit);
+                $shares[$position] = [$item, $credit];
+            }
+        }
+
+        return $shares;
+    }
+
+    /** @param  InvoiceLine  $line */
+    private static function isDiscount(array $line): bool
+    {
+        return $line['origin'] === QuoteLine::DISCOUNT;
     }
 
     /**
-     * Po všech opravách nesmí žádná skupina rekapitulace faktury (režim, kód a sazba DPH) zůstat záporná: to by dobropisy
-     * vrátily víc, než zákazník za tu část faktury po slevě zaplatil (#2563). Faktura bez řádků slev to splní vždy.
+     * Skupina rekapitulace řádku: režim, kód a sazba DPH.
+     *
+     * @param  InvoiceLine  $line
+     */
+    private static function group(array $line): string
+    {
+        return "{$line['vat_mode']}|{$line['vat_code']}|{$line['vat_rate_bp']}";
+    }
+
+    /**
+     * Částka řádku na faktuře před dobropisy.
+     *
+     * @param  InvoiceLine  $line
+     *
+     * @throws Rejection když se částka nevejde do `bigint`
+     */
+    private static function original(array $line): int
+    {
+        return self::item($line, $line['quantity'], $line['unit_price'])->amount();
+    }
+
+    /**
+     * Řečená částka nesmí být víc, než kolik zákazník za skupinu rekapitulace po slevě a dřívějších dobropisech zaplatil
+     * (#2563). Částka na celý zbytek položky je vrácení celé položky a slevu vrací s ní, proto projde. Bez řádků slev to
+     * hlídá už strop položky.
      *
      * @param  array<int, InvoiceLine>  $invoiceLines
-     * @param  array<string, LineState>  $state  stav řádků po všech opravách včetně nových
+     * @param  array<string, LineState>  $state  stav řádků před novými opravami
+     * @param  array<string, LineState>  $after  stav řádků po opravách položek
+     * @param  list<Correction>  $corrections
      *
      * @throws Rejection `credit_exceeds_invoice`
      */
-    private static function assertGroupsNotNegative(array $invoiceLines, array $state): void
+    private static function assertPaid(array $invoiceLines, array $state, array $after, array $corrections): void
     {
-        $groups = [];
+        $left = [];
         foreach ($invoiceLines as $line) {
-            $groups["{$line['vat_mode']}|{$line['vat_code']}|{$line['vat_rate_bp']}"][] = self::lineAmount($line, $state[$line['id']]);
+            $left[self::group($line)][] = self::lineAmount($line, $state[$line['id']]);
         }
-        if (array_any($groups, fn (array $amounts): bool => ExactAmount::sum($amounts) < 0)) {
+        foreach ($corrections as $correction) {
+            $line = $invoiceLines[$correction['line']];
+            $left[self::group($line)][] = self::lineAmount($line, $after[$line['id']]) === 0 ? 0 : -(int) $correction['amount'];
+        }
+        if (array_any($left, fn (array $amounts): bool => ExactAmount::sum($amounts) < 0)) {
             throw new Rejection('credit_exceeds_invoice', 'Dobropis by vrátil víc, než kolik je na faktuře po slevě.');
         }
     }
 
     /**
-     * Dobropis fakturu snižuje: opravy žádné skupiny rekapitulace (režim, kód a sazba DPH) nesmí dát dohromady kladnou
-     * částku. Řádek slevy tak jde vrátit jen spolu s položkami, ze kterých slevu dával (#2563).
-     *
-     * @param  list<int>  $rates  sazba DPH opravované položky faktury ke každé položce dobropisu
-     * @param  list<LineItem>  $items  položky dobropisu
-     *
-     * @throws Rejection `invalid_correction`
-     */
-    private static function assertLowersInvoice(array $rates, array $items): void
-    {
-        // Položky dobropisu jsou v pořadí položek faktury, které opravují; skupina je táž jako v rekapitulaci faktury.
-        $groups = [];
-        foreach ($items as $index => $item) {
-            $groups["{$item->vatMode}|{$item->vatCode}|{$rates[$index]}"][] = $item->amount();
-        }
-        if (array_any($groups, fn (array $amounts): bool => ExactAmount::sum($amounts) > 0)) {
-            throw new Rejection('invalid_correction', 'Dobropis musí částku faktury snížit.');
-        }
-    }
-
-    /**
-     * Strop řádku napříč dobropisy: po všech opravách nesmí zbylé množství jít pod nulu a částka řádku (zbylé
-     * množství za cenu položky plus opravy částkou) nesmí přejít přes nulu: u položky pod ni, u řádku slevy nad ni.
+     * Strop položky napříč dobropisy: po všech opravách nesmí jít pod nulu zbylé množství ani částka položky (zbylé
+     * množství za cenu položky plus opravy částkou).
      *
      * @param  InvoiceLine  $original
      * @param  LineState  $after  stav položky po všech opravách včetně nové
@@ -320,7 +368,7 @@ final class CreditNoteContent
     private static function assertWithinLine(int $position, array $original, array $after): void
     {
         $amount = self::lineAmount($original, $after);
-        if (($amount <=> 0) === -self::sign($original) || bccomp($after['quantity'], '0', 3) < 0) {
+        if ($amount < 0 || bccomp($after['quantity'], '0', 3) < 0) {
             throw new Rejection('credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími opravil víc, než je na položce faktury.', ['line' => $position]);
         }
     }

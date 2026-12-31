@@ -165,8 +165,6 @@ const TEXT_WITHOUT_PERSON = [
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends', 'settles'],
     ],
     'pořadí, množství a částka opravené položky' => ['Documents\IssueCreditNote' => ['corrections']],
-    // Slevy, jak je řemeslník řekl (#2563): druh, výše, s DPH nebo bez a cíl (celá faktura nebo klíč řádku). Název položky v nich není.
-    'druh, výše a cíl slevy' => ['Documents\ReviseInvoiceDraft' => ['discounts']],
     // Zpráva schválené karty (`ProposalSignature`): ID firmy a návrhu, otisk obsahu a rozhodnutí. Slova řemeslníka v ní být
     // nemohou: karta dokladu chce podpis nebo podepsanou dohodu a větou schválit nejde. U karty s podpisem drží totéž i návrh
     // po výmazu; u faktury vystavené dohodou tu zůstává původní otisk karty, ze kterého se jméno přečíst nedá (ADR 0040).

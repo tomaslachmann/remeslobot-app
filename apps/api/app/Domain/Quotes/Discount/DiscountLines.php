@@ -116,7 +116,7 @@ final class DiscountLines
                 $mode = VatModes::registered()->get($recap[$key][0]);
                 $printed = $mode->printedRate($recap[$key][2]);
                 $rate = count($parts) > 1 ? $printed ?? $mode->printedLabel() : null;
-                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0 && $printed !== null, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1])];
+                $lines[] = [$key, $amount, QuoteLine::discount($applied->title($priced->vat !== 0 && $printed !== null, $items, $rate), -$amount, $recap[$key][0], $recap[$key][1], $applied->target->itemKey())];
             }
             $placed[] = ['scope' => $scope, 'rows' => $lines];
         }

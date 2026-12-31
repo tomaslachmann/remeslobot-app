@@ -73,3 +73,24 @@ it('dvě položky téhož názvu, ta s klíčem se změní na svém místě: kl�
 
     expect(array_map(fn (DraftLine $line) => $line->key, $lines))->toBe([1, null]);
 });
+
+it('klíč dostane jen zbylá položka za zbylou: přiřazená se podruhé nepočítá', function (array $stored, array $sent, array $keys) {
+    expect(array_map(fn (DraftLine $line) => $line->key, KeptLineKeys::onto($stored, $sent)))->toBe($keys);
+})->with([
+    'dvě stejné uložené, poslaná jedna' => [[keptLine('Obklad', '20.000', 35000, 1), keptLine('Obklad', '20.000', 35000, 2)], [keptLine('Obklad', '20', 35000)], [1]],
+    'nezměněná posunutá si drží svůj klíč, ne klíč položky, na jejímž místě stojí' => [[keptLine('Obklad', '20.000', 35000, 1), keptLine('Obklad', '10.000', 35000, 2)], [keptLine('Obklad', '10', 35000), keptLine('Obklad', '5', 35000)], [2, 1]],
+    'po přiřazení nezměněné je název jediný' => [
+        [keptLine('Práce', '1.000', 100000, 1), keptLine('Práce', '2.000', 50000, 2), keptLine('Materiál', '1.000', 30000, 3)],
+        [keptLine('Práce', '1', 100000), keptLine('Materiál', '1', 30000), keptLine('Práce', '3', 50000)],
+        [1, 3, 2],
+    ],
+    'posunutá a změněná, vedle ní zmizela stejnojmenná bez klíče' => [[keptLine('Obklad', '20.000', 35000, 1), keptLine('Obklad', '5.000', 40000)], [keptLine('Doprava', '1', 30000), keptLine('Montáž', '1', 1000), keptLine('Obklad', '7', 36000)], [null, null, null]],
+    'dvě stejnojmenné, obě změněné na svém místě' => [[keptLine('Práce', '1.000', 100000, 1), keptLine('Práce', '2.000', 50000, 2)], [keptLine('Práce', '1', 110000), keptLine('Práce', '2', 60000)], [1, 2]],
+    'stejná na svém místě má přednost před dřívější uloženou' => [[keptLine('Obklad', '20.000', 35000, 1), keptLine('Obklad', '20.000', 35000)], [keptLine('Montáž', '1', 1000), keptLine('Obklad', '20', 35000)], [null, null]],
+]);
+
+it('položka se zdrojem převzatým od uložené si svůj klíč nechá', function () {
+    $receipt = new DraftLine('Lepidlo', '1.000', Unit::Piece, 100, null, 'said', sourceCostId: 'cost', sourceReceiptLineId: 'line');
+
+    expect(keptLine('Lepidlo', '1.000', 100, 4)->withSourceOf($receipt)->key)->toBe(4);
+});

@@ -2,19 +2,22 @@
 
 namespace Tests\Support\Documents;
 
+use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
-use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
@@ -55,11 +58,24 @@ final class DiscountedInvoices
         $job = Quotes::load($company, $quote)->job_id;
         $draft = CompanyActions::string(CompanyActions::run($company, new CreateDocumentDraft($job, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept nevznikl.');
         GoldenDocuments::billedBuyer($company, $draft);
-        [$lines, $discounts] = CompanyContext::run($company->id, fn () => AcceptedQuoteLines::of(Quotes::load($company, $quote)));
-        $result = CompanyActions::run($company, new ReviseInvoiceDraft($draft, 1, $lines, array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts)));
+        [$lines] = CompanyContext::run($company->id, fn () => AcceptedQuoteLines::of(Quotes::load($company, $quote)));
+        $result = CompanyActions::run($company, new ReviseInvoiceDraft($draft, 1, $lines, $quote));
         $result->ok() || throw new UnexpectedValueException('Položky nabídky se do konceptu nezapsaly: '.$result->reason);
 
         return $draft;
+    }
+
+    /**
+     * Úprava konceptu úplným seznamem položek, jak ji posílá nástroj i karta: bez klíčů řádků a bez slev.
+     *
+     * @param  Closure(list<DraftLine>): array<int, DraftLine>  $edit  nové položky z uložených
+     */
+    public static function revise(Company $company, string $draft, Closure $edit): Result
+    {
+        $stored = CompanyContext::run($company->id, fn () => DraftLines::of(Document::query()->findOrFail($draft)));
+        $sent = array_map(fn (DraftLine $line): DraftLine => $line->withKey(null), array_values($edit($stored)));
+
+        return CompanyActions::run($company, new ReviseInvoiceDraft($draft, DocumentDrafts::load($company, $draft)->version, $sent));
     }
 
     /** Vystaví koncept `$draft` z jeho náhledu se způsobem platby `$method`; vrátí vystavenou fakturu. */

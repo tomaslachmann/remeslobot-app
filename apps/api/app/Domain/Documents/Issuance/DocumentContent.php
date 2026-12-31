@@ -21,7 +21,7 @@ use LogicException;
  * otiskem ({@see digest()}). Položka faktury nese i zdroj přeúčtování (náklad a položku účtenky, #1464), takže ho
  * vystavení převezme a otisk ho váže.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null, discounted_line_key?: int|null}
  */
 final readonly class DocumentContent
 {
@@ -108,10 +108,13 @@ final readonly class DocumentContent
      * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty, základ ceny,
      * způsob platby, lhůta splatnosti a bankovní účet. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
      * nevystaví jiný rozpis ani jiné podmínky, ani když částka k úhradě vyjde stejně (u cen s DPH na sazbě nezávisí,
-     * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje.
+     * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje. Klíče řádků (#2563) v něm taky
+     * nejsou: říkají, která položka to je, ne co řemeslník schvaluje, a karty založené před nimi platí dál.
      */
     public function digest(): string
     {
-        return hash('sha256', CanonicalJson::encode(['lines' => $this->lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
+        $lines = array_map(fn (array $line): array => array_diff_key($line, ['line_key' => 1, 'discounted_line_key' => 1]), $this->lines);
+
+        return hash('sha256', CanonicalJson::encode(['lines' => $lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
     }
 }

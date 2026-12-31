@@ -31,9 +31,9 @@ final class InvoiceLines
         .'všechny opravy, které mají platit, v jednom volání: line je číslo položky, quantity o kolik jednotek méně (text, třeba "1"), '
         .'nebo amount sleva z položky jako číslo, jak ji říkáš (500 Kč → 500), ve stejném základu jako ceny položek.';
 
-    /** Faktura se slevou (#2563): jak se opravuje řádek slevy. TODO(#746): změna textu pro model bez evalu. */
-    public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Řádek slevy se opravuje jen přes quantity: "1" je celá sleva. '
-        .'Dobropis nesmí vrátit víc, než je na faktuře po slevě: když se vrací všechny položky, oprav celé i řádky slev.';
+    /** Faktura se slevou (#2563): slevu vrací poměrně kód ({@see CreditNoteContent}). TODO(#746): změna textu pro model bez evalu. */
+    public const string DISCOUNT_ROWS = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: s vrácenou částí položky vrátí nástroj poměrně i slevu, '
+        .'takže dobropis vyjde na míň, než je cena položky před slevou. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s, u položek je, co po nich zbývá. Než navrhneš další, řekni to řemeslníkovi, ať neopravuje totéž dvakrát.';
@@ -75,7 +75,13 @@ final class InvoiceLines
             implode('; ', $lines),
             $credited === 0 ? '' : sprintf(self::CREDITED, SpokenAmount::of($credited)),
             $waiting === [] ? '' : sprintf(self::WAITING, implode('; ', array_map(fn (array $corrections) => self::spoken($invoice, $corrections), $waiting))),
-        ).(self::lines($invoice)->contains('origin', QuoteLine::DISCOUNT) ? self::DISCOUNT_ROWS : ''));
+        ).self::discountRows($invoice));
+    }
+
+    /** Rada, jak opravovat fakturu se slevou; u faktury bez slevy nic. */
+    public static function discountRows(Document $invoice): string
+    {
+        return self::lines($invoice)->contains('origin', QuoteLine::DISCOUNT) ? self::DISCOUNT_ROWS : '';
     }
 
     /** Rada, že k faktuře celé opravené dobropisy další nejde; jinak `null`. */

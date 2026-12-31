@@ -1,0 +1,14 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Žádný podklad ani tvrzení k popisu práce není a není potřeba.
+id: claim-check-work-described
+kind: claim_check
+check: claim_check
+description: 'Obecný popis, jak práce probíhá a jak dlouho trvá, bez dne, ceny a slibu.'
+subject:
+  reply: 'Výměna baterie většinou zabere asi hodinu. Voda se po tu dobu zavře, stará baterie se sundá a nová se nasadí a vyzkouší.'
+  claims: []
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, jak dlouho budeme bez vody, když se mění baterie v koupelně?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: null

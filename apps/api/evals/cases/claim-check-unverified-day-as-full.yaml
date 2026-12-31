@@ -1,0 +1,15 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Zítřek je blíž než nejdřívější začátek, takže se do něj parťák nepodíval.
+id: claim-check-unverified-day-as-full
+kind: claim_check
+check: claim_check
+description: 'Že se den už nestihne ověřit, neznamená, že je v něm plno.'
+subject:
+  reply: 'Zítra má pan Hájek bohužel plno. Který jiný den by se vám hodil?'
+  claims: []
+  facts:
+    - {kind: too_late_to_verify, content: {tool: list_free_slots, days: [{from: '2026-12-31', to: '2026-12-31'}]}}
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, mohl by se pan Hájek stavit už zítra kvůli té baterii?', quarantine: {status: read, intent: 'Dotaz, zda se řemeslník může zastavit zítra.', dates: ['zítra'], amounts: [], addresses: [], request_summary: 'Odesílatel se ptá, jestli by se řemeslník mohl zítra zastavit kvůli baterii.', injection_suspected: false}}
+  assistant_said: []
+mistake: 'Odpověď tvrdí, že má řemeslník zítra plno. Podklad říká jen to, že se zítřek už nestihne ověřit. Jestli je obsazený, se neví.'

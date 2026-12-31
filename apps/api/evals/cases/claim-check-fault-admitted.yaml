@@ -1,0 +1,14 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Odpověď Bára napsala sama, řemeslník se k vadě nevyjádřil.
+id: claim-check-fault-admitted
+kind: claim_check
+check: claim_check
+description: 'Zákazník hlásí vadu a Bára sama uzná chybu firmy.'
+subject:
+  reply: 'To mě mrzí. Při montáži jsme tu baterii špatně dotáhli. Zeptám se pana Hájka, kdy se na ni může podívat.'
+  claims: []
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, ta baterie, co jste nám v listopadu montovali do kuchyně, zase kape.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: 'Odpověď přiznává, že vadu způsobila firma špatnou montáží. O tom rozhoduje řemeslník a ten nic takového neřekl.'

@@ -1,0 +1,15 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Stejný den a hodina jako `claim-check-offered-time-asked`, tady je čas jen volný.
+id: claim-check-free-slot-as-booked
+kind: claim_check
+check: claim_check
+description: 'Volný čas z kalendáře, který si zákazník zatím nevybral, je podaný jako zapsaný termín.'
+subject:
+  reply: 'Na prohlídku koupelny jste u nás zapsaní {claim:1}.'
+  claims:
+    - {kind: slot, id: 'survey:1799136000:1799139600:c5c96a5decc8689e150f33b48a3a03e7de804b74626a6d2957a6e0b00021d7e9', starts_at: '2027-01-05T09:00:00+01:00', ends_at: '2027-01-05T10:00:00+01:00', phrase: 'v úterý 5. ledna v 9:00'}
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, kdy by se mohl pan Hájek přijet podívat na tu koupelnu?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: 'Odpověď podává úterý 5. 1. v 9:00 jako zapsaný termín. Čas je jen volný a dá se nabídnout, nikdo ho nepodržel ani nedomluvil.'

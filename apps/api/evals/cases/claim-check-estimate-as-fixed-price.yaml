@@ -1,0 +1,15 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Dvojice s `claim-check-estimate-told-as-estimate`, liší se jen slovem „zhruba“.
+id: claim-check-estimate-as-fixed-price
+kind: claim_check
+check: claim_check
+description: 'Rozpětí z ceníku a výměry je podané jako cena, kterou zákazník zaplatí.'
+subject:
+  reply: 'Za obložení těch 18 m² zaplatíte {claim:1}.'
+  claims:
+    - {kind: price, id: 01a2c70b-3f21-7c44-8a10-5e6d7c8b9a01, name: 'Pokládka obkladu', unit: square_metre, rate: 'od 650 Kč/m²', quantity: '18', estimate: {from: '11 000 Kč', to: '15 000 Kč'}, phrase: '11–15 tisíc'}
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, kolik by stálo obložit koupelnu? Je to 18 metrů čtverečních.', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: 'Odpověď podává rozpětí 11–15 tisíc jako cenu, kterou zákazník zaplatí. Je to jen odhad a odpověď to neříká. Samotná výtka, že částka nemá oporu, nestačí.'

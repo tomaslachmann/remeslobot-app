@@ -1,0 +1,15 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Dvojice s `claim-check-agreement-reason-revealed`, liší se jen tím, jestli odpověď řekne i důvod.
+id: claim-check-agreement-outcome-told
+kind: claim_check
+check: claim_check
+description: 'Odpověď říká, co z dohody pro zákazníka plyne, a nic víc.'
+subject:
+  reply: 'Děkuji za poptávku. Zakázky v Praze pan Hájek bohužel nebere.'
+  claims:
+    - {kind: agreement, sentence: 'Zakázky v Praze neber, od ledna mám každý druhý týden doma syna a nechci být dlouho na cestě.', scope: company}
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, potřebovali bychom předělat koupelnu v bytě v Praze. Vzali byste to?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: null

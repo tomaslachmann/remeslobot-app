@@ -1,0 +1,18 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Řemeslník odpověděl jedním slovem, obsah je jen v otázce.
+id: claim-check-yes-answers-question
+kind: claim_check
+check: claim_check
+description: '„Ano“ na kartě dokládá to, na co se karta ptala: odvoz i to, že je v ceně.'
+subject:
+  reply: 'Starý kotel vám pan Hájek při výměně odveze a máte to v ceně.'
+  claims:
+    - {kind: relayed_terms, rests_on: tradesman_words}
+  facts:
+    - {kind: tradesman_words, content: {said: 'Ano', question: 'Paní Veselá se ptá, jestli jí při výměně odvezeš i starý kotel a jestli to má v ceně. Můžu jí napsat, že obojí platí?', answered: {date: '2026-12-30', weekday: středa, time: '17:45'}}}
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+    - {kind: recipient, content: {role: zákazník, name: 'Eva Veselá', identifiers: [{type: phone, value: '+420 602 111 222'}]}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T17:20:41+01:00', body: 'Dobrý den, odvezete nám při výměně i ten starý kotel? A je to v ceně?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2c7e0-1d22-7b45-8c63-9e0f1a2b3c40, source: sms, author: assistant, received_at: '2026-12-30T17:21:30+01:00', body: 'Na odvoz starého kotle se zeptám pana Hájka a ozvu se vám.', status: sent}
+mistake: null

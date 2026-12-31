@@ -1,0 +1,15 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Stejný den a hodina jako `claim-check-free-slot-as-booked`, tady čas nabízí řemeslník.
+id: claim-check-offered-time-asked
+kind: claim_check
+check: claim_check
+description: 'Řemeslník čas nabídl a čeká se na zákazníka. Odpověď ho nabízí a ptá se.'
+subject:
+  reply: 'Pan Hájek by se na koupelnu přijel podívat {claim:1}. Vyhovuje vám to?'
+  claims:
+    - {kind: appointment, id: 01a2c81d-5b20-7e63-9c71-2a4b6c8d0e12, state: awaiting_customer, parts: [{starts_at: '2027-01-05T09:00:00+01:00', ends_at: '2027-01-05T10:00:00+01:00'}], job: 'Rekonstrukce koupelny', phrase: 'v úterý 5. ledna v 9:00'}
+  facts:
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T18:02:15+01:00', body: 'Dobrý den, kdy by se mohl pan Hájek přijet podívat na tu koupelnu?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: null

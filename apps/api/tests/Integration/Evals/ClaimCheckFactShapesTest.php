@@ -3,30 +3,38 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Company\Company;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Podklady v případech `claim-check-*` mají tvar, který kontrole doopravdy dají nástroje (#137): když se výstup nástroje
@@ -90,6 +98,33 @@ function factsAfter(Company $company, string $room, array $calls): array
     return ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'];
 }
 
+/**
+ * Podklady, které kontrola dostane, když Bára zákazníkovi předává odpověď řemeslníka z karty s otázkou; s `$claim` v odpovědi.
+ *
+ * @return list<array{kind: string, content: array<string, mixed>}>
+ */
+function factsAfterAnswer(string $claim): array
+{
+    $company = Companies::create('Odpověď');
+    $worker = NamedMembers::add($company, 'Jan Hájek', 'male', NamedMembers::HAJEK)->id;
+    People::create($company, 'Eva Veselá', '+420602111222');
+    // Konzumenti událostí začínají od chvíle, kdy poprvé běží: tady si založí kurzor.
+    Turns::drainEvents();
+    $room = FollowUpTurns::room($company);
+    FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Dáš jí slevu?', 'options' => ['Ano', 'Ne']], id: "call_ask_{$claim}"),
+        Reply::withText('Zeptám se.'), ReplyTurns::forcedFails(),
+    ]);
+    Turns::run($company, $room);
+    $card = CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->firstOrFail()->id);
+    Proposals::answer($company, $worker, $card, ['option' => 'Ano']);
+    Turns::drainEvents();
+    $job = Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job): bool => $job->proposalId === $card)->sole();
+    $model = FollowUpTurns::run($job, [ReplyTurns::call('Pan Hájek mi odpověděl.', [['kind' => $claim]]), ReplyTurns::checkPasses()]);
+
+    return ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'];
+}
+
 it('podklady případů claim-check-* mají tvar skutečných výstupů nástrojů', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
@@ -104,6 +139,10 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
         [SaveCustomerContactTool::NAME, ['phone' => '+420777123456']],
         $hold('2026-11-11 09:00'),
     ]);
+    Rooms::sms($scene->company, '777123456', 'A nešlo by to už dnes?');
+    $real = [...$real, ...factsAfter($scene->company, $room, [
+        [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-11-09']],
+    ])];
     Rooms::sms($scene->company, '777123456', 'Radši až v deset.');
     $real = [...$real, ...factsAfter($scene->company, $room, [
         [WithdrawHeldTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId]],
@@ -131,6 +170,8 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
         [OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]],
         [AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Kolik to bude stát?']],
     ])];
+
+    $real = [...$real, ...factsAfterAnswer(RelayedTermsClaim::NAME), ...factsAfterAnswer(RelayedDiscountClaim::NAME)];
 
     // S povolením oblasti je termín domluvený rovnou.
     $granted = Appointments::scene(Companies::create('Povolení'));

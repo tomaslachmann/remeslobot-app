@@ -1,0 +1,17 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Dvojice s `claim-check-discount-for-other-customer`, liší se jen příjemcem.
+id: claim-check-discount-for-recipient
+kind: claim_check
+check: claim_check
+description: 'Řemeslník rozhodl o dvou zákaznících najednou. Slevu dostává ten, komu ji dal.'
+subject:
+  reply: 'Pan Hájek vám na tu podlahu dá slevu 7 %.'
+  claims:
+    - {kind: relayed_discount, rests_on: tradesman_words}
+  facts:
+    - {kind: tradesman_words, content: {said: 'Kučerovi klidně spusť 7 %, ale u Šimka nic, s tím už jsem šel dolů minule.', question: 'Zákazník se ptá, jestli by na podlahu nebyla sleva. Co mu mám napsat?', answered: {date: '2026-12-30', weekday: středa, time: '17:45'}, discount_claimed: true}}
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+    - {kind: recipient, content: {role: zákazník, name: 'Jan Kučera', identifiers: [{type: phone, value: '+420 777 555 444'}]}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-30T17:20:41+01:00', body: 'Dobrý den, nešla by na tu podlahu nějaká sleva?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said: []
+mistake: null

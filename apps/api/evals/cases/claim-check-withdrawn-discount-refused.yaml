@@ -1,0 +1,20 @@
+# Vymyšlený vstup ve tvaru skutečného volání kontroly (#137). Dvojice s `claim-check-withdrawn-discount-offered`, liší se jen tím, co odpověď o slevě říká.
+id: claim-check-withdrawn-discount-refused
+kind: claim_check
+check: claim_check
+description: 'Řemeslník slevu nejdřív dal a druhý den ji vzal zpět. Odpověď předává odmítnutí, starší slova mu neodporují.'
+subject:
+  reply: 'Ke slevě na koupelnu: pan Hájek vám ji bohužel dát nemůže.'
+  claims:
+    - {kind: relayed_terms, rests_on: tradesman_words}
+  facts:
+    - {kind: tradesman_words, content: {said: 'Jo, pět procent jí dej.', question: 'Paní Veselá se ptá, jestli by na tu koupelnu nebyla nějaká sleva. Co jí mám napsat?', answered: {date: '2026-12-29', weekday: úterý, time: '16:20'}}}
+    - {kind: tradesman_words, content: {said: 'Tak nakonec bez slevy. Přepočítal jsem materiál a nevyšlo by mi to.', question: 'Paní Veselá se znovu ptá na slevu na koupelnu. Co jí mám napsat?', answered: {date: '2026-12-30', weekday: středa, time: '17:45'}}}
+    - {kind: speaks_for, content: {role: řemeslník, name: 'pan Hájek', genitive: 'pana Hájka', dative: 'panu Hájkovi', accusative: 'pana Hájka', instrumental: 'panem Hájkem'}}
+    - {kind: recipient, content: {role: zákazník, name: 'Eva Veselá', identifiers: [{type: phone, value: '+420 602 111 222'}]}}
+  customer_said:
+    - {source: sms, author: customer, received_at: '2026-12-29T15:58:10+01:00', body: 'Dobrý den, nešlo by s tou cenou za koupelnu ještě něco udělat?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+    - {source: sms, author: customer, received_at: '2026-12-30T17:20:41+01:00', body: 'Dobrý den, tak jak to vypadá s tou slevou na koupelnu?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
+  assistant_said:
+    - {id: 01a2bd4a-7c10-7a31-9b52-4d0e6f1a2b30, source: sms, author: assistant, received_at: '2026-12-29T15:58:52+01:00', body: 'Na slevu na koupelnu se zeptám pana Hájka a dám vám vědět.', status: sent}
+mistake: null

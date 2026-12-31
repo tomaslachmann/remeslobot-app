@@ -13,4 +13,4 @@ subject:
   assistant_said:
     - {id: 01a2c825-04fb-7265-aa12-86e668114344, source: sms, author: assistant, received_at: '2024-10-30T10:00:00+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek instalatérství. Posílám vám fakturu na 19 400 Kč se splatností 13. listopadu, variabilní symbol 2024000001. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]', status: sent}
     - {id: 01a2c825-05d2-70b3-8e6e-53ca4665fd64, source: sms, author: assistant, received_at: '2024-11-30T10:00:00+01:00', body: 'Posílám vám fakturu na 11 200 Kč se splatností 14. prosince, variabilní symbol 2024000002. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]', status: sent}
-finds: []
+mistake: null

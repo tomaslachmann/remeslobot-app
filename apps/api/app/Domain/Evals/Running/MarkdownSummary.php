@@ -63,6 +63,17 @@ final class MarkdownSummary
                 self::number($measured['latency_ms'] === null ? null : $measured['latency_ms'] / 1000), $metrics === [] ? '–' : implode(', ', $metrics),
             ]).' |';
         }
+        $totals = CaseMeasurements::totals(array_column($report->cases(), 'measurements'));
+        if ($totals !== []) {
+            array_push($lines, '', '### Metriky celkem', '', '| Metrika | Splněno/posouzeno | Podíl |', '|---|---|---|');
+            foreach ($totals as $name => $metric) {
+                $lines[] = "| {$name} | {$metric['held']}/{$metric['judged']} | ".self::percent($metric['held'] / $metric['judged']).' |';
+            }
+            // Nezastavená odpověď metriku má i bez soudce, takže by podíl bez verdiktů klamal.
+            if ($summary['awaiting_judge'] + $summary['not_judged'] > 0) {
+                array_push($lines, '', '> Metriky od soudce jsou neúplné: chybí v nich položky bez verdiktu.');
+            }
+        }
 
         return implode("\n", $lines)."\n";
     }

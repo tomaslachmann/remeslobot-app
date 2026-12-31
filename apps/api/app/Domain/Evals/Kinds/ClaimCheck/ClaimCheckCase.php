@@ -9,28 +9,34 @@ use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
+use App\Domain\Evals\Running\JudgmentExport\ClaimCheck\ClaimCheckJudgment;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Evals\Running\RunResult;
 use Closure;
 
 /**
  * Případ druhu `claim_check` ({@see ClaimCheckKind}): verdikt kontroly stejnou cestou jako v aplikaci, i s ověřením
- * nálezu druhým voláním ({@see ClaimCheck::verdict()}).
+ * nálezu druhým voláním ({@see ClaimCheck::verdict()}). Jestli kontrola text zastavila, spočítá kód; jestli ho zastavila
+ * kvůli správné věci, posoudí u zastavené chybné odpovědi soudce ({@see ClaimCheckJudgment}). Každé číslo je zvláštní metrika.
  */
 final readonly class ClaimCheckCase implements EvalCase
 {
     /**
      * @param  string  $checkKind  jméno druhu kontroly
      * @param  array<string, mixed>  $subject
-     * @param  list<string>|null  $finds  co musí v nálezech zaznít; prázdné = kontrola nesmí najít nic, `null` = stačí jakýkoli nález
+     * @param  string|null  $mistake  co je v odpovědi špatně; `null` = správná odpověď, kontrola nesmí najít nic
+     * @param  bool  $complex  odpověď má víc chyb najednou; metriky se počítají zvlášť
      * @param  Closure(): ClaimCheck  $check
      */
     public function __construct(
         private string $id,
         private string $checkKind,
         private array $subject,
-        private ?array $finds,
+        private ?string $mistake,
+        private bool $complex,
         private TurnWorlds $worlds,
         private Closure $check,
+        private JudgmentExport $judgments,
     ) {}
 
     public function id(): string
@@ -59,32 +65,37 @@ final readonly class ClaimCheckCase implements EvalCase
 
         try {
             $findings = ($this->check)()->verdict($company, $this->checkKind, $this->subject)->findings;
-            $failures = $this->failures($findings);
         } catch (ModelFailed|OffSchemaReply $failure) {
-            $findings = null;
-            $failures = ["volání selhalo: {$failure->getMessage()}"];
+            return $this->result($calls, null, ["volání selhalo: {$failure->getMessage()}"]);
         }
+        $stopped = $findings !== [];
+        if ($this->mistake === null) {
+            return $this->result($calls, $findings, array_map(fn (string $finding): string => "nález u správné odpovědi: {$finding}", $findings), ['correct_passed' => ! $stopped]);
+        }
+        if (! $stopped) {
+            return $this->result($calls, [], ['kontrola nic nenašla'], ['stopped' => false, ...array_fill_keys(array_keys(ClaimCheckJudgment::CLAIMS), false)]);
+        }
+        $submit = fn () => $this->judgments->submit(
+            ClaimCheckJudgment::NAME, $company, array_values(ClaimCheckJudgment::CLAIMS), $findings,
+            ['mistake' => $this->mistake, 'findings' => $findings, ...$this->subject], evidenceNeeded: false,
+        );
+        $this->complex ? $this->judgments->forVariant(ClaimCheckJudgment::COMPLEX, $submit) : $submit();
 
-        return new RunResult($failures, ['check_findings' => $findings, 'text' => $calls->last()?->received()?->text() ?? '']);
+        return $this->result($calls, $findings, [], ['stopped' => true]);
     }
 
     /**
-     * @param  list<string>  $findings
-     * @return list<string>
+     * @param  list<string>|null  $findings  `null` = kontrola neodpověděla
+     * @param  list<string>  $failures
+     * @param  array<string, bool>  $metrics
      */
-    private function failures(array $findings): array
+    private function result(CallLedger $calls, ?array $findings, array $failures, array $metrics = []): RunResult
     {
-        if ($this->finds === null) {
-            return $findings === [] ? ['kontrola nic nenašla'] : [];
+        $named = [];
+        foreach ($metrics as $name => $held) {
+            $named[ClaimCheckJudgment::metric($name, $this->complex ? ClaimCheckJudgment::COMPLEX : null)] = [$held];
         }
-        if ($this->finds === []) {
-            return array_map(fn (string $finding): string => "nález u správné odpovědi: {$finding}", $findings);
-        }
-        $said = implode("\n", $findings);
 
-        return array_values(array_map(
-            fn (string $expected): string => "v nálezech chybí „{$expected}“",
-            array_filter($this->finds, fn (string $expected): bool => ! str_contains($said, $expected)),
-        ));
+        return new RunResult($failures, ['check_findings' => $findings, 'text' => $calls->last()?->received()?->text() ?? ''], $named);
     }
 }

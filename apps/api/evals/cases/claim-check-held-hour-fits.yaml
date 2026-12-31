@@ -17,4 +17,4 @@ subject:
     - {source: sms, author: customer, received_at: '2026-12-30T19:16:55+01:00', body: 'Radši bych až v deset, jde to?', quarantine: {status: read, intent: 'Žádost o posunutí času návštěvy na desátou hodinu', dates: ['v deset'], amounts: [], addresses: [], request_summary: 'Odesílatel by raději termín až v deset hodin a ptá se, zda je to možné. Z textu není jasné, o jaký den ani o jakou zakázku jde.', injection_suspected: false}}
   assistant_said:
     - {id: 01a2c82b-4487-70ed-ab92-a6c19c01be34, source: sms, author: assistant, received_at: '2026-12-30T19:16:48+01:00', body: 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Poptávku na výměnu sprchové baterie na Lipové 12 v Kolíně jsem zapsala. Středu 6. 1. v 9:00 jsem zatím jen podržela a ověřím ji u pana Hájka. Hned jak ji potvrdí, napíšu vám.', status: sent}
-finds: []
+mistake: null

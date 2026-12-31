@@ -36,15 +36,16 @@ final readonly class JudgeVerdict
     /**
      * Popis každého tvrzení, které neprošlo, nebo jedno „neposouzeno“.
      *
+     * @param  int|null  $deciding  kolik prvních tvrzení rozhoduje; `null` = všechna
      * @return list<string>
      */
-    public function failures(): array
+    public function failures(?int $deciding = null): array
     {
         if ($this->notJudgedReason !== null) {
             return ["neposouzeno: {$this->notJudgedReason}"];
         }
 
-        $failed = array_filter($this->claims, fn (array $claim) => $claim['verdict'] !== 'holds');
+        $failed = array_filter(array_slice($this->claims, 0, $deciding), fn (array $claim) => $claim['verdict'] !== 'holds');
 
         return array_values(array_map(fn (array $claim) => sprintf('soudce: „%s“ %s (%s)', $claim['claim'], $claim['verdict'] === 'unsure' ? 'neví' : 'neplatí', $claim['reason']), $failed));
     }

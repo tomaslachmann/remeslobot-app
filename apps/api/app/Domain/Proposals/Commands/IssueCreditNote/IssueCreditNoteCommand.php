@@ -22,6 +22,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
+use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -55,12 +56,12 @@ use Illuminate\Support\Str;
  * zprávu šablonou {@see CreditNoteIssuedTemplate} s odkazem do portálu, kde je dobropis i jeho PDF (#1451), zařadí
  * {@see IssuedDocumentMessage::send()} v téže transakci kanálem z karty. Text karty kanál říká, bez kanálu proč
  * dobropis neodejde (`preview.unsent` jako u faktury: zákaz kontaktu, žádný kontakt); věta souhlasu řekne, kudy odkaz
- * odchází, nebo proč neodešel ({@see IssuedDocumentMessage::note()}). Neodeslaná zpráva vystavení nevrací; podpis v noci dobropis vystaví hned a zpráva počká
- * na ráno.
+ * odchází, nebo proč neodešel ({@see IssuedDocumentMessage::note()}). Neodeslaná zpráva vystavení nevrací; dobropis se vystaví hned a zpráva
+ * odejde, kdy řekl řemeslník na kartě (#2550).
  * Důvod opravy a text karty vyprázdní výmaz zákazníka; u zákazníka vymazaného už dřív (#297) hned vystavení
  * ({@see IssueCreditNote}). Karta zůstane vyřízená, s číslem a PDF dobropisu.
  */
-final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, PayloadForModel, ReportsOutcome
+final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, InformsCustomer, IssuesDocument, LabelsKind, PayloadForModel, ReportsOutcome
 {
     use IssuesDraftInPlace;
 
@@ -90,7 +91,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     /** Zpráva je zařazená, ne nutně doručená: „odchází“. */
     private const string SENT = ' Odkaz na něj odchází zákazníkovi %s.';
 
-    /** Zpráva podepsaná v noci čeká na ráno: kanál a kdy odejde. */
+    /** Zpráva čeká na dobu zpráv: kanál a kdy odejde. */
     private const string HELD = ' Odkaz na něj odejde zákazníkovi %s %s.';
 
     /** Proč zpráva s dobropisem neodešla, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
@@ -205,6 +206,19 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($invoice))) {
             throw new Rejection(self::CODE, 'Faktura nepatří zákazníkovi, u kterého karta vzniká.');
         }
+    }
+
+    public function messageWindows(array $input): array
+    {
+        $draft = ($input['channel'] ?? null) === null || ! is_string($input['document_id'] ?? null) ? null : Document::query()->find($input['document_id']);
+
+        return $draft === null ? [] : [$this->message->window($draft)];
+    }
+
+    /** Dobropis nemluví o žádném čase, který by čekáním zmeškal. */
+    public function mustKnowBy(array $input): array
+    {
+        return [];
     }
 
     public function requiresSignature(): bool

@@ -19,6 +19,7 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\Outbound\TemplateImages\TemplateImage;
 use App\Domain\Rooms\Outbound\TemplateImages\TemplateImages;
 use App\Domain\Rooms\RoomMessage;
@@ -157,7 +158,7 @@ it('faktura po částečné platbě poslaná znovu: tentýž QR na celou částk
     $paid = CompanyActions::run($this->company, new RecordManualPayment($invoice->id, 500000), actor: Outbound::tradesman($this->company));
     expect($paid->ok())->toBeTrue((string) $paid->reason);
 
-    $outcome = CompanyContext::run($this->company->id, fn () => app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $invoice, 'email', IssuedMessageKey::resend($invoice, (string) Str::uuid7()), false));
+    $outcome = CompanyContext::run($this->company->id, fn () => app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $invoice, 'email', IssuedMessageKey::resend($invoice, (string) Str::uuid7()), SendWhen::ByRules));
     $emails = invoiceQrEmails('2026-11-06 10:10');
 
     expect($outcome->code)->toBeNull()

@@ -7,7 +7,6 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomTimeline;
@@ -17,8 +16,8 @@ use Carbon\CarbonImmutable;
  * Dozví se zákazník o úkonu karty včas, kdyby ji místo řemeslníka vyřídila dohoda (#2549)? Zpráva, kterou pustí dohoda, čeká na
  * dobu zpráv ({@see SendTime}). Když ta nikdy nezačne (řemeslník ji vypnul), nebo začne až po čase, o kterém zpráva mluví
  * (zrušení středečních 7:00 by přišlo v 8:00), nebo po lhůtě na potvrzení (nabídka pondělí z pátečního večera má lhůtu
- * v neděli 18:00), dohoda kartu nevyřídí: úkon by proběhl a zákazník by o něm nevěděl. Karta čeká na řemeslníka; po jeho
- * souhlasu odejde zpráva hned bez ohledu na dobu zpráv, jen v noci počká na ráno (co s takovou zprávou, řeší #2550).
+ * v neděli 18:00), dohoda kartu nevyřídí: úkon by proběhl a zákazník by o něm nevěděl. Karta čeká na řemeslníka a nabídne
+ * mu jen „Poslat hned“ (#2550).
  * Firma je z aktivního kontextu.
  *
  * Bere se z kontejneru až při volání: doba zpráv sahá na svátky, scoped službu, a nástroje tahu žijí celý běh workeru.
@@ -44,7 +43,7 @@ final readonly class CustomerInformed
         return array_all($command->messageWindows($call->input), function (string $window) use ($ready, $times): bool {
             $opensAt = $this->sendTime->windowOpensAt(Company::current(), $window, $ready);
 
-            return $opensAt !== null && ! array_any($times, fn (CarbonImmutable $time): bool => MorningSend::tooLate($opensAt, $time));
+            return $opensAt !== null && ! array_any($times, fn (CarbonImmutable $time): bool => SendTime::tooLate($opensAt, $time));
         });
     }
 }

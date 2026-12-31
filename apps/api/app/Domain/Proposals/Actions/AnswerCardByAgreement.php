@@ -18,6 +18,8 @@ use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SendTimeOffer;
+use App\Domain\Rooms\Outbound\SendTime;
 
 /**
  * Kartu, kterou Bára založila z pokynu řemeslníka, vyřídí dohoda o samostatnosti místo něj (#1613 část C; zakladatel
@@ -107,7 +109,9 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
     public static function onConsent(Proposal $proposal): ?array
     {
         $type = app(ProposalTypes::class)->get($proposal->type);
-        foreach ($type->answerOptions($proposal)->choices as $choice) {
+        foreach ($type->answerOptions($proposal)->choices as $offered) {
+            // Kdy zprávu poslat, volí jen člen: zpráva, kterou pustí dohoda, čeká na dobu zpráv vždycky ({@see SendTime}).
+            $choice = array_diff_key($offered, [SendTimeOffer::ANSWER => true]);
             $accepted = $type->answer($proposal, $choice);
             // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
             $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];

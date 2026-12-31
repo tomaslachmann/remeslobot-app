@@ -41,6 +41,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Rules;
 
 /*
@@ -160,7 +161,7 @@ function agreedOwnTextApproved(Company $company, string $room, string $at, bool 
 {
     [$card] = array_values(array_filter(Outbound::proposals($company), fn (Proposal $proposal) => $proposal->type === 'approval'));
     Outbound::at($at);
-    Proposals::answer($company, Proposals::tradesman($company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Proposals::answer($company, Proposals::tradesman($company), $card->id, SendAt::chosen($company, $card->id, $morning));
     Turns::drainEvents();
     $sent = array_values(array_filter(Outbound::outgoing($company, $room), fn (RoomMessage $message) => $message->proposal_id === $card->id));
     expect(Proposals::load($company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)->and($sent)->toHaveCount(1);

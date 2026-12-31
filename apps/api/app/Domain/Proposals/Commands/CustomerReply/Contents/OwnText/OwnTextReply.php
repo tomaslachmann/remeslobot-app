@@ -31,7 +31,7 @@ use App\Domain\Rules\RuleInEffect;
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
  * zpráva, jak prošla kontrolou tvrzení a jak ji řemeslník na kartě viděl, nepovinné `topic` téma, které u ní Bára
  * označila. Zpráva je vždy Bářina, i na jeho pokyn (zakladatel 17. 12. 2026: „Vždy Bářina (Doporučeno)“): jde s původem
- * `tradesman` (po souhlasu hned, v noci „Ráno v …“; ze zamyšlení stejně, zakladatel 23. 12. 2026), ale autor je parťák, takže převzetí jí dá oznámení AI
+ * `tradesman` (po souhlasu hned, nebo s odkladem; ze zamyšlení stejně, zakladatel 23. 12. 2026), ale autor je parťák, takže převzetí jí dá oznámení AI
  * a při prvním kontaktu i firmu. Model text po schválení znovu nekontroluje: kontrola proběhla před kartou a řemeslník
  * text schválil. Tvrzení, o která se opírá (`claims`, cena nabídky v nedoručené zprávě), ale jdou s ní a ověří je kód před odesláním
  * stejně jako u každé zprávy z fronty.
@@ -41,7 +41,7 @@ use App\Domain\Rules\RuleInEffect;
  * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreement()}). Původ
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
- * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
+ * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s odkladem a ranním odesláním,
  * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). Text o zakázce drží i dohody na jejím
  * rozsahu ({@see ReplyRoute::jobId()}, #137). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).

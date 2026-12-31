@@ -25,6 +25,7 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubjects;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -158,7 +159,7 @@ it('faktura poslaná znovu celou cestou: týž předmět jako po vystavení', fu
     People::run($this->company, new AddPersonIdentifier($this->customer, 'email', 'jana.novakova@example.cz'));
     $invoice = documentSubjectInvoice($this->company, $this->job);
 
-    $outcome = CompanyContext::run($this->company->id, fn () => app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $invoice, 'email', IssuedMessageKey::resend($invoice, (string) Str::uuid7()), false));
+    $outcome = CompanyContext::run($this->company->id, fn () => app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $invoice, 'email', IssuedMessageKey::resend($invoice, (string) Str::uuid7()), SendWhen::ByRules));
 
     expect($outcome->code)->toBeNull()
         ->and(documentSubjectSent('2026-11-06 10:05'))->toBe([['jana.novakova@example.cz', 'Faktura 2026000001']])

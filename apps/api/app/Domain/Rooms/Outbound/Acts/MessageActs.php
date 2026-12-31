@@ -41,7 +41,7 @@ use LogicException;
  * Oblast nese i zpráva, která už vznikla a ptá se jen, jestli ji nedrží zákaz: zákaz přebije přesnější dohoda
  * o samostatnosti a ta mluví jen o úkonu s oblastí. Čte ve firmě z `CompanyContext::run()` volajícího.
  *
- * @phpstan-type StoredAct array{initiator: string, area: ?string, topics: list<array{name: string, trusted: bool}>, targets: list<array{type: string, id: string, relation: string, certainty: string}>, requires_signed_agreement: bool, consent: ?string, released_at?: string}
+ * @phpstan-type StoredAct array{initiator: string, area: ?string, topics: list<array{name: string, trusted: bool}>, targets: list<array{type: string, id: string, relation: string, certainty: string}>, requires_signed_agreement: bool, consent: ?string, released_at?: string, sent_now?: bool}
  */
 final readonly class MessageActs
 {
@@ -149,6 +149,29 @@ final readonly class MessageActs
             $stored['consent'] === Consent::MemberException->value => [...$stored, 'released_at' => $at->toIso8601ZuluString('microsecond')],
             default => [...$stored, 'consent' => Consent::Member->value],
         };
+    }
+
+    /**
+     * Uložený úkon zprávy s tím, jestli člen na kartě řekl „hned“ (`$now`): taková na dobu zpráv nečeká, ani když ji
+     * zahájila Bára sama ({@see SendTime}). Bez souhlasu člena to nejde, zpráva podle dohody čeká vždy.
+     *
+     * @param  StoredAct|null  $stored
+     * @return StoredAct|null
+     */
+    public static function sentNow(?array $stored, bool $now): ?array
+    {
+        if ($stored === null) {
+            return null;
+        }
+        unset($stored['sent_now']);
+
+        return $now && in_array($stored['consent'], [Consent::Member->value, Consent::MemberException->value], true) ? [...$stored, 'sent_now' => true] : $stored;
+    }
+
+    /** @param  StoredAct|null  $stored */
+    public static function isSentNow(?array $stored): bool
+    {
+        return ($stored['sent_now'] ?? false) === true;
     }
 
     /**

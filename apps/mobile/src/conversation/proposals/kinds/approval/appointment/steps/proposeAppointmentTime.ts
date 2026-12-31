@@ -1,4 +1,5 @@
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { sendTimeTexts } from '@/conversation/proposals/kinds/approval/sendTime/sendTimeTexts';
 import { previousTime, timesOf, type StepReader } from './appointmentStep';
 
 const { newTime, previousTime: previousRole } = proposalTexts.appointment;
@@ -7,5 +8,5 @@ const { newTime, previousTime: previousRole } = proposalTexts.appointment;
 export const proposeAppointmentTime: StepReader = (input) => {
   const parts = timesOf(input.parts);
 
-  return { ...previousTime(input, previousRole), ...(parts === undefined ? {} : { time: { parts, role: () => newTime } }) };
+  return { ...previousTime(input, previousRole), sends: sendTimeTexts.move, ...(parts === undefined ? {} : { time: { parts, role: () => newTime } }) };
 };

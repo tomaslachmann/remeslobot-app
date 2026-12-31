@@ -142,6 +142,6 @@ export function datedSpan(start: string, span: string): string {
   return `${weekdayShort(day)} ${shortDate(day)} · ${span}`;
 }
 
-function capitalized(text: string): string {
+export function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

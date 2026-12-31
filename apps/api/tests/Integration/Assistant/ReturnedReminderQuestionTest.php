@@ -43,6 +43,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
@@ -118,7 +119,7 @@ function returnedReminderQueued(object $test, string $template = InvoiceReminder
     Outbound::at('2026-11-23 21:30');
     InvoiceReminders::thought($test->company, $test->job, $test->invoice, $template);
     Outbound::at('2026-11-23 22:30');
-    ($test->answer)(($test->waiting)()[0]->id, ['decision' => 'approve', 'morning' => true]);
+    ($test->answer)(($test->waiting)()[0]->id, SendAt::later($test->company, ($test->waiting)()[0]->id));
 }
 
 /** První připomínka faktury odešla 20. 11. */
@@ -424,7 +425,7 @@ it('otázka na odpověď se zůstatkem: myšlení počká, na pokyn řemeslníka
     $card = Proposals::approval($this->company, $this->room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply_to_input_id' => $asked, 'reply' => [
         'text' => $sentence, 'draft' => '{claim:1}', 'claims' => [['kind' => 'invoice', 'invoice_id' => $this->invoice, 'stated' => ['outstanding' => '12 400 Kč']]],
     ]]]);
-    ($this->answer)($card, ['decision' => 'approve', 'morning' => true]);
+    ($this->answer)($card, SendAt::later($this->company, $card));
     $question = returnedQuestionAfterReversal($this);
 
     $thought = ReplyTurns::results(returnedReminderThought($this));

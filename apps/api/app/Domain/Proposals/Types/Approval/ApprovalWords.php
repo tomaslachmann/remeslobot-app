@@ -18,7 +18,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
-use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
+use App\Domain\Proposals\Types\Approval\SendTime\SendTimeChoice;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Steps\StepKind;
@@ -73,7 +73,7 @@ final readonly class ApprovalWords
      * zavřela sama), jeho zprávou není a tah nespustí. Souhlas, který zapsala dohoda, jeho slovy psaný není
      * ({@see self::BY_AGREEMENT}).
      *
-     * @param  CarbonImmutable|null  $waitsUntil  do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see MorningChoice::waitingUntil()})
+     * @param  CarbonImmutable|null  $waitsUntil  do kdy zpráva souhlasu ještě čeká ({@see SendTimeChoice::waitingUntil()})
      * @param  DeferredCommand|null  $command  příkaz karty; null, když ho dnešní tvar obsahu nepřečte
      */
     public function spokenAnswer(Proposal $proposal, ?CarbonImmutable $waitsUntil, ?DeferredCommand $command = null): ?string
@@ -88,10 +88,10 @@ final readonly class ApprovalWords
     }
 
     /**
-     * Souhlas s „Ráno v …“, jehož zpráva zákazníkovi ještě čeká, řekne pravdu, kdy odejde (#465, hlášení po
+     * Souhlas, jehož zpráva zákazníkovi ještě čeká, řekne pravdu, kdy odejde (#465, hlášení po
      * pravdě #707): Bára pak neřekne, že zpráva odešla. Čas je fakt z fronty (`held_until`).
      *
-     * TODO(#746): eval, že Bára po souhlasu na ráno neříká, že zpráva už odešla.
+     * TODO(#746): eval, že Bára po odložené zprávě neříká, že zpráva už odešla.
      */
     private function approved(Proposal $proposal, ?CarbonImmutable $waits, ?DeferredCommand $command): string
     {

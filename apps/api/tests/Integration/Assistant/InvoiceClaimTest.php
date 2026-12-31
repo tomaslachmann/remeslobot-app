@@ -28,6 +28,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rules\Actions\EndRule;
@@ -142,7 +143,7 @@ beforeEach(function () {
     // Zákazník dostane SMS s vystaveným dokladem `$id`; zpráva čeká v okně na vrácení, dokud ji nepošle dispečer.
     $this->sendDocument = function (string $id): void {
         $document = DocumentDrafts::load($this->scene->company, $id);
-        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
     };
     // Zprávy zákazníkovi v místnosti; první do nové místnosti začíná představením Báry.
     $this->bodies = fn (string $room): array => array_column(Turns::outbound($this->scene->company, $room), 'body');

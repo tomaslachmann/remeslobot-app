@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Turn\Fixtures\Decided;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -25,7 +26,7 @@ final readonly class ApprovedReplies
         $proposalId = $this->cards->decide($world, [
             'type' => ApprovalType::NAME,
             'payload' => ['text' => $card, 'command' => ['type' => $call->name, 'input' => $call->input]],
-        ], ['decision' => 'approve'], $owner);
+        ], ['decision' => 'approve', SendTimeOffer::ANSWER => SendTimeOffer::NOW], $owner);
         $id = $world->read(fn () => RoomMessage::query()->where('proposal_id', $proposalId)->where('direction', MessageDirection::Outbound)->value('id'));
 
         return is_string($id) ? $id : throw new RuntimeException("Schválená odpověď z `{$owner}` se nezařadila: exekutor kartu neprovedl.");

@@ -14,11 +14,10 @@ use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\InformsCustomer;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Acts\JobKnownBy;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\SendTime;
 
 /**
  * Společný základ kroku řetězu „zpráva řemeslníka zákazníkovi po akci“ (#1599 nabídka času, #1602 zrušení termínu;
@@ -28,9 +27,8 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * svá pole vstupu a jejich ověření a co musí platit před odesláním ({@see self::refusal()}); když to neplatí, krok vrátí
  * `claims_changed` jako odpověď, jejíž tvrzení přestala platit, a zpráva neodejde.
  *
- * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: když kartu ťukl
- * řemeslník, v noci počká na ráno, a když ji vyřídila dohoda, na nejbližší začátek doby zpráv ({@see MorningSend::followUpAt()});
- * úkon karty proběhne hned.
+ * Zpráva odejde, kdy řekl řemeslník na kartě, a když ji vyřídila dohoda, v době zpráv ({@see SendTime}); úkon karty
+ * proběhne hned.
  *
  * Zpráva je Bářina, ne řemeslníkova (zakladatel 21. 12. 2026 k #2064: „Ano, vše Bářino (Doporučeno)“): jde jako její
  * vlastní text ke schválení ({@see OwnTextReply}), takže ji převzetí začne oznámením AI (při prvním kontaktu i s firmou)
@@ -120,7 +118,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->payloadHash,
             $command->subject,
             self::reply(['text' => $this->outgoingText($command)], $this->jobId($command->input)),
-            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpAt($command->companyId, $command->answer) !== null],
+            $command->answer,
             $command->idempotencyKey,
             $command->signature,
         ));

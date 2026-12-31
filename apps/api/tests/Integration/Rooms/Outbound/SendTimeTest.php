@@ -1,16 +1,22 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Authorization\Consent;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -19,6 +25,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
@@ -58,7 +65,7 @@ beforeEach(function () {
         Outbound::at(CarbonImmutable::parse($at)->subDay()->format('Y-m-d').' 15:00');
         QuoteFollowUps::thought($this->company, $this->job, $this->quote);
         Outbound::at($at);
-        QuoteFollowUps::approve($this->company, morning: $later);
+        QuoteFollowUps::approve($this->company, later: $later);
 
         return QuoteFollowUps::sent($this->company, $this->room)[0];
     };
@@ -228,6 +235,23 @@ it('kartu místo řemeslníka vyřídila dohoda: zpráva čeká na dobu zpráv j
     'člen svou výjimkou úterý 23:00' => [Consent::MemberException, '2026-12-01 23:00', null],
 ]);
 
+it('„hned“ z karty platí jen od člena: Bářina zpráva s ním odejde i v noci, zpráva podle dohody a bez souhlasu čeká vždy', function (InitiatedBy $by, ?Consent $consent, ?string $held) {
+    Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);
+    Outbound::at('2026-12-01 23:00');
+
+    $message = Outbound::queued($this->company, CompanyContext::run($this->company->id, fn (): Result => app(CustomerOutbox::class)->send(Actor::system($this->company->id), $this->room, Outbound::rendered(ReminderTemplate::NAME)->initiated(), $by, $consent, (string) Str::uuid7(), when: SendWhen::Now)));
+    Outbound::dispatch('2026-12-01 23:02');
+
+    expect(Outbound::zulu($message->held_until))->toBe($held)
+        ->and(($this->status)($message))->toBe($held === null ? OutboundStatus::Sent : OutboundStatus::Queued);
+})->with([
+    'Bára, člen řekl hned' => [InitiatedBy::Assistant, Consent::Member, null],
+    'Bára, člen svou výjimkou' => [InitiatedBy::Assistant, Consent::MemberException, null],
+    'Bára podle dohody' => [InitiatedBy::Assistant, Consent::Agreement, '2026-12-02 07:00'],
+    'Bára sama' => [InitiatedBy::Assistant, null, '2026-12-02 07:00'],
+    'na pokyn, pustila dohoda' => [InitiatedBy::Tradesman, Consent::Agreement, '2026-12-02 07:00'],
+]);
+
 it('dohoda pustila zprávu těsně před koncem doby zpráv: převzetí po ní už ji podrží', function () {
     Rules::written($this->company, 'autonomy', 'company', $this->company->id, ['level' => 'act']);
     Outbound::at('2026-12-01 17:59:30');
@@ -240,7 +264,7 @@ it('dohoda pustila zprávu těsně před koncem doby zpráv: převzetí po ní u
         ->and(Outbound::zulu($after->held_until))->toBe('2026-12-02 07:00');
 });
 
-it('zprávu puštěnou dohodou pošle večer znovu řemeslník sám: teď ji pouští on, takže odejde hned, s odkladem ráno', function (array $answer, ?string $held) {
+it('zprávu puštěnou dohodou pošle večer znovu řemeslník sám: teď ji pouští on, takže odejde hned, s odkladem ráno', function (bool $later, ?string $held) {
     $company = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     Rules::written($company, 'autonomy', 'company', $company->id, ['level' => 'act']);
@@ -252,7 +276,8 @@ it('zprávu puštěnou dohodou pošle večer znovu řemeslník sám: teď ji pou
     TestTransport::$send = 'sent';
     app(EventConsumers::class)->run();
     Outbound::at('2026-11-03 19:30');
-    expect(Proposals::answer($company, Proposals::tradesman($company), Outbound::proposals($company)[0]->id, $answer)->ok())->toBeTrue();
+    $card = Outbound::proposals($company)[0]->id;
+    expect(Proposals::answer($company, Proposals::tradesman($company), $card, SendAt::chosen($company, $card, $later))->ok())->toBeTrue();
     app(EventConsumers::class)->run();
     $again = Outbound::message($company, $message->id);
     Outbound::dispatch('2026-11-03 19:32');
@@ -261,8 +286,8 @@ it('zprávu puštěnou dohodou pošle večer znovu řemeslník sám: teď ji pou
         ->and(Outbound::zulu($again->held_until))->toBe($held)
         ->and(Outbound::message($company, $message->id)->status)->toBe($held === null ? OutboundStatus::Sent : OutboundStatus::Queued);
 })->with([
-    'hned' => [['decision' => 'approve'], null],
-    'odklad' => [['decision' => 'approve', 'morning' => true], '2026-11-04 07:00'],
+    'hned' => [false, null],
+    'odklad' => [true, '2026-11-04 07:00'],
 ]);
 
 it('Č9: připomínka termínu v sobotu 10:00 odejde v sobotu, i když ji pustila dohoda (okno podle obsahu)', function (InitiatedBy $by, ?Consent $consent) {
@@ -282,7 +307,7 @@ it('Č11: ve svátek ve středu 10:00 Bára sama čeká do čtvrtka, řemeslník
     } else {
         FixedTurnOrigins::allow(InitiatedBy::Tradesman);
         $card = Proposals::approval($company, $customer['room'], ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Zítra v 9 jsem u vás.'], 'reply_to_input_id' => null]]);
-        expect(Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve', 'morning' => $later])->ok())->toBeTrue();
+        expect(Proposals::answer($company, Proposals::tradesman($company), $card, SendAt::chosen($company, $card, $later))->ok())->toBeTrue();
         app(EventConsumers::class)->run();
         [$message] = Outbound::outgoing($company, $customer['room']);
     }

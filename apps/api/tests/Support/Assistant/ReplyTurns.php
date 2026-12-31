@@ -232,6 +232,18 @@ final class ReplyTurns
     }
 
     /**
+     * Zakázky, kterých se výsledky z {@see checkedResults()} týkají; `null` u výsledku bez zakázky.
+     *
+     * @return list<?string>
+     */
+    public static function checkedJobs(FakeModel $model): array
+    {
+        $facts = array_filter(self::checkInput(self::checkCalls($model)[0])['facts'], fn (array $fact): bool => $fact['kind'] === ClaimCheck::TOOL_RESULT);
+
+        return array_values(array_map(fn (array $fact): ?string => $fact['content'][ClaimCheck::JOB_TITLE] ?? null, $facts));
+    }
+
+    /**
      * Co kontrolní volání dostalo (#854): `reply` je text Báry se zástupnými místy, `claims` tvrzení
      * ověřená kódem i s frázemi, `facts` podklady od kódu.
      *

@@ -146,7 +146,7 @@ it('Jana ze svého čísla: e-mail platí hned, přání se zapíše bez karty a
 
     $said = preferContactTurn($a, $room, ['email' => 'jana@example.cz', 'preferred_channel' => 'email']);
 
-    expect($said)->toBe(SaveCustomerContactTool::OWN_SAVED.' '.sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'e-mailem'))
+    expect($said)->toBe(SaveCustomerContactTool::OWN_SAVED.' '.sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'e-mailem')."\n".'{"saved":["email"],"verified":true,"preferred_channel":"email","channel_usable_now":true}')
         ->and(People::load($a, $jana)['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777123456'])
         ->and(People::load($a, $jana)['person']->preferred_channel)->toBe('email')
         ->and(preferOffer($a, $jana)[0])->toBe('email')
@@ -160,8 +160,8 @@ it('samotné přání: kanálem, kterým psát nejde, Bára ví, že do té doby
     Rooms::sms($a, '+420777123456', 'Tak radši zase SMS.');
     $back = preferContactTurn($a, $room, ['preferred_channel' => 'sms'], 'call_2');
 
-    expect($later)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'e-mailem').sprintf(SaveCustomerContactTool::CHANNEL_LATER, 'E-mailem'))
-        ->and($back)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'SMS'))
+    expect($later)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'e-mailem').sprintf(SaveCustomerContactTool::CHANNEL_LATER, 'E-mailem')."\n".'{"saved":[],"preferred_channel":"email","channel_usable_now":false}')
+        ->and($back)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_SAVED, 'SMS')."\n".'{"saved":[],"preferred_channel":"sms","channel_usable_now":true}')
         ->and(People::load($a, $jana)['person']->preferred_channel)->toBe('sms')
         ->and(preferNotices($a))->toBe(['Zákazník chce zprávy dostávat e-mailem.', 'Zákazník chce zprávy dostávat SMS.']);
 });
@@ -171,7 +171,7 @@ it('kanál, kterým se jen mluví nebo který nemá kontakt, se nezapíše a Bá
 
     $said = preferContactTurn($a, $room, ['preferred_channel' => $channel]);
 
-    expect($said)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_REJECTED, 'Takovým kanálem psát nejde.'))
+    expect($said)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_REJECTED, 'Takovým kanálem psát nejde.')."\n".'{"saved":[]}')
         ->and(People::load($a, $jana)['person']->preferred_channel)->toBeNull()
         ->and(preferNotices($a))->toBe([]);
 })->with(['phone', 'storefront', 'portal']);

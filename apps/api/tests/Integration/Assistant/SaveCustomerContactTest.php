@@ -67,7 +67,7 @@ function contactTurn(Company $company, string $room, array $input, string $id = 
 /** Text výsledku nástroje, který model dostal (bez poznámky o zbývajících voláních). */
 function contactResult(FakeModel $model, string $id = 'call_contact'): string
 {
-    return explode("\n\nV tomto tahu", ReplyTurns::toolResult($model, $id)->content)[0];
+    return explode("\n", ReplyTurns::toolResult($model, $id)->content)[0];
 }
 
 /** Člověk místnosti, jak je právě v databázi. */

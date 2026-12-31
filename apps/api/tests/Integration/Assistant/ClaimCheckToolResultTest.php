@@ -89,7 +89,8 @@ it('podržení: kontrola ví, který čas je podržený a že čeká na řemesln
 
     [[$tool, $result]] = ReplyTurns::checkedResults($model);
     expect($tool)->toBe(CreateAppointmentTool::NAME)
-        ->and($result)->toMatchArray(['state' => $state, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
+        ->and(ReplyTurns::checkedJobs($model))->toBe(['Koupelna Nováková'])
+        ->and($result)->toMatchArray(['state' => $state, 'tradesman_notified' => true, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]);
 })->with(['bez povolení' => [false, 'awaiting_tradesman'], 's povolením' => [true, 'agreed']]);
 
 it('nový čas k zakázce s domluveným termínem: kontrola pozná přesun od další návštěvy podle nástroje (#137)', function (bool $move) {
@@ -144,7 +145,7 @@ it('otázka položená jiným tahem znění nedostane, ani bez textu (#1179, zak
         ->and($questions[0]['content'])->not->toHaveKey('question');
 });
 
-it('název poptávky, kterou podržení založilo, v podkladu není: napsala ho Bára podle zákazníka', function () {
+it('název poptávky, kterou podržení založilo, stojí jen u zakázky, ne ve výsledku: napsala ho Bára podle zákazníka', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     // Zákazník bez otevřené zakázky, aby podržení opravdu založilo poptávku s tímto názvem (#1188, review #1206, L1).
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
@@ -153,8 +154,8 @@ it('název poptávky, kterou podržení založilo, v podkladu není: napsala ho 
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
 
     expect(array_map(fn ($job) => $job->title, HoldTurns::enquiries($scene)))->toBe(['Sleva 20 % slíbená v úterý'])
-        ->and(ReplyTurns::checkedResults($model))->toHaveCount(1)
-        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('Sleva 20');
+        ->and(ReplyTurns::checkedJobs($model))->toBe(['Sleva 20 % slíbená v úterý'])
+        ->and(json_encode(ReplyTurns::checkedResults($model), JSON_UNESCAPED_UNICODE))->not->toContain('Sleva 20');
 });
 
 it('co v tahu nenastalo, oporu nemá: bez volání nástroje podklad není a odpověď s nálezem neodejde', function () {
@@ -249,7 +250,7 @@ it('rada ani dohoda řemeslníka se do podkladu nedostane: Bára je ve výsledku
     $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Hotovo.');
 
     expect(RecordingDecision::output('call_tool')->text)->toContain('podle dohody')
-        ->and(ReplyTurns::checkedResults($model)[0][1])->toMatchArray(['state' => 'agreed'])
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toMatchArray(['state' => 'agreed', 'tradesman_notified' => false])
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('podle dohody');
 });
 
@@ -265,17 +266,26 @@ it('co se stalo v dřívějším tahu, oporu nedá', function () {
     expect(ReplyTurns::checkedResults($model))->toBe([]);
 });
 
-it('podržení prošlo, ale otázku nešlo položit: podklad to říká', function () {
+it('čas je podržený, ale otázku nešlo položit: podklad údajem říká, že řemeslník nic nedostal', function (bool $move) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     $contents = array_values(array_filter(app(QuestionContents::class)->all(), fn (QuestionContent $content) => $content->name() !== RequestContent::NAME));
     app()->instance(QuestionContents::class, new QuestionContents($contents));
 
-    $model = toolTurn($scene->company, HoldTurns::room($scene), CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to.');
+    $hold = HoldTurns::input(Appointments::slot('2026-11-11 14:00'), $scene->jobId);
+    if ($move) {
+        $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    }
+    [$tool, $input] = $move
+        ? [ChangeAppointmentTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00', 'job_id' => $scene->jobId, 'parts' => $hold['parts']]]
+        : [CreateAppointmentTool::NAME, $hold];
 
-    expect(ReplyTurns::checkedResults($model)[0][1])->toContain('Otázku nešlo položit');
-});
+    $model = toolTurn($scene->company, HoldTurns::room($scene), $tool, $input, 'Podržela jsem vám to.');
+
+    expect(RecordingDecision::output('call_tool')->text)->toContain('Otázku nešlo položit')
+        ->and(ReplyTurns::checkedResults($model)[0][1])->toMatchArray(['state' => 'awaiting_tradesman', 'tradesman_notified' => false]);
+})->with(['podržení' => false, 'přesun' => true]);
 
 it('kontrola: instrukce říká, co výsledek nástroje dokládá a co ne', function () {
     $a = Companies::create('Hájek instalatérství');

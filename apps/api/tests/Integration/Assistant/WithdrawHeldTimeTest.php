@@ -15,6 +15,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -114,7 +115,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']], 'tradesman_notified' => true])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'job_title' => 'Koupelna Nováková', 'state' => 'released', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']], 'tradesman_notified' => true])
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Released, EndReason::Withdrawn])
         ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->find($card->id)->status))->toBe(ProposalStatus::Withdrawn)
         ->and(heldTimeShapes($new))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']])
@@ -244,7 +245,7 @@ it('stažený přesun: uvolní se jen přesun a Bára se dozví, že původní d
 
     expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS)
         ->and(HoldTurns::facts($result))->toBe([
-            'appointment_id' => $moved, 'state' => 'released', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'tradesman_notified' => true,
+            'appointment_id' => $moved, 'job_title' => 'Koupelna Nováková', 'state' => 'released', 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'tradesman_notified' => true,
             'original_appointment' => ['id' => $original, 'state' => 'agreed', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]],
         ])
         ->and($this->scene->load($moved)->end_reason)->toBe(EndReason::Withdrawn)
@@ -390,5 +391,7 @@ it('dvě stažení v jednom tahu: kontrola odpovědi dostane výsledek obou', fu
 
     Turns::run($this->scene->company, $this->room);
 
-    expect(ReplyTurns::checkedResults($model))->toBe([[WithdrawHeldTimeTool::NAME, HoldTurns::facts(RecordingDecision::output('call_withdraw'))], [WithdrawHeldTimeTool::NAME, HoldTurns::facts(RecordingDecision::output('call_withdraw_thursday'))]]);
+    $facts = fn (string $call): array => Arr::except(HoldTurns::facts(RecordingDecision::output($call)), 'job_title');
+    expect(ReplyTurns::checkedResults($model))->toBe([[WithdrawHeldTimeTool::NAME, $facts('call_withdraw')], [WithdrawHeldTimeTool::NAME, $facts('call_withdraw_thursday')]])
+        ->and(ReplyTurns::checkedJobs($model))->toBe(['Koupelna Nováková', 'Kuchyň']);
 });

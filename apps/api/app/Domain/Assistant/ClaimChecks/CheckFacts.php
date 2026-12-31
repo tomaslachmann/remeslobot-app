@@ -228,27 +228,32 @@ final readonly class CheckFacts
      * nejstaršího volání. Jen pro odpověď v rozhovoru se zákazníkem: výsledky těch nástrojů jsou psané pro něj, výsledky
      * z rozhovoru s řemeslníkem jsou interní. Proto to nejsou podklady tahu ({@see of()}), dodá je nástroj odpovědi.
      *
-     * @return list<array{kind: string, content: array{tool: string, result: string|array<array-key, mixed>}}>
+     * @return list<array{kind: string, content: array{tool: string, job_title?: mixed, result: string|array<array-key, mixed>}}>
      */
     public function performed(AssistantTurn $turn): array
     {
         $performing = array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => is_a($tool->riskType(), Action::class, true)));
         $calls = array_filter($this->evidencing($this->restore->turn($turn)), fn (array $pair): bool => in_array($pair[0]->name, $performing, true));
 
-        return array_values(array_map(fn (array $pair): array => ['kind' => ClaimCheck::TOOL_RESULT, 'content' => ['tool' => $pair[0]->name, 'result' => self::data($pair[1]->content)]], $calls));
+        return array_values(array_map(fn (array $pair): array => ['kind' => ClaimCheck::TOOL_RESULT, 'content' => ['tool' => $pair[0]->name, ...self::data($pair[1]->content)]], $calls));
     }
 
     /**
      * Údaje výsledku (JSON na jeho posledním řádku) bez vět nad nimi: ty Báře radí a smí nést i interní dohodu řemeslníka.
-     * Výsledek bez údajů je věta sama, třeba že poznámka čeká na řemeslníka.
+     * Výsledek bez údajů je věta sama, třeba že poznámka čeká na řemeslníka. Zakázka je vedle výsledku ({@see ClaimCheck::JOB_TITLE}).
      *
-     * @return string|array<array-key, mixed>
+     * @return array{job_title?: mixed, result: string|array<array-key, mixed>}
      */
-    private static function data(string $result): string|array
+    private static function data(string $result): array
     {
         $data = json_decode(substr((string) strrchr("\n".$result, "\n"), 1), true);
 
-        return is_array($data) ? $data : $result;
+        if (! is_array($data)) {
+            return ['result' => $result];
+        }
+        $result = array_diff_key($data, [ClaimCheck::JOB_TITLE => true]);
+
+        return $result === $data ? ['result' => $data] : [ClaimCheck::JOB_TITLE => $data[ClaimCheck::JOB_TITLE], 'result' => $result];
     }
 
     /**

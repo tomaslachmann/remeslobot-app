@@ -219,6 +219,7 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
 
         return json_encode([
             'appointment_id' => $appointment->id,
+            'job_title' => $this->facts->jobTitle($run->turn, $appointment->id),
             'state' => $facts['state'],
             'parts' => $facts['parts'],
             ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
@@ -269,16 +270,18 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
         [$timezone, $original] = CompanyContext::run($run->turn->companyId, fn (): array => [Company::current()->timezone, Appointment::query()->findOrFail($id)->replaces_appointment_id]);
         $times = $this->modes->toolTimesOf($run->turn->mode);
         $previous = IsoTimeRange::listFromFields($result->data['previous_parts'] ?? null);
-        $facts = json_encode([
+        $facts = [
             'appointment_id' => $id,
+            'job_title' => $this->facts->jobTitle($run->turn, $id),
             'state' => $result->data['state'] ?? null,
             'parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), IsoTimeRange::listFromFields($call->input['parts'] ?? null) ?? []),
             ...($original === null ? [] : ['original_appointment' => $this->facts->of($run->turn, $original)]),
             ...($previous === null ? [] : ['previous_parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), $previous)]),
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $text = ($original === null ? self::CHANGED : self::MOVED).($previous === null ? '' : self::PREVIOUS)."\n".$facts;
+        ];
+        $text = fn (bool $told): string => ($original === null ? self::CHANGED : self::MOVED).($previous === null ? '' : self::PREVIOUS)."\n"
+            .json_encode([...$facts, 'tradesman_notified' => $told], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $id, 'version' => $result->data['version'] ?? null];
-        $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
+        $asked = $this->question->ask($call, $run, $content, $text(true), TurnKey::question($run->idempotencyKey));
         if (! $asked->isError) {
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
         }
@@ -288,7 +291,7 @@ final readonly class ChangeAppointmentTimeTool implements TurnTool
         }
 
         return new ToolOutcome(
-            $asked->isError ? "{$text}\n{$asked->text}" : $text,
+            $asked->isError ? "{$asked->text}\n{$text(false)}" : $text(true),
             false,
             $result->invocationId,
             $asked->proposalId,

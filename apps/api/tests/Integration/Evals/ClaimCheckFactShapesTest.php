@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Company\Company;
@@ -67,7 +68,7 @@ function resultShape(mixed $result): mixed
 function factShapes(array $facts): array
 {
     return array_values(array_unique(array_map(fn (array $fact): string => json_encode([
-        $fact['kind'], $fact['content']['tool'] ?? null,
+        $fact['kind'], $fact['content']['tool'] ?? null, array_key_exists(ClaimCheck::JOB_TITLE, $fact['content']),
         $fact['kind'] === ClaimCheck::TOOL_RESULT ? resultShape($fact['content']['result']) : factShape($fact['content']),
     ], JSON_THROW_ON_ERROR), $facts)));
 }
@@ -100,6 +101,7 @@ it('podklady případů claim-check-* mají tvar skutečných výstupů nástroj
     $real = factsAfter($scene->company, $room, [
         [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11']],
         [SaveJobAddressTool::NAME, ['address' => 'Lipová 12, Kolín']],
+        [SaveCustomerContactTool::NAME, ['phone' => '+420777123456']],
         $hold('2026-11-11 09:00'),
     ]);
     Rooms::sms($scene->company, '777123456', 'Radši až v deset.');

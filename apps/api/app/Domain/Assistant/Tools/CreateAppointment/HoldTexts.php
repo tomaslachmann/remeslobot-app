@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\ToolTimes\ToolTimes;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Time\SpokenTime;
@@ -85,28 +86,32 @@ final readonly class HoldTexts
 
     /**
      * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
-     * `$told` říká, jestli řemeslník o domluveném termínu dostal zprávu.
+     * `$told` říká, jestli řemeslník o termínu dostal zprávu nebo otázku; `null`, když to nástroj neví (srážka, rozhodne myšlení).
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
      * @param  list<TimeRange>  $parts  části podrženého termínu
+     * @param  string  $jobTitle  název zakázky termínu
      * @param  ?array{id: string, title: string}  $pickedJob
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null, bool $told = true): string
+    public static function held(Result $hold, string $jobTitle, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob, ?bool $told): string
     {
         $state = self::state($hold);
-        $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), $told ? self::TOLD : '')
+        $untold = $told === false && $state === AppointmentState::Agreed->value;
+        $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), $untold ? '' : self::TOLD)
             .(self::collides($hold) ? self::COLLISION_TEXT : '')
             .self::NEW_VISIT
-            .($told ? '' : self::UNTOLD);
+            .($untold ? self::UNTOLD : '');
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 
         return self::withPickedJob($text, self::PICKED_JOB_HELD, $freeSlots, $timezone, $times, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
+            'job_title' => $jobTitle,
             'parts' => array_map(fn (TimeRange $part): array => $times->slot($part, $timezone), $parts),
             'state' => $state,
             ...(is_string($expires) ? $times->moment('hold_expires_at', CarbonImmutable::parse($expires), $timezone) : ['hold_expires_at' => null]),
             'new_enquiry_job_id' => $enquiryJobId,
+            ...($told === null ? [] : ['tradesman_notified' => $told]),
         ], $pickedJob);
     }
 

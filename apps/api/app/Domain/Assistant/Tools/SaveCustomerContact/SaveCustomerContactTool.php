@@ -40,7 +40,7 @@ use App\Support\Tenancy\CompanyContext;
  * Uložení kontaktu není předání (rozhodnutí manažera k review #820): samo o sobě řemeslníkovi věc nepředává
  * (zpráva o změně kontaktu níže je jen oznámení), takže slib „ozve se“ neopírá. Ten opírá poptávka,
  * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, dokládá kontrole výsledek
- * nástroje (#1681); hodnotu ani jméno v něm nemá.
+ * nástroje (#1681): druhy toho, co se uložilo, a jestli platí hned; hodnotu ani jméno v něm nemá.
  *
  * Známý zákazník (#1996, zakladatel 13. 12. 2026: „Ano, u známého (Doporučeno)“) píše ze svého zapsaného identifikátoru
  * kanálem, který odesílatele ověřuje ({@see SenderVerifiedChannel}, dnes SMS): jeho kontakt se přidá a platí hned
@@ -152,13 +152,15 @@ final readonly class SaveCustomerContactTool implements TurnTool
             return ToolOutcome::fromAction($saved, "Nic se neuložilo: {$saved->reason} Požádej zákazníka lidsky o opravu.");
         }
         $wished = $channel === null ? null : app(Actions::class)->run($run->actor(), new SetPreferredChannel($customerId, $channel), "{$run->idempotencyKey}:channel");
+        // Kanál zapsaného přání a jestli jím teď odpověď zákazníkovi odejde; `null` bez přání, nebo když se nezapsalo.
+        $usable = $wished?->ok() === true ? CompanyContext::run($run->turn->companyId, fn (): ?string => app(PersonContact::class)->offer($customerId)->replyChannel) === $channel : null;
         $said = $notices = [];
         if ($saved !== null) {
             $said[] = $this->saidOfContact($saved, $call);
             $notices = $this->changes->of($saved, $run->turn->companyId, $customerId);
         }
         if ($wished !== null) {
-            $said[] = $this->saidOfChannel($wished, $run, $customerId, $channel);
+            $said[] = $this->saidOfChannel($wished, $channel, $usable === true);
             if (($wished->data['changed'] ?? false) === true) {
                 $notices[] = $this->changes->channel($channel);
             }
@@ -168,7 +170,7 @@ final readonly class SaveCustomerContactTool implements TurnTool
 
         // Chyba jen tehdy, když se neuložilo nic (bez kontaktu i jména běží jen přání): kontakt uložený vedle odmítnutého
         // kanálu výsledek nese v textu.
-        return new ToolOutcome(implode(' ', $said), $saved === null && $wished?->ok() === false, $result?->invocationId, $proposalId);
+        return new ToolOutcome(implode(' ', $said)."\n".self::facts($call, $saved, $usable === null ? [] : [self::CHANNEL_FIELD => $channel, 'channel_usable_now' => $usable]), $saved === null && $wished?->ok() === false, $result?->invocationId, $proposalId);
     }
 
     /**
@@ -212,6 +214,29 @@ final readonly class SaveCustomerContactTool implements TurnTool
         return $verified && is_string($message->sender_identifier_id) ? $message->sender_identifier_id : null;
     }
 
+    /**
+     * Údaje výsledku: druhy toho, co volání uložilo (hodnoty ne), jestli kontakt platí hned, a zapsané přání kanálu. Kontakt, který
+     * firma má u jiného člověka, vypadá jako každý neověřený.
+     *
+     * @param  array<string, mixed>  $channel
+     */
+    private static function facts(ToolCall $call, ?Result $saved, array $channel): string
+    {
+        $contacts = $saved === null ? [] : array_keys(self::contacts($call));
+
+        return json_encode([
+            'saved' => [...$contacts, ...(($saved->data['named'] ?? false) === true ? ['name'] : [])],
+            ...($contacts === [] ? [] : ['verified' => self::validNow($saved)]),
+            ...$channel,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Kontakt známého zákazníka platí hned: přidal se, nebo ho už zapsaný měl. */
+    private static function validNow(?Result $saved): bool
+    {
+        return ($saved->data['added'] ?? []) !== [] || (($saved->data['known'] ?? false) === true && ($saved->data['matched_person_ids'] ?? []) === []);
+    }
+
     /** Stejný text pro model, ať je kontakt nový, nebo už ho firma má u někoho jiného. */
     private function saidOfContact(Result $result, ToolCall $call): string
     {
@@ -232,14 +257,13 @@ final readonly class SaveCustomerContactTool implements TurnTool
         };
     }
 
-    private function saidOfChannel(Result $result, ToolRun $run, string $customerId, string $channel): string
+    private function saidOfChannel(Result $result, string $channel, bool $usable): string
     {
         if (! $result->ok()) {
             return sprintf(self::CHANNEL_REJECTED, (string) $result->reason);
         }
         $words = $this->channels->get($channel)->viaWords();
-        $now = CompanyContext::run($run->turn->companyId, fn (): ?string => app(PersonContact::class)->offer($customerId)->replyChannel) === $channel;
 
-        return sprintf(self::CHANNEL_SAVED, $words).($now ? '' : sprintf(self::CHANNEL_LATER, mb_strtoupper(mb_substr($words, 0, 1)).mb_substr($words, 1)));
+        return sprintf(self::CHANNEL_SAVED, $words).($usable ? '' : sprintf(self::CHANNEL_LATER, mb_strtoupper(mb_substr($words, 0, 1)).mb_substr($words, 1)));
     }
 }

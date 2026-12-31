@@ -19,6 +19,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
+use App\Domain\Assistant\Tools\AppointmentFacts\AppointmentFacts;
 use App\Domain\Assistant\Tools\ChosenTime\ChosenTime;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
@@ -92,6 +93,7 @@ final readonly class CreateAppointmentTool implements OpensEnquiry
         private AppointmentKinds $kinds,
         private MootCards $moot,
         private TurnModes $modes,
+        private AppointmentFacts $facts,
     ) {}
 
     public function name(): string
@@ -256,8 +258,8 @@ final readonly class CreateAppointmentTool implements OpensEnquiry
             ];
         });
         $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $appointment->worker_user_id, $request->kind, $request->parts[0], $jobId, $appointment->id);
-        $held = fn (bool $told): string => HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked, $told);
-        $text = $held(true);
+        $jobTitle = $this->facts->jobTitle($run->turn, $appointment->id);
+        $held = fn (?bool $told): string => HoldTexts::held($hold, $jobTitle, $enquiryJobId, $slots, $timezone, $request->parts, $this->modes->toolTimesOf($run->turn->mode), $picked, $told);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
             // Karta termínu (rovnou domluvený termín, návrh řešení srážky) je jediná karta k rozhodnutí o termínu (#1181).
@@ -266,7 +268,7 @@ final readonly class CreateAppointmentTool implements OpensEnquiry
             // Rovnou domluvený termín: oznámení nese zakázku, je kartou poptávky se zakázkou, adresou a kontaktem (#1794);
             // karta poptávky na konci tahu u zakázky s termínem, který drží čas, nevzniká (`TurnEnquiryCards`).
             return new ToolOutcome(
-                $text,
+                $held($awaiting ? null : true),
                 false,
                 $hold->invocationId,
                 notice: new ToolNotice($notice, jobId: $awaiting ? null : $jobId, unannounced: $awaiting ? null : $held(false)),
@@ -274,13 +276,13 @@ final readonly class CreateAppointmentTool implements OpensEnquiry
             );
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
-        $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
+        $asked = $this->question->ask($call, $run, $content, $held(true), TurnKey::question($run->idempotencyKey));
         if (! $asked->isError) {
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
         }
 
         return new ToolOutcome(
-            $asked->isError ? "{$text}\n{$asked->text}" : $text,
+            $asked->isError ? "{$asked->text}\n{$held(false)}" : $held(true),
             false,
             $hold->invocationId,
             $asked->proposalId,

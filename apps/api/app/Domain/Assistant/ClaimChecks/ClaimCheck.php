@@ -77,9 +77,15 @@ final readonly class ClaimCheck
     /**
      * Podklad kontroly: výsledek nástroje, který Bára v tomhle tahu zavolala, aby něco provedl (#137, zakladatel 30. 12. 2026: „Úspěšně provedený
      * nástroj je zdrojem pravdy o svém výsledku“), jménem nástroje a údaji, které vrátil (výsledek bez údajů větou). Dodává ho kód z kroků
-     * tahu ({@see CheckFacts}). Vstup volání v něm není: slova zákazníka ani Báry nic nedokládají.
+     * tahu ({@see CheckFacts}). Argumenty volání v něm nejsou. Text od zákazníka smí nést jen název zakázky ({@see self::JOB_TITLE}) a uložená adresa.
      */
     public const string TOOL_RESULT = 'tool_result';
+
+    /**
+     * Klíč názvu zakázky v údajích výsledku nástroje. Název může být slovy zákazníka, proto ho podklad nese vedle `result`: stejně jako
+     * `job` u tvrzení o termínu říká, čeho se výsledek týká, ne co se stalo (#137).
+     */
+    public const string JOB_TITLE = 'job_title';
 
     /**
      * Podklad kontroly: že zpráva zákazníkovi už jednou šla a nedošla, kudy šla a kudy jde teď (#2064, `resend`). Dodává ho

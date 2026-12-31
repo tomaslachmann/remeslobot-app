@@ -200,6 +200,7 @@ final readonly class WithdrawHeldTimeTool implements TurnTool
         $original = CompanyContext::run($run->turn->companyId, fn (): ?string => Appointment::query()->find($id)?->replaces_appointment_id);
         $facts = json_encode([
             'appointment_id' => $id,
+            'job_title' => $this->facts->jobTitle($run->turn, $id),
             'state' => $result->data['state'] ?? null,
             'parts' => $this->facts->of($run->turn, $id)['parts'],
             'tradesman_notified' => true,

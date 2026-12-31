@@ -108,7 +108,7 @@ it('obnova volání u otevřené zakázky se drží zakázky, ke které už ulo�
     });
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::notFound($jobId))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::notFound($jobId))
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and(Jobs::load($a, (string) $second)->site())->toBeNull()
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1);
@@ -133,7 +133,7 @@ it('obnova potvrzení místa se drží zakázky, u které už potvrdilo: neově�
     // Před pádem už bylo ověřeno; obnova jen vrátí stejný výsledek.
     expect($crashed?->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::verified($jobId))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and($job->version)->toBe($crashed?->version)
         ->and(Jobs::load($a, (string) $second)->site())->toBeNull()
@@ -153,7 +153,7 @@ it('obnova volání bez změny kolem nezapíše druhou událost ani nezvedne ver
     });
     $job = Jobs::load($a, $jobId);
 
-    expect($outcome->text)->toBe($offered ? SaveJobAddressTool::offered($jobId, $candidates) : SaveJobAddressTool::notFound($jobId))
+    expect($outcome->text)->toStartWith($offered ? SaveJobAddressTool::offered($jobId, $candidates) : SaveJobAddressTool::notFound($jobId))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->version)->toBe($version)
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1)
@@ -173,7 +173,7 @@ it('obnova volání, kterému mapa po pádu nabídne něco jiného, nespadne a n
     $job = Jobs::load($a, $jobId);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, [$kolin, $fresh]))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::offered($jobId, [$kolin, $fresh]))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kolin-2'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
@@ -194,7 +194,7 @@ it('obnova volání s nabídkou, jehož zakázka se mezitím uzavřela, nespadne
     $job = Jobs::load($a, (string) $next);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::offered((string) $next, $candidates))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::offered((string) $next, $candidates))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
@@ -211,7 +211,7 @@ it('obnova volání, kterému mapa po pádu vypadne, nespadne a dřívější na
     $job = Jobs::load($a, $jobId);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::unavailable($jobId))
+        ->and($outcome->text)->toStartWith(SaveJobAddressTool::unavailable($jobId))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora'])
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1);
@@ -226,6 +226,6 @@ it('obnova volání, které uložilo při výpadku mapy, po jejím návratu nesp
 
     $outcome = recoveredAddressCall($a, $room, ['address' => AddressTurns::TEXT], fn () => app(FakeGeocoding::class)->unavailable(false));
 
-    expect($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, $candidates))
+    expect($outcome->text)->toStartWith(SaveJobAddressTool::offered($jobId, $candidates))
         ->and(Jobs::load($a, $jobId)->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora']);
 });

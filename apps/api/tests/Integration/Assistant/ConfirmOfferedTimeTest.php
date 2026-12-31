@@ -99,7 +99,7 @@ it('na „ano“ zákazníka Bára potvrdí čas, který řemeslník sám schvá
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith(ConfirmOfferedTimeTool::AGREED)
-        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'agreed'])
+        ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'job_title' => 'Koupelna Nováková', 'state' => 'agreed', 'tradesman_notified' => true])
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
         ->and(acceptedNotices($this))->toHaveCount(1)
         ->and($result->proposalId)->not->toBeNull()

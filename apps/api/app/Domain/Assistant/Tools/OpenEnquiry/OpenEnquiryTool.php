@@ -47,6 +47,9 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou kartu poptávky nedostane. '
         .'Jen když zákazník chce jinou práci, zavolej create_enquiry znovu se separate_job: true.';
 
+    /** Údaje výsledku: názvy zakázek nad nimi můžou být slovy zákazníka, takže je kontrola odpovědi nedostane (#137). */
+    public const string NOT_OPENED = '{"new_enquiry_job_id":null}';
+
     private const string DESCRIPTION = 'Založí poptávku, když zákazník chce práci, i bez termínu. Řemeslník ji uvidí na kartě poptávky. '
         .'Má-li zákazník otevřenou zakázku, nic nezaloží a vrátí ji: upřesnění, dotaz nebo termín k ní poptávku nezakládá. '
         .'Termín k poptávce podržíš s job_id z výsledku.';
@@ -129,7 +132,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     {
         $lines = array_map(fn (array $job) => '- '.TradesmanProfile::clean($job['title'])." (job_id {$job['id']})", $jobs);
 
-        return "Nic se nezaložilo: zákazník už má otevřenou zakázku.\n".implode("\n", $lines)."\n".self::EXISTING;
+        return "Nic se nezaložilo: zákazník už má otevřenou zakázku.\n".implode("\n", $lines)."\n".self::EXISTING."\n".self::NOT_OPENED;
     }
 
     /** Instruktivní výsledek pro model (návrh §1.3). */

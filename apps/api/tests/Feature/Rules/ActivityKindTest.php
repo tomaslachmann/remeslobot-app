@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\SetTradesmanAddress;
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
 use App\Domain\Rules\Activities\Activities;
@@ -11,8 +14,6 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
-use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
@@ -125,16 +126,16 @@ it('karta ukončení dohody řekne, že balík dál nebude', function () {
     expect($text)->toStartWith('Přestanu se řídit: „'.PACK_ON.'“')->toEndWith(' Pak platí: „'.PACK_OFF.'“');
 });
 
-it('karta zrušení „nechystej“ řekne, že se tím nic nezapne; vyká, komu Bára vyká', function (string $address, string $expected) {
+it('karta zrušení „nechystej“ řekne, že se tím nic nezapne; vyká, komu Bára vyká', function (TradesmanAddress $address, string $expected) {
     $company = Companies::create('Hájek podlahy');
     $owner = Proposals::tradesman($company);
     $id = Rules::activity($company, false);
-    UserContext::run($owner, fn () => CompanyContext::run($company->id, fn () => DB::table('memberships')->where('user_id', $owner)->update(['address_form' => $address])));
+    expect(CompanyActions::run($company, new SetTradesmanAddress($address), actor: Actor::tradesman($company->id, $owner))->ok())->toBeTrue();
 
     expect(CompanyContext::run($company->id, fn () => app(EndRuleCommand::class)->text(['rule_version_id' => $id])))->toBe($expected);
 })->with([
-    'tykání' => ['informal', 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řekneš.'],
-    'vykání' => ['formal', 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řeknete.'],
+    'tykání' => [TradesmanAddress::Informal, 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řekneš.'],
+    'vykání' => [TradesmanAddress::Formal, 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řeknete.'],
 ]);
 
 it('model ví jen o tom, co Bára sama nedělá', function () {

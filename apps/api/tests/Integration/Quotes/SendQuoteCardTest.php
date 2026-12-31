@@ -34,6 +34,7 @@ use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\Quotes;
 
 /*
@@ -155,6 +156,19 @@ it('Č17: nabídka platí jen dnes, takže ve 23:00 jde odeslat jen hned a karta
     expect($offer->sendTime?->tooLate)->toBe(! $later)
         ->and(array_column($offer->choices, 'send_at'))->toBe($later ? ['2026-11-24T07:00:00Z', 'now'] : ['now']);
 })->with(['poslední den platnosti' => [0, false], 'platí i zítra' => [1, true]]);
+
+it('odklad z tlačítka neplatí, když by na začátku doby zpráv nabídka mezitím už neplatila: neodejde nic', function () {
+    Outbound::at('2026-11-23 23:00');
+    $proposal = ($this->card)();
+    $button = SendAt::later($this->company, $proposal);
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', ['2026-11-23', $this->quote]));
+
+    $answered = Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, $button, new DeviceSignature(Proposals::load($this->company, $proposal)->payload_hash, Quotes::SIGNED));
+    app(EventConsumers::class)->run();
+
+    expect($answered->data['code'] ?? $answered->rejectionCode(''))->toBe('send_time_changed')
+        ->and(($this->sent)())->toBeFalse();
+});
 
 it('souhlas po konci platnosti nabídku neodešle a řemeslník dostane důvod', function () {
     $proposal = ($this->card)();

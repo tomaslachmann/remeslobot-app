@@ -238,6 +238,25 @@ it('dohody se mezitím změnily: karta řekne proč, hned se načte znovu a uká
   expect(buttonNamed(screen, 'Jednej sama')).toBeDefined();
 });
 
+it('stejný popisek s jiným časem odeslání je nová akce s novým klíčem (#2550)', async () => {
+  let at = '2026-11-04T07:00:00Z';
+  const { screen, server } = await conversation(
+    () => [{ ...approval, answer_options: [{ decision: 'approve', send_at: 'now' }, { decision: 'approve', send_at: at }, { decision: 'decline' }], send_time: { later: { at, spoken: 'zítra v 8:00' }, night: false, too_late: null } }],
+    () => {
+      at = '2026-11-05T07:00:00Z';
+
+      return { status: 422, body: { code: 'send_time_changed', message: 'Čas odeslání se mezitím změnil. Nic neodešlo. Vyber prosím znovu.' } };
+    },
+  );
+
+  await press(screen, 'Poslat zítra v 8:00');
+  await press(screen, 'Poslat zítra v 8:00');
+
+  const sent = requests(server, 'POST', ANSWER(approval.id));
+  expect(sent.map(({ body }) => body)).toEqual(['2026-11-04T07:00:00Z', '2026-11-05T07:00:00Z'].map((send_at) => ({ answer: { decision: 'approve', send_at } })));
+  expect(new Set(sent.map(({ headers }) => headers.get('Idempotency-Key'))).size).toBe(2);
+});
+
 it('jiná volba po neúspěchu je nová akce s novým klíčem', async () => {
   const { screen, server } = await conversation(
     () => [appointment],

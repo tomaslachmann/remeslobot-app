@@ -13,15 +13,18 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Http\Resources\Rooms\RoomMessageResource;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -307,6 +310,19 @@ it('čekající zpráva řekne v historii místnosti, kdy odejde (T9); po odesl�
 
     expect($waiting['leaves'] ?? null)->toBe(['at' => '2026-11-09T07:00:00.000000Z', 'spoken' => 'v pondělí v 8:00'])
         ->and($shown())->not->toHaveKey('leaves');
+});
+
+it('čas odeslání se řídí hodinami databáze (#756) a zpráva, která by do té doby přestala platit, ho neříká: stáhne se', function () {
+    $card = sendTimeCard($this, '2026-11-06 23:00');
+    sendTimeAnswer($this, $card, SendAt::later($card['company'], $card['proposal']))->assertOk();
+    $queued = sendTimeApproved($card);
+    $leaves = fn (): ?array => CompanyContext::run($card['company']->id, fn (): ?array => new RoomMessageResource(RoomMessage::query()->findOrFail($queued->id))->resolve()['leaves'] ?? null);
+    Outbound::skewed('2026-11-06 23:05', '2026-11-09 09:00');
+    $waiting = $leaves();
+    CompanyActions::run($card['company'], new RunStatement('update room_messages set valid_until = held_until where id = ?', [$queued->id]));
+
+    expect($waiting['spoken'] ?? null)->toBe('v pondělí v 8:00')
+        ->and($leaves())->toBeNull();
 });
 
 it('odložená odpověď čeká do začátku okna a pak odejde jednou beze změny', function () {

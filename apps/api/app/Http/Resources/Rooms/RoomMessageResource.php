@@ -7,8 +7,8 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\SendTime;
 use App\Domain\Rooms\Outbound\UndoDeadline;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Time\SpokenTime;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\MissingValue;
@@ -57,8 +57,11 @@ final class RoomMessageResource extends JsonResource
     /** @return array{at: string, spoken: string}|null */
     private static function leaves(RoomMessage $message): ?array
     {
-        $now = CarbonImmutable::now();
-        if ($message->status !== OutboundStatus::Queued || $message->held_until === null || $message->held_until <= $now) {
+        if ($message->status !== OutboundStatus::Queued || $message->held_until === null || SendTime::tooLate($message->held_until, $message->valid_until)) {
+            return null; // Zpráva držená do konce platnosti neodejde, stáhne se.
+        }
+        $now = app(RoomTimeline::class)->clock();
+        if ($message->held_until <= $now) {
             return null;
         }
         $company = Company::current();

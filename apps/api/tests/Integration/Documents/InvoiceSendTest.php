@@ -377,6 +377,17 @@ it('odklad, který už neplatí, odmítne server celý: nevystaví se ani faktur
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
 });
 
+it('smazaný koncept výpis karet neshodí: karta jen nenabízí čas odeslání', function () {
+    Outbound::at('2026-12-01 23:00');
+    $card = Proposals::load($this->company, ($this->card)());
+    $card->payload = array_replace_recursive($card->payload, ['command' => ['input' => ['document_id' => (string) Str::uuid7()]]]);
+
+    $offer = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->answerOptions($card));
+
+    expect($offer->choices)->toBe([['decision' => 'approve'], ['decision' => 'decline']])
+        ->and($offer->sendTime)->toBeNull();
+});
+
 it('firma dobu zpráv vypnula: odklad není, zpráva s fakturou podepsanou v noci odejde hned', function () {
     expect(Outbound::window($this->company, [])->ok())->toBeTrue();
     Outbound::at('2026-12-01 23:00');

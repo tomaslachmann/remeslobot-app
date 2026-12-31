@@ -23,6 +23,7 @@ use App\Support\Memo\ScopedMemo;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Volba „hned“ / „odklad“ u schválení ({@see ApprovalType}), po kterém odejde zpráva zákazníkovi (#2550). Schválení se podle
@@ -39,7 +40,8 @@ final class SendTimeChoice
     public const string CHANGED = 'Čas odeslání se mezitím změnil. Nic neodešlo. Vyber prosím znovu.';
 
     /**
-     * Kdy by zpráva po souhlasu odešla; `null` u karty, po které zákazníkovi žádná nejde.
+     * Kdy by zpráva po souhlasu odešla; `null` u karty, po které zákazníkovi žádná nejde, nebo jejíž záznam (koncept, termín)
+     * mezitím zmizel: čte se při každém výpisu, který kvůli jedné kartě nesmí spadnout, a schválení ji odmítne samo.
      *
      * @param  array{DeferredCommand, CommandCall}|null  $stored
      */
@@ -132,19 +134,24 @@ final class SendTimeChoice
     /** @param  array<string, mixed>  $input */
     private static function offer(InformsCustomer $command, array $input, Proposal $proposal): ?SendTimeOffer
     {
-        $windows = array_unique($command->messageWindows($input));
+        try {
+            $windows = array_unique($command->messageWindows($input));
+            $limits = $windows === [] ? [] : self::limits($command, $input, $proposal);
+        } catch (ModelNotFoundException) {
+            return null;
+        }
         if ($windows === []) {
             return null;
         }
         // Doba zpráv sahá na svátky, scoped službu, a schválení žije celý běh workeru.
         $sendTime = app(SendTime::class);
-        $company = Company::current();
+        $company = ScopedMemo::remember(self::class.':company', fn (): Company => Company::current());
         $now = ScopedMemo::remember(self::class.':now', fn (): CarbonImmutable => app(RoomTimeline::class)->clock());
-        $opens = array_map(fn (string $window): ?CarbonImmutable => $sendTime->windowOpensAt($company, $window, $now), $windows);
+        $opens = array_map(fn (string $window): ?CarbonImmutable => ScopedMemo::remember(self::class.":opens:{$window}", fn (): ?CarbonImmutable => $sendTime->windowOpensAt($company, $window, $now)), $windows);
         $opensAt = in_array(null, $opens, true) ? null : max($opens);
         $night = $sendTime->night($company, $now);
         $waits = $opensAt !== null && $opensAt > $now;
-        $tooLate = $waits && array_any(self::limits($command, $input, $proposal), fn (CarbonImmutable $until): bool => SendTime::tooLate($opensAt, $until));
+        $tooLate = $waits && array_any($limits, fn (CarbonImmutable $until): bool => SendTime::tooLate($opensAt, $until));
 
         return new SendTimeOffer($now, $opensAt, $tooLate, $night, $waits ? SpokenTime::soon($opensAt, $now, $company->timezone, $night) : null);
     }

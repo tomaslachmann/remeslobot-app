@@ -87,6 +87,16 @@ it('když odklad nejde, řekne proč (T14), a noc už nepřipomíná', () => {
   expect(notes(card([NOW, DECLINE], { later: null, night: true, too_late: null }, reply, 'sms'))).toEqual([undefined, 'Zákazníkovi teď pípne telefon.']);
 });
 
+it('na podepsané kartě jdou s podpisem obě tlačítka a odklad po sobě taky nechá větu s časem', async () => {
+  const face = faceOf({ ...card([LATER, NOW, DECLINE], offer('ráno v 8:00', true), creditNote), requires_signature: true }, null, defaultAssistant);
+  const sent: unknown[][] = [];
+  const target = { answer: async (...args: unknown[]) => sent.push(args), confirmCancel: async () => undefined };
+  for (const choice of [face?.approval, ...(face?.replies ?? [])]) await choice?.send(target, { 'Idempotency-Key': 'k' });
+
+  expect(sent.map(([answer, , options]) => [answer, options])).toEqual([[LATER, { signed: true }], [NOW, { signed: true }], [DECLINE, undefined]]);
+  expect(face?.approval?.outcome).toBe('Dobře. Odejde ráno v 8:00, do té doby to můžeš vrátit.');
+});
+
 it('věty i obě tlačítka jsou na kartě a každé pošle přesně svou odpověď; odklad po sobě nechá větu s časem (T8)', async () => {
   const chosen: ProposalChoice[] = [];
   const proposal = card([LATER, NOW, DECLINE], offer('v pondělí v 8:00', true), reply, 'sms');

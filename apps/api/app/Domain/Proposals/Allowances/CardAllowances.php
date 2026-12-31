@@ -12,6 +12,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
@@ -188,13 +189,15 @@ final readonly class CardAllowances
 
     /**
      * Úkony karty po odpovědi `$answer` ({@see CardConcern::acts()}); `null` i u karty, kterou druh nevyřídí nebo jejíž úkon
-     * míří na něco, co ve firmě není: výpis kvůli ní nespadne.
+     * míří na něco, co ve firmě není: výpis kvůli ní nespadne. Čas odeslání úkony nemění, spočítají se jednou pro všechny.
      *
      * @param  array<string, mixed>  $answer
      * @return list<Act>|null
      */
     private static function acts(Proposal $proposal, array $answer): ?array
     {
+        $answer = array_diff_key($answer, [SendTimeOffer::ANSWER => true]);
+
         return ScopedMemo::remember(self::class.":acts:{$proposal->id}:".json_encode($answer, JSON_THROW_ON_ERROR), function () use ($proposal, $answer): ?array {
             try {
                 return CardConcern::acts($proposal, $answer);

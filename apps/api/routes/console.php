@@ -67,10 +67,10 @@ Artisan::command('notebook:reminders {--limit=500 : Kolik záznamů nejvýš zpr
 })->purpose('Pošle řemeslníkovi připomínky ze Zápisníku, na které přišla řada');
 Schedule::command('notebook:reminders')->everyMinute()->withoutOverlapping(5);
 
-Schedule::command('assistant:cues')->everyMinute()->onOneServer()->withoutOverlapping(5);
+// Pravidelné činnosti, na které přišel čas: porady, týdenní shrnutí, měsíční balík (#2533).
+Schedule::command('activities:run-due')->everyMinute()->onOneServer()->withoutOverlapping(5);
 
-// Týdenní shrnutí „Tento týden jsem se naučila“ po konci týdne v pásmu každé firmy (#286).
-Schedule::command('memories:learned-week')->hourly()->onOneServer()->withoutOverlapping(10);
+Schedule::command('assistant:cues')->everyMinute()->onOneServer()->withoutOverlapping(5);
 
 // Obnova výpadků disku a procesu (#146).
 Schedule::command('files:recover')->everyFiveMinutes()->withoutOverlapping(5);

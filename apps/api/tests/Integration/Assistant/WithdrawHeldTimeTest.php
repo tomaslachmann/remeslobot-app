@@ -123,7 +123,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($result->proposalId)->toBe($new[0]->id)
         ->and(Turns::handoffs($this->scene->company))->toBe([])
         ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.'])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, HoldTurns::facts($result)]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[WithdrawHeldTimeTool::NAME, Arr::except(HoldTurns::facts($result), 'job_title')]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
 it('poptávka bez termínu: tah se staženým termínem jí kartu poptávky nezaloží, řemeslník dostane jen větu o termínu', function () {

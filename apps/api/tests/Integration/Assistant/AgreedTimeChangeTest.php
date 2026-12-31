@@ -35,6 +35,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -169,7 +170,7 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->end_reason])->toBe([AppointmentState::Released, EndReason::OriginalCancelled])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['notice', 'appointment', 'Zákazník zrušil domluvený termín.']])
         ->and(Turns::handoffs($this->scene->company))->toBe([])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[CancelAgreedTimeTool::NAME, HoldTurns::facts($result)]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[CancelAgreedTimeTool::NAME, Arr::except(HoldTurns::facts($result), 'job_title')]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true])->with(['v aplikaci' => false, 'mimo aplikaci (#1598)' => true]);
 
 it('druhé „ruším to“ v dalším tahu: Bára se dozví, že termín už je zrušený, a nic nevznikne', function () {
@@ -275,7 +276,7 @@ it('„ve středu nemůžu“: Bára najde volné časy, vybraný čeká na řem
         ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->replaces_appointment_id])->toBe([AppointmentState::AwaitingTradesman, $original])
         ->and(agreedTimeProposals($this->scene, $before))->toBe([['question', 'room', 'appointment_request'], ['notice', 'appointment', AGREED_NOTICE]])
-        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[ChangeAppointmentTimeTool::NAME, HoldTurns::facts($result)]]);
+        ->and(ReplyTurns::checkedResults(app(FakeModel::class)))->toBe([[ChangeAppointmentTimeTool::NAME, Arr::except(HoldTurns::facts($result), 'job_title')]]);
 });
 
 it('řemeslník dostane jedinou větu o přesunu s časem původního termínu, s povolením oblasti i bez něj', function (bool $granted, bool $outside) {

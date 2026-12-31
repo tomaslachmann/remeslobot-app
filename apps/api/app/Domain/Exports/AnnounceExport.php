@@ -12,7 +12,6 @@ use App\Domain\Exports\MonthlyPack\MonthlyPackActivity;
 use App\Domain\Exports\MonthlyPack\MonthlyPackOffer;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
-use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rules\Activities\Activities;
 use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
@@ -42,6 +41,12 @@ final readonly class AnnounceExport
     public const string READY_INCOMPLETE = ' Něco se do nich nedostalo, seznam najdeš v souboru missing.txt.';
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
+
+    /**
+     * Za jak dlouho po složení je balík nejpozději odeslaný a ohlášený na telefon: minuta na vrácení e-mailu, dispečer
+     * jednou za minutu, slučování oznámení a rezerva.
+     */
+    private const int ANNOUNCED_WITHIN_MINUTES = 5;
 
     public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization, private Activities $activities, private MorningBriefing $mornings) {}
 
@@ -83,11 +88,11 @@ final readonly class AnnounceExport
 
     /**
      * V noci ({@see MorningBriefing::opensAt()}) balík, který Bára složila sama, počká: úloha se zařadí znovu na ráno a
-     * dohody se přečtou až pak. Rozhoduje, kdy by e-mail po okně na vrácení opravdu odešel, ať „odešel“ nezabzučí po 22:00. Trvá v databázové frontě, takže přežije restart workeru.
+     * dohody se přečtou až pak. Musí se to stihnout celé, ať „odešel“ nezabzučí po 22:00 ({@see self::ANNOUNCED_WITHIN_MINUTES}). Trvá v databázové frontě, takže přežije restart workeru.
      */
     private function waitsForMorning(CompanyExport $export): bool
     {
-        $opensAt = $export->self_started ? CompanyContext::run($export->company_id, fn (): CarbonImmutable => $this->mornings->opensAt(CarbonImmutable::now()->addSeconds(UndoWindow::SECONDS))) : null;
+        $opensAt = $export->self_started ? CompanyContext::run($export->company_id, fn (): CarbonImmutable => $this->mornings->opensAt(CarbonImmutable::now()->addMinutes(self::ANNOUNCED_WITHIN_MINUTES))) : null;
         if ($opensAt === null || $opensAt <= CarbonImmutable::now()) {
             return false;
         }

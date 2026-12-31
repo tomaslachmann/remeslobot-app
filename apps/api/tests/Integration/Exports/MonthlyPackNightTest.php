@@ -79,6 +79,11 @@ beforeEach(function () {
 
         return [$this->phone->received(), array_map(fn (EmailMessage $email) => $email->to, app(FakeEmailSender::class)->sent())];
     };
+    /** Místo složky archivů je soubor: složení spadne všemi pokusy. */
+    $this->failing = function (): void {
+        File::deleteDirectory(config('files.root'));
+        File::put(config('files.root'), '');
+    };
     $this->notices = fn (): int => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count());
 });
 
@@ -109,10 +114,7 @@ it('balík spuštěný ve 21:59 a složený ve 22:15 řekne a pošle až ráno, 
 it('balík, který se v noci nepodařilo složit, ohlásí až ráno, právě jednou', function () {
     ($this->agreed)('act');
     ($this->started)('2026-11-02 21:59');
-    // Místo složky archivů je soubor: složení spadne všemi pokusy.
-    File::ensureDirectoryExists(dirname(config('files.root')));
-    File::deleteDirectory(config('files.root'));
-    File::put(config('files.root'), '');
+    ($this->failing)();
 
     foreach (['22:15', '22:20', '22:30'] as $attempt) {
         expect(($this->workers)("2026-11-02 {$attempt}"))->toBe([[], []]);
@@ -123,14 +125,31 @@ it('balík, který se v noci nepodařilo složit, ohlásí až ráno, právě je
     File::delete(config('files.root'));
 });
 
+it('balík se v noci nepodařilo složit a řemeslník si řekl o nový: ráno je ticho', function () {
+    ($this->agreed)('ask');
+    ($this->started)('2026-11-02 21:59');
+    ($this->failing)();
+    foreach (['22:15', '22:20', '22:30'] as $attempt) {
+        ($this->workers)("2026-11-02 {$attempt}");
+    }
+    File::delete(config('files.root'));
+    Outbound::at('2026-11-02 22:40');
+    AccountantPacks::pack($this->company, '2026-10-01');
+
+    $asked = ($this->workers)('2026-11-02 22:40');
+    expect($asked)->toBe([[NIGHT_PACK_CARD], []])
+        ->and(($this->workers)('2026-11-03 07:00'))->toBe($asked);
+});
+
 it('před 22:00 odejde hned; po poradě dohodnuté na noc taky, ale jen dvě hodiny', function (?string $briefing, string $start, string $done, bool $now) {
     ($this->agreed)('act', briefing: $briefing);
     ($this->started)($start);
 
     expect(($this->workers)($done))->toBe($now ? [[NIGHT_PACK_SENT], ['jana@ucto.cz']] : [[], []]);
 })->with([
-    // Workery v testu končí 90 sekund po složení, tedy ve 21:59:30: e-mail i oznámení stihnou odejít do 22:00.
-    '21:57 → 21:58' => [null, '2026-11-02 21:57', '2026-11-02 21:58', true],
+    // Workery v testu končí 90 sekund po složení: e-mail i oznámení stihnou odejít do 22:00.
+    '21:53 → 21:54' => [null, '2026-11-02 21:53', '2026-11-02 21:54', true],
+    '21:58 → 21:58:30, dispečer by e-mail vzal až ve 22:00' => [null, '2026-11-02 21:58', '2026-11-02 21:58:30', false],
     '21:59 → 21:59:30, e-mail by odešel až po 22:00' => [null, '2026-11-02 21:59', '2026-11-02 21:59:30', false],
     '21:59 → 6:59:30, před ranní poradou' => [null, '2026-11-02 21:59', '2026-11-03 06:59:30', false],
     'porada ve 23:30 → 23:30' => ['23:30', '2026-11-02 23:30', '2026-11-02 23:30', true],
@@ -154,8 +173,8 @@ it('ráno platí dohody, jaké jsou ráno: vypnutá činnost mlčí, odvolané �
     'zákaz psát účetní' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'accountant_pack']), [NIGHT_PACK_CARD]],
 ]);
 
-it('vyžádaný balík přijde hned i v noci a ráno se nic neopakuje', function (bool $prepared) {
-    ($this->agreed)('act');
+it('vyžádaný balík přijde hned i v noci a ráno se nic neopakuje', function (string $level, bool $prepared) {
+    ($this->agreed)($level);
     if ($prepared) {
         // Bára už balík složila sama a čeká s ním na ráno.
         ($this->started)('2026-11-02 21:59');
@@ -167,7 +186,7 @@ it('vyžádaný balík přijde hned i v noci a ráno se nic neopakuje', function
     $asked = ($this->workers)('2026-11-02 22:15');
     expect($asked)->toBe([[NIGHT_PACK_CARD], []])
         ->and(($this->workers)('2026-11-03 07:00'))->toBe($asked);
-})->with(['jen vyžádaný' => false, 'po balíku, který čeká na ráno' => true]);
+})->with(['ask', 'act'])->with(['jen vyžádaný' => false, 'po balíku, který čeká na ráno' => true]);
 
 it('složený ve 21:59:30 počká do rána celý, i karta, a ráno přijde právě jednou', function (string $level, array $morning) {
     ($this->agreed)($level);

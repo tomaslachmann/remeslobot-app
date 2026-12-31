@@ -273,7 +273,7 @@ it('podpis staré karty na nové kartě neprojde a odpověď na starou kartu je 
     $version = DocumentDrafts::load($this->company, $this->draft)->version;
     $oldHash = Proposals::load($this->company, $old)->payload_hash;
     $new = (string) cardLinesRequest($this, $old, $version, ($this->lines)())->assertOk()->json('proposal_id');
-    $answer = fn (string $card) => $this->withToken($this->token)->postJson("/api/companies/{$this->company->id}/proposals/{$card}/answer", ['answer' => ['decision' => 'approve'], 'payload_hash' => $oldHash, 'signature' => 'valid'], IdempotencyKey::header((string) Str::uuid7()));
+    $answer = fn (string $card) => $this->withToken($this->token)->postJson("/api/companies/{$this->company->id}/proposals/{$card}/answer", ['answer' => ['decision' => 'approve', 'send_at' => 'now'], 'payload_hash' => $oldHash, 'signature' => 'valid'], IdempotencyKey::header((string) Str::uuid7()));
 
     $answer($new)->assertUnprocessable()->assertJsonPath('code', 'payload_changed');
     $answer($old)->assertUnprocessable()->assertJsonPath('code', 'already_decided');

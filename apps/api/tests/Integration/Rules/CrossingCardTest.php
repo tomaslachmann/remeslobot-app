@@ -205,6 +205,24 @@ it('celá cesta: karta řekne střet, „u tohoto zákazníka se příště nept
         ->and(crossedCards($this))->toBe([]);
 });
 
+it('Bára psát smí, ale řemeslník vypnul dobu zpráv: karta řekne tu dohodu (#2550); jinak ne', function (bool $allowed, bool $never, ?string $expected) {
+    crossedAgree($this, 'autonomy', 'company', null, ['level' => $allowed ? 'act' : 'ask', 'area' => 'messages']);
+    if ($never) {
+        Outbound::window($this->company, []);
+    }
+    $own = crossedCard($this);
+    $reply = Proposals::approval($this->company, $this->room, ['type' => CustomerReplyCommand::NAME, 'input' => ['initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => 'Dobrý den, přijedeme v osm.'], 'reply_to_input_id' => null]]);
+    $because = array_column(crossedCards($this), 'asks_because', 'id');
+
+    expect($because[$own] ?? null)->toBe($expected)
+        // Úkon bez oblasti dohody nepovolují, u něj se Bára ptá vždy a důvod není doba zpráv.
+        ->and($because[$reply] ?? null)->toBeNull();
+})->with([
+    'smí, ale nikdy' => [true, true, 'Ptám se, protože jsme si řekli: „Zákazníkům sama nepiš nikdy.“'],
+    'smí a doba zpráv platí' => [true, false, null],
+    'ptala by se i tak' => [false, true, null],
+]);
+
 it('„Schválit“ pustí jen tuhle zprávu a příště se Bára zeptá znovu se stejným důvodem', function () {
     crossedMessages($this);
     crossedWrite($this, $this->job, 'Dobrý den, první zpráva.');
@@ -402,7 +420,7 @@ it('dvě karty potvrzené zároveň s touž volbou: projdou obě a dohoda s pře
         $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key('rule_scope', implode(':', [$this->company->id, 'autonomy', 'person', $this->novak]))]);
         $script = <<<'PHP'
             Illuminate\Support\Facades\DB::statement("set application_name = 'crossed_card_test'");
-            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
+            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'send_at' => 'now', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
             echo json_encode([$result->outcome->value, $result->data['code'] ?? null]);
             PHP;
         foreach ($cards as $card) {

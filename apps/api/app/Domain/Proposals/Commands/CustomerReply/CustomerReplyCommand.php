@@ -9,6 +9,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\ActsUnderAgreement;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
@@ -22,12 +23,11 @@ use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
-use App\Domain\Proposals\Commands\InformsCustomer;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
-use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Commands\RoutesMessage;
+use App\Domain\Proposals\Commands\SendsApprovedMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -39,11 +39,13 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
+use App\Domain\Rooms\Outbound\SendTime;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomTimeline;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Consent;
 use App\Domain\Rules\Authorization\TypeAuthorization;
@@ -87,12 +89,11 @@ use Throwable;
  * Registr se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz drží registr, který žije celý běh
  * workeru (`TurnToolsGraphTest`).
  *
- * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465): odpověď pak počká na začátek
- * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno odejde, i když
+ * Odpověď, kterou řemeslník odložil (#2550), počká na začátek doby zpráv a do té doby jde vrátit. Odejde, i když
  * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
  * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
-final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, InformsCustomer, LabelsKind, OffersAutonomy, OffersMorning, ReleasesBans, RoutesMessage
+final readonly class CustomerReplyCommand implements ActsUnderAgreement, AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, ReleasesBans, RoutesMessage, SendsApprovedMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -207,7 +208,7 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
             $input['reply_to_input_id'],
             $via,
             reachableOnly: $via !== null,
-            waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
+            when: $command->sendWhen(),
             jobId: $this->replyRoute->jobId($input, $turnId),
             jobConfirmed: ReplyRoute::jobConfirmed($input, $consent),
         );
@@ -298,41 +299,28 @@ final readonly class CustomerReplyCommand implements ActsUnderAgreement, Answers
         return $delivery === null ? null : [new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false), $delivery['consent'] ?? Consent::Member];
     }
 
-    /**
-     * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
-     * řemeslníka, i z myšlení): zprávu s původem `assistant` drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
-     * ráno už neplatí (`valid_until` obsahu, #2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě.
-     * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
-     * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
-     */
-    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
+    /** Do kdy platí obsah odpovědi (#2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě. */
+    public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
-        $origin = $this->replyRoute->origin($input, $proposal->turn_id);
-        $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
-        if ($at === null || $origin === null || $this->messageOrigins->of($origin)->heldByQuietHours()) {
+        return $this->replyRoute->validUntil($input, $proposal);
+    }
+
+    /**
+     * Kdy odejde odpověď, kterou schválený příkaz `$command` pošle; `null` = hned. Na začátek doby zpráv čeká zpráva, kterou
+     * řemeslník odložil nebo pustila dohoda ({@see SendTime}). Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     */
+    public static function leavesAt(ApprovedCommand $command): ?CarbonImmutable
+    {
+        if ($command->sendWhen() !== SendWhen::WindowOpens && ! Answer::byAgreement($command->answer)) {
             return null;
         }
+        $now = app(RoomTimeline::class)->clock();
+        $opensAt = app(SendTime::class)->windowOpensAt(Company::query()->findOrFail($command->companyId), ApprovedReply::WINDOW, $now);
 
-        return MorningSend::tooLate($at, $this->replyRoute->validUntil($input, $proposal)) ? null : $at;
+        return $opensAt !== null && $opensAt > $now ? $opensAt : null;
     }
 
-    /**
-     * Kdy odejde odpověď, kterou karta s odpovědí `$answer` pošle jako následek svého úkonu bez volby „Ráno v …“ (krok
-     * řetězu, {@see MorningSend::followUpAt()}); `null` = hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
-     *
-     * @param  array<string, mixed>  $answer
-     */
-    public static function followUpAt(string $companyId, array $answer): ?CarbonImmutable
-    {
-        return app(MorningSend::class)->followUpAt($companyId, ApprovedReply::WINDOW, Answer::byAgreement($answer));
-    }
-
-    public function ensureMorningPossible(array $input, Proposal $proposal): void
-    {
-        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW, $this->replyRoute->validUntil($input, $proposal));
-    }
-
-    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */
+    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na dobu zpráv. */
     public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         return app(ApprovedMessages::class)->heldUntil($proposal->id);

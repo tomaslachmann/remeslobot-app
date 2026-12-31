@@ -20,6 +20,8 @@ export const roomTexts = {
   filter: 'Zúžit historii na zakázku',
   retry: 'Zkusit znovu',
   loading: 'Načítám historii místnosti',
+  /** Odznak zprávy, která čeká na dobu zpráv (#2550); čas je hotové znění ze serveru. */
+  leaves: (at: string) => `Odejde ${at}`,
   loadingOlder: 'Načítám starší zprávy',
   empty: { title: 'Zatím tu nic není', message: 'Jakmile si napíšete, uvidíš tu každou zprávu, kdo ji psal a kudy šla.' },
   emptyJob: { title: 'K téhle zakázce tu nic není', message: 'Zprávy k ní se tu ukážou, jakmile o ní bude řeč.' },

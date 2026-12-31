@@ -12,6 +12,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -40,6 +41,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 
 /*
  * Odeslání vystavené faktury zákazníkovi (#277): týž souhlas s kartou „Vystavit a poslat“, který fakturu vystaví,
@@ -65,9 +67,9 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | exekutor odpověď zpracuje znovu | druhou zprávu nezařadí a druhý odkaz nevydá |
  * | každý kanál registru | má slovo pro větu o odeslání |
  * | podpis v pátek 19:30 | faktura vystavená, zpráva odejde hned, „Odkaz na ni odchází zákazníkovi SMS.“ |
- * | podpis v úterý 23:00 / v pátek 23:30 | faktura vystavená hned s datem vystavení dne podpisu; zpráva počká na začátek okna zpráv firmy (středa / pondělí 8:00); věta „Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.“ (zakladatel 9. 12. 2026) |
+ * | odklad v úterý 23:00 / v pátek 23:30 | faktura vystavená hned s datem vystavení dne podpisu; zpráva počká na začátek okna zpráv firmy (středa / pondělí 8:00); věta „Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.“ (zakladatel 9. 12. 2026) |
  * | podpis přesně ve 22:00:00, v noci změny času, u firmy v jiném pásmu | noc i ráno v čase firmy (review #1865 L5) |
- * | firma okno zpráv vypnula, podpis v noci | ráno není: zpráva odejde hned jako dřív (rozhodnutý okraj orchestrátora 9. 12. 2026, `MorningSend::holdsFollowUp()`) |
+ * | firma okno zpráv vypnula, podpis v noci | odklad není na co: karta nabízí jen „Poslat hned“ (#2550) |
  * | zpráva čekající na ráno se vrátí, stáhne nebo neodejde | věta řekne, že odkaz neodešel, ne „odchází“ (review #1865 S1) |
  * | zpráva čekající na ráno ráno odejde (`held_until` zůstane) | věta „Odkaz na ni odchází zákazníkovi SMS.“, ne „odejde … v …“ |
  */
@@ -306,12 +308,12 @@ it('každý kanál registru má slovo pro větu o odeslání', function () {
     expect($words)->not->toContain('')->and(app(Channels::class)->get('storefront')->viaWords())->toBe('do výlohy');
 });
 
-it('podpis v noci fakturu vystaví hned a zpráva zákazníkovi počká na ráno; večer před zdí odejde hned', function (string $at, string $issued, ?string $heldUntil, string $sentence, string $timezone = 'Europe/Prague') {
+it('Č7: podpis fakturu vystaví hned, zpráva odejde podle tlačítka: hned, nebo na začátku doby zpráv', function (bool $later, string $at, string $issued, ?string $heldUntil, string $sentence, string $timezone = 'Europe/Prague') {
     DB::connection(Connections::OWNER)->table('companies')->where('id', $this->company->id)->update(['timezone' => $timezone]);
     Outbound::at($at);
     $proposal = ($this->card)();
 
-    CreditNotes::approveCard($this->company, $proposal);
+    CreditNotes::approveCard($this->company, $proposal, later: $later);
     [$message] = InvoiceMessages::sent($this->company);
     $invoice = DocumentDrafts::load($this->company, $this->draft);
 
@@ -319,21 +321,23 @@ it('podpis v noci fakturu vystaví hned a zpráva zákazníkovi počká na ráno
         ->and($message->held_until?->setTimezone('Europe/Prague')->format('Y-m-d H:i'))->toBe($heldUntil)
         ->and(($this->spoken)($proposal))->toEndWith($sentence);
 })->with([
-    'pátek 19:30' => ['2026-11-27 19:30', '2026-11-27', null, ' Odkaz na ni odchází zákazníkovi SMS.'],
-    'úterý 23:00' => ['2026-12-01 23:00', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
-    'pátek 23:30' => ['2026-11-27 23:30', '2026-11-27', '2026-11-30 08:00', ' Odkaz na ni odejde zákazníkovi SMS v pondělí 30. listopadu v 8:00.'],
+    'pátek 19:30 hned' => [false, '2026-11-27 19:30', '2026-11-27', null, ' Odkaz na ni odchází zákazníkovi SMS.'],
+    'úterý 23:00, druhé tlačítko' => [false, '2026-12-01 23:00', '2026-12-01', null, ' Odkaz na ni odchází zákazníkovi SMS.'],
+    'úterý 19:30 odklad (Č3)' => [true, '2026-12-01 19:30', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
+    'úterý 23:00' => [true, '2026-12-01 23:00', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
+    'pátek 23:30' => [true, '2026-11-27 23:30', '2026-11-27', '2026-11-30 08:00', ' Odkaz na ni odejde zákazníkovi SMS v pondělí 30. listopadu v 8:00.'],
     // Hranice zdi: 22:00:00 už je noc (review #1865 L5).
-    'úterý 22:00:00' => ['2026-12-01 22:00:00', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
+    'úterý 22:00:00' => [true, '2026-12-01 22:00:00', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
     // Noc přechodu na zimní čas (25. 10. 2026 ve 3:00): ráno je 8:00 zimního času, ne o hodinu vedle.
-    'sobota 24. 10. 23:30 přes změnu času' => ['2026-10-24 23:30', '2026-10-24', '2026-10-26 08:00', ' Odkaz na ni odejde zákazníkovi SMS v pondělí 26. října v 8:00.'],
+    'sobota 24. 10. 23:30 přes změnu času' => [true, '2026-10-24 23:30', '2026-10-24', '2026-10-26 08:00', ' Odkaz na ni odejde zákazníkovi SMS v pondělí 26. října v 8:00.'],
     // Firma v Londýně: noc i ráno v jejím čase. Ve 23:30 pražského času je u ní 22:30, zpráva počká do 8:00 londýnského (9:00 pražského).
-    'firma v Londýně, 23:30 pražského času' => ['2026-12-01 23:30', '2026-12-01', '2026-12-02 09:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.', 'Europe/London'],
+    'firma v Londýně, 23:30 pražského času' => [true, '2026-12-01 23:30', '2026-12-01', '2026-12-02 09:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.', 'Europe/London'],
 ]);
 
 it('zpráva s fakturou, která čeká na ráno, se mezitím vrátí nebo stáhne: věta neříká, že odkaz odchází', function (Closure $drop, string $sentence) {
     Outbound::at('2026-12-01 23:00');
     $proposal = ($this->card)();
-    CreditNotes::approveCard($this->company, $proposal);
+    CreditNotes::approveCard($this->company, $proposal, later: true);
     [$message] = InvoiceMessages::sent($this->company);
 
     $drop($this->company, $message->id);
@@ -349,7 +353,7 @@ it('zpráva s fakturou, která čeká na ráno, se mezitím vrátí nebo stáhne
 it('zpráva s fakturou, která čekala na ráno, ráno odejde: věta řekne, že odkaz odchází, ne kdy odejde', function () {
     Outbound::at('2026-12-01 23:00');
     $proposal = ($this->card)();
-    CreditNotes::approveCard($this->company, $proposal);
+    CreditNotes::approveCard($this->company, $proposal, later: true);
     [$message] = InvoiceMessages::sent($this->company);
 
     CompanyActions::run($this->company, new RunStatement("update room_messages set status = 'sent' where id = ?", [$message->id]));
@@ -358,7 +362,33 @@ it('zpráva s fakturou, která čekala na ráno, ráno odejde: věta řekne, že
         ->and(($this->spoken)($proposal))->toEndWith(' Odkaz na ni odchází zákazníkovi SMS.');
 });
 
-it('firma okno zpráv vypnula: ráno není, zpráva s fakturou podepsanou v noci odejde hned jako dřív', function () {
+it('odklad, který už neplatí, odmítne server celý: nevystaví se ani faktura (doba zpráv se mezitím změnila)', function () {
+    Outbound::at('2026-12-01 20:59');
+    $proposal = ($this->card)();
+    $button = SendAt::later($this->company, $proposal);
+    expect(Outbound::window($this->company, array_fill_keys([1, 2, 3, 4, 5], [['09:00', '18:00']]))->ok())->toBeTrue();
+    Outbound::at('2026-12-01 21:01');
+
+    $answered = Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, $button, new DeviceSignature(Proposals::load($this->company, $proposal)->payload_hash, Issuing::SIGNED));
+    app(EventConsumers::class)->run();
+
+    expect($answered->data['code'] ?? null)->toBe('send_time_changed')
+        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(InvoiceMessages::sent($this->company))->toBe([]);
+});
+
+it('smazaný koncept výpis karet neshodí: karta jen nenabízí čas odeslání', function () {
+    Outbound::at('2026-12-01 23:00');
+    $card = Proposals::load($this->company, ($this->card)());
+    $card->payload = array_replace_recursive($card->payload, ['command' => ['input' => ['document_id' => (string) Str::uuid7()]]]);
+
+    $offer = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->answerOptions($card));
+
+    expect($offer->choices)->toBe([['decision' => 'approve'], ['decision' => 'decline']])
+        ->and($offer->sendTime)->toBeNull();
+});
+
+it('firma dobu zpráv vypnula: odklad není, zpráva s fakturou podepsanou v noci odejde hned', function () {
     expect(Outbound::window($this->company, [])->ok())->toBeTrue();
     Outbound::at('2026-12-01 23:00');
     $proposal = ($this->card)();

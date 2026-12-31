@@ -35,6 +35,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\SendAt;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Rules;
 use Tests\Support\Subscriptions;
@@ -223,7 +224,7 @@ it('potvrzení schválené v noci na ráno: když ho řemeslník mezitím zaká�
     receiptAgree($this->company, 'ask', 'message_receipts', $this->agreed['message_receipts']);
     receiptThinking($this->company, $this->customer['room']);
     Outbound::at('2026-11-09 23:00');
-    Proposals::answer($this->company, $this->tradesman, receiptProposals($this->company)[0]->id, ['decision' => 'approve', 'morning' => true]);
+    Proposals::answer($this->company, $this->tradesman, receiptProposals($this->company)[0]->id, SendAt::later($this->company, receiptProposals($this->company)[0]->id));
     Turns::drainEvents();
     [$queued] = receiptMessages($this->company, $this->customer['room']);
     Outbound::at('2026-11-09 23:10');

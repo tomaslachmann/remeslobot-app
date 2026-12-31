@@ -30,14 +30,15 @@ function piecesOf(input: ProposalAnswer): AppointmentPieces {
  * navrhuje. Řetěz, jehož kroky karta nezná, zůstane jen větou.
  */
 export function appointmentFace(input: ProposalAnswer, person: ProposalPerson | null): CommandFace {
-  const { kind, time, previous, message } = piecesOf(input);
-  if (time === undefined && previous === undefined && message === undefined) return {};
+  const { kind, time, previous, message, sends } = piecesOf(input);
+  if (time === undefined && previous === undefined && message === undefined) return sends === undefined ? {} : { sends };
   const rows = [
     ...(previous === undefined ? [] : [<Fragment key="previous">{alternativeRows(previous.parts, previous.role(kind))}</Fragment>]),
     ...(time === undefined ? [] : [<Fragment key="time">{alternativeRows(time.parts, time.role(kind))}</Fragment>]),
   ];
 
   return {
+    ...(sends === undefined ? {} : { sends }),
     card: {
       ...(person === null ? {} : { lead: [recipientRow(person)] }),
       ...(message === undefined ? {} : { text: person === null ? { title: forCustomer, body: message } : { body: message } }),

@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  *
  * Za schválený text připojí kód větu, dokdy termín potvrdit (#231; zakladatel 23. 12. 2026: „Větu se lhůtou doplní systém
  * při odeslání (Doporučeno)“): lhůta vzniká až podržením, na kartě proto ještě není a karta ji jen ohlásí. Zpráva, která
- * v noci čeká na ráno, nese větu, jen když lhůta ráno ještě poběží.
+ * čeká na dobu zpráv, nese větu, jen když lhůta pak ještě poběží.
  */
 final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
 {
@@ -77,7 +77,7 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         $input = $command->input;
         $startsAt = IsoTimeRange::instant($input['starts_at']);
         $deadline = $startsAt === null ? null
-            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpAt($command->companyId, $command->answer) ?? CarbonImmutable::now());
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::leavesAt($command) ?? CarbonImmutable::now());
 
         return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }

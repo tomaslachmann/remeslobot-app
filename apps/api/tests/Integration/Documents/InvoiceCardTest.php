@@ -120,7 +120,7 @@ it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Odkaz na ni odchází zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
-        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
+        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve', 'send_at' => 'now'])));
 });
 
 it('firma se zápisem v rejstříku: karta bez upozornění', function () {

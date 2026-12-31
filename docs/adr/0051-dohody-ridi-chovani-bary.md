@@ -146,11 +146,14 @@ Model „Tlačítko říká čas“. Nepřidává žádnou abstrakci: okna zůst
 | Kdo souhlasil | Čekání |
 |---|---|
 | zákazník začal (odpověď) | žádné |
-| člen, výslovné „hned“ | žádné |
+| člen, výslovné „hned“ (i u zprávy, kterou zahájila Bára sama) | žádné |
 | člen, odklad | začátek doby zpráv |
 | dohoda, nebo nikdo (Bára sama) | začátek doby zpráv; v době zpráv žádné |
 
 - Řemeslník vidí čas na tlačítku. Přes den je první „Poslat hned“; mimo dobu zpráv je vedle něj odklad s dnem a hodinou („Poslat zítra v 8:00“, „Poslat v pondělí v 8:00“). V noci 22–06 je první odklad („Poslat ráno v 8:00“) a „Poslat hned“ je druhá, výslovná volba, která opravdu odešle.
+- Souhlas čas vždy nese (`send_at`: `now`, nebo okamžik z tlačítka). Odklad, který by v tom čase neodešel (změnila se doba zpráv), server odmítne celý: neproběhne ani úkon. Souhlas bez času neprojde, když je na výběr. „Jo, pošli“ větou i hlasem je první tlačítko, „pošli to hned“ je hned; vybírá model z nabídnutých odpovědí (#2550).
+- Výslovné „hned“ vzniká jen z odpovědi člena na kartě. Dohoda čas nevolí, její zpráva mimo dobu zpráv čeká vždy.
+- Když by zpráva na začátku doby zpráv už neplatila, odklad se nenabídne a karta řekne proč (Č17). Když Bára psát smí, ale řemeslník řekl „nikdy“, karta řekne tu dohodu.
 - Odklad míří vždy na začátek doby zpráv a tlačítko ten den a hodinu říká; v pátek večer je to pondělí.
 - Karta s úkonem a zprávou (faktura, termín) nese stejnou volbu; úkon proběhne hned, čeká jen zpráva.
 - Kartu, jejíž zpráva by podle doby zpráv neodešla nikdy (řemeslník ji vypnul), nebo až po čase, o kterém mluví (zrušení středečních 7:00 by přišlo v 8:00), nebo po lhůtě na potvrzení nabídnutého času (pondělí nabídnuté v pátek večer má lhůtu v neděli 18:00), dohoda nevyřídí: nic neproběhne a karta čeká na řemeslníka (#2549).

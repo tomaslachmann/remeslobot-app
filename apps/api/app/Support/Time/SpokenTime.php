@@ -42,6 +42,9 @@ final class SpokenTime
     /** Den v týdnu s předložkou podle ISO čísla dne. */
     private const array ON_WEEKDAY = [1 => 'v pondělí', 2 => 'v úterý', 3 => 've středu', 4 => 've čtvrtek', 5 => 'v pátek', 6 => 'v sobotu', 7 => 'v neděli'];
 
+    /** Do které hodiny je „ráno“. */
+    private const int EARLY_UNTIL = 10;
+
     /** Hodiny, před kterými se říká „ve“ („ve dvě“, „ve čtrnáct“, „ve dvacet“). */
     private const array HOURS_WITH_VE = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23];
 
@@ -135,6 +138,25 @@ final class SpokenTime
     public static function on(CarbonImmutable $at, Timezone $timezone): string
     {
         return self::onSameDay([$at], $timezone);
+    }
+
+    /**
+     * Blízký okamžik `$at` tak, jak ho řekne tlačítko v `$now`: „ráno v 8:00“ (za noci nebo téhož dne brzy ráno), „zítra
+     * v 8:00“, „v pondělí v 8:00“. „dnes ve 14:00“, u dne za týden a dál s datem.
+     */
+    public static function soon(CarbonImmutable $at, CarbonImmutable $now, Timezone $timezone, bool $night): string
+    {
+        $day = $timezone->localDate($at);
+        $days = intdiv($day->utcMidnight() - $timezone->localDate($now)->utcMidnight(), 86400);
+        $early = $at->setTimezone($timezone->name)->hour < self::EARLY_UNTIL;
+
+        return match (true) {
+            $early && ($days === 0 || ($days === 1 && $night)) => 'ráno',
+            $days === 0 => 'dnes',
+            $days === 1 => 'zítra',
+            $days < 7 => self::ON_WEEKDAY[$day->dayOfWeek()],
+            default => self::onDay($day),
+        }.' '.self::atHour($at, $timezone);
     }
 
     /**

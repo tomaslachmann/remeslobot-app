@@ -120,9 +120,9 @@ final readonly class WaitingProposals
     }
 
     /**
-     * Odpovědi větou; u karty s podpisem i `requires_signature`, ať model souhlas větou nezkouší naslepo (review #1812 L1).
+     * Odpovědi větou, v pořadí tlačítek, a kdy odejde odložená zpráva (`send_later`, #2550); u karty s podpisem i `requires_signature`, ať model souhlas větou nezkouší naslepo (review #1812 L1).
      *
-     * @return array{answer_question?: string, answer_choices?: list<array<string, mixed>>, answer_own_words?: bool, requires_signature?: true} nic u karty, na kterou se větou neodpovídá
+     * @return array{answer_question?: string, answer_choices?: list<array<string, mixed>>, send_later?: string|null, answer_own_words?: bool, requires_signature?: true} nic u karty, na kterou se větou neodpovídá
      */
     private function answers(Proposal $proposal): array
     {
@@ -132,6 +132,7 @@ final readonly class WaitingProposals
         return $answers === null ? [] : [
             ...($question === null ? [] : ['answer_question' => $question]),
             'answer_choices' => $answers->choices,
+            ...($answers->sendTime?->later() === null ? [] : ['send_later' => $answers->sendTime->spoken]),
             'answer_own_words' => $answers->freeTextField !== null,
             ...($proposal->requires_signature ? ['requires_signature' => true] : []),
         ];

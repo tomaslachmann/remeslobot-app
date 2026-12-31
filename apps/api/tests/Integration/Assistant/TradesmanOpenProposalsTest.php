@@ -18,6 +18,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quarantine\QuarantineReplies;
@@ -39,6 +40,8 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
+
+afterEach(fn () => Outbound::resetClock());
 
 /**
  * Řemeslník scény se zeptá a vrátí část kontextu o jeho rozhovoru, jak ji dostal model.
@@ -111,6 +114,22 @@ it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpov
     expect(openProposalsAsk($scene)['open_proposals'][0]['customer_message'])
         ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?', 'quarantine' => QuarantineReplies::fixedFlags()]);
 });
+
+it('v noci zná Bára odpovědi v pořadí tlačítek a kdy odložená zpráva odejde; v době zpráv odklad není (#2550)', function (string $at, array $times, ?string $later) {
+    $scene = Appointments::scene();
+    $input = Rooms::sms($scene->company, '+420602111222', 'Stihli byste to ještě tenhle týden?');
+    Outbound::at($at);
+    Proposals::approval($scene->company, (string) $input->roomId, ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'V pátek v osm to stihnu.'], 'reply_to_input_id' => $input->messageId,
+    ]]);
+    $card = openProposalsAsk($scene)['open_proposals'][0];
+
+    expect(array_column($card['answer_choices'], 'send_at'))->toBe($times)
+        ->and($card['send_later'] ?? null)->toBe($later);
+})->with([
+    'pátek 23:00' => ['2026-11-13 23:00', ['2026-11-16T07:00:00Z', 'now'], 'v pondělí v 8:00'],
+    'úterý 10:00' => ['2026-11-10 10:00', ['now'], null],
+]);
 
 it('oznámení o návratu zákazníka nečeká (#1822), ale Bára o něm ví z `recent_notices` i se zprávou, kterou se zákazník ozval (#856)', function () {
     $scene = Appointments::scene();

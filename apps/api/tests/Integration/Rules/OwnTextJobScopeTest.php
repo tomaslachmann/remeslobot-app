@@ -159,11 +159,11 @@ it('zákaz, který přibude po kartě výjimky, „ano“ na starou kartu nepust
     $nothing = ($this->bodies)();
     $after = $options();
 
-    expect([$before->because, $before->choices[0]])->toBe([null, ['decision' => 'approve']])
+    expect([$before->because, $before->choices[0]])->toBe([null, ['decision' => 'approve', 'send_at' => 'now']])
         ->and($refused->rejectionCode(''))->toBe('rule_crossing_changed')
         ->and($nothing)->toBe([])
         ->and($after->because)->toBe('U zakázky Kuchyň jsme si řekli: „Sama nezahajuj zprávy.“')
-        ->and($after->choices[0])->toBe(['decision' => 'approve', 'releases' => [$later]])
+        ->and($after->choices[0])->toBe(['decision' => 'approve', 'releases' => [$later], 'send_at' => 'now'])
         ->and($answer(['decision' => 'decline', 'releases' => [$later]])->rejectionCode(''))->toBe('invalid_answer')
         ->and($answer($after->choices[0])->ok())->toBeTrue();
     WriteCustomerScene::drain();

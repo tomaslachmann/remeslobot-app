@@ -19,6 +19,8 @@ type Props = KindProps & {
   voice?: Voice;
   /** Stav zprávy pod bublinou na její straně („Nedoručeno“); čtečka ho přečte s popiskem. */
   badge?: BadgeKindName;
+  /** Slova odznaku místo slova druhu („Odejde v pondělí v 8:00“). */
+  badgeText?: string;
 };
 
 /**
@@ -29,10 +31,10 @@ type Props = KindProps & {
  * Stav zprávy (odznak) přečte za kanálem a časem („Ty osobně, SMS, 12:10, Nedoručeno: …“).
  */
 export function Bubble(props: Props) {
-  const { text, voice, badge } = props;
+  const { text, voice, badge, badgeText } = props;
   const { side, form, look, signature } = bubbleFor(props.kind, props);
   const details = form.details.map((detail) => detail.label);
-  const heard = [signature.speaker.join(', '), ...details, ...(voice ? [voiceNoteForReader(voice)] : []), ...(badge ? [badgeKinds[badge].label] : [])].join(', ');
+  const heard = [signature.speaker.join(', '), ...details, ...(voice ? [voiceNoteForReader(voice)] : []), ...(badge ? [badgeText ?? badgeKinds[badge].label] : [])].join(', ');
 
   return (
     <View accessible accessibilityLabel={`${heard}: ${text}`} style={[styles.message, form.message, { alignSelf: side.align, alignItems: side.align }]}>
@@ -43,7 +45,7 @@ export function Bubble(props: Props) {
       </View>
       {badge ? (
         <View>
-          <Badge kind={badge} />
+          <Badge kind={badge} text={badgeText} />
         </View>
       ) : null}
     </View>

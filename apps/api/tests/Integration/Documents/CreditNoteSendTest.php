@@ -215,11 +215,11 @@ it('exekutor odpověď zpracuje znovu: druhou zprávu nezařadí ani nevydá dru
         ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Odkaz na něj odchází zákazníkovi SMS.');
 });
 
-it('podpis v noci dobropis vystaví hned a zpráva zákazníkovi počká na ráno', function () {
+it('podpis v noci s odkladem dobropis vystaví hned a zpráva zákazníkovi počká na ráno', function () {
     Outbound::at('2026-12-01 23:00');
     $proposal = ($this->card)();
 
-    CreditNotes::approveCard($this->company, $proposal);
+    CreditNotes::approveCard($this->company, $proposal, later: true);
     [$message] = InvoiceMessages::sent($this->company);
 
     expect(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)

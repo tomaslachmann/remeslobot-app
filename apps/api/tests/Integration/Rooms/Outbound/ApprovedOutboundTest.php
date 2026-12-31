@@ -18,6 +18,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Proposals\SendAt;
 
 /*
  * Odchozí zprávy po odpovědi řemeslníka na návrh (#31): exekutor je konzument logu, proto bez
@@ -144,7 +145,7 @@ it('návrh parťáka s původem reply bez vstupu, na který odpovídá, nejde ob
     $approval = Proposals::approval($a, $customer['room'], ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => ['text' => 'Ještě jedna věc.'], 'reply_to_input_id' => null,
     ]]);
-    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, SendAt::later($a, $approval));
 
     settleOutbound();
     Outbound::dispatch('2026-11-03 23:06');

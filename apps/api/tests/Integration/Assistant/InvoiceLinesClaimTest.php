@@ -9,6 +9,7 @@ use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\SendWhen;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -170,7 +171,7 @@ it('faktura, kterou zákazník dostal, je známá i po části úhrady: položky
     Outbound::at('2026-11-09 10:00');
     $id = ($this->invoice)();
     $document = DocumentDrafts::load($this->scene->company, $id);
-    app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+    app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
     Outbound::dispatch('2026-11-09 10:05');
     expect(CompanyActions::run($this->scene->company, new RecordManualPayment($id, 500000), actor: $this->scene->tradesman())->ok())->toBeTrue();
 
@@ -188,7 +189,7 @@ it('karta s fakturou po schválení odejde: nezaplacená, po části úhrady i u
     $id = ($this->invoice)();
     if ($paid !== 0) {
         $document = DocumentDrafts::load($this->scene->company, $id);
-        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), SendWhen::ByRules);
         Outbound::dispatch('2026-11-09 10:05');
         expect(CompanyActions::run($this->scene->company, new RecordManualPayment($id, $paid), actor: $this->scene->tradesman())->ok())->toBeTrue();
     }

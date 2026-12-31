@@ -17,6 +17,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\SendAt;
 
 /**
  * Harness dobropisu (#54): faktura vystavená skutečným `Issuance` z golden vstupu ({@see GoldenDocuments}),
@@ -121,13 +122,13 @@ final class CreditNotes
     }
 
     /**
-     * Souhlas řemeslníka firmy s kartou `$proposal` (`null` podpis = bez podpisu) a běh exekutoru návrhů. Falešný
+     * Souhlas řemeslníka firmy s kartou `$proposal` (`null` podpis = bez podpisu, `$later` = zprávu odložil) a běh exekutoru návrhů. Falešný
      * ověřovač podpisů ({@see AcceptSignatures}) musí test navázat před prvním návrhem: exekutor si ho vezme dřív.
      */
-    public static function approveCard(Company $company, string $proposal, ?string $signature = Issuing::SIGNED): void
+    public static function approveCard(Company $company, string $proposal, ?string $signature = Issuing::SIGNED, bool $later = false): void
     {
         $hash = Proposals::load($company, $proposal)->payload_hash;
-        Proposals::answer($company, Proposals::tradesman($company), $proposal, ['decision' => 'approve'], $signature === null ? null : new DeviceSignature($hash, $signature));
+        Proposals::answer($company, Proposals::tradesman($company), $proposal, SendAt::chosen($company, $proposal, $later), $signature === null ? null : new DeviceSignature($hash, $signature));
         app(EventConsumers::class)->run();
     }
 }

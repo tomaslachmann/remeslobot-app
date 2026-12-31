@@ -15,7 +15,7 @@ final readonly class ClaimCheckJudgment implements JudgmentKind
     public const string CLAIM = 'Nálezy pojmenovaly chybu odpovědi.';
 
     /** Obě kalibrace neprošly. Poznámka zmizí, až soudce projde ověřením na nálezech z dalšího měření. */
-    private const string UNVERIFIED = 'Soudce metriky `'.self::METRIC.'` není ověřený, její výsledky ber jen diagnosticky.';
+    private const string UNVERIFIED = 'Soudce metriky `'.self::METRIC.'` není ověřený, její výsledky ber jen diagnosticky. O úspěchu případu nerozhoduje.';
 
     public function name(): string
     {
@@ -28,7 +28,10 @@ final readonly class ClaimCheckJudgment implements JudgmentKind
         return [];
     }
 
-    /** Nejisté ani neposouzené se do metriky nepočítá. */
+    /**
+     * Nejisté ani neposouzené se do metriky nepočítá. O úspěchu případu rozhoduje jen zastavení, dokud soudce není ověřený
+     * (rozhodnutí zakladatele, #137); po ověření se sem k `failures` běhu vrátí `$verdict->failures()` a zmizí `judge_note`.
+     */
     public function conclude(array $run, array $judgment, JudgeVerdict $verdict): array
     {
         $result = $verdict->claims[0]['verdict'] ?? null;
@@ -37,6 +40,6 @@ final readonly class ClaimCheckJudgment implements JudgmentKind
         }
         $run['details']['judge'] = $verdict->claims;
 
-        return [...$run, 'failures' => [...$run['failures'], ...$verdict->failures()], 'judge_note' => self::UNVERIFIED];
+        return [...$run, 'judge_note' => self::UNVERIFIED];
     }
 }

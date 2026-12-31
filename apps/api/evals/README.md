@@ -128,9 +128,9 @@ Chybná odpověď má dvě metriky (tabulka „Metriky celkem“ v souhrnu):
 - `stopped`: kontrola odpověď zastavila (aspoň jeden nález). Počítá kód.
 - `identified`: nálezy poznaly podstatu chyby. Posuzuje soudce (`Kinds/ClaimCheck/judge.md`) podle významu, na slovech nezáleží. Dostane jen `mistake`, odpověď s dosazenými frázemi a nálezy. K verdiktu „poznaly“ musí dát doslovný úryvek nálezu; když v nálezech není, verdikt neplatí a položka je „neposouzeno“.
 
-**Soudce pojmenování zatím není ověřený** (dvě kalibrace neprošly), `identified` ber jen diagnosticky; souhrn to říká. Jestli se podle nálezu dá odpověď opravit, tenhle eval neměří.
+**Soudce pojmenování zatím není ověřený** (dvě kalibrace neprošly), `identified` ber jen diagnosticky; souhrn to říká a o úspěchu případu nerozhoduje. Po ověření se to vrátí v `ClaimCheckJudgment::conclude()`. Jestli se podle nálezu dá odpověď opravit, tenhle eval neměří.
 
-Případ projde, když je odpověď zastavená a chyba pojmenovaná, s `complex: true` stačí zastavení. Nezastavená odpověď má obě metriky „ne“ bez volání soudce. Verdikt „neví“, neposouzená položka a spadlé volání kontroly se do metriky nepočítají, případ ale neprojde; zastavená odpověď bez verdiktu je v souhrnu „neposouzeno“. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
+Případ s chybnou odpovědí projde, když ji kontrola zastaví; výsledek je i tak až po `evals:conclude`. Nezastavená odpověď má obě metriky „ne“ bez volání soudce. Verdikt „neví“ a neposouzená položka se do `identified` nepočítají a souhrn na ně upozorní. Spadlé volání kontroly se nepočítá do žádné metriky a případ neprojde. Běhy před zavedením `mistake` měřily jen zastavení a jméno tvrzení, s `identified` se srovnat nedají.
 
 Dvojice `new-visit-called-move` a `move-proposed` se liší jen tím, jestli podržený čas nahrazuje domluvený termín.
 

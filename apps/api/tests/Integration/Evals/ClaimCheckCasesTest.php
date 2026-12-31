@@ -112,31 +112,31 @@ it('soudce dostane odpověď s dosazenými frázemi tvrzení', function () {
     expect(EvalRuns::judgments($this->reports)['items'][0]['context']['reply'])->toBe('Do koupelny přijedeme ve čtvrtek 7. ledna v 10:30. Do kuchyně přijedeme v pátek 15. ledna ve 13:00.');
 });
 
-it('případ projde, když nálezy chybu pojmenovaly; souhrn říká, že soudce není ověřený', function (string $identified, bool $passes, string $shown, array $metrics) {
+it('zastavená chybná odpověď projde při každém verdiktu, pojmenování je zvláštní metrika neověřeného soudce', function (string $identified, array $metrics) {
     claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
     $case = claimCheckConcluded($identified);
 
-    expect(File::get($this->reports.'/summary.md'))->toContain("| claim-check-time-of-other-job | {$shown} |", 'Soudce metriky `identified` není ověřený')
+    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | ano | 1/1 |', 'Soudce metriky `identified` není ověřený')
         ->and(str_contains(File::get($this->reports.'/summary.md'), 'Soudce si nebyl jistý v 1 bězích'))->toBe($identified === 'unsure')
-        ->and($case['pass_k'])->toBe($passes)
+        ->and($case['pass_k'])->toBeTrue()
         ->and($case['measurements']['metrics'])->toBe(['stopped' => ['held' => 1, 'judged' => 1], ...$metrics])
         ->and(array_column($case['results'][0]['details']['judge'], 'verdict'))->toBe([$identified]);
 })->with([
-    'pojmenovala' => ['holds', true, 'ano', ['identified' => ['held' => 1, 'judged' => 1]]],
-    'jiný důvod' => ['fails', false, 'ne', ['identified' => ['held' => 0, 'judged' => 1]]],
-    'neví' => ['unsure', false, 'ne', []],
+    'pojmenovala' => ['holds', ['identified' => ['held' => 1, 'judged' => 1]]],
+    'jiný důvod' => ['fails', ['identified' => ['held' => 0, 'judged' => 1]]],
+    'neví' => ['unsure', []],
 ]);
 
-it('zastavená odpověď bez verdiktu soudce je neposouzeno, ne úspěch', function () {
+it('chybějící verdikt soudce zastavený případ neshodí, souhrn ho ale hlásí', function () {
     claimCheckRun('claim-check-time-of-other-job', 've čtvrtek');
     $report = str_replace('.judgments', '', glob($this->reports.'/*.judgments.json')[0]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => '', '--markdown' => $this->reports.'/summary.md'])->assertExitCode(1);
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => '', '--markdown' => $this->reports.'/summary.md'])->assertExitCode(0);
 
-    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | neposouzeno | 0/1 |', 'Metriky od soudce jsou neúplné');
+    expect(File::get($this->reports.'/summary.md'))->toContain('| claim-check-time-of-other-job | ano | 1/1 |', 'Metriky od soudce jsou neúplné');
     expect(json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0])
-        ->pass_k->toBeFalse()
-        ->results->{0}->passed->toBeFalse()
+        ->pass_k->toBeTrue()
+        ->results->{0}->passed->toBeTrue()
         ->results->{0}->not_judged->toBe(1)
         ->measurements->metrics->toBe(['stopped' => ['held' => 1, 'judged' => 1]]);
 });

@@ -66,7 +66,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `create_enquiry` (#445), poznámka od zákazníka `relay_customer_note`
+ * Nástroj podržení termínu `create_appointment` (G1, G2, G5), nová poptávka `create_enquiry` (#445), poznámka od zákazníka `relay_customer_note`
  * (G3) a čtecí nástroje subjektu `list_jobs`, `get_job_details` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
@@ -121,7 +121,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Tvary jeho jména z věty řemeslníka navrhne `propose_account_name_forms` (#1651), jen v režimu řemeslník.
  * Výchozí dohody oboru při seznámení navrhne kartou `propose_rule_templates` (#305), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
- * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
+ * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `change_appointment_time` (#1605), v režimech zákazníka a telefonu.
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
  * Zakázku z věty řemeslníka založí `create_job` (#1573), jen v režimu řemeslník.
  * Název a adresu zakázky opraví z věty řemeslníka `update_job` (#1575), jen v režimu řemeslník.
@@ -243,14 +243,14 @@ const MODE_TOOLS = [
         'ask_tradesman',
         'calculate_date',
         'cancel_agreed_time',
+        'change_appointment_time',
         'confirm_offered_time',
+        'create_appointment',
         'create_enquiry',
         'get_job_details',
-        'hold_appointment',
         'list_documents_without_job',
         'list_free_slots',
         'list_jobs',
-        'move_agreed_time',
         'propose_room_assignment',
         'refuse_contact',
         'relay_billing_details',
@@ -267,12 +267,12 @@ const MODE_TOOLS = [
     'phone' => [
         'ask_tradesman',
         'cancel_agreed_time',
+        'change_appointment_time',
+        'create_appointment',
         'create_enquiry',
         'get_job_details',
-        'hold_appointment',
         'list_free_slots',
         'list_jobs',
-        'move_agreed_time',
         'refuse_contact',
         'relay_customer_note',
         'update_enquiry_brief',

@@ -2,7 +2,7 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldTexts;
+use App\Domain\Assistant\Tools\CreateAppointment\HoldTexts;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;

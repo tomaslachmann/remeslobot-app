@@ -7,7 +7,7 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\NoticeAgreement;
 use App\Domain\Assistant\Gate\CallTargets;
 use App\Domain\Assistant\Tools\CallRiskTypes;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Actions\ChooseAssistantPair;
 use App\Domain\Company\Company;
@@ -251,9 +251,9 @@ it('oznámení po úkonu z brány: mluví jen typ, který dohoda povolila; bez t
         Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     }
     notifyAgree($this->company, ['mode' => $mode, 'about' => 'appointments']);
-    $tool = app(TurnTools::class)->get(HoldAppointmentTool::NAME);
+    $tool = app(TurnTools::class)->get(CreateAppointmentTool::NAME);
 
-    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', HoldAppointmentTool::NAME, '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
+    expect(app(NoticeAgreement::class)->alerts(Actor::assistant($this->company->id), $tool, new ToolCall('call_hold', CreateAppointmentTool::NAME, '{}'), CallTargets::concerning($this->novak)))->toBe($alerts);
 })->with([
     'termíny „sama“, o termínech „nedávej vědět“' => [true, 'log', false],
     'termíny „sama“, o termínech „dávej vědět“' => [true, 'alert', true],

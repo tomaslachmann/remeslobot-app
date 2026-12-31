@@ -5,11 +5,11 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ListJobs\ListJobsTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
@@ -250,9 +250,9 @@ it('uzavřená zakázka z list_jobs nepřijme termín ani zápis', function (str
     expect($outcome->text)->toStartWith(CustomerJobs::NOT_OPEN)
         ->and([Jobs::load($this->scene->company, $job)->getAttributes(), Jobs::count($this->scene->company), Jobs::count($this->scene->company, 'appointments')])->toBe($before);
 })->with([
-    'podržení termínu' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => LISTED_TIME, 'ends_at' => '2026-11-11T10:00:00+01:00']], 'title' => null]],
+    'podržení termínu' => [CreateAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => LISTED_TIME, 'ends_at' => '2026-11-11T10:00:00+01:00']], 'title' => null]],
     'volné časy' => [FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-12']],
-    'přesun termínu' => [MoveAgreedTimeTool::NAME, ['starts_at' => LISTED_TIME, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]],
+    'přesun termínu' => [ChangeAppointmentTimeTool::NAME, ['starts_at' => LISTED_TIME, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]],
     'zrušení termínu' => [CancelAgreedTimeTool::NAME, ['starts_at' => LISTED_TIME]],
     'odvolání žádosti' => [WithdrawHeldTimeTool::NAME, ['starts_at' => LISTED_TIME]],
     'adresa' => [SaveJobAddressTool::NAME, ['address' => 'Dlouhá 5, Praha']],

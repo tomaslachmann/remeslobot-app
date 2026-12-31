@@ -42,7 +42,7 @@ use Tests\Support\Rooms;
  * „Jiný čas“, Bára v navazujícím tahu vybere čas a dá ho řemeslníkovi na kartu; po potvrzení se podržení přesune
  * na nový čas (ověřený znovu z kalendáře, #1709), čeká na zákazníka a Bára mu čas nabídne (co mu smí říct, hlídá
  * `AcceptedTimeOfferTest`). Přes šev:
- * tah zákazníka s `hold_appointment`, odpovědi řemeslníka, konzumenti událostí a joby navazujících tahů s fake modelem.
+ * tah zákazníka s `create_appointment`, odpovědi řemeslníka, konzumenti událostí a joby navazujících tahů s fake modelem.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 10. 11. 12:00.
  */
 

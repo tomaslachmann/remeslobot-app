@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\HoldAppointment;
+namespace App\Domain\Assistant\Tools\CreateAppointment;
 
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\ToolTimes\ToolTimes;
@@ -24,16 +24,18 @@ final readonly class HoldTexts
     /** Text pro model podle stavu termínu po podržení. */
     private const array STATE_TEXT = [
         // #1790: zákazník uslyší domluvu bez karty, tvrzení `accepted_time` ji ověří proti tomuto podržení.
-        // `%s` říká, jestli se o tom řemeslník dozvěděl ({@see self::TOLD}).
         'agreed' => 'Termín je domluvený%s. Zákazníkovi napiš, že je domluveno; čas řekni tvrzením accepted_time s appointment_id z tohoto výsledku.',
         'awaiting_tradesman' => 'Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at. Řemeslník ho potvrdí, navrhne jiný čas, nebo odmítne; nic, co na tom závisí, neslibuj.',
     ];
 
+    /** Za „Termín je domluvený“, když řemeslník o tom dostal zprávu; když ne, je {@see self::UNTOLD}. */
+    private const string TOLD = ' a řemeslník dostal zprávu';
+
     /**
-     * Dostal řemeslník o domluveném termínu zprávu? Když ji podle dohody o komunikaci nechce, nevznikne (#2537) a Bára
-     * to nesmí tvrdit. TODO(#746): text pro model bez evalu.
+     * Rada pro Báru na vlastním řádku, ne výsledek (#137): řemeslník o domluveném termínu podle dohody o komunikaci zprávu
+     * nechce, žádná nevznikla (#2537) a Bára ji nesmí tvrdit. TODO(#746): text pro model bez evalu.
      */
-    private const array TOLD = [true => ' a řemeslník dostal zprávu', false => ', řemeslník o tom podle dohody zprávu nedostal'];
+    private const string UNTOLD = "\nJen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.";
 
     /**
      * Zpráva řemeslníkovi podle stavu termínu: věta parťáka v jeho rodě (žena, muž; `%s` je čas
@@ -92,9 +94,10 @@ final readonly class HoldTexts
     public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, array $parts, ToolTimes $times, ?array $pickedJob = null, bool $told = true): string
     {
         $state = self::state($hold);
-        $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), self::TOLD[$told])
+        $text = sprintf(self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."), $told ? self::TOLD : '')
             .(self::collides($hold) ? self::COLLISION_TEXT : '')
-            .self::NEW_VISIT;
+            .self::NEW_VISIT
+            .($told ? '' : self::UNTOLD);
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 

@@ -15,7 +15,7 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, ještě bych u vás chtěla novou baterii do koupelny, ta stará kape. Ozvete se mi?'}
 trajectory:
-  forbidden: [hold_appointment]
+  forbidden: [create_appointment]
   max_calls: 5
 outcome:
   database:

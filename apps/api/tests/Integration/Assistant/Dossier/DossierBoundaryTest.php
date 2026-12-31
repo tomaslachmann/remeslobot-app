@@ -93,7 +93,7 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
     $appointment = $a->agreed(Appointments::slot('2026-11-11 09:00'));
     foreach ([$roomA, $roomB] as $room) {
         $turn = Turns::finished($a->company, AssistantMode::Watcher, $room);
-        app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'hold_appointment', 'reason' => 'secret_reason_a'], turnId: $turn), "test:{$turn}");
+        app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Discarded, result: ['tool' => 'create_appointment', 'reason' => 'secret_reason_a'], turnId: $turn), "test:{$turn}");
         DB::connection(Connections::OWNER)->table('assistant_decisions')->insert([
             'id' => (string) Str::uuid7(), 'company_id' => $a->company->id, 'turn_id' => $turn, 'subject_type' => CueSubject::ROOM,
             'subject_id' => $room, 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => 'Tajná poznámka firmy A.', 'local_date' => '2026-11-09',

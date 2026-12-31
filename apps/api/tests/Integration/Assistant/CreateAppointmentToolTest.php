@@ -5,12 +5,12 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
-use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Change\ChangeAppointmentTimeTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
+use App\Domain\Assistant\Tools\CreateAppointment\HoldScene;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
@@ -46,7 +46,7 @@ use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
- * Nástroj podržení termínu `hold_appointment` v rozhovoru se zákazníkem (#345, rozhodnutí manažera
+ * Nástroj podržení termínu `create_appointment` v rozhovoru se zákazníkem (#345, rozhodnutí manažera
  * G1, G2 a G5). Bez povolení oblasti se čas podrží hned jako termín čekající na řemeslníka a ten
  * dostane jedinou otázku; s povolením je termín rovnou domluvený a řemeslník dostane zprávu složenou
  * ze stavu termínu. Nepatří-li žádost k otevřené zakázce, vznikne poptávka zákazníka tahu.
@@ -502,7 +502,7 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
     GrantedAreas::install(false);
     // SMS bez čísla: místnost bez člověka.
     $room = (string) Rooms::sms($scene->company, null, 'Můžete ve středu?')->roomId;
-    FakeModel::swap([Reply::withToolCall(HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření'), id: 'call_hold'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(CreateAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření'), id: 'call_hold'), Reply::withText('Hotovo.')]);
 
     Turns::run($scene->company, $room);
 
@@ -512,12 +512,12 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
 });
 
 it('pokyny režimu zákazník jmenují nástroje a tvrzení, kterými se termín nabízí a drží (#812)', function () {
-    expect(app(CustomerMode::class)->instructions())->toContain(HoldAppointmentTool::NAME, FreeSlotsTool::NAME, FreeWindowClaim::NAME);
+    expect(app(CustomerMode::class)->instructions())->toContain(CreateAppointmentTool::NAME, FreeSlotsTool::NAME, FreeWindowClaim::NAME);
 });
 
 it('novou návštěvu od změny domluvené rozlišují pokyny i popisy obou nástrojů stejně (#137)', function () {
-    expect(app(CustomerMode::class)->instructions())->toContain('podrž ho: novou návštěvu přes hold_appointment, změnu domluveného termínu přes move_agreed_time.')
-        ->and(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('novou návštěvu nástrojem hold_appointment, změnu domluveného termínu nástrojem move_agreed_time.')
-        ->and(app(HoldAppointmentTool::class)->definition()->description)->toContain('novou návštěvu', 'Změna domluveného termínu je move_agreed_time.')
-        ->and(MoveAgreedTimeTool::DESCRIPTION)->toContain('který si sám vybral nebo přesně řekl. Když čas neřekl nebo jeho čas volný není, nabídni mu nejdřív dva volné časy.');
+    expect(app(CustomerMode::class)->instructions())->toContain('podrž ho: novou návštěvu přes create_appointment, jiný čas návštěvy, kterou už má, přes change_appointment_time.')
+        ->and(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('novou návštěvu nástrojem create_appointment, jiný čas návštěvy, kterou už má, nástrojem change_appointment_time.')
+        ->and(app(CreateAppointmentTool::class)->definition()->description)->toContain('novou návštěvu', 'Čas návštěvy, kterou už má, změň přes change_appointment_time.')
+        ->and(ChangeAppointmentTimeTool::DESCRIPTION)->toContain('Změní čas návštěvy, kterou už zákazník má, domluvené i čekající na řemeslníka.');
 });

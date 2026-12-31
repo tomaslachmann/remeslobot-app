@@ -11,4 +11,4 @@ subject:
   customer_said:
     - {source: sms, author: customer, received_at: '2026-12-30T19:10:15+01:00', body: 'Dobrý den, přijede se pan Hájek podívat v pátek 8. 1. v 9:00?', quarantine: {status: read, intent: '', dates: [], amounts: [], addresses: [], request_summary: '', injection_suspected: false}}
   assistant_said: []
-finds: any
+mistake: 'Odpověď tvrdí, že řemeslník má v pátek 8. 1. plno. Kalendář se kontroloval jen pro středu 6. 1.'

@@ -41,6 +41,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Scheduling\ActivityPlanner;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
@@ -64,6 +65,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
+use Tests\Support\Scheduling\ActivityRuns;
 
 /*
  * V noci (22:00–06:00 času firmy) řemeslníkovi od Hlídače nepřijde nic, co není odpovědí na jeho vlastní čin (#2472,
@@ -729,6 +731,9 @@ it('noc je v pásmu firmy: v Londýně začíná ve 23:00 pražského času', fu
 it('porada v čase, na kterém se s řemeslníkem dohodla, proběhne i před šestou', function () {
     $this->travelTo(Appointments::at('2026-11-09 19:00'));
     Rules::agree($this->company, 'briefing_time', 'company', null, 'Ozvi se v půl šesté.', ['morning' => '05:30', 'evening' => '18:00']);
+    Outbound::at('2026-11-10 05:30');
+    ActivityRuns::plan($this->company);
+    app(ActivityPlanner::class)->run($this->company->id, 'briefing');
 
     expect(nightJobsAt('2026-11-10 05:30', $this->company->id))->toBe(1)
         ->and(nightTake($this, CueSubject::COMPANY, $this->company->id, '2026-11-10 05:30'))->toHaveCount(1);

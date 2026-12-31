@@ -21,6 +21,7 @@ use Tests\Support\Conversations;
 use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\Rules;
+use Tests\Support\Scheduling\ActivityRuns;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -38,11 +39,14 @@ beforeEach(function () {
     $this->firm = Companies::find($this->company);
 });
 
-/** Plánovač v okamžiku `$at` (UTC). */
-function learnedWeekRun(mixed $test, string $at = LEARNED_WEEK_DUE): void
+/** Plánovač v okamžiku `$at` (UTC); testovací firmu a `$others` předtím naplánuje, jako by zpracoval jejich události. */
+function learnedWeekRun(mixed $test, string $at = LEARNED_WEEK_DUE, Company ...$others): void
 {
     $test->travelTo($at);
-    $test->artisan('memories:learned-week')->assertSuccessful();
+    foreach ([$test->firm, ...$others] as $firm) {
+        ActivityRuns::plan($firm);
+    }
+    $test->artisan('activities:run-due')->assertSuccessful();
 }
 
 /** Dnešek rozhovoru řemeslníka s tokenem `$token`, jak ho čte aplikace. */
@@ -178,7 +182,7 @@ it('člen dostane paměť firmy a svoje zvyky, zvyky kolegy ne; jiná firma nic'
     $foreign = Companies::create('Novák instalace');
     Memories::remember($foreign, 'Cizí firma: zvonit třikrát.');
 
-    learnedWeekRun($this);
+    learnedWeekRun($this, LEARNED_WEEK_DUE, $foreign);
 
     expect(learnedWeekTexts($this))->toBe([['Lepidlo bereme u Nováka.', 'Majitel má mezi 12 a 13 klid.']])
         ->and(learnedWeekTexts($this, $colleagueToken))->toBe([['Lepidlo bereme u Nováka.', 'Pavel nebere hovory po páté.']])
@@ -191,13 +195,13 @@ it('člen dvou firem dostane shrnutí v každé z nich', function () {
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
     Memories::remember($second, 'Klíče od skladu má Pavel.');
 
-    learnedWeekRun($this);
+    learnedWeekRun($this, LEARNED_WEEK_DUE, $second);
 
     expect(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing([$this->user->id, $both->id])
         ->and(array_column(array_column(Conversations::events($second->id), 'payload'), 'user_id'))->toBe([$both->id]);
 });
 
-it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function () {
+it('chyba u jednoho člena se nahlásí, ostatní shrnutí dostanou hned a on při dalším pokusu', function () {
     Exceptions::fake();
     [$colleague] = learnedWeekColleague($this);
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
@@ -210,13 +214,17 @@ it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function 
         }
     });
 
-    $this->travelTo(LEARNED_WEEK_DUE);
-    $this->artisan('memories:learned-week')->assertFailed();
+    learnedWeekRun($this);
 
     $members = [$this->user->id, $colleague];
     expect($members)->toContain($broken)
         ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toBe(array_values(array_diff($members, [$broken])));
     Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Výpadek zápisu do rozhovoru.');
+
+    // Týden zůstal v plánu: za čtvrt hodiny dostane shrnutí i ten zbylý a nikdo ho nemá dvakrát.
+    $broken = 'nikdo';
+    learnedWeekRun($this, '2026-11-13 17:45:00');
+    expect(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing($members);
 });
 
 it('chyba databáze při výběru pamětí jednoho člena nezablokuje transakci firmy a ostatní shrnutí dostanou', function () {
@@ -232,8 +240,7 @@ it('chyba databáze při výběru pamětí jednoho člena nezablokuje transakci 
         }
     });
 
-    $this->travelTo(LEARNED_WEEK_DUE);
-    $this->artisan('memories:learned-week')->assertFailed();
+    learnedWeekRun($this);
 
     expect($broken)->toBeTrue()
         ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toHaveCount(1)
@@ -328,7 +335,7 @@ it('dva členi dostanou tytéž dohody a dvě firmy každá jen své, i když m�
     Rules::agree($this->firm, 'free', 'company', null, 'První firma.', origin: 'proposal');
     Rules::agree($second, 'free', 'company', null, 'Druhá firma.', origin: 'proposal');
 
-    learnedWeekRun($this);
+    learnedWeekRun($this, LEARNED_WEEK_DUE, $second);
 
     expect(learnedWeekAgreements($this))->toBe([['První firma.']])
         ->and(learnedWeekAgreements($this, $colleagueToken))->toBe([['První firma.']])

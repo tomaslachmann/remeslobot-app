@@ -180,6 +180,22 @@ test('nula posouzených položek je neposouzeno, Sol se nevolá', async (t) => {
   assert.equal(calls.length, 0);
 });
 
+test('prázdný export při dokončených bězích je úspěch „nic k posouzení“, s neúplným během chyba', async (t) => {
+  const run = { case: 'claim-check-price-agreed', run: 1, status: 'completed' };
+  const w = workspace(t);
+  const { judge, calls } = fakeSol(ANSWERS);
+
+  assert.equal(await main([w.exportOf({ format_version: 1, runs: [run], items: [] }), w.verdicts], w.env, judge), 0);
+  assert.match(w.readSummary(), /Nic k posouzení/);
+  assert.doesNotMatch(w.readSummary(), /Neposouzeno/);
+  assert.deepEqual(JSON.parse(readFileSync(w.verdicts, 'utf8')).rows, []);
+
+  for (const status of ['incomplete', 'failed', 'budget_exhausted', 'not_started']) {
+    assert.equal(await main([w.exportOf({ format_version: 1, runs: [run, { ...run, run: 2, status }], items: [] }), w.verdicts], w.env, judge), 1, status);
+  }
+  assert.equal(calls.length, 0);
+});
+
 test('věta, která nevznikla, dělá běh neúplným', async (t) => {
   const w = workspace(t);
   const { judge } = fakeSol(ANSWERS);

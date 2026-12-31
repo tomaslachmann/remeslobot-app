@@ -5,12 +5,12 @@ import type { ExportDocument } from './exportDocument.ts';
 import Judge from './Judge.ts';
 import { judgeSettings } from './settings.ts';
 import { buildSuite } from './suite.ts';
-import { incompleteRuns, markdown, notJudged, notJudgedReason, report, rows, type ResultLike, type Row } from './summary.ts';
+import { incompleteRuns, markdown, notJudged, notJudgedReason, nothingToJudge, nothingToJudgeText, report, rows, type ResultLike, type Row } from './summary.ts';
 
 /**
  * Ruční posouzení exportu soudcem (#566, #1097). Bez klíče zvoleného dodavatele, ochran klíče nebo exportu nic nevolá, do shrnutí napíše
  * „neposouzeno“ a skončí chybou. Chybou skončí i běh, kde zůstala položka neposouzená, nikdo nic
- * neposoudil nebo je eval neúplný; verdikty „neplatí“ jsou výsledek, ne chyba běhu.
+ * neposoudil nebo je eval neúplný; úplný eval bez položek pro soudce je úspěch, verdikty „neplatí“ jsou výsledek, ne chyba běhu.
  * Mezipaměť je vypnutá, aby se každé opakování posoudilo znovu a útrata odpovídala (ADR 0045).
  */
 
@@ -46,6 +46,11 @@ async function judgeExport(exportPath: string, verdictsPath: string, judge: Judg
   const spend = judge.spend();
   // `export_file`: `evals:conclude` podle něj pozná, že verdikty patří k tomuto běhu (#569).
   writeVerdicts(verdictsPath, judge, spend, { export_file: basename(exportPath), incomplete_runs: incomplete, rows: list });
+  if (nothingToJudge(document)) {
+    report(nothingToJudgeText, summaryFile);
+
+    return 0;
+  }
   report(markdown(list, spend, incomplete), summaryFile);
 
   return notJudgedReason(list, incomplete) === null ? 0 : 1;

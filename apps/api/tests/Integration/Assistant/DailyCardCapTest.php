@@ -264,7 +264,7 @@ it('porada na plném stropu: otázku strop odmítne, oznámení projde a věc do
     Companies::addMember($this->company, Companies::user());
     capCards($this->company, $this->room, 5);
     $this->travelTo(Appointments::at('2026-11-09 18:05'));
-    $record = CompanyContext::run($this->company->id, fn () => app(Briefings::class)->forToday(now()->toImmutable())[0]);
+    $record = CompanyContext::run($this->company->id, fn () => app(Briefings::class)->upcoming(now()->toImmutable()));
     CompanyActions::run($this->company, $record);
     $model = capAskThenNotify();
 

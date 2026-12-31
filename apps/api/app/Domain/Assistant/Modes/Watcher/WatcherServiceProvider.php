@@ -41,6 +41,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\AbsenceReturn\AbsenceReturnCues;
+use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\BriefingActivity;
 use App\Domain\Assistant\Modes\Watcher\Cues\CollisionRetries\CollisionRetries;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
@@ -86,6 +87,7 @@ use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\TurnCardCap;
+use App\Domain\Scheduling\SchedulingServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -148,6 +150,7 @@ final class WatcherServiceProvider extends ServiceProvider
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([BriefingActivity::class], SchedulingServiceProvider::ACTIVITIES);
         $this->app->tag([ThinkingErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 

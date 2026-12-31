@@ -4,6 +4,7 @@ namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Targets\Effect;
+use App\Domain\Assistant\MorningBriefing;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Kinds\ExportKinds;
@@ -19,6 +20,8 @@ use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use RuntimeException;
 
 /**
@@ -28,7 +31,7 @@ use RuntimeException;
  *
  * Hotový balík pro účetní místo oznámení přijde jako karta s odesláním, nebo ho Bára podle dohody rovnou pošle
  * ({@see MonthlyPackOffer}, #2538). U balíku, který složila sama od sebe, říkají dohody i to, jestli dá vědět na telefon;
- * kdo si o export řekl, dozví se to vždy.
+ * kdo si o export řekl, dozví se to vždy a hned. S balíkem, který složila sama, Bára v noci nepřijde.
  */
 final readonly class AnnounceExport
 {
@@ -39,10 +42,19 @@ final readonly class AnnounceExport
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization, private Activities $activities) {}
+    /**
+     * Za jak dlouho po složení je balík nejpozději odeslaný a ohlášený na telefon: minuta na vrácení e-mailu, dispečer
+     * jednou za minutu, slučování oznámení a rezerva.
+     */
+    private const int ANNOUNCED_WITHIN_MINUTES = 5;
+
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds, private MonthlyPackOffer $offer, private TypeAuthorization $authorization, private Activities $activities, private MorningBriefing $mornings) {}
 
     public function ready(CompanyExport $export): void
     {
+        if ($this->waitsForMorning($export)) {
+            return;
+        }
         $step = $this->steps->record(
             Actor::system($export->company_id),
             new RecordStep(StepKind::Did, result: ['change' => StepChange::DataExported->value, 'export_id' => $export->id]),
@@ -64,6 +76,9 @@ final readonly class AnnounceExport
     /** Nesložený balík nemá příjemce: o tom, který Bára skládala sama, rozhodují dohody celé firmy. */
     public function failed(CompanyExport $export): void
     {
+        if ($this->waitsForMorning($export)) {
+            return;
+        }
         $inform = $export->self_started ? CompanyContext::run($export->company_id, fn (): ?Inform => $this->informOfFailure($export)) : Inform::Alert;
         if ($inform === null) {
             return;
@@ -71,10 +86,25 @@ final readonly class AnnounceExport
         $this->notice($export, $this->kinds->get($export->kind)->failedText($export), $inform);
     }
 
-    /** Jak dát vědět, že se balík, který Bára skládala sama, nepodařilo složit; `null`, když řemeslník činnost mezitím vypnul. */
+    /**
+     * V noci ({@see MorningBriefing::opensAt()}) balík, který Bára složila sama, počká: úloha se zařadí znovu na ráno a
+     * dohody se přečtou až pak. Musí se to stihnout celé, ať „odešel“ nezabzučí po 22:00 ({@see self::ANNOUNCED_WITHIN_MINUTES}). Trvá v databázové frontě, takže přežije restart workeru.
+     */
+    private function waitsForMorning(CompanyExport $export): bool
+    {
+        $opensAt = $export->self_started ? CompanyContext::run($export->company_id, fn (): CarbonImmutable => $this->mornings->opensAt(CarbonImmutable::now()->addMinutes(self::ANNOUNCED_WITHIN_MINUTES))) : null;
+        if ($opensAt === null || $opensAt <= CarbonImmutable::now()) {
+            return false;
+        }
+        Bus::dispatch(new BuildExport($export->company_id, $export->id)->delay($opensAt));
+
+        return true;
+    }
+
+    /** Jak dát vědět, že se balík, který Bára skládala sama, nepodařilo složit; `null`, když řemeslník činnost mezitím vypnul, nebo si o balík řekl znovu. */
     private function informOfFailure(CompanyExport $export): ?Inform
     {
-        return $this->activities->enabled(MonthlyPackActivity::NAME)
+        return $this->activities->enabled(MonthlyPackActivity::NAME) && CompanyExport::newest($export->kind, $export->month)?->id === $export->id
             ? $this->authorization->decide(Actor::system($export->company_id), SharePack::class, [], Effect::Outward)->inform
             : null;
     }

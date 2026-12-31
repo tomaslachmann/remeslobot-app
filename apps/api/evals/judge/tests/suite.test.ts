@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
+import { claimCheck } from '../src/kinds/claim_check/claimCheck.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { judgeKind } from '../src/kinds/registry.ts';
 import Judge, { PROVIDER_ID } from '../src/Judge.ts';
@@ -48,11 +49,13 @@ test('dodavatel anthropic je claude-opus-5-5 na medium se strukturovaným výstu
 test('instrukce jsou text judge.md beze změny', () => {
   assert.equal(conversation.instructions(), judgeMd('Judge'));
   assert.equal(changeSentence.instructions(), judgeMd('ChangeSentence'));
+  assert.equal(claimCheck.instructions(), readFileSync(new URL('../../../app/Domain/Evals/Kinds/ClaimCheck/judge.md', import.meta.url), 'utf8').trim());
 });
 
 test('registr najde každý druh podle jména, neznámý druh nezná', () => {
   assert.equal(judgeKind('conversation'), conversation);
   assert.equal(judgeKind('change_sentence'), changeSentence);
+  assert.equal(judgeKind('claim_check'), claimCheck);
   assert.equal(judgeKind('unknown'), undefined);
 });
 

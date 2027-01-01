@@ -202,6 +202,46 @@ it('co karta slíbí o balíku, Bára po zápisu udělá, a co neslíbí, neudě
     'hlásit všechno' => [['notify', ['mode' => 'alert']]],
 ]);
 
+it('výjimka pro jednoho člověka neslíbí totéž co dohoda pro celou firmu', function (array $exception, string $promise) {
+    combinedCall($this, [...combinedPack(), combinedPart(...$exception, scope: 'person', id: Rules::knownPerson($this->scene->customerId))]);
+    [$card] = combinedCards($this);
+    $says = array_column(AgreementCards::view($this->company, $card['id'])['parts'], 'says');
+
+    expect($says)->toHaveCount(4)
+        ->and(array_keys($says, $promise, true))->toBe([$promise === COMBINED_SEND ? 1 : 2]);
+})->with([
+    'u něj se ptej' => [['autonomy', ['level' => 'ask', 'area' => 'accountant_pack']], COMBINED_SEND],
+    'u něj dávej vědět' => [['notify', ['mode' => 'alert', 'about' => 'accountant_pack']], COMBINED_SILENT],
+    'u něj nedávej vědět jen o tom, co zahájíš sama' => [['notify', ['mode' => 'log', 'about' => 'accountant_pack', 'initiated_only' => true]], COMBINED_SILENT],
+]);
+
+it('odpověď na střet, která nesedí k tomu, co karta po ní ukázala, se odmítne', function () {
+    $ban = combinedAgree($this, 'never_initiate', ['forbids' => true, 'topic' => 'messages']);
+    combinedCall($this, [combinedPart('autonomy', ['level' => 'act'], 'person', Rules::knownPerson($this->scene->customerId)), combinedPart('free', [], sentence: 'Piš stručně.')]);
+    [$card] = combinedCards($this);
+    $answer = AgreementCards::approval($this->company, $card['id'], $ban, 'act');
+    $answer['crossings'][0]['decision'] = 'ask';
+
+    expect(combinedAnswer($this, $card['id'], $answer))->toBe('rule_crossing_changed');
+});
+
+it('zopakované dohody, které zápis píše znovu, nesou i to, jak řemeslník rozhodl jejich dřívější střet', function () {
+    $ban = combinedAgree($this, 'never_initiate', ['forbids' => true, 'topic' => 'messages']);
+    $this->travel(1)->minutes();
+    expect(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'messages'], settles: [$ban])->ok())->toBeTrue();
+    $this->travel(1)->minutes();
+    // „Ve všem se ptej“ a „zákazníkům psát můžeš“ obě dřívější dohody ukončí, proto se zapíšou znovu.
+    combinedCall($this, [
+        combinedPart('autonomy', ['level' => 'ask']), combinedPart('autonomy', ['level' => 'act', 'area' => 'messages']),
+        combinedPart('never_initiate', ['forbids' => false]), combinedPart('never_initiate', ['forbids' => true, 'topic' => 'messages']),
+    ]);
+    [$card] = combinedCards($this);
+    $view = AgreementCards::view($this->company, $card['id']);
+
+    expect(array_column($view['parts'], 'holds'))->toBe([false, false, false, false])
+        ->and(array_column($view['crossings'], 'between'))->not->toContain(['1', '3']);
+});
+
 it('část, která už platí, karta ukáže a znovu nezapíše', function () {
     $on = combinedAgree($this, 'activity', ['activity' => 'accountant_pack', 'enabled' => true]);
     combinedCall($this, combinedPack());

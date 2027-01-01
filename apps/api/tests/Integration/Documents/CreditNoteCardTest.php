@@ -21,6 +21,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Proposals;
@@ -75,7 +76,7 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->correction_reason])->toBe([Document::ISSUED, -65000, CreditNotes::REASON])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Odkaz na něj odchází zákazníkovi SMS.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D'.DiscountedInvoices::number($this->company, 1).' k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Odkaz na něj odchází zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve', 'send_at' => 'now'])));
 });
@@ -90,7 +91,7 @@ it('platba mezi kartou a souhlasem: dobropis se vystaví, text karty zbytek k ú
     expect($paid->ok())->toBeTrue()
         ->and(Proposals::load($company, $proposal)->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat ho zákazníkovi SMS?')
         ->and(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::ISSUED)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 9 480 Kč. Odkaz na něj odchází zákazníkovi SMS.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D'.DiscountedInvoices::number($this->company, 1).' k faktuře 2026000001 je vystavený, zbývá zaplatit 9 480 Kč. Odkaz na něj odchází zákazníkovi SMS.');
 });
 
 it('faktura celá zaplacená a pak dobropisovaná: věta souhlasu řekne přeplatek', function () {
@@ -101,7 +102,7 @@ it('faktura celá zaplacená a pak dobropisovaná: věta souhlasu řekne přepla
     CreditNotes::approveCard($company, $proposal);
 
     expect($paid->ok())->toBeTrue()
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zákazník už zaplatil o 650 Kč víc. Odkaz na něj odchází zákazníkovi SMS.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D'.DiscountedInvoices::number($this->company, 1).' k faktuře 2026000001 je vystavený, zákazník už zaplatil o 650 Kč víc. Odkaz na něj odchází zákazníkovi SMS.');
 });
 
 it('koncept změněný mezi kartou a souhlasem: nic se nevystaví, číslo z řady se nevezme a návrh skončí failed', function () {

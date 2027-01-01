@@ -7,6 +7,7 @@ use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
@@ -197,7 +198,8 @@ final readonly class Crossings
 
     /**
      * Střety s některou z nových dohod `$new`, kvůli kterým by se Bára u úkonu `$act` ptala a po „jednej sama“ už ne. Drží-li
-     * úkon víc střetů najednou, řemeslník rozhoduje o každém.
+     * úkon víc střetů najednou, řemeslník rozhoduje o každém. Dvojici, o které už „jednej sama“ řekl, nevrátí: jinak by se
+     * {@see AgreementPreview} ptal dokola.
      *
      * @param  list<RuleInEffect>  $new
      * @param  list<RuleInEffect>  $rules
@@ -214,7 +216,7 @@ final readonly class Crossings
         $crossings = [];
         foreach ($decision->reasons as $allows) {
             foreach ($decision->reasons as $holds) {
-                $known = $allows->allows() && $holds !== $allows && ($isNew($allows->rule) || $isNew($holds->rule)) && $this->precision->crosses($allows, $holds);
+                $known = $allows->allows() && $holds !== $allows && ($isNew($allows->rule) || $isNew($holds->rule)) && ! $allows->rule->settledWith($holds->rule) && $this->precision->crosses($allows, $holds);
                 // „Novákovi piš sama, ale na ceny se ptej“: ve střetu dvou nových se Bára ptá, a přesně to jedna z nich říká.
                 if ($known && $allows->rule->isSpoken() && $holds->rule->isSpoken() && ! ($allows->rule->saidWith($holds->rule) && $holds->says === Execution::RequireApproval)) {
                     $crossings[] = new Crossing($allows->rule, $holds->rule);

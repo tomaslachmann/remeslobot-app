@@ -37,6 +37,7 @@ use App\Domain\Rules\Kinds\WeekendReminders\WeekendRemindersKind;
 use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\Preview\CrossingDecision;
 use App\Domain\Rules\Preview\PreviewedAgreement;
+use App\Domain\Rules\Preview\PreviewedCrossing;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Support\Tenancy\CompanyContext;
@@ -311,4 +312,19 @@ it('volná věta ostatní volné věty na rozsahu nevytlačí; vytlačí jen tu,
 
     expect($then(null))->toEqualCanonicalizing(['Nabídky urguj po pěti dnech.', 'Piš stručně.', 'Nabídky urguj po týdnu.'])
         ->and($then($first))->toEqualCanonicalizing(['Piš stručně.', 'Nabídky urguj po týdnu.']);
+});
+
+it('po „jednej sama“ u jednoho střetu se náhled na tutéž dvojici neptá znovu, ani když zbylé střety mají víc řešení', function () {
+    foreach (['money', 'quote_follow_ups'] as $area) {
+        expect(Rules::agreeSigned($this->company, new AgreeRule('autonomy', 'company', null, 'Věta.', 'sentence', ['level' => 'act', 'area' => $area]))->ok())->toBeTrue();
+        $this->travel(1)->minutes();
+    }
+    $card = CompanyContext::run($this->company->id, function (): AgreementPreview {
+        $rules = [new AgreeRule('autonomy', 'person', $this->novak, 'Věta.', 'sentence', ['level' => 'ask']), new AgreeRule('never_initiate', 'person', $this->novak, 'Věta.', 'sentence', ['forbids' => true])];
+        $first = AgreementPreview::of($rules)->open()[0];
+
+        return AgreementPreview::of($rules, null, [new CrossingDecision($first->between, true)]);
+    });
+
+    expect(array_filter($card->crossings, fn (PreviewedCrossing $crossing): bool => $crossing->acts === true))->toHaveCount(1);
 });

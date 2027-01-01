@@ -3959,7 +3959,7 @@ export interface components {
                 waiting_cards?: string[];
             } | {
                 /** @enum {string} */
-                kind: "appointment_request" | "appointment_unconfirmed";
+                kind: "appointment_request";
                 /** Format: uuid */
                 appointment_id: string;
                 version: number;
@@ -3982,6 +3982,13 @@ export interface components {
                     ends_at: string;
                 }[];
                 misses_travel?: boolean;
+            } | {
+                /** @enum {string} */
+                kind: "appointment_unconfirmed";
+                /** Format: uuid */
+                appointment_id: string;
+                version: number;
+                stays_held?: boolean;
             } | {
                 /** @enum {string} */
                 kind: "collision_resolution";

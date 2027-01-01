@@ -14066,8 +14066,7 @@
                                             "kind": {
                                                 "type": "string",
                                                 "enum": [
-                                                    "appointment_request",
-                                                    "appointment_unconfirmed"
+                                                    "appointment_request"
                                                 ]
                                             },
                                             "appointment_id": {
@@ -14155,6 +14154,34 @@
                                             "version",
                                             "parts",
                                             "held_parts"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "appointment_unconfirmed"
+                                                ]
+                                            },
+                                            "appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "stays_held": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "appointment_id",
+                                            "version"
                                         ],
                                         "additionalProperties": false
                                     },

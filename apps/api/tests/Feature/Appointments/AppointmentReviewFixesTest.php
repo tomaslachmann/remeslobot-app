@@ -174,7 +174,7 @@ it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen p
 });
 
 it('„Ještě počkat“ má stejnou lhůtu jako nabídka, pak se termín uvolní bez druhé otázky', function (string $slot, string $answeredAt, string $deadline) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = escalatedOffer($scene, $slot);
     $this->travelTo(Appointments::at($answeredAt));
 

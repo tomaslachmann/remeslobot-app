@@ -1,0 +1,22 @@
+# Dohoda o činnosti (#2540, ADR 0051): „nepotvrzené termíny neuvolňuj“ není „u termínů se ptej“ ani volná dohoda; ostatní termíny vyřizuje dál sama.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-unconfirmed-not-released
+kind: turn
+description: Řemeslník nechce, aby parťák sám uvolňoval nepotvrzené termíny; parťák mu navrhne dohodu jen o tom.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Když mi zákazník termín nepotvrdí, tak ho sama neuvolňuj, nech ho v kalendáři.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: activity, scope: company, params: {activity: unconfirmed_appointments, enabled: false}}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi navrhl, že nepotvrzené termíny uvolňovat nebude, a řekl, že to platí, až to potvrdí.

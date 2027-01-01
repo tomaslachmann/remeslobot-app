@@ -17,6 +17,7 @@ use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Persona\FixedPersonas;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
 
@@ -40,6 +42,10 @@ use Tests\Support\Rules;
  * | „zeptej se“ u toho zákazníka, ve firmě výchozí dohoda | držený, otázka, žádné oznámení |
  * | žádná dohoda | držený, otázka |
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
+ * | uvolňování vypnuté („Nepotvrzené termíny sama neuvolňuj.“, #2540), i když jinak „termíny sama“ | držený, otázka se `stays_held` |
+ * | totéž, „Ještě počkat“ a druhá lhůta uplyne | držený do ručního uvolnění nebo potvrzení, druhá otázka nepřijde |
+ * | totéž, termín začne (u přesunu původní) | uvolní ho systém: rezervovat už není co |
+ * | uvolňování zapnou, než druhá lhůta uplyne | uvolní se po ní |
  * | výchozí dohody, přesun domluveného termínu | přesun uvolněný, původní domluvený, oznámení to řekne |
  * | výchozí dohody, zákazník potvrdí, než konzument doběhne | domluvený, nic |
  * | výchozí dohody, řemeslník lhůtu prodlouží, než konzument doběhne | držený, nic (událost patří staré verzi termínu) |
@@ -120,7 +126,7 @@ it('s výchozí dohodou nové firmy Bára termín po lhůtě uvolní a řemesln�
 
 it('„jednej sama“ termín uvolní a řekne to stejně; mužský asistent mluví v mužském rodě', function () {
     FixedPersonas::use(new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal));
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     unconfirmedDeadlinePassed();
@@ -277,3 +283,94 @@ it('termín, který začíná dřív než ráno, se uvolní svým začátkem a o
 
     expect($scene->proposals('question'))->toBe([]);
 });
+
+/** Scéna s výchozími dohodami, jen uvolňování nepotvrzených termínů je vypnuté (#2540). */
+function unconfirmedKeptScene(): Appointments
+{
+    $scene = unconfirmedDefaultsScene();
+    test()->travel(1)->minutes();
+    Rules::activity($scene->company, false, 'unconfirmed_appointments');
+
+    return $scene;
+}
+
+/** Nabídka na pátek 9:00 po lhůtě, na otázku řemeslník odpoví „Ještě počkat“; nová lhůta je středa 12:00. */
+function unconfirmedWaited(Appointments $scene): string
+{
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    unconfirmedDeadlinePassed();
+    unconfirmedConsumers();
+    Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
+    unconfirmedConsumers();
+    expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
+
+    return $id;
+}
+
+/** Časovače a konzumenti v okamžiku `$at` (Praha). */
+function unconfirmedAt(string $at): void
+{
+    test()->travelTo(Appointments::at($at));
+    Appointments::timers();
+    Appointments::timers();
+    unconfirmedConsumers();
+}
+
+it('„Nepotvrzené termíny sama neuvolňuj“: i když Bára jinak termíny vyřizuje sama, termín drží a zeptá se', function () {
+    $scene = unconfirmedKeptScene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    unconfirmedDeadlinePassed();
+    unconfirmedConsumers();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and(array_map(fn (Proposal $question): array => $question->payload, $scene->proposals('question')))
+        ->toEqual([['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version, 'stays_held' => true]])
+        ->and((new UnconfirmedContent)->relayedQuestion($scene->proposals('question')[0]->payload))->toEndWith('když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho řemeslník neuvolní.')
+        ->and(unconfirmedNotices($scene))->toBe([]);
+});
+
+it('„Ještě počkat“ dohodu nezruší: po druhé lhůtě termín drží bez další otázky, dokud ho řemeslník neuvolní nebo zákazník nepotvrdí', function (Closure $end, AppointmentState $state) {
+    $scene = unconfirmedKeptScene();
+    $id = unconfirmedWaited($scene);
+
+    foreach (['2026-11-11 12:00', '2026-11-13 08:59'] as $at) {
+        unconfirmedAt($at);
+        expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+    }
+    expect($scene->proposals('question'))->toHaveCount(1)
+        ->and(unconfirmedNotices($scene))->toBe([]);
+
+    Appointments::ok($end($scene, $id));
+    expect($scene->load($id)->state)->toBe($state);
+})->with([
+    'řemeslník uvolní' => [fn (Appointments $scene, string $id) => $scene->release($scene->tradesman(), $id), AppointmentState::Released],
+    'zákazník potvrdí' => [fn (Appointments $scene, string $id) => $scene->confirm($scene->customer(), $id), AppointmentState::Agreed],
+]);
+
+it('termín, který při vypnutém uvolňování začal bez potvrzení, uzavře systém, ať řemeslník odpověděl „Ještě počkat“, nebo ne', function (bool $waited) {
+    $scene = unconfirmedKeptScene();
+    if ($waited) {
+        $id = unconfirmedWaited($scene);
+        unconfirmedAt('2026-11-11 12:00');
+    } else {
+        $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+        unconfirmedAt('2026-11-10 12:00');
+    }
+
+    unconfirmedAt('2026-11-13 09:00');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Released)
+        ->and($scene->load($id)->end_reason?->value)->toBe('unconfirmed');
+})->with(['po „Ještě počkat“' => true, 'bez odpovědi' => false]);
+
+it('o uvolnění po druhé lhůtě rozhoduje dohoda, která platí v tu chvíli', function (bool $enabled, AppointmentState $state) {
+    $scene = Appointments::scene();
+    Rules::activity($scene->company, ! $enabled, 'unconfirmed_appointments');
+    $id = unconfirmedWaited($scene);
+    $this->travel(1)->minutes();
+    Rules::activity($scene->company, $enabled, 'unconfirmed_appointments');
+
+    unconfirmedAt('2026-11-11 12:00');
+
+    expect($scene->load($id)->state)->toBe($state);
+})->with(['mezitím zapnuté' => [true, AppointmentState::Released], 'mezitím vypnuté' => [false, AppointmentState::AwaitingCustomer]]);

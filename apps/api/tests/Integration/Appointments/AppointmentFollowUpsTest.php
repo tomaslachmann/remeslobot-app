@@ -54,7 +54,7 @@ it('srážka dvou podržení: otázku řemeslníkovi kód nezaloží, domluva d�
 });
 
 it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231), po lhůtě otázka „Uvolnit, nebo ještě počkat?“', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
@@ -84,7 +84,7 @@ it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231
 });
 
 it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak se termín uvolní sám s oznámením a bez druhé otázky', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     // Nabídnuto v pondělí 10:00 na čtvrtek 9:00: lhůta úterý 12:00. Odpověď v úterý 12:00 ji
     // prodlouží do 12:00 dalšího pracovního dne, středy (dočasné do myšlení Báry).
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-12 09:00'));

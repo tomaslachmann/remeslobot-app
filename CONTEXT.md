@@ -814,7 +814,7 @@ _Avoid_: notifikace, upozornění
 
 **Činnost**:
 Věc, kterou parťák dělá sám od sebe a kterou řemeslník umí pojmenovat a chtít změnit: měsíční balík pro účetní, týdenní shrnutí, ranní porada, hlídání faktur po splatnosti. Není to nástroj; jedna činnost jich může používat víc. Volitelná činnost jde dohodou vypnout a bez dohody je vypnutá; nová firma dostane výchozí dohodu „zapnuto“. Vypnutou činnost parťák nedělá vůbec: nic nechystá, nevolá model, nevznikne karta ani oznámení. Jednou ji provede jen pokyn řemeslníka, který jmenuje právě tu činnost („připrav mi balík za listopad“), a dohoda zůstává; otázka, ke které by se činnost jen hodila, ji nespustí. Systémovou činnost dohoda nevypíná: tu, jejíž vypnutí by ztratilo data nebo porušilo slib zákazníkovi, lhůtu, bezpečnost, právo nebo smlouvu s námi (ADR 0051; zavádí epik #2533).
-_Kód_: OptionalActivity (modul v registru OptionalActivities), ActivityKind (druh dohody `activity`), Activities (kterou má firma zapnutou; ptá se jen ten, kdo činnost spouští sám od sebe), zatím MonthlyPackActivity a LearnedWeekSummary; ScheduledActivity (modul činnosti, která běží v pravidelný čas, i té, kterou vypnout nejde), ActivityPlan (její příští běh u firmy)
+_Kód_: OptionalActivity (modul v registru OptionalActivities), ActivityKind (druh dohody `activity`), Activities (kterou má firma zapnutou; ptá se jen ten, kdo činnost spouští sám od sebe), zatím MonthlyPackActivity, LearnedWeekSummary a UnconfirmedRelease; ScheduledActivity (modul činnosti, která běží v pravidelný čas, i té, kterou vypnout nejde), ActivityPlan (její příští běh u firmy)
 _Avoid_: nástroj, funkce, automatizace, cron, úloha
 
 **Komunikace**:

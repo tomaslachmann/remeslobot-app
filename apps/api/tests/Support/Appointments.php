@@ -128,6 +128,15 @@ final readonly class Appointments
         return self::id($this->hold($actor, $during, $kind));
     }
 
+    /** Scéna firmy, která má uvolňování nepotvrzených termínů zapnuté (#2540). */
+    public static function releasing(): self
+    {
+        $scene = self::scene();
+        Rules::activity($scene->company, true, 'unconfirmed_appointments');
+
+        return $scene;
+    }
+
     /** Domluvený termín: řemeslník nabídne čas, zákazník ho potvrdí. */
     public function agreed(TimeRange $during): string
     {

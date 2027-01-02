@@ -58,11 +58,11 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\EveningBriefing\EveningBriefi
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\Night\NightGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\OverdueInvoices\OverdueInvoicesGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SwitchedOff\SwitchedOffGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\UnsentAnswer\UnsentAnswerGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\OverdueInvoices;
@@ -127,11 +127,11 @@ final class WatcherServiceProvider extends ServiceProvider
         // pokyn v rozhovoru #2504), takže ani kód po jejím verdiktu mu sám od sebe nic nepošle (#2472).
         // `CollisionRetryGuard` hned po ní: závěrečná kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
-        // `SwitchedOffGuard` před stropy: vypnutá činnost se nesmí slít do porady (#2540).
+        // `OverdueInvoicesGuard` před stropy: vypnutá činnost se nesmí slít do porady (#2540).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah
         // (#1218), ale stropy ho posoudí dřív. Jeho odklad zapíše `batched_at`, a před stropy by je obešel (review #1375 k2, S1).
         // Totéž platí pro `UnsentAnswerGuard` (#1819).
-        $this->app->tag([NightGuard::class, CollisionRetryGuard::class, AbsenceReturnGuard::class, SwitchedOffGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([NightGuard::class, CollisionRetryGuard::class, AbsenceReturnGuard::class, OverdueInvoicesGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, UnsentAnswerGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);

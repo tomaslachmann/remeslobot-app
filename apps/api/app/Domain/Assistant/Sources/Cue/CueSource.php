@@ -7,7 +7,7 @@ use App\Domain\Assistant\ClaimChecks\Facts\AskedByThinking;
 use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
 use App\Domain\Assistant\Modes\Watcher\Cues\AnsweredCards;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
-use App\Domain\Assistant\Modes\Watcher\Cues\SwitchedOffCues;
+use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\UnwatchedInvoices;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\ExistingSubject;
@@ -36,7 +36,7 @@ final readonly class CueSource implements TurnSource
 {
     public const string SOURCE = 'cue';
 
-    public function __construct(private AnsweredCards $answered, private SubjectTradesmanWords $words, private SwitchedOffCues $switchedOff) {}
+    public function __construct(private AnsweredCards $answered, private SubjectTradesmanWords $words, private UnwatchedInvoices $unwatched) {}
 
     public function name(): string
     {
@@ -67,8 +67,8 @@ final readonly class CueSource implements TurnSource
 
     /**
      * Podněty sloučené do podnětů tahu přes všechny kroky `merged_into` (večerní porada nad stropem odkazuje na
-     * ranní, podnět na večerní; odkazy se při změně stropu nepřepisují, ADR 0044), od nejstaršího. Podnět činnosti, kterou
-     * firma po slití vypnula, porada nedostane (#2540).
+     * ranní, podnět na večerní; odkazy se při změně stropu nepřepisují, ADR 0044), od nejstaršího. Podnět faktury po
+     * splatnosti porada nedostane, když firma jejich hlídání po slití vypnula (#2540).
      *
      * @param  list<AssistantCue>  $taken
      * @return list<AssistantCue>
@@ -85,7 +85,7 @@ final readonly class CueSource implements TurnSource
             $level = array_map(fn (AssistantCue $cue) => $cue->id, $next);
             $seen = [...$seen, ...$level];
         }
-        $merged = array_values(array_filter($merged, fn (AssistantCue $cue) => ! $this->switchedOff->contains($cue)));
+        $merged = array_values(array_filter($merged, fn (AssistantCue $cue) => ! $this->unwatched->contains($cue)));
         usort($merged, fn (AssistantCue $a, AssistantCue $b) => [$a->due_at, $a->id] <=> [$b->due_at, $b->id]);
 
         return $merged;

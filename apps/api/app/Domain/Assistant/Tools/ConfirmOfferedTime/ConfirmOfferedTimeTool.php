@@ -65,7 +65,8 @@ final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
 
     private const string STARTS_AT = 'Začátek nabídnutého času, ke kterému zákazník řekl ano, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00.';
 
-    public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time a do jeho pole id dej hodnotu appointment_id z výsledku.';
+    /** `%s` doplní {@see TurnNotice::saying()} podle toho, jestli řemeslník zprávu dostal. */
+    public const string AGREED = 'Termín je domluvený%s. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time a do jeho pole id dej hodnotu appointment_id z výsledku.';
 
     public const string AGREED_IN_TURN = 'Tenhle termín jsi v tomto tahu už potvrdila (appointment_id %s). Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
         .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time a do jeho pole id dej uvedenou hodnotu appointment_id.';
@@ -182,6 +183,6 @@ final readonly class ConfirmOfferedTimeTool implements HasCallTargets, TurnTool
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o domluveném termínu', About::areaOf(AcceptOfferedTime::class));
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(self::AGREED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
+        return new ToolOutcome(TurnNotice::saying(self::AGREED, $this->notice->heard($run, $proposalId))."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }
 }

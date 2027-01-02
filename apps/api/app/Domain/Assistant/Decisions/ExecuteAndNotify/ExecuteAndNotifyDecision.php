@@ -16,9 +16,7 @@ use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Informing\About;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Rules\Authorization\Act;
-use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
@@ -76,8 +74,8 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         // Zpráva zákazníka, o které je vlastní oznámení nástroje (odkaz v odpovědi, #1965), zůstane i ve spojeném (review #1971 L2).
         $pending = $outcome->notice?->afterHandOver ? new PendingNotice($text, $subject, $about, $outcome->pendingNotice?->customerInputId) : null;
         $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $about, $subject, jobId: $outcome->notice?->jobId) : null;
-        // Řemeslník o úkonu podle dohody nahlas neví: výsledek pro model neříká, že dostal zprávu ({@see ToolNotice::$unannounced}).
-        if ($proposalId !== null && $outcome->notice?->unannounced !== null && ! $this->alerted($run, $proposalId)) {
+        // Řemeslník o úkonu podle dohody neví: výsledek pro model neříká, že dostal zprávu ({@see ToolNotice::$unannounced}).
+        if ($proposalId !== null && $outcome->notice?->unannounced !== null && ! $this->notice->heard($run, $proposalId)) {
             $outcome = $outcome->saying($outcome->notice->unannounced);
         }
 
@@ -97,11 +95,6 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
 
             return $acts === [] ? About::noArea() : About::acts($acts);
         });
-    }
-
-    private function alerted(ToolRun $run, string $proposalId): bool
-    {
-        return CompanyContext::run($run->turn->companyId, fn (): bool => Proposal::query()->findOrFail($proposalId)->inform === Inform::Alert);
     }
 
     public function runsTool(): bool

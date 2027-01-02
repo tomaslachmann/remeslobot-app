@@ -9,10 +9,13 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rules\Authorization\Inform;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Zpráva řemeslníkovi (oznámení) z volání nástroje: co parťák udělal („proveď a oznam“, nová
@@ -25,6 +28,15 @@ use App\Domain\Proposals\Types\Notice\NoticeType;
  */
 final readonly class TurnNotice
 {
+    /** Část výsledku pro model, když řemeslník zprávu dostal; text výsledku má pro ni místo `%s` ({@see self::saying()}). */
+    public const string TOLD = ' a řemeslník dostal zprávu';
+
+    /**
+     * Rada pro Báru na vlastním řádku, ne výsledek (#137): řemeslník o věci podle dohody o komunikaci vědět nechce, je jen
+     * v deníku a Bára nesmí tvrdit, že to ví. TODO(#746): text pro model bez evalu.
+     */
+    public const string UNTOLD = "\nJen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.";
+
     public function __construct(
         private Proposals $proposals,
         private TurnSubjects $subjects,
@@ -45,9 +57,21 @@ final readonly class TurnNotice
         }
         $subject ??= $this->subjects->proposalSubjectOf($run->turn);
         $payload = ['text' => $text, ...($customerInputId === null ? [] : [NoticeType::CUSTOMER_INPUT => $customerInputId]), ...($jobId === null ? [] : [NoticeType::JOB => $jobId])];
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $key, about: $about));
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $about, $key));
 
         return RaisedProposal::require($result, "{$what} ({$key})");
+    }
+
+    /** Dostal řemeslník oznámení `$proposalId`, nebo je podle dohody jen v deníku ({@see Inform::Log})? */
+    public function heard(ToolRun $run, string $proposalId): bool
+    {
+        return CompanyContext::run($run->turn->companyId, fn (): bool => Proposal::query()->findOrFail($proposalId)->inform !== Inform::Log);
+    }
+
+    /** Výsledek pro model `$text` s místem `%s` podle toho, jestli řemeslník zprávu dostal; `$told` je, co se řekne, když ano. */
+    public static function saying(string $text, bool $heard, string $told = self::TOLD): string
+    {
+        return sprintf($text, $heard ? $told : '').($heard ? '' : self::UNTOLD);
     }
 
     /**
@@ -66,6 +90,6 @@ final readonly class TurnNotice
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         $groupKey = RaiseProposal::groupKey(NoticeType::NAME, $subject, $text);
 
-        return $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key, groupKey: $groupKey, about: $about));
+        return $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $about, $key, groupKey: $groupKey));
     }
 }

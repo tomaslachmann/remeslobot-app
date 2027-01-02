@@ -18,6 +18,7 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -129,6 +130,7 @@ final readonly class CancelWithoutMessageCommand extends AppointmentCommand impl
             "{$command->idempotencyKey}:notice",
             turnId: is_string($turnId) ? $turnId : null,
             followsId: $command->proposalId,
+            about: About::card(),
         ));
         if (! $raised->ok()) {
             throw new Rejection($raised->rejectionCode('rejected'), "Termín se nezrušil, zprávu o zrušení nešlo připravit. {$raised->reason}");

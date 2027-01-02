@@ -12,7 +12,6 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Informing\About;
-use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Proposals\TurnKey;
 use Closure;
@@ -24,6 +23,9 @@ use Closure;
  *
  * Kolikrát se čeká, hlídá řetěz kol úklidu ({@see RecoverAssistantTurn::ROUNDS}); když výpadek trvá déle, tah skončí
  * zálohou {@see FallbackReason::ModelUnavailable}, pořád bez zprávy zákazníkovi.
+ *
+ * Výpadek, který Bára sama dožene, není nedokončený úkol: věta je jen v aplikaci a telefon nezazvoní (zakladatel 31. 12. 2026:
+ * „Upozornění přijde až po vyčerpání automatických pokusů o nápravu.“). Až pokusy dojdou, zazvoní předání ze zálohy.
  *
  * Věta je jedna pro všechny režimy a vzniká nejvýš jednou na tah ({@see TradesmanNotices} pod klíčem tahu), ať se tah
  * odkládá kolikrát chce. Tah, který nikomu nic nedluží ({@see TurnMode::answered()}: myšlení, odpověď už odešla),
@@ -76,6 +78,6 @@ final readonly class ModelOutage
     {
         $subject = $this->subjects->proposalSubjectOf($turn);
 
-        $this->notices->raise($turn->companyId, $subject->type, $subject->id, TurnKey::outage($turn->id), About::always(AlwaysAlert::UnfinishedTask), fn (): string => self::TEXT);
+        $this->notices->raise($turn->companyId, $subject->type, $subject->id, TurnKey::outage($turn->id), About::inApp(), fn (): string => self::TEXT);
     }
 }

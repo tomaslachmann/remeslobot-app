@@ -58,7 +58,7 @@ final readonly class ToolRun
      *
      * @param  array<string, mixed>  $payload
      */
-    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null, ?string $groupKey = null, bool $agreementFirst = false, ?About $about = null): RaiseProposal
+    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, About $about, ?string $key = null, ?string $groupKey = null, bool $agreementFirst = false): RaiseProposal
     {
         $agreement = self::agreement($call);
         $folder = $agreement === null ? null : $this->folder();
@@ -98,7 +98,7 @@ final readonly class ToolRun
      */
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
-        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), groupKey: $groupKey, agreementFirst: $deferral->agreementFirst);
+        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), About::card(), groupKey: $groupKey, agreementFirst: $deferral->agreementFirst);
     }
 
     /**

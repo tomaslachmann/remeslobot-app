@@ -107,12 +107,18 @@ final class RenderHandoverPdf implements PdfRenderTarget, ShouldQueue
         return new RecordHandoverRenderFailure($this->protocolId, $attempts, $kind);
     }
 
-    /** Oznámení u zakázky protokolu; `null`, když PDF mezitím vzniklo. Zákazníkovi jde protokol až s hotovým PDF ({@see SendSignedHandoverProtocols}). */
-    public function failureNotice(array $failure): ?RaiseProposal
+    /** Podepsaný protokol jde zákazníkovi až s hotovým PDF ({@see SendSignedHandoverProtocols}), čeká na něj tedy vždy. */
+    public function awaited(): bool
+    {
+        return true;
+    }
+
+    /** Oznámení u zakázky protokolu; `null`, když PDF mezitím vzniklo. */
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $jobId = $failure['job_id'] ?? null;
 
-        return is_string($jobId) ? new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], "handover-pdf-failed:{$this->protocolId}", about: RenderFailures::about(promised: true, file: About::noArea())) : null;
+        return is_string($jobId) ? new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], RenderFailures::key("handover-pdf-failed:{$this->protocolId}", $awaited), about: RenderFailures::about($awaited, About::noArea())) : null;
     }
 
     public function failureLog(): array

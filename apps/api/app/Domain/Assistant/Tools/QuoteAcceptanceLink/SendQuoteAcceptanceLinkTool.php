@@ -61,7 +61,7 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
 
     public const string JOB_ID = 'id zakázky z open_jobs, jejíž nabídku zákazník bere; null, když to z rozhovoru nevíš.';
 
-    public const string SENT = 'Zákazník dostal poděkování a odkaz, kde nabídku přijme tlačítkem „Přijímám“, a řemeslník zprávu, že ji zákazník bere. '
+    public const string SENT = 'Zákazník dostal poděkování a odkaz, kde nabídku přijme tlačítkem „Přijímám“. '
         .'Přijatá je, až ji zákazník přijme v odkazu. Tah tím končí.';
 
     public const string NO_CUSTOMER = 'V místnosti není zákazník, ke kterému by nabídka patřila. Nic neodešlo.';

@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -109,6 +110,7 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
             ApprovalPayload::of($draft['question'], TemplateReply::command($draft['text'], $draft['template'], $draft['ids'])),
             "{$command->idempotencyKey}:reminder",
             followsId: $command->proposalId,
+            about: About::card(),
         ));
         if (! $raised->ok()) {
             throw new Rejection($raised->rejectionCode('rejected'), (string) $raised->reason);

@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Questions\Limit;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -90,6 +91,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
                 'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body, 'channel' => $message->channel],
             ],
             $key,
+            about: About::card(),
         ));
     }
 

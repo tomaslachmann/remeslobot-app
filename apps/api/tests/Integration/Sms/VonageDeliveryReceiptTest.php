@@ -5,6 +5,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as ProposalService;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -396,6 +397,7 @@ it('doručenka stáhne jen kartu svého pokusu, otevřenou kartu jiného pokusu 
         $message->room_id,
         ['command' => ['type' => ResendMessageCommand::NAME, 'input' => ['message_id' => $message->id, 'person_id' => Outbound::roomPerson($this->company, $message->room_id)]]],
         "outbound:{$message->id}:1:unknown-again",
+        about: About::card(),
     ));
     expect($other->ok())->toBeTrue((string) $other->reason);
 

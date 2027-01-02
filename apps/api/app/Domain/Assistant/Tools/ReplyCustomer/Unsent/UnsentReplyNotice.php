@@ -38,8 +38,8 @@ use App\Domain\Rooms\RoomMessage;
  * TODO(#1281): párování podle tvaru klíče platí, dokud oznámení z volání dostává jen odpověď; až ho dostane i
  * `write_customer` (zprávu posílá pod klíčem volání), text „moje odpověď“ u zprávy, kterou Bára zahájila sama, sedět nebude.
  *
- * Bez prvního oznámení (nebo když ho Bára mezitím stáhla) se nic neoznamuje: řemeslník o odeslání neví, není co
- * opravovat. Když stažení založilo ke zprávě kartu (modul otázky z `ask` události, u „mluvím jen já“ karta s toutéž
+ * Bez prvního oznámení (nebo když ho Bára mezitím stáhla) se nic neoznamuje. První oznámení, které podle dohody zůstalo jen
+ * v deníku, řemeslník neviděl, druhé ale uslyší i tak: odpověď zákazníkovi Bára převzala a nedokončila ji (#2539). Když stažení založilo ke zprávě kartu (modul otázky z `ask` události, u „mluvím jen já“ karta s toutéž
  * odpovědí), řekne mu to karta sama a druhé oznámení nevznikne (rozhodnutí orchestrátora k #1614); pozdější
  * nedoručení téže zprávy (po „Poslat i tak?“) kartu nemá a oznámí se.
  *

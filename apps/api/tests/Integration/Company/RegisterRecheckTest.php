@@ -10,6 +10,7 @@ use App\Domain\Company\Details\CompanyDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\Recheck\RegisterRecheck;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -165,7 +166,7 @@ it('čeká-li už karta převzetí od Báry, běh druhou nezaloží', function (
     ($this->told)();
     $input = CompanyContext::run($this->company->id, fn () => SetCompanyDetailsFromRegisterCommand::input(Company::current()->version, Businesses::lhota()));
     $payload = ['command' => ['type' => SetCompanyDetailsFromRegisterCommand::NAME, 'input' => $input]];
-    expect(app(DomainProposals::class)->raise(Actor::assistantFor($this->company->id, $this->owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $this->owner, $payload, 'bara'))->ok())->toBeTrue();
+    expect(app(DomainProposals::class)->raise(Actor::assistantFor($this->company->id, $this->owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $this->owner, $payload, 'bara', about: About::card()))->ok())->toBeTrue();
     Businesses::fake()->add(Businesses::prague());
 
     ($this->recheck)();

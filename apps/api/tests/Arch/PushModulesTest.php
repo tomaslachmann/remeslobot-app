@@ -35,10 +35,20 @@ test('jádro push se nevětví podle platformy', function () {
 });
 
 // Kdo se řemeslníka týká, rozhodují dohody při založení návrhu (#2539); vlastní cesta na telefon by je obešla.
-test('oznámení na telefon posílá jen push o návrzích; bezpečnost účtu je jediná výjimka', function () {
-    $senders = array_keys(array_filter(PhpFiles::under('app'), fn (string $code): bool => preg_match('/\bPushDevices \$(\w+)/', $code, $found) === 1 && preg_match('/\$(this->)?'.$found[1].'->send\(/', $code) === 1));
+// Hlídá se každé použití třídy, ne tvar volání: nový uživatel sem patří jen s důvodem.
+test('na telefon posílá jen push o návrzích, bezpečnost účtu a tichá další zastávka', function () {
+    $users = array_keys(array_filter(
+        array_map(fn (string $code): string => (string) preg_replace('/^use [^;]+;$/m', '', PhpFiles::withoutComments($code)), PhpFiles::under('app')),
+        fn (string $code): bool => preg_match('/\bPushDevices\b/', $code) === 1,
+    ));
 
-    expect($senders)->toEqualCanonicalizing(['app/Domain/Push/SendPush.php', 'app/Domain/Users/Devices/AnnounceNewDevice.php']);
+    expect($users)->toEqualCanonicalizing([
+        'app/Domain/Push/PushDevices.php',
+        'app/Domain/Push/SendPush.php',
+        // Obsah další zastávky v telefonu, bez oznámení.
+        'app/Domain/Push/NextStop/SyncNextStops.php',
+        'app/Domain/Users/Devices/AnnounceNewDevice.php',
+    ]);
 });
 
 test('jak se řemeslník o návrhu dozví, rozhoduje jen založení návrhu', function () {

@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\InitiatedBy;
@@ -137,6 +138,7 @@ it('staré oznámení bez zprávy nemůže odeslat žádnou zprávu', function (
         'question', 'room', $message->room_id,
         ['kind' => 'initiated_limit', 'local_date' => '2026-11-02', 'limit' => 3],
         'legacy-limit',
+        about: About::card(),
     ))->data['proposal_id'];
 
     expect(Proposals::answer($company, $user, $legacy, ['option' => 'send_anyway'])->data['code'])->toBe('invalid_answer')
@@ -453,6 +455,7 @@ it('obsah karty s prázdným textem zprávy neprojde', function () {
         'question', 'room', $message->room_id,
         ['kind' => 'initiated_limit', 'local_date' => '2026-11-02', 'limit' => 3, 'withdrawal' => ['message_id' => $message->id, 'attempt' => 1, ...$withdrawal]],
         $key,
+        about: About::card(),
     ));
 
     expect($raise(['text' => '  '], 'blank-text')->data['code'])->toBe('invalid_payload')

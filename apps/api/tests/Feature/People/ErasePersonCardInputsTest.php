@@ -80,7 +80,7 @@ function cardInvocations(Company $company): array
 /** Založení karty se slovem o zákazníkovi, které se odmítne: takový druh karty není. Vrátí ID záznamu příkazu. */
 function refusedCard(Company $company, string $subjectType, string $subjectId): string
 {
-    $result = Proposals::send($company, new RaiseProposal('neznamy', $subjectType, $subjectId, ['text' => 'Horákové volat v pátek.'], (string) Str::uuid7(), groupKey: 'neznamy:otisk'));
+    $result = Proposals::send($company, new RaiseProposal('neznamy', $subjectType, $subjectId, ['text' => 'Horákové volat v pátek.'], (string) Str::uuid7(), groupKey: 'neznamy:otisk', about: About::card()));
     expect($result->rejectionCode(''))->toBe('unknown_type');
 
     return (string) $result->invocationId;
@@ -213,7 +213,7 @@ it('opakovaná karta v rozhovoru řemeslníka, odmítnutá protože stejná už 
     $repeat = function (string $personId, string $phone): string {
         $key = RaiseProposal::groupKey('approval', new SubjectRef('conversation', $this->tradesman), "Sloučit s {$personId}?");
         $third = People::create($this->company, 'Petr Malý', $phone);
-        $card = fn (): RaiseProposal => new RaiseProposal('approval', 'conversation', $this->tradesman, ['command' => ['type' => 'merge_persons', 'input' => ['from_person_id' => $third, 'into_person_id' => $personId]]], (string) Str::uuid7(), groupKey: $key);
+        $card = fn (): RaiseProposal => new RaiseProposal('approval', 'conversation', $this->tradesman, ['command' => ['type' => 'merge_persons', 'input' => ['from_person_id' => $third, 'into_person_id' => $personId]]], (string) Str::uuid7(), groupKey: $key, about: About::card());
         Proposals::id(Proposals::send($this->company, $card()));
         $repeated = Proposals::send($this->company, $card());
         expect($repeated->rejectionCode(''))->toBe(RaiseProposal::ALREADY_PENDING);

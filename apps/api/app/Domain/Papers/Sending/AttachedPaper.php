@@ -92,11 +92,13 @@ final readonly class AttachedPaper
         return RoomMessage::kept()->whereJsonContains('claims', $this->reply()['claims'])->exists();
     }
 
-    /** Má zákazník zprávu s touhle verzí, odejde mu, nebo o ní rozhoduje karta? Čte ve firmě volajícího. */
-    public function onItsWay(): bool
+    /**
+     * Čeká na řemeslníka karta, která zákazníkovi pošle tuhle verzi? Zpráva s dokumentem bez hotového PDF nevznikne
+     * ({@see ReleasePaper::refusal()}), takže na PDF může čekat jen karta. Čte ve firmě volajícího.
+     */
+    public function awaitedByCard(): bool
     {
-        return $this->inMessage()
-            || app(Proposals::class)->sendsReply($this->reply());
+        return app(Proposals::class)->sendsReply($this->reply());
     }
 
     public function release(): ReleasePaper

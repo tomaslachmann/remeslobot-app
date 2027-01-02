@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -65,6 +66,7 @@ final readonly class ReturnedMessageQuestion
             $change->key.self::KEY,
             turnId: is_string($turnId) ? $turnId : null,
             followsId: $change->followsId,
+            about: About::card(),
         ));
         if (! $raised->ok() && $raised->rejectionCode('') !== TurnCardCap::CODE) {
             report(new RuntimeException("Otázku po vrácené změně na zprávu {$message->id} nešlo založit: {$raised->rejectionCode('')}."));

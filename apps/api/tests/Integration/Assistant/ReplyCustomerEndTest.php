@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -367,7 +368,7 @@ it('kontrola: odkaz na čekající otázku nepřinese otázku jiného druhu ani 
     $question = 'Kolik bude stát výměna baterie?';
     FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => $question], id: 'call_first'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($a, $room);
-    $note = Proposals::id(Proposals::send($a, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'customer_note', 'text' => 'Slíbili jste mi slevu 20 %.'], (string) Str::uuid7(), toolCallId: 'call_seed')));
+    $note = Proposals::id(Proposals::send($a, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'customer_note', 'text' => 'Slíbili jste mi slevu 20 %.'], (string) Str::uuid7(), toolCallId: 'call_seed', about: About::card())));
     Rooms::sms($a, '+420777123456', 'Tak co, už něco víte?');
     $model = FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $note], id: 'call_wait'),

@@ -49,6 +49,12 @@ final readonly class About
         return new self(acts: $acts);
     }
 
+    /** Karta nebo otázka, na kterou má řemeslník odpovědět. TODO(#2539): dohody ji zatím neřídí, zní vždy nahlas. */
+    public static function card(): self
+    {
+        return self::always(AlwaysAlert::Card);
+    }
+
     /** Jen v aplikaci, ať dohody říkají cokoli: řemeslník to má vidět a dohledat, ale vyrušit ho to nemá. */
     public static function inApp(): self
     {

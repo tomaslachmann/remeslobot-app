@@ -50,7 +50,7 @@ beforeEach(function () {
     $this->customer = CompanyContext::run($this->company->id, fn () => DB::table('persons')->value('id'));
     $this->phone = TradesmanPhone::of($this->company->id, $this->owner);
     $this->agree = fn (string $mode, ?string $topic = null, string $scope = 'company', ?string $scopeId = null) => Rules::written($this->company, 'notify', $scope, $scopeId ?? $this->company->id, ['mode' => $mode, ...($topic === null ? [] : ['topic' => $topic])]);
-    $this->tell = fn (?About $about, string $subjectType = 'room', ?string $subject = null): string => Proposals::id(Proposals::send($this->company, new RaiseProposal('notice', $subjectType, $subject ?? $this->room, ['text' => 'Něco se stalo.'], (string) Str::uuid7(), about: $about)));
+    $this->tell = fn (About $about, string $subjectType = 'room', ?string $subject = null): string => Proposals::id(Proposals::send($this->company, new RaiseProposal('notice', $subjectType, $subject ?? $this->room, ['text' => 'Něco se stalo.'], (string) Str::uuid7(), about: $about)));
     $this->inform = fn (string $id): string => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('id', $id)->value('inform'));
 });
 
@@ -111,7 +111,7 @@ it('co čeká na řemeslníka, zůstane v aplikaci: „nedávej vědět“ je u 
     'poptávka ke kontrole' => [fn () => About::noArea()->waiting(), 'notice', 'quiet'],
     'změna, kterou má jen vidět (samovypnutá dohoda)' => [fn () => About::inApp(), 'notice', 'quiet'],
     'otázka' => [fn () => About::noArea(), 'question', 'quiet'],
-    'otázka, která zatím neříká, o čem je' => [fn () => null, 'question', 'alert'],
+    'otázka, která zatím neříká, o čem je' => [fn () => About::card(), 'question', 'alert'],
     'oznámení, které nečeká' => [fn () => About::noArea(), 'notice', 'log'],
 ]);
 
@@ -149,8 +149,4 @@ it('co má řemeslník jen vidět, nezabzučí, ani když žádná dohoda ticho 
     ($this->agree)('alert');
 
     expect(($this->inform)(($this->tell)(About::inApp())))->toBe('quiet')->and($this->phone->buzzed())->toBe([]);
-});
-
-it('oznámení, které neříká, o čem je, nevznikne', function () {
-    expect(fn () => ($this->tell)(null))->toThrow(LogicException::class, 'neříká, o čem je');
 });

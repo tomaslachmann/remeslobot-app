@@ -15,6 +15,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
@@ -265,6 +266,7 @@ it('předání pod klíčem skutečného tahu budí jen po tahu customer', funct
         idempotencyKey: $key($turn),
         turnId: $turn,
         agentVersion: 'test-1',
+        about: About::card(),
     ));
     cueingConsumers();
 

@@ -33,7 +33,6 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rules\Authorization\Inform;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
-use LogicException;
 
 /**
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
@@ -96,6 +95,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public string $subjectId,
         public array $payload,
         public string $idempotencyKey,
+        /** O čem návrh je: podle toho dohody rozhodnou, jak se o něm řemeslník dozví. */
+        public About $about,
         public bool $requiresSignature = false,
         public ?string $turnId = null,
         public ?string $toolCallId = null,
@@ -108,8 +109,6 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public bool $agreementFirst = false,
         /** Karta, z jejíhož provedení tahle vznikla (`ApprovedCommand::$proposalId`): fakt, že na ni navazuje. */
         public ?string $followsId = null,
-        /** O čem návrh je; oznámení to říct musí. TODO(#2539): karta a otázka zatím nemusí, přijde nahlas. */
-        public ?About $about = null,
     ) {}
 
     public static function personalInput(): array
@@ -214,12 +213,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
     /** Jak se o návrhu řemeslník dozví: rozhoduje se tady a jednou, pak se to jen čte ({@see Proposal::$inform}). */
     private function inform(ProposalType $type, ProposalSubject $subject): Inform
     {
-        $informsOnly = $type instanceof InformsOnly;
-        if ($this->about === null) {
-            return $informsOnly ? throw new LogicException("Oznámení {$this->idempotencyKey} neříká, o čem je.") : Inform::Alert;
-        }
-
-        return app(InformTradesman::class)->of($this->about, $subject->customerId($this->subjectId), waits: ! $informsOnly);
+        return app(InformTradesman::class)->of($this->about, $subject->customerId($this->subjectId), waits: ! $type instanceof InformsOnly);
     }
 
     /**

@@ -120,7 +120,7 @@ final readonly class UnconfirmedAppointments implements Consumer
         }
         $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
         $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version];
-        $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
+        $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key, about: About::card()), $key);
     }
 
     /** Termín, který pořád čeká na zákazníka ve verzi z události; jinak `null`. */

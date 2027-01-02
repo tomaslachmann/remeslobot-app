@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -62,6 +63,7 @@ final readonly class ResendQuestion implements WithdrawalQuestion
             $message->room_id,
             ['command' => ['type' => ResendMessageCommand::NAME, 'input' => $input]],
             $this->keyPrefix($message->id)."{$attempt}:".($reason ?? 'unknown'),
+            about: About::card(),
         ));
     }
 }

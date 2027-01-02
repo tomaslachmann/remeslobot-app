@@ -12,6 +12,7 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -108,6 +109,7 @@ function accountOfferCard(mixed $test, string $access, ?string $conversation = n
     return (string) app(DomainProposals::class)->raise(Actor::assistant($company), new RaiseProposal(
         type: QuestionType::NAME, subjectType: 'conversation', subjectId: $conversation ?? $user, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
         idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($user, $access),
+        about: About::card(),
     ))->data['proposal_id'];
 }
 

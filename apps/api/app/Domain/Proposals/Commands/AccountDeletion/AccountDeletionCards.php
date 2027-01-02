@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DeleteAccount\DeleteAccountCommand;
 use App\Domain\Proposals\Commands\RestoreAccount\RestoreAccountCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
@@ -111,7 +112,7 @@ final readonly class AccountDeletionCards
         }
 
         return RaisedProposal::require($this->proposals->raise(
-            Actor::assistantFor($companyId, $userId), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $userId, ApprovalPayload::of($text, $command), $key),
+            Actor::assistantFor($companyId, $userId), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $userId, ApprovalPayload::of($text, $command), $key, about: About::card()),
         ), 'Kartu o smazání účtu');
     }
 

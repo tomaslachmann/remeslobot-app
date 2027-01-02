@@ -106,8 +106,8 @@ final class Proposals
             turnId: $turnId,
             toolCallId: 'toolu_'.Str::random(8),
             agentVersion: 'test-1',
-            // Oznámení musí říct, o čem je; co říkají dohody o oblastech, drží `InformTradesmanTest`.
-            about: $type === NoticeType::NAME ? About::noArea() : null,
+            // Co říkají dohody o oblastech, drží `InformTradesmanTest`.
+            about: $type === NoticeType::NAME ? About::noArea() : About::card(),
         );
     }
 

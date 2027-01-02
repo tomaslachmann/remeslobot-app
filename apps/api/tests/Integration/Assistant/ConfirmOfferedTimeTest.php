@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -99,7 +100,7 @@ it('na „ano“ zákazníka Bára potvrdí čas, který řemeslník sám schvá
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:'.($granted ? 'execute_and_notify' : 'execute'))
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(ConfirmOfferedTimeTool::AGREED)
+        ->and($result->text)->toStartWith(TurnNotice::saying(ConfirmOfferedTimeTool::AGREED, true))
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'agreed'])
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
         ->and(acceptedNotices($this))->toHaveCount(1)
@@ -305,7 +306,7 @@ it('obnovený tah po pádu před zprávou řemeslníkovi: termín zůstane domlu
     Turns::run($this->scene->company, $this->room);
     $result = RecordingDecision::output('call_accept');
 
-    expect($result->text)->toStartWith(ConfirmOfferedTimeTool::AGREED)
+    expect($result->text)->toStartWith(TurnNotice::saying(ConfirmOfferedTimeTool::AGREED, true))
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
         ->and(acceptedNotices($this))->toHaveCount(1);
 });

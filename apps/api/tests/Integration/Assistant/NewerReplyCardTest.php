@@ -15,6 +15,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -306,7 +307,7 @@ it('souběh: starou kartu řemeslník mezitím schválil, nahrazení založí no
     $old = Proposals::load($company, newerCards($company)[0]['id']);
     Proposals::answer($company, Proposals::tradesman($company), $old->id, ['decision' => 'approve']);
     $actor = Actor::assistant($company->id);
-    $replacement = new RaiseProposal('approval', 'room', $old->subject_id, $old->payload, 'test:newer-race');
+    $replacement = new RaiseProposal('approval', 'room', $old->subject_id, $old->payload, 'test:newer-race', about: About::card());
     $supersede = fn (bool $raise) => app(Actions::class)->run($actor, new SupersedeProposal($old->id, $replacement, $raise), 'test:newer-race'.($raise ? '' : ':question'));
 
     $raised = $supersede(true);
@@ -326,7 +327,7 @@ it('zpráva, kterou zahajuje řemeslník, čekající kartu odpovědi nenahradí
     $company = Companies::create('Hájek instalatérství');
     [$room] = newerSilentRoom($company);
     $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, ozývám se.'], null);
-    $card = new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat zákazníkovi zprávu?', 'command' => ['type' => $call->name, 'input' => $call->input]], 'test:newer-tradesman');
+    $card = new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat zákazníkovi zprávu?', 'command' => ['type' => $call->name, 'input' => $call->input]], 'test:newer-tradesman', about: About::card());
 
     $raised = CompanyContext::run($company->id, fn () => app(SupersedingApproval::class)->raise(Actor::assistant($company->id), $card));
 

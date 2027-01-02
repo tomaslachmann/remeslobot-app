@@ -103,9 +103,9 @@ it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, c
         // Tah scény končí předáním řemeslníkovi (model v něm zákazníkovi neodpoví); zabzučí jen to, oznámení o termínu ne.
         ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.'])
         // Review kolo 1, S2: Bára se nedozví, že řemeslník dostal zprávu, když se k němu nedostala.
-        ->and($result)->toStartWith('Termín je domluvený. Zákazníkovi napiš, že je domluveno;')
-        // Rada pro Báru je na vlastním řádku, ne ve větě o výsledku ani v údajích (#137).
-        ->and(explode("\n", $result))->toHaveCount(3)->{1}->toBe('Jen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.');
+        // Co je v aplikaci, řemeslník dostal; rada pro Báru je na vlastním řádku, ne ve větě o výsledku ani v údajích (#137).
+        ->and($result)->toStartWith($inApp === [] ? 'Termín je domluvený. Zákazníkovi napiš, že je domluveno;' : 'Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;')
+        ->and(str_contains($result, "\nJen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.\n"))->toBe($inApp === []);
 })->with([
     '„o termínech mi nedávej vědět“' => ['log', 'appointments', []],
     '„ničím mě neruš“' => ['quiet', null, ['notice']],

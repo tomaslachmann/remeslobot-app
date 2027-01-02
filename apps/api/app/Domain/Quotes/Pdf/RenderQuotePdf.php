@@ -122,16 +122,20 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
         return new RecordQuoteRenderFailure($this->revisionId, $attempts, $kind);
     }
 
+    public function awaited(): bool
+    {
+        return QuoteSentKey::onItsWay($this->revisionId);
+    }
+
     /**
      * Oznámení u zakázky nabídky, stejně jako u dokladu (zakladatel 31. 12. 2026, #2539: „stejné pravidlo jako u faktury“;
      * dřív „Ne, jen záznam“, #2009). `null`, když PDF mezitím vzniklo nebo nabídku smazal výmaz zákazníka.
      */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $jobId = $failure['job_id'] ?? null;
-        $promised = QuoteSentKey::onItsWay($this->revisionId);
 
-        return is_string($jobId) ? app(TradesmanNotices::class)->forJobOrRoom($jobId, null, self::NOTICE, "quote-pdf-failed:{$this->revisionId}", RenderFailures::about($promised, About::noArea())) : null;
+        return is_string($jobId) ? app(TradesmanNotices::class)->forJobOrRoom($jobId, null, self::NOTICE, RenderFailures::key("quote-pdf-failed:{$this->revisionId}", $awaited), RenderFailures::about($awaited, About::noArea())) : null;
     }
 
     public function failureLog(): array

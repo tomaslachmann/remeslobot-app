@@ -75,7 +75,7 @@ final readonly class TurnQuestion
         if ($replaces === null) {
             $groupKey = $this->groupKey($subject, $content);
 
-            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
+            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, About::card(), $key, groupKey: $groupKey)), $asked);
         }
 
         $predecessor = strtolower($replaces);
@@ -86,7 +86,7 @@ final readonly class TurnQuestion
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
         $groupKey = $this->groupKey($holder, $content);
 
-        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
+        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, About::card(), $key, groupKey: $groupKey)), $asked);
     }
 
     /**

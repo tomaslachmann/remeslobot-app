@@ -17,6 +17,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -454,7 +455,7 @@ it('karta, která vznikla až po jeho zprávě (žádost o termín bez tahu), se
         $at($ms);
         $what === 'message'
             ? Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Potvrď mu to.'])
-            : $card = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', 'appointment', $held, ['kind' => 'appointment_request', 'appointment_id' => $held, 'version' => $this->scene->load($held)->version], "test:{$held}")));
+            : $card = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', 'appointment', $held, ['kind' => 'appointment_request', 'appointment_id' => $held, 'version' => $this->scene->load($held)->version], "test:{$held}", about: About::card())));
     }
     $at(max([...$messagesAt, $cardAt]) + 1000);
 

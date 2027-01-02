@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposal;
@@ -38,7 +39,7 @@ function waitingQuestionIn(Company $company, string $room): string
 {
     $turn = Turns::finished($company, AssistantMode::Customer, $room, trigger: TurnFollowUps::TRIGGER);
 
-    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], (string) Str::uuid7(), turnId: $turn, toolCallId: 'call_seed')));
+    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], (string) Str::uuid7(), turnId: $turn, toolCallId: 'call_seed', about: About::card())));
 }
 
 /** Oznámení ve výpisu návrhů pro aplikaci (jen informuje, mezi čekající věci nepatří, #1822). */

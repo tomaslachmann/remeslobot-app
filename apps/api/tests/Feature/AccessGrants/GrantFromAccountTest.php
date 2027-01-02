@@ -4,6 +4,7 @@ use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -40,6 +41,7 @@ function accessOfferCard(string $company, string $userId, string $access, ?strin
     $raised = app(Proposals::class)->raise(Actor::assistant($company), new RaiseProposal(
         type: QuestionType::NAME, subjectType: 'conversation', subjectId: $subject ?? $userId, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
         idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($groupOwner ?? $userId, $access),
+        about: About::card(),
     ));
 
     return (string) $raised->data['proposal_id'];

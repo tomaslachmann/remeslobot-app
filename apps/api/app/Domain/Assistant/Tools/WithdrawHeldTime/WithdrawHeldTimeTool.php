@@ -220,6 +220,6 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.WithdrawHeldTimeTexts::ORIGINAL_STAYS;
 
-        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
+        return new ToolOutcome(TurnNotice::saying($advice, $this->notice->heard($run, $proposalId), WithdrawHeldTimeTexts::TOLD)."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }
 }

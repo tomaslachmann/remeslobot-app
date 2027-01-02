@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -224,7 +225,7 @@ it('karta bez známého tahu zůstane, ta z rozhovoru Báry není', function () 
 
 it('karta, která v žádném tahu nevznikla, zůstane, Bára ji nenavrhovala', function () {
     $company = $this->scene->company;
-    $card = Proposals::id(Proposals::send($company, new RaiseProposal('approval', 'room', Proposals::room($company), WITHDRAW_TOOL_CARD, (string) Str::uuid7())));
+    $card = Proposals::id(Proposals::send($company, new RaiseProposal('approval', 'room', Proposals::room($company), WITHDRAW_TOOL_CARD, (string) Str::uuid7(), about: About::card())));
     withdrawToolDrain();
 
     expect(Proposals::load($company, $card)->turn_id)->toBeNull()

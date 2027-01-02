@@ -104,18 +104,23 @@ final class RenderDocumentPdf implements PdfRenderTarget, ShouldQueue
         return new RecordDocumentRenderFailure($this->documentId, $attempts, $kind);
     }
 
+    public function awaited(): bool
+    {
+        return IssuedMessageKey::onItsWay(Document::query()->findOrFail($this->documentId));
+    }
+
     /**
      * Oznámení u zakázky dokladu, u dokladu bez zakázky v místnosti jeho člověka (#1885). `null`, když PDF mezitím
      * vzniklo (akce nevrátí ani jedno), nebo když člověk místnost nemá: selhání pak zůstává jen v logu aplikace
      * a v události pro administraci.
      */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $jobId = $failure['job_id'] ?? null;
         $personId = $failure['person_id'] ?? null;
         $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
 
-        return app(TradesmanNotices::class)->forJobOrRoom(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, "document-pdf-failed:{$this->documentId}", RenderFailures::about(IssuedMessageKey::onItsWay(Document::query()->findOrFail($this->documentId)), About::noArea()));
+        return app(TradesmanNotices::class)->forJobOrRoom(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, RenderFailures::key("document-pdf-failed:{$this->documentId}", $awaited), RenderFailures::about($awaited, About::noArea()));
     }
 
     public function failureLog(): array

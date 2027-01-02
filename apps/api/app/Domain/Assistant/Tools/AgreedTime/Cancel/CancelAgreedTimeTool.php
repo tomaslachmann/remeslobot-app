@@ -57,7 +57,10 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         .'Termín zrušíš a řemeslník dostane zprávu. Když zákazník jen váhá, nebo chce termín jen přesunout, nevolej ho; přesun je change_appointment_time. '
         .'Žádost, která ještě čeká na řemeslníka, tím nezrušíš (to je withdraw_held_time).';
 
-    public const string CANCELLED = 'Domluvený termín je zrušený a řemeslník dostal zprávu, že ho zákazník zrušil. '
+    /** Co o zrušení řemeslník ví ({@see TurnNotice::saying()}). */
+    public const string TOLD = TurnNotice::TOLD.', že ho zákazník zrušil';
+
+    public const string CANCELLED = 'Domluvený termín je zrušený%s. '
         .'Napiš zákazníkovi svými slovy, že je termín zrušený. Řemeslníka se na to neptej a neslibuj, že se ozve.';
 
     public function __construct(private Actions $actions, private TurnNotice $notice, private VisitOfTurn $visit, private AppointmentFacts $facts) {}
@@ -129,6 +132,6 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', About::areaOf(ReleaseAppointment::class), new SubjectRef(AppointmentSubject::NAME, $id));
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null, 'parts' => $this->facts->of($run->turn, $id)['parts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
+        return new ToolOutcome(TurnNotice::saying(self::CANCELLED, $this->notice->heard($run, $proposalId), self::TOLD)."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }
 }

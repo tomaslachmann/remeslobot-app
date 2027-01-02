@@ -5,7 +5,7 @@ namespace App\Domain\Proposals\Informing;
 /**
  * Proč se řemeslník o výstupu dozví nahlas, ať dohoda o komunikaci říká cokoli (ADR 0051, „Kdy Bára vyruší i přes neruš“).
  * Důvod dává jen kód, který výstup zakládá; model ho nikdy neurčuje (zakladatel 31. 12. 2026: „Výjimky z ticha musí určovat
- * doménový kód.“).
+ * doménový kód.“). Hodnoty jsou ve vstupu `RaiseProposal` v záznamu akcí, enum bez hodnoty by se neuložil.
  */
 enum AlwaysAlert: string
 {
@@ -16,4 +16,6 @@ enum AlwaysAlert: string
     case CustomerWaiting = 'customer_waiting';
     /** Řemeslník si o to řekl sám. */
     case AskedFor = 'asked_for';
+    /** Karta nebo otázka čeká na jeho odpověď ({@see About::card()}). */
+    case Card = 'card';
 }

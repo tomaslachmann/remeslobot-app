@@ -9,6 +9,7 @@ use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
@@ -182,7 +183,7 @@ it('karta bez tahu s napsaným textem: původ `tradesman` nedokládá, odejde ja
     [$a] = Companies::two();
     $room = Proposals::room($a);
     $input = ['initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => 'Můžu v pátek.'], 'reply_to_input_id' => null];
-    $approval = Proposals::id(Proposals::send($a, new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => $input]], 'bez-tahu')));
+    $approval = Proposals::id(Proposals::send($a, new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => $input]], 'bez-tahu', about: About::card())));
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
 
     runProposalExecutor();

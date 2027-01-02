@@ -158,13 +158,21 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
         return new RecordPaperRenderFailure($this->paperId, $this->number, $attempts, $kind, $this->format);
     }
 
+    /** Jen PDF: jiný formát zákazníkovi nechodí. */
+    public function awaited(): bool
+    {
+        $version = $this->format === PaperRenders::PDF ? Papers::kept()->find($this->paperId)?->latestVersion() : null;
+
+        return $version !== null && $version->number === $this->number && new AttachedPaper($this->paperId, $version->id)->awaitedByCard();
+    }
+
     /**
      * Oznámení u zakázky dokumentu, u dokumentu bez zakázky v místnosti jeho člověka (jako u dokladu), na verzi a formát
      * jedno; text dává formát. `null`, když dokument mezitím zmizel nebo má novější verzi, soubor přece vznikl, nebo
      * člověk místnost nemá: selhání pak zůstává v logu, v události a u čtení souboru. Vyžádaný pokus má oznámení vlastní;
      * opakování téže úlohy ve frontě (`queue:retry`) druhé nezaloží.
      */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $paper = Papers::kept()->find($this->paperId);
         $version = $paper instanceof Paper ? $paper->latestVersion() : null;
@@ -175,9 +183,9 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
 
         $text = app(PaperFormats::class)->get($this->format)->failureText();
 
-        $about = RenderFailures::about($this->format === PaperRenders::PDF && new AttachedPaper($paper->id, $version->id)->onItsWay(), $this->request === null ? About::areaOf(ReleasePaper::class) : About::always(AlwaysAlert::AskedFor));
+        $about = RenderFailures::about($awaited, $this->request === null ? About::areaOf(ReleasePaper::class) : About::always(AlwaysAlert::AskedFor));
 
-        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, $text, implode(':', array_filter(["paper-{$this->format}-failed", $this->paperId, (string) $this->number, $this->request])), $about);
+        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, $text, RenderFailures::key(implode(':', array_filter(["paper-{$this->format}-failed", $this->paperId, (string) $this->number, $this->request])), $awaited), $about);
     }
 
     public function failureLog(): array

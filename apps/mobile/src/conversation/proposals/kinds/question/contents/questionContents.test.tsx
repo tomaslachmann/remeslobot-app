@@ -80,6 +80,17 @@ it('nepotvrzený termín, který ve výpisu chybí, kartu neshodí a jde dál ro
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Ještě počkat');
 });
 
+it.each([
+  ['bez rodu', null, 'sám'],
+  ['ženě', 'female', 'sama'],
+] as const)('nepotvrzený termín %s: karta předem řekne, co bude po prodloužené lhůtě', (_, reader, self) => {
+  const proposal = question({ kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 4 }, ['release', 'wait']);
+
+  expect(faceOf(proposal, reader)?.widget).toMatchObject({
+    content: { text: { body: `V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho ${self} neuvolníš.` } },
+  });
+});
+
 it('během odesílání „Uvolnit“ nejde ťuknout na „Ještě počkat“ ani znovu na „Uvolnit“', async () => {
   const onChoose = vi.fn();
 

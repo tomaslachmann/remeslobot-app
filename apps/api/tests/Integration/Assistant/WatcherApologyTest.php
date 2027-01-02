@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Rechecks\SlotsStillFree\SlotsStillFreeRecheck;
@@ -51,6 +52,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rules;
 
 /*
  * Omluva po termínu, který nevyšel (#231 část 4): po `appointment.released(expired)` i `released(lost_collision)` se
@@ -453,15 +455,18 @@ it('termín, který nevyšel kvůli zákazníkovi, kvůli rozhodnutí strany neb
         return $id;
     }, EndReason::Released],
     'zákazník nepotvrdil ani v prodloužené lhůtě' => [function (Appointments $scene): string {
+        Rules::activity($scene->company, true, 'unconfirmed_appointments');
         $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 08:00'));
         // Připomínka a pak otázka „Uvolnit, nebo ještě počkat?“: dva běhy časovačů.
         Outbound::at('2026-11-10 12:01');
         Appointments::timers();
         Appointments::timers();
         Appointments::ok($scene->extend($scene->tradesman(), $id));
+        GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
         Outbound::at('2026-11-11 12:01');
         Appointments::timers();
         Appointments::timers();
+        GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
 
         return $id;
     }, EndReason::Unconfirmed],

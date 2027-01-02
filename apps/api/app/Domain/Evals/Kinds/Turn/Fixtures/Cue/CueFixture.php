@@ -23,7 +23,8 @@ use RuntimeException;
  * podněty a tah vezme je i tenhle. Seed jde jako poslední, ať je složka hotová, než na ni přijde řada.
  *
  * ```yaml
- * cue: true
+ * cue: true # událost
+ * cue: {kind: revisit} # nebo `clock`: čas porady
  * ```
  */
 final readonly class CueFixture implements Fixture
@@ -42,20 +43,32 @@ final readonly class CueFixture implements Fixture
 
     public function prepare(mixed $config): Closure
     {
-        if (! Shape::bool($config, 'fixtures.cue', false)) {
-            throw new InvalidArgumentException('`fixtures.cue` je `true`: bez podnětu ho vynech.');
-        }
+        $kind = self::kind($config);
 
-        return function (TurnWorld $world): void {
+        return function (TurnWorld $world) use ($kind): void {
             $subject = $world->subject();
             $today = $world->read(fn () => Company::current()->today());
             $result = $this->actions->run(Actor::system($world->companyId), new RecordCue(
-                $subject->type(), $subject->id(), CueKind::Event, 'eval:'.Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $today,
+                $subject->type(), $subject->id(), $kind, 'eval:'.Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $today,
             ));
 
             if (! $result->ok()) {
                 throw new RuntimeException("Podnět z `fixtures.cue` nešel založit: {$result->reason}");
             }
         };
+    }
+
+    /** Proč se má Bára zamyslet; samotné `true` je událost. */
+    private static function kind(mixed $config): CueKind
+    {
+        if ($config === true) {
+            return CueKind::Event;
+        }
+        if ($config === false || $config === null) {
+            throw new InvalidArgumentException('`fixtures.cue` je `true`: bez podnětu ho vynech.');
+        }
+        $kind = Shape::string(Shape::map($config, 'fixtures.cue', ['kind'])['kind'] ?? null, 'fixtures.cue.kind');
+
+        return CueKind::tryFrom($kind) ?? throw Shape::invalid('fixtures.cue.kind', $kind, 'druh podnětu');
     }
 }

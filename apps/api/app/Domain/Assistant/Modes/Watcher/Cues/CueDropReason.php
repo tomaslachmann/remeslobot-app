@@ -14,4 +14,6 @@ enum CueDropReason: string
     case CollisionUnresolved = 'collision_unresolved';
     /** Podnět dne návratu z nepřítomnosti, která byla ukončena nebo na kterou navazuje další (#1610). */
     case AbsenceNotEnding = 'absence_not_ending';
+    /** Podnět činnosti, kterou má firma dohodou vypnutou nebo o ní dohodu nemá (#2540). */
+    case ActivityOff = 'activity_off';
 }

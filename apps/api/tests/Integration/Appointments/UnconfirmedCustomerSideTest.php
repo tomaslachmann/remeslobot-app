@@ -120,6 +120,8 @@ function releasedAfterExtension(Appointments $scene): string
 {
     $id = askedAfterDeadline($scene);
     Appointments::ok($scene->extend($scene->tradesman(), $id));
+    // Povolení přijde až po otázce: bez něj by termín po „Ještě počkat“ držel (#2540).
+    GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
     deadlineAt('2026-11-11 12:01');
     expect($scene->load($id)->end_reason)->toBe(EndReason::Unconfirmed);
 
@@ -150,7 +152,7 @@ function unconfirmedMessages(Appointments $scene): array
 }
 
 it('portál řekne, dokdy termín potvrdit; po lhůtě ji nejmenuje a po „Ještě počkat“ řekne novou', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     GrantedAreas::install();
     $id = offeredFriday($scene);
     appointmentPortal($scene)->assertSee('Řemeslník navrhuje v pátek 13. listopadu od 8:00 do 9:00. Potvrďte ho prosím nejpozději v úterý 10. listopadu ve 12:00, nebo vyberte jiný čas.');
@@ -166,13 +168,14 @@ it('portál řekne, dokdy termín potvrdit; po lhůtě ji nejmenuje a po „Ješ
 });
 
 it('po „Ještě počkat“ u zítřejšího termínu portál řekne 18:00 den předem a termín se v tu dobu uvolní', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     GrantedAreas::install();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 08:00'));
     deadlineAt('2026-11-10 12:01');
     Appointments::ok($scene->extend($scene->tradesman(), $id));
     appointmentPortal($scene)->assertSee('Potvrďte ho prosím nejpozději v úterý 10. listopadu v 18:00, nebo vyberte jiný čas.');
 
+    GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
     deadlineAt('2026-11-10 18:00');
 
     expect($scene->load($id))->state->toBe(AppointmentState::Released)->end_reason->toBe(EndReason::Unconfirmed);
@@ -180,7 +183,7 @@ it('po „Ještě počkat“ u zítřejšího termínu portál řekne 18:00 den 
 });
 
 it('portál po uvolnění řekne, že chybělo potvrzení, ať termín uvolnil kdokoli', function (Closure $release) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $release($scene);
 
     appointmentPortal($scene)->assertSee(['Termín se uvolnil', PORTAL_UNCONFIRMED, 'Volné časy'])->assertDontSee(['Omlouváme se', 'nevyšel']);
@@ -191,7 +194,7 @@ it('portál po uvolnění řekne, že chybělo potvrzení, ať termín uvolnil k
 ]);
 
 it('portál se omluví za termín, který skončil jinak než chybějícím potvrzením zákazníka', function (Closure $release) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $release($scene);
     // Zákazník stránku otevře až po lhůtě: důvod se tím nemění.
     deadlineAt('2026-11-10 12:01');
@@ -204,7 +207,7 @@ it('portál se omluví za termín, který skončil jinak než chybějícím potv
 ]);
 
 it('po uvolnění Bára zákazníkovi jednou napíše a nabídne dva jiné časy z kalendáře', function (Closure $release, string $at, string $offer) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = $release($scene);
 
     unconfirmedMessage($scene, $id);
@@ -229,14 +232,14 @@ it('po uvolnění Bára zákazníkovi jednou napíše a nabídne dva jiné časy
 
 it('mužský asistent píše v mužském rodě', function () {
     FixedPersonas::use(new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal));
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     unconfirmedMessage($scene, releasedByAgreement($scene));
 
     expect(unconfirmedMessages($scene)[0]->body)->toContain('v 8:00 jsem uvolnil, protože');
 });
 
 it('zprávu nedostane zákazník, jehož termín skončil jinak než uplynutím lhůty bez řemeslníka', function (Closure $release) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = $release($scene);
 
     expect(unconfirmedMessage($scene, $id))->toContain(sprintf(ReleasedAppointment::NOT_UNCONFIRMED, $id))
@@ -272,7 +275,7 @@ it('zprávu nedostane zákazník, jehož termín skončil jinak než uplynutím 
 ]);
 
 it('dohoda, která Báře psát zakazuje, zprávu zastaví', function (Closure $forbid, string $refusal) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = releasedByAgreement($scene);
     $forbid($scene);
 
@@ -287,7 +290,7 @@ it('dohoda, která Báře psát zakazuje, zprávu zastaví', function (Closure $
 ]);
 
 it('když dva jiné časy v kalendáři nejsou, zpráva neodejde a Bára dostane radu, ať se zákazníka zeptá', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = releasedByAgreement($scene);
     $scene->calendarRow('absences', ['state' => 'active', 'during' => '[2026-11-12,2026-12-01)']);
 
@@ -296,7 +299,7 @@ it('když dva jiné časy v kalendáři nejsou, zpráva neodejde a Bára dostane
 });
 
 it('zákazník si mezitím vybral jiný čas: čekající zpráva se stáhne a další nevznikne', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = releasedByAgreement($scene);
     // Večer zpráva čeká na okno a zákazník si v portálu vybere čas, který mu nenabízí: nabízené zůstávají volné.
     Outbound::at('2026-11-10 21:30');

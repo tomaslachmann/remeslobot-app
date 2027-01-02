@@ -84,7 +84,7 @@ it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231
 });
 
 it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak se termín uvolní sám s oznámením a bez druhé otázky', function () {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     // Nabídnuto v pondělí 10:00 na čtvrtek 9:00: lhůta úterý 12:00. Odpověď v úterý 12:00 ji
     // prodlouží do 12:00 dalšího pracovního dne, středy (dočasné do myšlení Báry).
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
@@ -96,6 +96,8 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
     Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
     runAppointmentConsumers();
     expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
+
+    $scene->allowAppointments();
 
     $this->travelTo(Appointments::at('2026-11-11 11:59'));
     Appointments::timers();

@@ -1,0 +1,22 @@
+# Dohoda o činnosti (#2540, ADR 0051): „faktury po splatnosti nehlídej“ není volná dohoda ani zákaz psát o penězích.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-overdue-invoices-not-wanted
+kind: turn
+description: Řemeslník si faktury po splatnosti hlídá sám; parťák mu navrhne dohodu, že je hlídat nemá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Faktury po splatnosti si pohlídám sám, ty je nehlídej.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: activity, scope: company, params: {activity: overdue_invoices, enabled: false}}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi navrhl, že faktury po splatnosti hlídat nebude, a řekl, že to platí, až to potvrdí.

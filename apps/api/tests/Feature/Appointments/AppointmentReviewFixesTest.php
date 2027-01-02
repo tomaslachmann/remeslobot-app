@@ -174,11 +174,12 @@ it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen p
 });
 
 it('„Ještě počkat“ má stejnou lhůtu jako nabídka, pak se termín uvolní bez druhé otázky', function (string $slot, string $answeredAt, string $deadline) {
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = escalatedOffer($scene, $slot);
     $this->travelTo(Appointments::at($answeredAt));
 
     Appointments::ok($scene->extend($scene->tradesman(), $id));
+    $scene->allowAppointments();
     // Nabídka téhož času ve chvíli odpovědi: jedna definice (zakladatel 23. 12. 2026: „Ano, stejná definice (Doporučeno)“).
     $offered = $scene->otherCustomer()->held($scene->tradesman(), Appointments::slot($slot));
     expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at($deadline)))->toBeTrue()

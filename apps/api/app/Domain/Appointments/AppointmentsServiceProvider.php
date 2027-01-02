@@ -39,6 +39,7 @@ use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
 use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
 use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
+use App\Domain\Appointments\Releases\UnconfirmedRelease;
 use App\Domain\Appointments\Releases\UnconfirmedTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\AppointmentTimers;
@@ -53,6 +54,7 @@ use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\RulesServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -79,6 +81,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         $this->app->tag([ExpireHold::class, HoldExpiring::class, EscalateUnconfirmed::class, ReleaseUnconfirmed::class, EndAppointment::class], self::TIMERS);
         AppointmentKinds::bind($this->app, self::KINDS);
         Parties::bind($this->app, self::PARTIES);
+        $this->app->tag([UnconfirmedRelease::class], RulesServiceProvider::ACTIVITIES);
         AppointmentTimers::bind($this->app, self::TIMERS);
 
         $this->app->bind(AppointmentSource::class, StoredAppointments::class);

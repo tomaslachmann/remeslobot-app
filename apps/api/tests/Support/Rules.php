@@ -124,6 +124,14 @@ final class Rules
         }
     }
 
+    /** Zapnuté všechny činnosti kromě `$activity`, o které zůstane firma bez dohody. */
+    public static function otherActivities(Company $company, string $activity): void
+    {
+        foreach (array_diff(app(OptionalActivities::class)->names(), [$activity]) as $other) {
+            self::activity($company, true, $other);
+        }
+    }
+
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
     public static function agreeSigned(Company $company, AgreeRule $rule): Result
     {

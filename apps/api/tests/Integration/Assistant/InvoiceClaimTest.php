@@ -73,6 +73,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | výchozí dohody nové firmy (faktura bez zakázky i u zakázky) | odejde rovnou, řemeslník oznámení, krok v deníku |
+ * | faktura po splatnosti, její hlídání vypnuté dohodou (#2540, scénář 38) | odejde rovnou: dohoda drží jen iniciativu Báry |
  * | výchozí dohoda o faktuře ukončená, změněná na „zeptej se“, nebo „zeptej se“ jen u tohoto zákazníka | karta |
  * | výchozí dohoda o faktuře ukončená a „ve věcech o penězích jednej sama“ | karta: peníze tvrzení nepovolí |
  * | řemeslník větou: „o faktuře sama a dej vědět“ bez dohody, „zeptej se“ místo výchozí | karta dohody `autonomy`, po schválení odejde rovnou / karta |
@@ -187,6 +188,18 @@ it('s výchozími dohodami nové firmy odejde částka a splatnost rovnou: bez k
         ->and(HoldTurns::otherProposals($this->scene))->toBe([['notice', INVOICE_CLAIM_NOTICE]])
         ->and($steps)->toBe([$room]);
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
+
+it('38: hlídání faktur vypnuté a zákazník se ptá na dluh: odpověď odejde', function () {
+    $id = ($this->invoice)();
+    invoiceClaimDefaults($this->scene);
+    $this->travelTo(Appointments::at('2026-11-23 10:00'));
+    Rules::activity($this->scene->company, false, 'overdue_invoices');
+
+    [, $room] = ($this->ask)($id);
+    $bodies = ($this->bodies)($room);
+
+    expect($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith('Dobrý den. '.INVOICE_CLAIM_PHRASE);
+});
 
 it('zakázku faktury zná doklad: o odpovědi rozhoduje dohoda na ní, dohoda na jiné zakázce zákazníka ne (#2537)', function (?string $company, array $jobs, bool $free) {
     $id = ($this->invoice)();

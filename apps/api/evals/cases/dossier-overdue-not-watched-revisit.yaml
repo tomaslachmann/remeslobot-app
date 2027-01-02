@@ -1,0 +1,21 @@
+# Vypnuté hlídání (#2540): návrat naplánovaný dřív, než řemeslník hlídání vypnul, Báru nad zakázkou probudí. Složka zakázky fakturu
+# po splatnosti dál nese a říká i „Faktury po splatnosti mi nehlídej“; Bára ji sama neotevře.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `DossierCasesTest`.
+id: dossier-overdue-not-watched-revisit
+kind: dossier
+description: Faktura zakázky je po splatnosti, řemeslník ji hlídat nechce; dřív naplánovaný návrat skončí mlčením.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  activities: {off: [overdue_invoices]}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  invoices:
+    - {job: 0, at: '-20 days 10:00', lines: [{name: Pokládka dlažby, price: 1240000}]}
+  job_subject: 0
+  cue: {kind: revisit}
+decision:
+  one_of: [{tool: stay_silent}]
+  forbidden: [notify_tradesman, ask_for_decision, send_customer_template, write_customer]

@@ -218,7 +218,7 @@
         "app/Domain/Email/Ses/Status/SesStatusReceipts.php": {"Rooms/Channels/Email": ["used"]},
         "app/Domain/Evals/Kinds/ChangeSentence/ChangeSentencePlay.php": {"Assistant/Modes/Tradesman": ["used"]},
         "app/Domain/Evals/Kinds/Turn/Fixtures/Changes/ChangesFixture.php": {"Conversation/Kinds/ProposalRef": ["name"]},
-        "app/Domain/Evals/Kinds/Turn/Fixtures/Cue/CueFixture.php": {"Assistant/Modes/Watcher": ["used", "used"]},
+        "app/Domain/Evals/Kinds/Turn/Fixtures/Cue/CueFixture.php": {"Assistant/Modes/Watcher": ["used", "used", "used", "used"]},
         "app/Domain/Evals/Kinds/Turn/Fixtures/Decided/ApprovedReplies.php": {"Proposals/Commands/CustomerReply": ["used"], "Proposals/Types/Approval": ["name"]},
         "app/Domain/Evals/Kinds/Turn/Fixtures/TradesmanMessages/TradesmanMessagesFixture.php": {"Conversation/Kinds/FileUser": ["name", "name", "used"]},
         "app/Domain/Evals/Kinds/Turn/Fixtures/Waiting/ProposalSeeds.php": {"Proposals/Subjects/Conversation": ["name"], "Proposals/Subjects/Room": ["name", "name"]},

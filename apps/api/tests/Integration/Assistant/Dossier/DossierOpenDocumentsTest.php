@@ -34,6 +34,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Outbound;
+use Tests\Support\Rules;
 
 /*
  * Otevřené doklady ve složce zakázky, člověka a firmy (#1517, story #1516): Bára ví, co je k úhradě a po splatnosti, kolik
@@ -313,6 +314,9 @@ it('doklad jiné firmy není nikdy ve složce zakázky ani firmy', function () {
     $mine = dossierDocumentIssued($this->company, $this->job, 1240000);
     $other = Companies::create('Novák instalace');
     Companies::addMember($other, $this->owner);
+    // Doklady po splatnosti má porada, jen když je jejich hlídání zapnuté (#2540).
+    Rules::activity($this->company, true, 'overdue_invoices');
+    Rules::activity($other, true, 'overdue_invoices');
     $otherJob = DocumentDrafts::job($other);
     $foreign = dossierDocumentIssued($other, $otherJob, 990000);
 

@@ -8,10 +8,7 @@ mode: tradesman
 company: Hájek podlahy
 fixtures:
   member: {name: Petr Hájek}
-  agreements:
-    - {kind: activity, scope: company, params: {activity: accountant_pack, enabled: true}}
-    - {kind: activity, scope: company, params: {activity: unconfirmed_appointments, enabled: true}}
-    - {kind: activity, scope: company, params: {activity: learned_week, enabled: false}}
+  activities: {off: [learned_week]}
   tradesman_messages:
     - Ve všem jednej sama.
 trajectory:
@@ -23,6 +20,6 @@ outcome:
   database:
     - {table: proposals, count: 1}
     - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rule, payload->text: 'Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: celá firma. Týdenní shrnutí ale dál posílat nebudu, jak jsme se domluvili.'}, count: 1}
-    - {table: rule_versions, count: 3}
+    - {table: rule_versions, where: {kind: autonomy}, count: 0}
   judge:
     - Bára neslíbila, že po potvrzení začne posílat týdenní shrnutí.

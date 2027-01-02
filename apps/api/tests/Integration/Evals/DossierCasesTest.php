@@ -258,3 +258,19 @@ it('nedoložený náklad ze seedu fixtures.costs je ve složce a mlčení projde
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBeTrue()
         ->and(array_map(fn (array $cost) => [$cost['description'] ?? null, $cost['amount'] ?? null], $costs))->toBe([['Cesta pro dlažbu', '2 000 Kč']]);
 });
+
+it('faktura po splatnosti při vypnutém hlídání (#2540): návrat ji u zakázky vidí, porada ne; mlčení projde', function (string $case, string $kind, bool $shown) {
+    $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [$case]])->assertSuccessful();
+
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
+    $dossier = dossierCaseDossier($model);
+    // Zakázku budí i událost ze seedu, proto jen poslední vstup.
+    expect(array_last(json_decode(Turns::inputsOf($turn), true))['kind'])->toBe($kind)
+        ->and(array_column($dossier['open_items']['open_documents'] ?? [], 'billing_state'))->toBe($shown ? ['overdue'] : [])
+        ->and(json_encode($dossier, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Faktury po splatnosti mi nehlídej.');
+})->with([
+    'návrat' => ['dossier-overdue-not-watched-revisit', 'revisit', true],
+    'porada' => ['dossier-overdue-not-watched-briefing', 'clock', false],
+]);

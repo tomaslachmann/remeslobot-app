@@ -70,6 +70,7 @@ it('dohoda o činnosti zní přesně tak, jak ji schválil řemeslník', functio
 })->with([
     'balík pro účetní' => ['accountant_pack', PACK_ON, PACK_OFF],
     'týdenní shrnutí' => ['learned_week', 'Každý pátek mi posílej týdenní shrnutí.', WEEK_OFF],
+    'faktury po splatnosti' => ['overdue_invoices', 'Hlídej mi faktury po splatnosti.', 'Faktury po splatnosti mi nehlídej.'],
     'nepotvrzené termíny' => ['unconfirmed_appointments', 'Nepotvrzené termíny po uplynutí lhůty uvolňuj.', 'Nepotvrzené termíny sama neuvolňuj.'],
 ]);
 
@@ -155,6 +156,10 @@ it('36: karta „ve všem jednej sama“ se odvolá na domluvu, jen když činno
     'shrnutí bez dohody' => ['learned_week', ' Týdenní shrnutí ale', null, null, ' Týdenní shrnutí ale dál posílat nebudu.'],
     'shrnutí zapnuté' => ['learned_week', ' Týdenní shrnutí ale', true, null, ''],
     'shrnutí vypnuté, sama jen v jedné oblasti' => ['learned_week', ' Týdenní shrnutí ale', false, 'accountant_pack', ''],
+    'faktury vypnuté dohodou' => ['overdue_invoices', ' Faktury po splatnosti ale', false, null, ' Faktury po splatnosti ale dál hlídat nebudu, jak jsme se domluvili.'],
+    'faktury bez dohody' => ['overdue_invoices', ' Faktury po splatnosti ale', null, null, ' Faktury po splatnosti ale dál hlídat nebudu.'],
+    'faktury zapnuté' => ['overdue_invoices', ' Faktury po splatnosti ale', true, null, ''],
+    'faktury vypnuté, sama jen o penězích' => ['overdue_invoices', ' Faktury po splatnosti ale', false, 'money', ''],
     'termíny vypnuté dohodou' => ['unconfirmed_appointments', ' Nepotvrzené termíny ale', false, null, ' Nepotvrzené termíny ale dál uvolňovat nebudu, jak jsme se domluvili.'],
     'termíny bez dohody' => ['unconfirmed_appointments', ' Nepotvrzené termíny ale', null, null, ' Nepotvrzené termíny ale dál uvolňovat nebudu.'],
     'termíny zapnuté' => ['unconfirmed_appointments', ' Nepotvrzené termíny ale', true, null, ''],
@@ -183,6 +188,8 @@ it('karta zrušení „nechystej“ řekne, že se tím nic nezapne; vyká, komu
     'vykání' => ['accountant_pack', TradesmanAddress::Formal, 'Dohodu zruším. Podklady začnu automaticky chystat, až mi řeknete.'],
     'shrnutí, tykání' => ['learned_week', TradesmanAddress::Informal, 'Dohodu zruším. Týdenní shrnutí začnu posílat, až mi řekneš.'],
     'shrnutí, vykání' => ['learned_week', TradesmanAddress::Formal, 'Dohodu zruším. Týdenní shrnutí začnu posílat, až mi řeknete.'],
+    'faktury, tykání' => ['overdue_invoices', TradesmanAddress::Informal, 'Dohodu zruším. Faktury po splatnosti začnu hlídat, až mi řekneš.'],
+    'faktury, vykání' => ['overdue_invoices', TradesmanAddress::Formal, 'Dohodu zruším. Faktury po splatnosti začnu hlídat, až mi řeknete.'],
     'termíny, tykání' => ['unconfirmed_appointments', TradesmanAddress::Informal, 'Dohodu zruším. Nepotvrzené termíny začnu uvolňovat, až mi řekneš.'],
     'termíny, vykání' => ['unconfirmed_appointments', TradesmanAddress::Formal, 'Dohodu zruším. Nepotvrzené termíny začnu uvolňovat, až mi řeknete.'],
 ]);

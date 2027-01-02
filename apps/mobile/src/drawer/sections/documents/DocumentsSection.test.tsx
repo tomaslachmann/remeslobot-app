@@ -17,9 +17,14 @@ vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).ro
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
-beforeEach(() => resetNativeSystem());
+beforeEach(() => {
+  resetNativeSystem();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 10, 12, 0));
+});
 afterEach(async () => {
   await unmountAll();
+  vi.useRealTimers();
   onlineManager.setOnline(true);
 });
 

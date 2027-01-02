@@ -27,6 +27,7 @@ uses(CleanDatabase::class);
 /** Činnost → [migrace, věta, kterou zapíše]. */
 const ACTIVITY_MIGRATIONS = [
     'learned_week' => ['2027_03_07_100000_learned_week_as_optional_activity', 'Každý pátek mi posílej týdenní shrnutí.'],
+    'overdue_invoices' => ['2027_03_08_100000_overdue_invoices_as_optional_activity', 'Hlídej mi faktury po splatnosti.'],
     'unconfirmed_appointments' => ['2027_03_09_100000_unconfirmed_appointments_as_optional_activity', 'Nepotvrzené termíny po uplynutí lhůty uvolňuj.'],
 ];
 

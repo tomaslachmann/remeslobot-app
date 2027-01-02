@@ -12,6 +12,9 @@ use Illuminate\Console\Command;
  */
 final class SmsUsageCommand extends Command
 {
+    /** Pásmo, podle kterého se pozná letošní měsíc: dny v měření jsou dny firem a pilotní firmy jsou v Praze. */
+    private const string TIMEZONE = 'Europe/Prague';
+
     protected $signature = 'sms:usage {month? : měsíc ve tvaru RRRR-MM, výchozí je letošní}';
 
     protected $description = 'Počet SMS, částí a cena za měsíc na firmu (jen sledování, nic se neomezuje). Jen čte.';
@@ -19,7 +22,7 @@ final class SmsUsageCommand extends Command
     public function handle(MonthlySmsUsage $usage): int
     {
         $argument = $this->argument('month');
-        $month = is_string($argument) ? self::month($argument) : CarbonImmutable::now()->startOfMonth();
+        $month = is_string($argument) ? self::month($argument) : CarbonImmutable::now(self::TIMEZONE)->startOfMonth();
         if ($month === null) {
             $this->components->error('Měsíc zadej ve tvaru RRRR-MM, třeba 2026-12.');
 

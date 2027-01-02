@@ -29,6 +29,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\People;
@@ -94,7 +95,7 @@ it('dobropis k faktuře vymazaného: karta bez jména, po podpisu vystavený a n
     $credit = CompanyContext::run($company->id, fn () => Document::query()->where('original_document_id', $invoice)->sole());
     $spoken = CompanyContext::run($company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($card->id)));
     expect($credit->state)->toBe(Document::ISSUED)
-        ->and($spoken)->toEndWith('Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Zákazníkovi neodešel: '.$unsent)
+        ->and($spoken)->toEndWith('Dobropis D'.DiscountedInvoices::number($company, 1).' k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Zákazníkovi neodešel: '.$unsent)
         ->and($spoken)->not->toContain('Nov')
         ->and($credit->buyer_snapshot['name'] ?? null)->toBe('Jan Novák')
         ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);

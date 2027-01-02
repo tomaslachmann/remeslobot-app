@@ -38,6 +38,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
@@ -201,7 +202,7 @@ describe('karta Poslat znovu', function () {
 
         ($this->approve)($card);
 
-        expect(Proposals::load($this->company, $card)->payload['text'] ?? null)->toBe('Poslat zákazníkovi znovu dobropis D2026000001 (Jan Novák) SMS?')
+        expect(Proposals::load($this->company, $card)->payload['text'] ?? null)->toBe('Poslat zákazníkovi znovu dobropis D'.DiscountedInvoices::number($this->company, 1).' (Jan Novák) SMS?')
             ->and(array_column(($this->messages)(), 1))->toBe([CreditNoteIssuedTemplate::NAME]);
     });
 
@@ -283,7 +284,7 @@ describe('nástroj resend_document', function () {
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $document($this->invoice)]));
 
         expect($error)->toBeFalse()
-            ->and($text)->toContain('Řemeslníka se ptáš: „'.RESEND_SMS_TEXT.'“')
+            ->and($text)->toContain('Řemeslníka se ptáš: „Poslat zákazníkovi znovu fakturu '.DiscountedInvoices::number($this->scene->company, 1).' (Jan Novák) SMS?“')
             ->and(($this->cards)())->toBe([[ProposalStatus::Pending, 'sms']])
             ->and(($this->sent)())->toBe(0);
     })->with([
@@ -303,7 +304,7 @@ describe('nástroj resend_document', function () {
 
         expect($again)->toBe([[ProposalStatus::Pending, 'sms']])
             ->and($error)->toBeFalse()
-            ->and($text)->toContain('„Poslat zákazníkovi znovu fakturu 2026000001 (Jan Novák) e-mailem?“')
+            ->and($text)->toContain('„Poslat zákazníkovi znovu fakturu '.DiscountedInvoices::number($this->scene->company, 1).' (Jan Novák) e-mailem?“')
             ->and(array_column(($this->cards)(), 1))->toBe(['sms', 'email'])
             ->and(array_column(($this->cards)(), 0)[1])->toBe(ProposalStatus::Pending)
             ->and(array_column(($this->cards)(), 0)[0])->not->toBe(ProposalStatus::Pending);
@@ -324,7 +325,7 @@ describe('nástroj resend_document', function () {
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $credit]));
 
         expect($error)->toBeFalse()
-            ->and($text)->toContain('Řemeslníka se ptáš: „Poslat zákazníkovi znovu dobropis D2026000001 (Jan Novák) SMS?“');
+            ->and($text)->toContain('Řemeslníka se ptáš: „Poslat zákazníkovi znovu dobropis D'.DiscountedInvoices::number($this->scene->company, 1).' (Jan Novák) SMS?“');
     });
 
     it('koncept kartu nezaloží ani u zákazníka se zákazem kontaktu; Bára dostane důvod a ať nabídne vystavení', function (bool $refused) {

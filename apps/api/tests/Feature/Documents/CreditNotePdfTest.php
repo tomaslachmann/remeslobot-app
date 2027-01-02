@@ -2,6 +2,7 @@
 
 use App\Domain\Documents\Printing\Typeset;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\PdfDocuments;
 use Tests\Support\Pdf\DocumentTemplate;
 use Tests\Support\Pdf\Poppler;
@@ -26,7 +27,7 @@ it('dobropis: titul, opravovaná faktura s datem, důvod opravy, „Částka dob
     $pdf = PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice));
     $text = Poppler::flat(Poppler::text($pdf));
 
-    expect($text)->toContain($title, 'D2026000001', 'OPRAVA DOKLADU', 'Opravuje fakturu č. 2026000001 ze dne 5. 11. 2026', 'Důvod opravy: '.CreditNotes::REASON, 'Částka dobropisu', Typeset::MINUS)
+    expect($text)->toContain($title, 'D'.DiscountedInvoices::number($company, 1), 'OPRAVA DOKLADU', 'Opravuje fakturu č. 2026000001 ze dne 5. 11. 2026', 'Důvod opravy: '.CreditNotes::REASON, 'Částka dobropisu', Typeset::MINUS)
         ->toContain('Způsob úhrady převodem', 'Datum vystavení', 'Datum uskut. plnění', 'Datum splatnosti')
         ->not->toContain('QR Platba', 'Celkem k úhradě', 'Číslo účtu', 'Variabilní symbol', '19-2000145399/0800')
         ->and(Poppler::qr($pdf, 1))->toBeNull();
@@ -40,7 +41,7 @@ it('vložené ISDOC dobropisu nese odkaz na opravovanou fakturu', function () {
     $pdf = PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice));
     $isdoc = simplexml_load_string(Poppler::run($pdf, 'pdfdetach', '-save', '1', '-o', 'saved'));
 
-    expect(Poppler::run($pdf, 'pdfdetach', '-list'))->toContain('attachments/D2026000001.isdoc')
+    expect(Poppler::run($pdf, 'pdfdetach', '-list'))->toContain('attachments/D'.DiscountedInvoices::number($company, 1).'.isdoc')
         ->and((string) $isdoc->OriginalDocumentReferences->OriginalDocumentReference->ID)->toBe('2026000001')
         ->and((string) $isdoc->OriginalDocumentReferences->OriginalDocumentReference->IssueDate)->toBe('2026-11-05');
 });
@@ -66,7 +67,7 @@ it('dobropis k faktuře s 60 položkami se stránkuje jako faktura', function ()
     expect(count($pages))->toBeGreaterThan(1)
         ->and($pages[0])->toContain('Opravuje fakturu č. 2026000001')
         ->and(array_map(fn (int $i) => substr_count($text, "({$i})"), range(1, 60)))->each->toBe(1)
-        ->and(array_map(fn (string $page) => str_contains($page, 'Dobropis · D2026000001'), array_slice($pages, 1)))->each->toBeTrue()
+        ->and(array_map(fn (string $page) => str_contains($page, 'Dobropis · D'.DiscountedInvoices::number($company, 1)), array_slice($pages, 1)))->each->toBeTrue()
         ->and(end($pages))->toContain('Částka dobropisu');
 });
 

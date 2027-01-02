@@ -19,6 +19,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
@@ -147,7 +148,7 @@ it('PDF dobropisu vystaveného po výmazu vznikne a nese odběratele z faktury',
 
     $text = Poppler::flat(Poppler::text(PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice))));
 
-    expect($text)->toContain('D2026000001', 'Opravuje fakturu č. 2026000001', 'Stavby Lipová s.r.o.');
+    expect($text)->toContain('D'.DiscountedInvoices::number($company, 1), 'Opravuje fakturu č. 2026000001', 'Stavby Lipová s.r.o.');
 });
 
 it('dobropis v přenesení daňové povinnosti po výmazu projde s DIČ odběratele ze snímku faktury', function () {

@@ -7,6 +7,7 @@ use App\Domain\Sms\Usage\SmsUsage;
 use App\Domain\Sms\Usage\SmsUsages;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -155,9 +156,13 @@ it('souhrn za měsíc ukáže na firmu počet SMS, částí a cenu, bez čísel 
     $usages->recordReceipt($a->id, 'a2:1', VonageReceiptUsage::fromPayload(usageReceipt(['sms' => ['count_total' => '1'], 'usage' => ['currency' => 'EUR', 'price' => '0.0589']])));
     $usages->recordSent($a->id, 'a3:1', 'Ještě bez doručenky');
     $usages->recordReceipt($b->id, 'b1:1', VonageReceiptUsage::fromPayload(usageReceipt(['sms' => ['count_total' => '3']])));
-    // Minulý měsíc se do letošního souhrnu nepočítá.
     $usages->recordSent($b->id, 'b0:1', 'Loni');
-    DB::connection(Connections::OWNER)->table('sms_usages')->where('reference', 'b0:1')->update(['local_date' => now()->subMonths(2)->toDateString()]);
+    // Den zprávy dává hodina databáze, ne testu: test ho nastaví sám. V Praze je už 1. 1., v UTC ještě 31. 12.
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 23:30', 'UTC'));
+    $rows = DB::connection(Connections::OWNER)->table('sms_usages');
+    $rows->clone()->update(['local_date' => '2027-01-01']);
+    // Minulý měsíc se do letošního souhrnu nepočítá.
+    $rows->clone()->where('reference', 'b0:1')->update(['local_date' => '2026-12-31']);
 
     $exit = Artisan::call('sms:usage');
     $output = Artisan::output();

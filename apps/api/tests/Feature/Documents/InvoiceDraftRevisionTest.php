@@ -243,7 +243,7 @@ it('obsah z konceptu vrací přesně uložené položky a jejich součty', funct
 
     $content = DraftRevisions::content($company, $id);
     // Položka bez zdroje přeúčtování (#1464) ho nese jako null, stejně tak položka mimo nabídku klíč řádku (#2563).
-    $stored = array_map(fn (array $line) => [...array_diff_key($line, array_flip(['position', 'vat_estimated'])), 'source_cost_id' => null, 'source_receipt_line_id' => null, 'line_key' => null, 'discounted_line_key' => null, 'discount_no' => null, 'discount_given' => null], DraftRevisions::stored($company, $id));
+    $stored = array_map(fn (array $line) => [...array_diff_key($line, array_flip(['position', 'vat_estimated'])), 'source_cost_id' => null, 'source_receipt_line_id' => null, 'line_key' => null, 'discounted_line_key' => null, 'discount_no' => null, 'discount_given' => null, 'discount_share' => null], DraftRevisions::stored($company, $id));
 
     // 20 m² po 350 Kč v základní sazbě a 3 h po 500 Kč ve snížené, ceny bez DPH.
     expect($content->lines)->toBe($stored)

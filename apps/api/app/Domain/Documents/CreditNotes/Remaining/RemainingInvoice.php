@@ -31,7 +31,7 @@ use LogicException;
  * faktury liší od vzorce), takže další dobropisy na něj navážou a s poslední vrácenou položkou skupiny se srovná.
  *
  * @phpstan-type LineState array{quantity: numeric-string, lumps: int}
- * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, line_key: int|null, discounted_line_key: int|null, discount_no: int|null, discount_given: int|null}
+ * @phpstan-type InvoiceLine array{id: string, name: string, quantity: numeric-string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, line_key: int|null, discounted_line_key: int|null, discount_no: int|null, discount_given: int|null, discount_share: string|null}
  * @phpstan-type Credit array{numeric-string, string, int}
  */
 final readonly class RemainingInvoice
@@ -49,7 +49,7 @@ final readonly class RemainingInvoice
     {
         /** @var array<int, InvoiceLine> $lines */
         $lines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')
-            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id', 'line_key', 'discounted_line_key', 'discount_no', 'discount_given'])
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id', 'line_key', 'discounted_line_key', 'discount_no', 'discount_given', 'discount_share'])
             ->keyBy('position')->map(fn (object $line) => (array) $line)->all();
         $items = array_map(fn (array $line) => self::item($line, $line['quantity'], $line['unit_price']), array_values($lines));
         $state = array_map(fn (array $line) => ['quantity' => $line['quantity'], 'lumps' => 0], $lines);
@@ -77,16 +77,17 @@ final readonly class RemainingInvoice
 
     /**
      * Řádky, ze kterých se odečetl řádek slevy `$discount`: řádky faktury před ním ve stejné skupině rekapitulace, u slevy
-     * na položku jen řádky té položky a jejích slev, jak je skládá {@see DiscountLines}.
+     * na položku jen řádky té položky a jejích slev a u dílu slevy bez DPH jen řádky toho dílu, jak je skládá {@see DiscountLines}.
      *
      * @return array<int> pořadí řádků
      */
     private function priced(int $discount): array
     {
-        $key = $this->lines[$discount]['discounted_line_key'];
+        ['discounted_line_key' => $key, 'discount_share' => $share] = $this->lines[$discount];
 
         return array_filter(array_keys($this->lines), fn (int $at): bool => $at < $discount && $this->group($at) === $this->group($discount)
-            && ($key === null || $key === ($this->lines[$at]['line_key'] ?? $this->lines[$at]['discounted_line_key'])));
+            && ($key === null || $key === ($this->lines[$at]['line_key'] ?? $this->lines[$at]['discounted_line_key']))
+            && ($share === null || $share === $this->lines[$at]['discount_share']));
     }
 
     /** @return numeric-string */
@@ -155,7 +156,7 @@ final readonly class RemainingInvoice
     }
 
     /**
-     * Kolik z každé slevy nabídky (podle pořadí od 1) a ve které sazbě (podle kódu, `''` = bez sazby) řádky slev po
+     * Kolik z každé slevy nabídky (podle pořadí od 1) a z kterého dílu (`''` = nedělená) řádky slev po
      * vystavených dobropisech ještě dávají: s vrácenou částí řádku klesne ve stejném poměru i to, co řádek ze slevy dal.
      *
      * @return array<int, array<string, int>>
@@ -167,7 +168,8 @@ final readonly class RemainingInvoice
         $given = [];
         foreach ($this->lines as $position => $line) {
             if ($line['discount_no'] !== null) {
-                $given[$line['discount_no']][$line['vat_code'] ?? ''] = ExactAmount::mulDiv((int) $line['discount_given'], -$this->amount($position), -$this->original($position));
+                $part = ExactAmount::mulDiv((int) $line['discount_given'], -$this->amount($position), -$this->original($position));
+                $given[$line['discount_no']][$line['discount_share'] ?? ''] = ExactAmount::sum([$given[$line['discount_no']][$line['discount_share'] ?? ''] ?? 0, $part]);
             }
         }
 

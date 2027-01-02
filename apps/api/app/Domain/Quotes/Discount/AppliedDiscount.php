@@ -14,10 +14,11 @@ use App\Domain\Quotes\Discount\Targets\Targets;
 final readonly class AppliedDiscount
 {
     /**
-     * @param  array<string, int>|null  $shares  díly slevy podle kódu sazby (`''` = bez sazby), když je mezi sazby už rozdělená
-     *                                           ({@see self::splitByRate()}); jejich součet je hodnota slevy
+     * @param  array<string, int>|null  $shares  díly slevy podle kódu sazby v přijaté nabídce (`''` = bez sazby), když je mezi
+     *                                           sazby už rozdělená ({@see self::splitByRate()}); jejich součet je hodnota slevy
+     * @param  array<int, string>  $quoted  kód sazby, kterou měla v přijaté nabídce položka s klíčem řádku
      */
-    public function __construct(public Discount $discount, public DiscountTarget $target, public ?array $shares = null) {}
+    public function __construct(public Discount $discount, public DiscountTarget $target, public ?array $shares = null, private array $quoted = []) {}
 
     /**
      * Sleva z uloženého tvaru; `null`, když ji z něj nejde přečíst.
@@ -66,23 +67,33 @@ final readonly class AppliedDiscount
      * Táž sleva, ze které zbývá `$left` ve tvaru {@see self::amounts()}; `null`, když nic.
      *
      * @param  array<string, int>  $left
+     * @param  array<int, string>  $quoted  sazby položek v přijaté nabídce podle klíče řádku
      */
-    public function withAmounts(array $left): ?self
+    public function withAmounts(array $left, array $quoted = []): ?self
     {
         $left = array_filter($left, fn (int $amount): bool => $amount > 0);
         $reduced = $this->reducedTo(array_sum($left));
 
-        return $reduced === null || ! $this->splitByRate() ? $reduced : new self($reduced->discount, $this->target, $left);
+        return $reduced === null || ! $this->splitByRate() ? $reduced : new self($reduced->discount, $this->target, $left, $quoted);
     }
 
     /**
-     * Co ze slevy platí na doklad, jehož položky mají kódy sazeb `$codes`; `null`, když v jeho sazbách žádný díl nemá.
-     *
-     * @param  list<string>  $codes
+     * Do kterého dílu rozdělené slevy patří položka: podle sazby, kterou měla v přijaté nabídce, takže oprava sazby na faktuře
+     * slevu nesebere. Položka, kterou klíč řádku s nabídkou nespojuje, patří podle své sazby.
      */
-    public function within(array $codes): ?self
+    public function shareOf(?int $key, ?string $vatCode): string
     {
-        return $this->shares === null ? $this : $this->withAmounts(array_intersect_key($this->shares, array_flip($codes)));
+        return $this->quoted[$key ?? 0] ?? $vatCode ?? '';
+    }
+
+    /**
+     * Co ze slevy platí na doklad s položkami z dílů `$shares`; `null`, když na něm žádný není.
+     *
+     * @param  array<string|null>  $shares
+     */
+    public function within(array $shares): ?self
+    {
+        return $this->shares === null ? $this : $this->withAmounts(array_intersect_key($this->shares, array_flip(array_filter($shares, is_string(...)))));
     }
 
     /** Táž sleva na totéž, ze které zbývá `$left` ({@see Discount::reducedTo()}); `null`, když nic. */

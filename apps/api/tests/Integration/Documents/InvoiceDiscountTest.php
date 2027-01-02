@@ -14,6 +14,7 @@ use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Discount;
 use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
@@ -397,6 +398,84 @@ it('sleva bez DPH ve dvou sazbách: každá sazba nese svůj díl z nabídky a z
     'před ní sleva na položku, která v nabídce není' => [[[[1, '10']], [[0, '20']]], [[['Sleva 1 250 Kč bez DPH', -125000]], [['Sleva 8 750 Kč bez DPH', -875000]]], [new AppliedDiscount(new AmountDiscount(500), new QuoteItem(9))]],
 ]);
 
+it('oprava sazby položky slevu bez DPH nesebere: odečte se v nové sazbě', function (array $quoted, array $edit, array $rows, int $payable) {
+    $company = DiscountedInvoices::company(true);
+    $lines = array_map(fn (array $of): QuoteLine => new QuoteLine($of[0], '10.000', Unit::Hour, $of[1], 'standard', $of[2], 'said', key: $of[3]), $quoted);
+    $quote = DiscountedInvoices::acceptedQuote($company, DocumentDrafts::job($company), new QuoteContent($lines, 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(1000000, beforeVat: true), new WholeQuote)]));
+    $draft = DiscountedInvoices::draft($company, $quote);
+    $written = DiscountedInvoices::revise($company, $draft, fn (array $stored) => array_map(fn (array $of): DraftLine => new DraftLine($stored[$of[0]]->name, $of[2] ?? '10', Unit::Hour, $stored[$of[0]]->unitPrice, $of[1], 'said'), $edit));
+    $discounts = array_values(array_filter(DiscountedInvoices::rows($company, $draft), fn (array $row): bool => $row[3] === QuoteLine::DISCOUNT));
+    $change = CompanyContext::run($company->id, fn () => DiscountsLeft::change(DocumentDrafts::load($company, $draft)));
+    $invoice = DiscountedInvoices::issue($company, $draft);
+    $next = DiscountedInvoices::draft($company, $quote);
+
+    expect(array_map(fn (array $row): array => [$row[0], $row[2]], $discounts))->toBe($rows)
+        ->and(in_array(QuoteLine::DISCOUNT, array_column(DiscountedInvoices::rows($company, $next), 3), true))->toBeFalse()
+        ->and($written->data['dropped_discounts'])->toBe([])
+        ->and($change)->toBe(['changed' => false, 'taken' => []])
+        ->and($invoice->totals['payable'])->toBe($payable);
+
+    // Po stornu celé faktury dostane nová faktura celou slevu znovu, a to jen jednou.
+    PdfDocuments::creditNote($company, $invoice);
+    $again = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, $quote));
+    $third = DiscountedInvoices::draft($company, $quote);
+
+    expect($again->totals['payable'])->toBe(Quotes::revision($company, $quote)->totals['payable'])
+        ->and(array_filter(DiscountedInvoices::rows($company, $third), fn (array $row): bool => $row[3] === QuoteLine::DISCOUNT))->toBe([]);
+})->with([
+    'jen obklad, 21 → 12 %' => [[['Obklad', 700000, 'standard', 1]], [[0, 'reduced']], [['Sleva 10 000 Kč bez DPH', -1000000]], 6720000],
+    'obklad a montáž, obklad 21 → 12 %' => [[['Obklad', 700000, 'standard', 1], ['Montáž', 100000, 'reduced', 2]], [[0, 'reduced'], [1, 'reduced']], [['Sleva 8 750 Kč bez DPH', -875000], ['Sleva 1 250 Kč bez DPH', -125000]], 7840000],
+    'sazby prohozené' => [[['Obklad', 700000, 'standard', 1], ['Montáž', 100000, 'reduced', 2]], [[0, 'reduced'], [1, 'standard']], [['Sleva 10 000 Kč bez DPH (12 %)', -875000], ['Sleva 10 000 Kč bez DPH (21 %)', -125000]], 7918750],
+    'dvě položky z 21 %, jedna na 12 %: díl se rozdělí podle cen' => [[['Obklad', 700000, 'standard', 1], ['Lišty', 100000, 'standard', 2]], [[0, 'standard'], [1, 'reduced']], [['Sleva 10 000 Kč bez DPH (21 %)', -875000], ['Sleva 10 000 Kč bez DPH (12 %)', -125000]], 8391250],
+]);
+
+it('oprava sazby, pak storno jedné položky: vrátí se jen její díl a nová faktura ho dostane zpátky', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $draft = DiscountedInvoices::draft($company, $quote);
+    DiscountedInvoices::revise($company, $draft, fn (array $lines) => [new DraftLine('Obklad', '20', Unit::SquareMetre, 350000, 'reduced', 'said'), $lines[1]]);
+    $first = DiscountedInvoices::issue($company, $draft);
+    // Obě položky jsou v 12 %; montáž 10 000 nese díl 1 250, ne osminu obou dílů.
+    PdfDocuments::creditNote($company, $first, [CreditNotes::quantity(2, '10')], -980000);
+    $next = DiscountedInvoices::draft($company, $quote);
+    $rows = array_column(DiscountedInvoices::rows($company, $next), 0);
+    DiscountedInvoices::revise($company, $next, fn (array $lines) => [$lines[1]]);
+
+    expect($rows)->toBe(['Obklad', 'Montáž', 'Sleva 1 250 Kč bez DPH'])
+        ->and($first->totals['payable'])->toBe(7840000)
+        ->and(DiscountedInvoices::issue($company, $next)->totals['payable'])->toBe(980000);
+});
+
+it('přejmenovaná položka slevu bez DPH neztratí: patří do dílu své sazby', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $draft = DiscountedInvoices::draft($company, $quote);
+    DiscountedInvoices::revise($company, $draft, fn (array $lines) => [new DraftLine('Obklad koupelny', '20', Unit::SquareMetre, 350000, 'standard', 'said')]);
+    $rows = DiscountedInvoices::rows($company, $draft);
+
+    expect(array_map(fn (array $row): array => [$row[0], $row[2], $row[4]], $rows))->toBe([['Obklad koupelny', 350000, null], ['Sleva 8 750 Kč bez DPH', -875000, null]]);
+});
+
+it('sleva z celé nabídky řečená dřív snížila i cenu dílu: větší díl se odmítne, neodečte se potichu míň', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat([new AppliedDiscount(new AmountDiscount(1800000), new WholeQuote)]);
+    $draft = DiscountedInvoices::draft($company, $quote);
+    // Obklad 10 500 a montáž 10 000 − 18 000 s DPH: z obkladu zbývá základ asi 2 590, na díl 8 750 to nestačí.
+    $written = DiscountedInvoices::revise($company, $draft, fn (array $lines) => [new DraftLine('Obklad', '3', Unit::SquareMetre, 350000, 'standard', 'said'), $lines[1]]);
+
+    expect($written->rejectionCode(''))->toBe(Discount::OVER_PRICE);
+});
+
+it('oprava sazby na faktuře po částech: každá položka nese svůj díl jednou', function () {
+    [$company, $quote] = invoiceDiscountBeforeVat();
+    $paid = [];
+    foreach ([[1, 'standard'], [0, 'reduced'], [0, 'standard']] as [$at, $code]) {
+        $draft = DiscountedInvoices::draft($company, $quote);
+        DiscountedInvoices::revise($company, $draft, fn (array $lines) => [new DraftLine($lines[$at]->name, $lines[$at]->quantity, $lines[$at]->unit, $lines[$at]->unitPrice, $code, 'said')]);
+        $paid[] = DiscountedInvoices::issue($company, $draft)->totals['base'];
+    }
+
+    // Montáž 10 000 − 1 250, obklad 70 000 − 8 750, obklad podruhé už bez slevy.
+    expect($paid)->toBe([875000, 6125000, 7000000]);
+});
+
 it('sleva bez DPH ve dvou sazbách po stornu: vrátí se díl té sazby, ze které položka je', function () {
     [$company, $quote] = invoiceDiscountBeforeVat();
     $first = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, $quote));
@@ -573,7 +652,7 @@ it('otisk náhledu klíče řádků nenese: karta založená před nimi platí d
     [$company, , $draft] = invoiceDiscountDraft(true, invoiceDiscountBoth());
     [$digest, $bare] = CompanyContext::run($company->id, function () use ($company, $draft): array {
         $content = DocumentContent::fromDraft(Document::query()->findOrFail($draft), $company->today(), Issuing::terms($company));
-        $lines = array_map(fn (array $line): array => array_diff_key($line, array_flip(['line_key', 'discounted_line_key', 'discount_no', 'discount_given'])), $content->lines);
+        $lines = array_map(fn (array $line): array => array_diff_key($line, array_flip(['line_key', 'discounted_line_key', 'discount_no', 'discount_given', 'discount_share'])), $content->lines);
 
         return [$content->digest(), hash('sha256', CanonicalJson::encode(['lines' => $lines, 'totals' => $content->totals->toArray(), 'price_basis' => $content->priceBasis, 'payment' => $content->payment->toArray()]))];
     });

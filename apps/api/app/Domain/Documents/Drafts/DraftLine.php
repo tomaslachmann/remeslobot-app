@@ -192,6 +192,7 @@ final readonly class DraftLine
             'discounted_line_key' => null,
             'discount_no' => null,
             'discount_given' => null,
+            'discount_share' => null,
         ];
     }
 }

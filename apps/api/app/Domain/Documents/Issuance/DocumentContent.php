@@ -22,12 +22,12 @@ use LogicException;
  * otiskem ({@see digest()}). Položka faktury nese i zdroj přeúčtování (náklad a položku účtenky, #1464), takže ho
  * vystavení převezme a otisk ho váže.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null, discounted_line_key?: int|null, discount_no?: int|null, discount_given?: int|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null, discounted_line_key?: int|null, discount_no?: int|null, discount_given?: int|null, discount_share?: string|null}
  */
 final readonly class DocumentContent
 {
     /** Sloupce, kterými řádek souvisí s nabídkou a jejími slevami: náhled je neukazuje a v otisku nejsou ({@see self::digest()}). */
-    private const array KEYS = ['line_key', 'discounted_line_key', 'discount_no', 'discount_given'];
+    private const array KEYS = ['line_key', 'discounted_line_key', 'discount_no', 'discount_given', 'discount_share'];
 
     /** Kód odmítnutí konceptu, který vystavit nejde: bez položek, nebo s odhadnutou sazbou DPH. */
     public const string INCOMPLETE = 'document_incomplete';

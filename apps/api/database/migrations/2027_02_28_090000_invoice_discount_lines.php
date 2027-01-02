@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Schema;
  * dal (`discount_given`): na další fakturu je k dispozici jen zbytek (zakladatel 31. 12. 2026).
  * Totéž nese řádek slevy nabídky (`quote_lines`): sleva řečená bez DPH se fakturám rozděluje po sazbách tak, jak ji mezi ně
  * rozdělila přijatá nabídka (zakladatel 31. 12. 2026: „Rozdělit podle sazeb“).
+ * Do kterého dílu takové slevy řádek faktury patří, nese `discount_share` (kód sazby v přijaté nabídce): položka tu, kterou měla
+ * v nabídce, i když se jí sazba na faktuře opravila, a řádek slevy tu, jejíž díl to je.
  * Položka dobropisu, která opravuje řádek slevy, má jeho původ i cenu. Data se nepřevádějí: faktura se slevou dosud
  * vzniknout nemohla.
  */
@@ -30,6 +32,7 @@ return new class extends Migration
         DB::statement('alter table document_lines drop constraint document_lines_origin_check');
         DB::statement("alter table document_lines add constraint document_lines_origin_check check (origin in ('price_list', 'measurement', 'said', 'discount'))");
         DB::statement("alter table document_lines add constraint document_lines_discount_check check (origin <> 'discount' or (unit_price < 0 and line_key is null and price_list_item_id is null and not vat_estimated and source_cost_id is null))");
+        DB::statement('alter table document_lines add column discount_share text');
         foreach (['document_lines', 'quote_lines'] as $lines) {
             DB::statement("alter table {$lines} add column discount_no smallint");
             DB::statement("alter table {$lines} add column discount_given bigint");
@@ -46,6 +49,7 @@ return new class extends Migration
         DB::statement('alter table document_lines drop constraint document_lines_discount_check');
         DB::statement('alter table document_lines drop constraint document_lines_origin_check');
         DB::statement("alter table document_lines add constraint document_lines_origin_check check (origin in ('price_list', 'measurement', 'said'))");
+        DB::statement('alter table document_lines drop column discount_share');
         foreach (['document_lines', 'quote_lines'] as $lines) {
             DB::statement("alter table {$lines} drop column discount_given");
             DB::statement("alter table {$lines} drop column discount_no");

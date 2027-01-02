@@ -73,7 +73,7 @@ it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($questions)->toHaveCount(1)
-        ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version, 'stays_held' => true])
+        ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version])
         ->and(RecordingOutbound::$sent)->toBe([]);
 
     Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'release']);

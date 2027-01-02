@@ -33,7 +33,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
  * - „zeptej se“, žádná dohoda nebo zákazník „mluvím jen já“ → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *   Stejně se zeptá, když povolené uvolnění neprojde a termín dál čeká (dohodu právě odvolali).
  * - uvolňování vypnuté dohodou o činnosti ({@see UnconfirmedRelease}, #2540) → táž otázka, i když dohoda o termínech uvolnění povolí.
- * Kdo uvolnit nesmí teď, nesmí bez nové dohody ani po prodloužené lhůtě, proto karta říká, že termín zůstane držený (`stays_held`).
+ * Kdo uvolnit nesmí teď, nesmí bez nové dohody ani po prodloužené lhůtě, proto karta říká, že termín zůstane držený.
  *
  * Běží z logu, takže se po pádu nic neztratí: klíče jsou z ID události a oznámení se dožene i po pádu mezi uvolněním
  * a oznámením. Termín, který mezitím přestal čekat nebo se změnil (jiná verze), nechá být; uvolnění i otázka nesou
@@ -119,7 +119,7 @@ final readonly class UnconfirmedAppointments implements Consumer
             return;
         }
         $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
-        $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version, ...($this->permission->of($appointment) !== null ? [] : ['stays_held' => true])];
+        $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version];
         $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
     }
 

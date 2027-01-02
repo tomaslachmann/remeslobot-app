@@ -274,9 +274,7 @@ export const proposalTexts = {
   appointmentUnconfirmed: {
     sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
     title: 'Nepotvrzený termín',
-    held: 'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, termín se uvolní sám.',
-    /** Bára termín sama uvolnit nesmí (#2540); schválil zakladatel doslova. */
-    staysHeld: gendered(
+    held: gendered(
       'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho sama neuvolníš.',
       'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho sám neuvolníš.',
     ),

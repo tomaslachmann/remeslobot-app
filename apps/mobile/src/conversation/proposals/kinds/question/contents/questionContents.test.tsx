@@ -81,13 +81,14 @@ it('nepotvrzený termín, který ve výpisu chybí, kartu neshodí a jde dál ro
 });
 
 it.each([
-  ['zapnuté uvolňování', {}, null, 'termín se uvolní sám.'],
-  ['vypnuté uvolňování', { stays_held: true }, null, 'zůstane rezervovaný, dokud ho sám neuvolníš.'],
-  ['vypnuté uvolňování, čte ho žena', { stays_held: true }, 'female', 'zůstane rezervovaný, dokud ho sama neuvolníš.'],
-] as const)('nepotvrzený termín, %s: karta předem řekne, co bude po prodloužené lhůtě', (_, held, reader, end) => {
-  const proposal = question({ kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 4, ...held }, ['release', 'wait']);
+  ['bez rodu', null, 'sám'],
+  ['ženě', 'female', 'sama'],
+] as const)('nepotvrzený termín %s: karta předem řekne, co bude po prodloužené lhůtě', (_, reader, self) => {
+  const proposal = question({ kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 4 }, ['release', 'wait']);
 
-  expect(faceOf(proposal, reader)?.widget).toMatchObject({ content: { text: { body: `V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, ${end}` } } });
+  expect(faceOf(proposal, reader)?.widget).toMatchObject({
+    content: { text: { body: `V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho ${self} neuvolníš.` } },
+  });
 });
 
 it('během odesílání „Uvolnit“ nejde ťuknout na „Ještě počkat“ ani znovu na „Uvolnit“', async () => {

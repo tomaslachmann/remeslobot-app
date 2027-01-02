@@ -11,8 +11,8 @@ use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Rules\Activities\Activities;
 
 /**
- * Smí Bára nepotvrzený termín před jeho začátkem uvolnit sama? Jediná podmínka pro uvolnění po lhůtě i po prodloužené lhůtě a pro
- * to, co karta otázky slíbí ({@see UnconfirmedAppointments}, časovač ReleaseUnconfirmed): uvolňování je zapnuté
+ * Smí Bára nepotvrzený termín před jeho začátkem uvolnit sama? Jediná podmínka pro uvolnění po lhůtě i po prodloužené
+ * lhůtě ({@see UnconfirmedAppointments}, časovač ReleaseUnconfirmed): uvolňování je zapnuté
  * ({@see UnconfirmedRelease}) a dohoda o termínech ho povolí. „Ještě počkat“ je prodloužení čekání, ne souhlas s uvolněním
  * (zakladatel 31. 12. 2026: „Navazující automatické úkony se znovu řídí platnými dohodami.“, #2540).
  */

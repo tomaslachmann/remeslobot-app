@@ -42,10 +42,10 @@ use Tests\Support\Rules;
  * | „zeptej se“ u toho zákazníka, ve firmě výchozí dohoda | držený, otázka, žádné oznámení |
  * | žádná dohoda | držený, otázka |
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
- * | uvolňování vypnuté („Nepotvrzené termíny sama neuvolňuj.“, #2540), i když jinak „termíny sama“ | držený, otázka se `stays_held` |
+ * | uvolňování vypnuté („Nepotvrzené termíny sama neuvolňuj.“, #2540), i když jinak „termíny sama“ | držený, otázka |
  * | totéž, „Ještě počkat“ a druhá lhůta uplyne | držený do ručního uvolnění nebo potvrzení, druhá otázka nepřijde |
  * | totéž, termín začne (u přesunu původní) | uvolní ho systém: rezervovat už není co |
- * | „u termínů se ptej“ při zapnutém uvolňování | totéž co vypnuté uvolňování: otázka se `stays_held`, po druhé lhůtě drží |
+ * | „u termínů se ptej“ při zapnutém uvolňování | totéž co vypnuté uvolňování: otázka, po druhé lhůtě drží |
  * | dohody se změní, než druhá lhůta uplyne | rozhodne stav při jejím uplynutí |
  * | výchozí dohody, přesun domluveného termínu | přesun uvolněný, původní domluvený, oznámení to řekne |
  * | výchozí dohody, zákazník potvrdí, než konzument doběhne | domluvený, nic |
@@ -325,7 +325,7 @@ it('„Nepotvrzené termíny sama neuvolňuj“: i když Bára jinak termíny vy
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and(array_map(fn (Proposal $question): array => $question->payload, $scene->proposals('question')))
-        ->toEqual([['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version, 'stays_held' => true]])
+        ->toEqual([['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version]])
         ->and((new UnconfirmedContent)->relayedQuestion($scene->proposals('question')[0]->payload))->toEndWith('když zákazník ani pak nepotvrdí, zůstane rezervovaný, dokud ho řemeslník neuvolní.')
         ->and(unconfirmedNotices($scene))->toBe([]);
 });
@@ -388,11 +388,10 @@ it('o uvolnění po druhé lhůtě rozhodují dohody, které platí v tu chvíli
     'vypnuté, termíny sama' => [false, false, AppointmentState::AwaitingCustomer],
 ]);
 
-it('uvolňování zapnuté a „u termínů se ptej“: karta neslibuje uvolnění a termín po „Ještě počkat“ drží', function () {
+it('uvolňování zapnuté a „u termínů se ptej“: termín po „Ještě počkat“ drží', function () {
     $scene = Appointments::releasing();
     unconfirmedAskFirst($scene);
     $id = unconfirmedWaited($scene);
-    expect($scene->proposals('question')[0]->payload['stays_held'] ?? null)->toBeTrue();
 
     unconfirmedAt('2026-11-11 12:00');
 

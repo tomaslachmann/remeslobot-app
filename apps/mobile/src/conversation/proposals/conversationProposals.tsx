@@ -22,6 +22,8 @@ import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
 import type { OpenProposal, ProposalChoice, ProposalFace, ProposalModule, ProposalType } from './proposalModule';
 import { proposalTexts } from './proposalTexts';
+import { isComposed } from './agreements/agreementCard';
+import { useAgreementCard, type PreviewAgreements } from './agreements/useAgreementCard';
 
 /**
  * Registr návrhů v rozhovoru (#171): každý druh z kontraktu má modul. Typ vyžaduje modul pro každý
@@ -74,8 +76,11 @@ function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites
 }
 
 /** Za větu karty kteréhokoli druhu připojí, že se Bára ptá kvůli střetu dvou dohod (`asks_because`, #2537). */
-function withCrossing(face: ProposalFace, { asks_because: because }: OpenProposal): ProposalFace {
-  return because === undefined ? face : { ...face, sentence: [face.sentence, because].filter(Boolean).join(' ') };
+function withCrossing(face: ProposalFace, proposal: OpenProposal): ProposalFace {
+  const { asks_because: because } = proposal;
+
+  // Karta, která se skládá na telefonu, má otázku na každý střet zvlášť (#2538).
+  return because === undefined || isComposed(proposal) ? face : { ...face, sentence: [face.sentence, because].filter(Boolean).join(' ') };
 }
 
 /**
@@ -115,6 +120,8 @@ type Props = {
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
   /** Přepsané položky karty (#1510); bez něj karta položky jen ukazuje. `true`: server úpravu vzal. */
   readonly onReviseLines?: ((proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false) | undefined;
+  /** Náhled karty dohod po výběru (#2538); bez něj karta s víc dohodami jen čte. */
+  readonly onPreview?: PreviewAgreements | undefined;
   /** Otevře místnost zákazníka podle `room_id` návrhu; s `writing` rovnou k psaní („Napíšu sám“, #184). */
   readonly onOpenRoom: (roomId: string, opening?: RoomOpening) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
@@ -166,10 +173,10 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * s psaním (17b). Na kartu neodpovídá a nic neposílá, návrh čeká dál; co řemeslník v místnosti napíše, odejde
  * jeho slovy pod jeho jménem.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf, contactName }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onPreview, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf, contactName }: Props) {
   const assistant = useAssistant();
-  const face = faceOf(proposal, reader, assistant);
   const online = useOnline();
+  const { face, edit, failure } = useAgreementCard(proposal, faceOf(proposal, reader, assistant), state.busy !== null || !online, onPreview);
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
@@ -196,8 +203,10 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
   // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
   const writable = (proposal.customer_message ?? null) !== null;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
-  const options = replies.map(({ label }) => ({ label }));
+  // „Upravit“ jen otevře výběr dohod (#2538), nic neposílá.
+  const options = [...(edit ? [edit] : []), ...replies].map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
+    if (label === edit?.label) return edit.onPress();
     const choice = replies.find((each) => each.label === label);
     if (choice) onChoose(proposal, choice);
   };
@@ -251,7 +260,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {afterChoices ? <Text style={styles.note}>{afterChoices}</Text> : null}
-      {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
+      {state.failure ?? failure ? <InfoStrip kind="warning" message={state.failure ?? failure ?? ''} /> : null}
       {failureAction && state.failure === failureAction.message ? (
         <View style={styles.room}>
           <Button variant="secondary" size="M" label={failureAction.label} onPress={failureAction.open} />

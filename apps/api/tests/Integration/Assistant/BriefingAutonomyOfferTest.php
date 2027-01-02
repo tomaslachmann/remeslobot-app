@@ -331,8 +331,8 @@ it('důkaz musí sedět na rozsah dohody: karty zákazníka s vlastní dohodou d
     TimeTravel::to($this, '2026-12-23 18:00:00');
     [, , $own] = autonomyBriefing($this->scene->company, autonomyFromRow('money', 'person'));
 
-    // Pro něj samotného důkaz stačí: na řadu přijde už jen nahrazení jeho platné dohody „zeptej se“.
-    expect($own[0])->toContain(ProposeRuleTool::SAME_SCOPE_SINGLE);
+    // Pro něj samotného důkaz stačí a karta řekne, že nahradí jeho platnou dohodu „zeptej se“.
+    expect($own[1])->toBeFalse()->and(autonomyCards($this->scene->company))->toHaveCount(1);
 });
 
 it('dohodu, kterou řemeslník v oblasti sám změnil, měsíc nenabízí a schválení z doby před změnou se nepočítají ani potom', function (Closure $change) {

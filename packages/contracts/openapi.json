@@ -3030,6 +3030,128 @@
                 }
             }
         },
+        "/companies/{company}/drawer/agreements/{version}/ending": {
+            "get": {
+                "operationId": "companies.drawer.agreements.ending",
+                "description": "Stejn\u00e1 v\u011bta, jakou se B\u00e1ra pt\u00e1 v rozhovoru: kter\u00e1 dohoda skon\u010d\u00ed, pro koho plat\u00ed a co bude platit potom. Nic nem\u011bn\u00ed.\nDohoda, kter\u00e1 mezit\u00edm skon\u010dila nebo ji nahradila jin\u00e1, i dohoda jin\u00e9 firmy je odm\u00edtnut\u00ed `rule_not_in_force`.",
+                "summary": "Ot\u00e1zka p\u0159ed vypnut\u00edm dohody",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerRuleEndingResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerRuleEndingResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/agreements/{version}/end": {
+            "post": {
+                "operationId": "companies.drawer.agreements.end",
+                "description": "`version` je `rule_version_id` z p\u0159ihr\u00e1dky. Dohoda p\u0159estane platit, jako by \u0159emesln\u00edk jej\u00ed ukon\u010den\u00ed potvrdil v rozhovoru;\nz\u00e1porn\u00e1 dohoda se m\u00edsto n\u00ed nezapisuje. Vypnout ji m\u016f\u017ee ka\u017ed\u00fd aktivn\u00ed \u010dlen firmy. U\u017e ukon\u010den\u00e1 dohoda je odm\u00edtnut\u00ed `rule_already_ended`, mezit\u00edm\nzm\u011bn\u011bn\u00e1 `rule_version_not_current`, dohoda jin\u00e9 firmy 404.",
+                "summary": "Vypne dohodu",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/days": {
             "get": {
                 "operationId": "companies.drawer.days.index",
@@ -6116,6 +6238,105 @@
                 }
             }
         },
+        "/companies/{company}/proposals/{proposal}/preview": {
+            "get": {
+                "operationId": "companies.proposals.preview",
+                "description": "Co by karta \u0159ekla a na co by se zeptala s t\u00edmhle v\u00fdb\u011brem dohod a odpov\u011b\u010fmi na st\u0159ety. Nic neukl\u00e1d\u00e1. N\u00e1vrh, kter\u00fd u\u017e\nne\u010dek\u00e1 nebo dohody nenese, je 404; karta, kterou podle dne\u0161n\u00edch dohod slo\u017eit nejde, je odm\u00edtnut\u00ed `rule_crossing_changed`.",
+                "summary": "N\u00e1hled karty dohod",
+                "tags": [
+                    "Proposal"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "proposal",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "parts",
+                        "in": "query",
+                        "description": "Po\u0159ad\u00ed vybran\u00fdch dohod odd\u011blen\u00e9 \u010d\u00e1rkou, pr\u00e1zdn\u00e9 = \u017e\u00e1dn\u00e1; bez pole v\u0161echny.",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "pattern": "^\\d(,\\d)*$",
+                            "maxLength": 50
+                        },
+                        "example": "0,2"
+                    },
+                    {
+                        "name": "act",
+                        "in": "query",
+                        "description": "St\u0159ety s odpov\u011bd\u00ed \u201eJednej sama\u201c: `between` z karty, dvojice spojen\u00e1 dvojte\u010dkou, v\u00edc jich odd\u011blen\u00fdch \u010d\u00e1rkou.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f-]+:[0-9a-f-]+(,[0-9a-f-]+:[0-9a-f-]+)*$",
+                            "maxLength": 4000
+                        },
+                        "example": "0:1,1:2"
+                    },
+                    {
+                        "name": "ask",
+                        "in": "query",
+                        "description": "St\u0159ety s odpov\u011bd\u00ed \u201ePtej se d\u00e1l\u201c, stejn\u00fd tvar jako `act`.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f-]+:[0-9a-f-]+(,[0-9a-f-]+:[0-9a-f-]+)*$",
+                            "maxLength": 4000
+                        },
+                        "example": "0:2"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`AgreementCardResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgreementCardResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/proposals/{proposal}/answer": {
             "post": {
                 "operationId": "companies.proposals.answer",
@@ -7996,6 +8217,89 @@
                 ],
                 "title": "AccountOverviewResource"
             },
+            "AgreementCardResource": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "says": {
+                                    "type": "string"
+                                },
+                                "details": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "holds": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "says",
+                                "details",
+                                "holds"
+                            ]
+                        }
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "crossings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "between": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "question": {
+                                    "type": "string"
+                                },
+                                "decision": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "enum": [
+                                        "act",
+                                        "ask",
+                                        null
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "between",
+                                "question",
+                                "decision"
+                            ]
+                        }
+                    },
+                    "basis": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "text",
+                    "parts",
+                    "notes",
+                    "crossings",
+                    "basis"
+                ],
+                "title": "AgreementCardResource"
+            },
             "AnswerRequest": {
                 "type": "object",
                 "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
@@ -8379,6 +8683,7 @@
                     "remember_customer_note",
                     "assign_room",
                     "agree_rule",
+                    "agree_rules",
                     "end_rule",
                     "merge_persons",
                     "record_payment",
@@ -11566,6 +11871,18 @@
                 ],
                 "title": "DrawerResource"
             },
+            "DrawerRuleEndingResource": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "question"
+                ],
+                "title": "DrawerRuleEndingResource"
+            },
             "DrawerRuleResource": {
                 "type": "object",
                 "properties": {
@@ -13620,7 +13937,93 @@
                     },
                     "asks_because": {
                         "type": "string",
-                        "description": "Pro\u010d se B\u00e1ra pt\u00e1, kdy\u017e se u karty k\u0159\u00ed\u017e\u00ed dv\u011b dohody a \u017e\u00e1dn\u00e1 nen\u00ed p\u0159esn\u011bj\u0161\u00ed (#2537): cel\u00e1 v\u011bta s ob\u011bma dohodami, kterou aplikace p\u0159ipoj\u00ed za v\u011btu karty kter\u00e9hokoli druhu. U karty dohody, kter\u00e1 by se s jinou platnou teprve k\u0159\u00ed\u017eila (#2470), je to ot\u00e1zka, co v m\u00edst\u011b st\u0159etu plat\u00ed: `answer_options` pak m\u00edsto prost\u00e9ho souhlasu nesou souhlas s `crossing` (`act` = \u201eJednej sama\u201c, `ask` = \u201ePtej se d\u00e1l\u201c) a s dohodou, se kterou se k\u0159\u00ed\u017e\u00ed (`crosses`). V\u017edy podle dne\u0161n\u00edch dohod, stejn\u011b jako volby \u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c v `answer_options`; souhlas, kter\u00fd na dne\u0161n\u00ed st\u0159et neodpov\u00edd\u00e1, server odm\u00edtne (`rule_crossing_changed`). Chyb\u00ed, kdy\u017e se \u017e\u00e1dn\u00e9 nek\u0159\u00ed\u017e\u00ed."
+                        "description": "Pro\u010d se B\u00e1ra pt\u00e1, kdy\u017e se u karty k\u0159\u00ed\u017e\u00ed dv\u011b dohody a \u017e\u00e1dn\u00e1 nen\u00ed p\u0159esn\u011bj\u0161\u00ed (#2537): cel\u00e1 v\u011bta s ob\u011bma dohodami, kterou aplikace p\u0159ipoj\u00ed za v\u011btu karty kter\u00e9hokoli druhu. U karty dohody, kter\u00e1 by se s jinou platnou teprve k\u0159\u00ed\u017eila (#2470), je to ot\u00e1zka, co v m\u00edst\u011b st\u0159etu plat\u00ed: `answer_options` pak m\u00edsto prost\u00e9ho souhlasu nesou souhlas s odpov\u011bd\u00ed v `crossings` (`act` = \u201eJednej sama\u201c, `ask` = \u201ePtej se d\u00e1l\u201c); u v\u00edc ot\u00e1zek souhlas chyb\u00ed a skl\u00e1d\u00e1 se z `agreements`. V\u017edy podle dne\u0161n\u00edch dohod, stejn\u011b jako volby \u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c v `answer_options`; souhlas, kter\u00fd na dne\u0161n\u00ed st\u0159et neodpov\u00edd\u00e1, server odm\u00edtne (`rule_crossing_changed`). Chyb\u00ed, kdy\u017e se \u017e\u00e1dn\u00e9 nek\u0159\u00ed\u017e\u00ed."
+                    },
+                    "agreements": {
+                        "type": "object",
+                        "properties": {
+                            "text": {
+                                "type": "string"
+                            },
+                            "parts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "says": {
+                                            "type": "string"
+                                        },
+                                        "details": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "holds": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "says",
+                                        "details",
+                                        "holds"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "notes": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "crossings": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "between": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "question": {
+                                            "type": "string"
+                                        },
+                                        "decision": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "enum": [
+                                                "act",
+                                                "ask",
+                                                null
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "between",
+                                        "question",
+                                        "decision"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "basis": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "text",
+                            "parts",
+                            "notes",
+                            "crossings",
+                            "basis"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Karta dohod (#2538) podle dne\u0161n\u00edch dohod, stejn\u00fd tvar jako odpov\u011b\u010f `GET \u2026/proposals/{proposal}/preview`, kde se po\u010d\u00edt\u00e1 znovu po od\u0161krtnut\u00ed dohody nebo odpov\u011bdi na st\u0159et. Aplikace ukazuje tohle, ne ulo\u017een\u00fd text. Chyb\u00ed u karty, kter\u00e1 \u017e\u00e1dn\u00e9 dohody nenavrhuje."
                     },
                     "send_time": {
                         "type": "object",

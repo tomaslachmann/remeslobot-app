@@ -2,28 +2,22 @@
 
 namespace App\Domain\Proposals\Commands\AgreeRule;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\AgreeRules\AgreementsOnCard;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\ProposesAgreements;
 use App\Domain\Proposals\Commands\ReportsOutcome;
-use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
-use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Preview\AgreementPreview;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
-use App\Domain\Rules\RulesInEffect;
-use App\Support\Memo\ScopedMemo;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -44,14 +38,14 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * rozsah, na kterém druh platit nemůže, cizí člověk, nahrazení jiného rozsahu), návrh nezaloží.
  * Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
  *
- * Dohoda, která se kříží s jinou platnou, se na kartě zeptá, co v místě střetu platí ({@see SettlesCrossing}, #2470).
+ * Dohoda, která se kříží s jinou platnou, se na kartě zeptá, co v místě střetu platí ({@see ProposesAgreements}, #2470).
  * Po „jednej sama“ platí v tom jednom střetu ta z obou, která povoluje; po „ptej se dál“ se Bára ptá.
  *
  * Povolení peněz chce podpis zařízení ({@see AgreeRule::needsSignature()}, #1617; zakladatel 5. 11. 2026: „Obličej při
  * potvrzení a povolení (Recommended)“): podepsaný souhlas zapíše {@see AgreeSignedRule}, nepodepsaný odmítne už odpověď
  * na kartu a podruhé zápis dohody.
  */
-final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, SettlesCrossing, SignsByContent
+final readonly class AgreeRuleCommand implements ProposesAgreements, ReportsOutcome, SignsByContent
 {
     public const string NAME = 'agree_rule';
 
@@ -70,7 +64,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     /** Kterou odporující dohodu zápis ukončí (#260 b3, review #1431 kolo 2 S1). */
     private const string CARD_ENDS = ' Ukončí dohodu „%s“';
 
-    public function __construct(private Actions $actions, private Crossings $crossings) {}
+    public function __construct(private AgreementsOnCard $agreements) {}
 
     public function name(): string
     {
@@ -80,66 +74,37 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     public function text(array $input): ?string
     {
         try {
-            $agreement = $this->preview($input)->agreements[0];
+            $preview = $this->preview($input);
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
-
+        [$agreement] = $preview->agreements;
         $changes = ($agreement->replaced === null ? '' : sprintf(self::CARD_REPLACES, $agreement->replaced->sentence))
             .implode('', array_map(fn (RuleInEffect $ended) => sprintf(self::CARD_ENDS, $ended->sentence), $agreement->ended));
-
         $proven = count(is_array($input['evidence'] ?? null) ? $input['evidence'] : []);
-
         $card = $proven === 0
             ? sprintf(self::CARD, $agreement->sentence, $changes, $agreement->for)
             : sprintf(self::CARD_PROVEN, $proven, $agreement->sentence, $changes, $agreement->for);
 
-        return $agreement->note === null ? $card : "{$card} {$agreement->note}";
+        return implode(' ', array_filter([$card, ...$preview->notes, $agreement->caveat]));
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params', 'ends', 'evidence'], 'invalid_payload');
-        if (array_key_exists('params', $input)) {
-            PayloadFields::object($input, 'params', 'invalid_payload');
-        }
-        // Odporující dohody, jejichž ukončení řekla karta; skládá je server z popisu, ne model (review #1431 kolo 3 S1).
-        if (array_key_exists('ends', $input)) {
-            PayloadFields::texts($input, 'ends', 'invalid_payload');
-        }
+        AgreementInput::check($input, ['origin', 'evidence']);
         // Důkaz nese jen nabídka z pozorování: karta z věty řemeslníka se o schválené návrhy neopírá (#264).
         if (array_key_exists('evidence', $input)) {
             PayloadFields::texts($input, 'evidence', 'invalid_payload');
+        }
+        if (array_key_exists('origin', $input) || array_key_exists('evidence', $input)) {
             PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
         }
-        if (array_key_exists('origin', $input)) {
-            PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
-        }
-        PayloadFields::text($input, 'kind', 'invalid_payload');
-        PayloadFields::text($input, 'scope_type', 'invalid_payload');
-        PayloadFields::text($input, 'sentence', 'invalid_payload');
-        foreach (['scope_id', 'supersedes'] as $optional) {
-            if (array_key_exists($optional, $input)) {
-                PayloadFields::text($input, $optional, 'invalid_payload');
-            }
-        }
-        try {
-            $this->preview($input);
-        } catch (ModelNotFoundException) {
-            throw new Rejection(self::SCOPE_NOT_FOUND, 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.');
-        }
+        $this->agreements->proposed([$input]);
     }
 
-    /**
-     * Co by po potvrzení platilo a co karta řekne, jak to zapíše {@see AgreeRule}; ve firmě z kontextu.
-     *
-     * @param  array<string, mixed>  $input
-     *
-     * @throws Rejection|ModelNotFoundException
-     */
-    public function preview(array $input): AgreementPreview
+    public function preview(array $input, ?array $chosen = null, array $decisions = []): AgreementPreview
     {
-        return AgreementPreview::of([self::rule($input)]);
+        return $this->agreements->preview([$input], $chosen, $decisions);
     }
 
     /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
@@ -148,26 +113,9 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
         return false;
     }
 
-    /** Vstup, který dohodu nedá, podpis chce (fail-closed); návrh z něj stejně nevznikne ({@see self::validate()}). */
     public function requiresSignatureFor(array $input): bool
     {
-        try {
-            return self::rule($input)->needsSignature();
-        } catch (Rejection) {
-            return true;
-        }
-    }
-
-    /** Ve výpisu karet jednou pro všechny otázky na tutéž kartu ({@see ScopedMemo}); vstup, který dohodu nedá, střet nemá. */
-    public function crossing(array $input): ?RuleInEffect
-    {
-        return ScopedMemo::remember(self::class.':crossing:'.CompanyContext::active().':'.hash('xxh128', serialize($input)), function () use ($input): ?RuleInEffect {
-            try {
-                return $this->crossings->of(app(RulesInEffect::class)->assuming(self::rule($input)));
-            } catch (Rejection|ModelNotFoundException) {
-                return null;
-            }
-        });
+        return $this->agreements->requiresSignature([$input]);
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -177,12 +125,7 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        // Odpověď ověřilo schválení ({@see CrossingChoice}); „ptej se dál“ dohodu nemění.
-        $crosses = ($command->answer[self::ANSWER] ?? null) === self::ACT ? $command->answer[self::WITH] ?? null : null;
-        $rule = self::rule($command->input, $command->proposalId, is_string($crosses) ? $crosses : null);
-        $action = $command->signature === null ? $rule : AgreeSignedRule::fromApproved($command, $rule);
-
-        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
+        return $this->agreements->agree($actor, $command, [$command->input]);
     }
 
     /**
@@ -192,29 +135,5 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     public function outcomeNote(Result $result): ?string
     {
         return app(StoppedQueue::class)->note();
-    }
-
-    /**
-     * Dohoda ze vstupu, který ověřilo {@see validate()} při vzniku návrhu.
-     *
-     * @param  array<string, mixed>  $input
-     */
-    private static function rule(array $input, ?string $proposalId = null, ?string $crosses = null): AgreeRule
-    {
-        $text = fn (string $field): ?string => is_string($input[$field] ?? null) ? $input[$field] : null;
-
-        return new AgreeRule(
-            (string) $text('kind'),
-            (string) $text('scope_type'),
-            $text('scope_id'),
-            (string) $text('sentence'),
-            $text('origin') ?? RuleOrigin::Sentence->value,
-            is_array($input['params'] ?? null) ? $input['params'] : [],
-            originRef: $proposalId,
-            supersedes: $text('supersedes'),
-            // Karta bez `ends` žádné ukončení neslíbila: zápis pak nesmí ukončit nic.
-            ends: array_values(array_filter(is_array($input['ends'] ?? null) ? $input['ends'] : [], 'is_string')),
-            settles: $crosses === null ? [] : [$crosses],
-        );
     }
 }

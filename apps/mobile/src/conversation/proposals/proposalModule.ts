@@ -96,11 +96,20 @@ export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Ty
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
 const answerChoice = (label: string, answer: ProposalAnswer, outcome?: string): ProposalChoice => ({ label, answer, ...(outcome === undefined ? {} : { outcome }), send: (target, key) => target.answer(answer, key) });
 
+/** Stejná hodnota pole odpovědi, i když je to seznam nebo objekt (odpovědi na střety dohod, #2538); na pořadí klíčů nezáleží. */
+function sameValue(one: unknown, other: unknown): boolean {
+  if (one === other) return true;
+  if (typeof one !== 'object' || typeof other !== 'object' || one === null || other === null || Array.isArray(one) !== Array.isArray(other)) return false;
+  const [mine, theirs] = [Object.entries(one), new Map(Object.entries(other))];
+
+  return mine.length === theirs.size && mine.every(([key, value]) => theirs.has(key) && sameValue(value, theirs.get(key)));
+}
+
 /** Je `said` přesně odpověď `answer` (stejná pole se stejnými hodnotami)? Prázdná odpověď není žádná volba. */
 export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Record<string, unknown>>): boolean {
   const sent = Object.entries(answer ?? {});
 
-  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
+  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => sameValue(said[key], value));
 }
 
 /**

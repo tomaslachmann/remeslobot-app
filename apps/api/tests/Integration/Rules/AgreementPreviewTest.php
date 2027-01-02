@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Targets\Effect;
 use App\Domain\Actions\Targets\EntityRef;
 use App\Domain\Actions\Targets\Relation;
@@ -11,6 +12,7 @@ use App\Domain\People\ReplyMode;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeRules;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
@@ -33,10 +35,14 @@ use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\Kinds\WeekendReminders\WeekendRemindersKind;
 use App\Domain\Rules\Preview\AgreementPreview;
+use App\Domain\Rules\Preview\CrossingDecision;
+use App\Domain\Rules\Preview\PreviewedAgreement;
+use App\Domain\Rules\Preview\PreviewedCrossing;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -46,7 +52,7 @@ use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
- * Náhled dohody slibuje jen to, co po zápisu opravdu platí (ADR 0051, #2538): pro stejný výchozí stav rozhodne
+ * Náhled karty dohod slibuje jen to, co po zápisu opravdu platí (ADR 0051, #2538): pro stejný výchozí stav rozhodne
  * `Authorization` nad náhledem totéž, co po skutečném zápisu, a platí tytéž dohody.
  *
  * Dohody jsou náhodné ze všech druhů v registru a na všech jejich rozsazích; semínko je pevné a při pádu se vypíše i
@@ -115,7 +121,10 @@ function previewBehavior(RulesInEffect $rules, array $targets, array $rooms, Ent
         $acts["místnost {$at} odpověď"] = $messages->reply($room, []);
     }
     // `jsonb` klíče parametrů přerovná.
-    $said = fn (RuleInEffect $rule): string => "{$rule->kind} {$rule->scopeType}:{$rule->scopeId} {$rule->sentence} ".json_encode([Arr::sortRecursive($rule->params), $rule->signed, $rule->settles]);
+    $plain = fn (RuleInEffect $rule): string => "{$rule->kind} {$rule->scopeType}:{$rule->scopeId} {$rule->sentence} ".json_encode([Arr::sortRecursive($rule->params), $rule->signed]);
+    // ID dohody z karty se s každým náhledem mění: střet se pozná podle dohody, ne podle ID.
+    $names = array_column(array_map(fn (RuleInEffect $rule): array => [(string) $rule->versionId, $plain($rule)], $rules->everything()), 1, 0);
+    $said = fn (RuleInEffect $rule): string => $plain($rule).json_encode(collect($rule->settles)->map(fn (string $id): string => $names[$id] ?? 'skončila')->unique()->sort()->values()->all());
     $told = fn (Decision $decision): array => [$decision->execution->value, $decision->inform->value, array_map(
         fn (Reason $reason): array => [$said($reason->rule), $reason->overruled, $reason->conflicts], $decision->reasons)];
     // Stejný úkon stačí jednou: šablony téže oblasti a tématu se neliší.
@@ -170,55 +179,104 @@ beforeEach(function () {
     $this->targets = [null, new Target(Person::ref($this->novak), Relation::Recipient), new Target(Person::ref($dvorak), Relation::Recipient), new Target(Person::ref($silent), Relation::Recipient), new Target(Job::ref($this->job), Relation::Subject)];
 });
 
-it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
+/**
+ * Karta s dohodami `$rules`, u které řemeslník na každý střet něco odpoví.
+ *
+ * @param  non-empty-list<AgreeRule>  $rules
+ * @param  list<int>  $chosen
+ * @param  Closure(): bool  $says
+ * @return array{AgreementPreview, list<CrossingDecision>}
+ */
+function previewAnswered(array $rules, array $chosen, Closure $says): array
+{
+    $decisions = [];
+    while (($open = ($card = AgreementPreview::of($rules, $chosen, $decisions))->open()) !== []) {
+        // Vždycky jen na první: další se po ní můžou změnit.
+        $decisions[] = new CrossingDecision($open[0]->between, $says());
+    }
+
+    return [$card, $decisions];
+}
+
+it('Bára po zápisu rozhoduje přesně tak, jak řekla karta, ať je na ní dohod kolik chce a v jakémkoli pořadí', function () {
     $seed = (int) (getenv('PREVIEW_SEED') ?: 2538);
     mt_srand($seed);
-    $happened = ['nahradila' => 0, 'ukončila' => 0, 'střet rozhodnutý' => 0, 'nic nezměnila' => 0];
+    $happened = array_fill_keys(['víc dohod', 'odškrtnutá', 'nahradila', 'ukončila', 'střet s platnou', 'střet na kartě', 'už platí', 'rozpor', 'nic nezměnila'], 0);
+    $behavior = fn (RulesInEffect $rules): array => previewBehavior($rules, $this->targets, $this->rooms, Job::ref($this->job));
+    $outcome = fn (array $behavior): array => array_map(fn (array $decision): array => [$decision[0], $decision[1]], $behavior['decisions']);
+    $ids = fn (array $rules): array => array_map(fn (RuleInEffect $each): string => (string) $each->versionId, $rules);
 
-    for ($case = 0; $case < 200; $case++) {
+    for ($case = 0; $case < 240; $case++) {
         $this->travel(1)->minutes();
-        $rule = previewRandom($this->scopes, $case);
-        [$rule, $preview, $promised, $before, $was, $nothing] = CompanyContext::run($this->company->id, function () use ($rule): array {
-            $before = app(RulesInEffect::class)->everything();
-            $first = AgreementPreview::of([$rule])->agreements[0];
-            $kept = $first->same === null ? [] : app(RulesInEffect::class)->settledWith($first->same);
-            $nothing = $first->ended === [] && app(Crossings::class)->changesNothing($rule, app(RulesInEffect::class), $first->same);
-            $was = ! $nothing ? null : previewBehavior(app(RulesInEffect::class), $this->targets, $this->rooms, Job::ref($this->job));
-            // Nesčítaný druh platnou dohodu nahradit musí, volná věta jen někdy; u střetu řemeslník někdy řekne „jednej sama“.
-            $supersedes = $first->replaceable !== [] && (! $first->kind->stacks() || mt_rand(0, 1) === 1) ? $first->replaceable[0]->versionId : null;
-            $rule = new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, supersedes: $supersedes);
-            $crossed = mt_rand(0, 1) === 1 ? app(Crossings::class)->of(AgreementPreview::of([$rule])->then) : null;
-            $rule = new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, supersedes: $supersedes, settles: [...$kept, ...($crossed === null ? [] : [(string) $crossed->versionId])], ends: array_map(fn (RuleInEffect $ended): string => (string) $ended->versionId, $first->ended));
-            $preview = AgreementPreview::of([$rule]);
+        $rules = array_map(fn (int $part): AgreeRule => previewRandom($this->scopes, $part === 0 ? $case : 2 * $case + 1), range(0, mt_rand(0, 2)));
+        [$before, $was, $rules, $chosen, $card, $decisions, $promised] = CompanyContext::run($this->company->id, function () use ($rules, $behavior, &$happened): array {
+            try {
+                $first = AgreementPreview::of($rules);
+            } catch (Rejection $rejection) {
+                expect($rejection->reasonCode)->toBe('rule_parts_contradict');
+                $happened['rozpor']++;
+                $rules = [$rules[0]];
+                $first = AgreementPreview::of($rules);
+            }
+            // Volnou větu nahradí nová, jen když to řemeslník řekne.
+            $rules = array_map(fn (AgreeRule $rule, PreviewedAgreement $agreement): AgreeRule => $agreement->kind->stacks() && $agreement->replaceable !== [] && mt_rand(0, 1) === 1
+                ? new AgreeRule($rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->origin, $rule->params, supersedes: $agreement->replaceable[0]->versionId) : $rule, $rules, $first->agreements);
+            $chosen = array_values(array_filter(array_keys($rules), fn (int $part): bool => $part === 0 || mt_rand(0, 3) > 0));
+            [$card, $decisions] = previewAnswered($rules, $chosen, fn (): bool => mt_rand(0, 1) === 1);
+            $now = app(RulesInEffect::class);
 
-            return [$rule, $preview->agreements[0], previewBehavior($preview->then, $this->targets, $this->rooms, Job::ref($this->job)), $before, $was, $nothing];
+            return [$now->everything(), $behavior($now), $rules, $chosen, $card, $decisions, $behavior($card->then)];
         });
+        $where = "PREVIEW_SEED={$seed}, případ {$case}: ".json_encode([$rules, $chosen, $decisions], JSON_UNESCAPED_UNICODE);
 
-        $id = Rules::id(Rules::agree($this->company, $rule->kind, $rule->scopeType, $rule->scopeId, $rule->canonicalSentence, $rule->params, $rule->supersedes, ends: $rule->ends, settles: $rule->settles));
-        $happened['nahradila'] += $preview->replaced === null ? 0 : 1;
-        $happened['ukončila'] += $preview->ended === [] ? 0 : 1;
-        $happened['střet rozhodnutý'] += count($rule->settles);
-        $happened['nic nezměnila'] += $nothing ? 1 : 0;
+        // Totéž řečené v opačném pořadí: stejné chování, stejné věty a na tytéž střety stejné odpovědi.
+        $turned = fn (int $part): int => count($rules) - 1 - $part;
+        [$reversed, $otherwise] = CompanyContext::run($this->company->id, function () use ($rules, $chosen, $decisions, $turned, $behavior): array {
+            $between = fn (string $end): string => strlen($end) === 1 ? (string) $turned((int) $end) : $end;
+            $card = AgreementPreview::of(array_reverse($rules), array_map($turned, $chosen), array_map(fn (CrossingDecision $said): CrossingDecision => new CrossingDecision([$between($said->between[0]), $between($said->between[1])], $said->acts), $decisions));
 
-        [$real, $after] = CompanyContext::run($this->company->id, fn (): array => [previewBehavior(app(RulesInEffect::class), $this->targets, $this->rooms, Job::ref($this->job)), app(RulesInEffect::class)->everything()]);
-        $where = "PREVIEW_SEED={$seed}, případ {$case}: ".json_encode($rule, JSON_UNESCAPED_UNICODE);
-        $ids = fn (array $rules): array => array_map(fn (RuleInEffect $each): string => (string) $each->versionId, $rules);
-        $gone = array_values(array_diff($ids($before), $ids($after)));
-        $said = $ids([...($preview->replaced === null ? [] : [$preview->replaced]), ...$preview->ended]);
-        sort($gone);
-        sort($said);
-        expect($promised)->toBe($real, $where)
-            // Karta řekne každou dohodu, která zápisem skončila, a větu, která se zapsala.
-            ->and($said)->toBe($gone, $where)
-            ->and($preview->sentence)->toBe(array_find($after, fn (RuleInEffect $each): bool => $each->versionId === $id)?->sentence, $where);
+            return [$card, $behavior($card->then)];
+        });
+        $says = fn (AgreementPreview $card): array => array_map(fn (PreviewedAgreement $agreement): array => [$agreement->says, $agreement->holds, $agreement->chosen, $agreement->replaced?->versionId, $ids($agreement->ended)], $card->agreements);
+        // Dvě stejně široké dohody řečené najednou jmenuje rozhodnutí v pořadí, jak je zapsal; na rozhodnutí samém to nic nemění.
+        $unordered = fn (array $behavior): array => [...$behavior, 'decisions' => array_map(fn (array $decision): array => [$decision[0], $decision[1], collect($decision[2])->sort()->values()->all()], $behavior['decisions'])];
+        expect($unordered($otherwise))->toBe($unordered($promised), "Opačné pořadí. {$where}")
+            ->and($reversed->open())->toBe([], $where)
+            ->and($reversed->crossings)->toHaveCount(count($card->crossings), $where)
+            ->and(array_reverse($says($reversed)))->toBe($says($card), $where)
+            ->and($reversed->notes)->toEqualCanonicalizing($card->notes, $where);
+
+        $key = (string) Str::uuid7();
+        $said = array_map(fn (AgreeRule $rule): AgreeRule => $rule->saidOn($key), $rules);
+        $agree = new AgreeRules($said, $chosen, $decisions, $card->basis());
+        $written = array_any($said, fn (AgreeRule $rule): bool => $rule->needsSignature()) ? Rules::agreeSigned($this->company, $agree) : CompanyActions::run($this->company, $agree, actor: Rules::tradesman($this->company));
+        expect($written->ok())->toBeTrue("{$written->reason} {$where}");
+        [$real, $after] = CompanyContext::run($this->company->id, fn (): array => [$behavior(app(RulesInEffect::class)), app(RulesInEffect::class)->everything()]);
+
+        // Karta řekne každou dohodu, která zápisem skončila; zopakování stejné dohody neříká.
+        $gone = array_values(array_filter($before, fn (RuleInEffect $rule): bool => ! in_array((string) $rule->versionId, $ids($after), true)
+            && ! array_any($after, fn (RuleInEffect $other): bool => [$other->kind, $other->scopeType, $other->scopeId] === [$rule->kind, $rule->scopeType, $rule->scopeId] && $other->params == $rule->params && ($rule->params !== [] || $other->sentence === $rule->sentence))));
+        $told = array_unique(array_merge(...array_map(fn (PreviewedAgreement $agreement): array => $ids([...($agreement->replaced === null ? [] : [$agreement->replaced]), ...$agreement->ended]), $card->agreements)));
+        expect($real)->toBe($promised, $where)
+            ->and(array_diff($ids($gone), $told))->toBe([], $where)
+            ->and(array_intersect($told, $ids($after)))->toBe([], $where);
+        if ($card->written() === []) {
+            expect($real)->toBe($was, "Už platí. {$where}");
+        }
+
+        $happened['víc dohod'] += count($card->written()) > 1 ? 1 : 0;
+        $happened['odškrtnutá'] += count($chosen) < count($rules) ? 1 : 0;
+        foreach ($card->agreements as $agreement) {
+            $happened['nahradila'] += $agreement->replaced === null ? 0 : 1;
+            $happened['ukončila'] += $agreement->ended === [] ? 0 : 1;
+            $happened['už platí'] += $agreement->holds ? 1 : 0;
+        }
+        foreach ($card->crossings as $crossing) {
+            $happened[strlen($crossing->between[1]) === 1 ? 'střet na kartě' : 'střet s platnou']++;
+        }
 
         // Kde Bára řekne „nic by se nezměnilo“, se po zápisu nesmí změnit žádné rozhodnutí; čím je doložené, smí.
-        $outcome = fn (array $behavior): array => array_map(fn (array $decision): array => [$decision[0], $decision[1]], $behavior['decisions']);
-        if ($was !== null) {
-            expect($outcome($real))->toBe($outcome($was), "Nic se nemění. {$where}");
-        }
-        // Nad týmž stavem i pár dohod, které se nezapíšou.
-        CompanyContext::run($this->company->id, function () use ($outcome, $real, $case, $where, &$happened): void {
+        CompanyContext::run($this->company->id, function () use ($behavior, $outcome, $real, $case, $where, &$happened): void {
             $rules = app(RulesInEffect::class);
             foreach (range(1, 2) as $ignored) {
                 $other = previewRandom($this->scopes, 2 * $case + 1);
@@ -227,7 +285,7 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
                     $happened['nic nezměnila']++;
                     // Stejná dohoda „už platí“ i s tím, co řemeslník řekl u jejích střetů.
                     $again = new AgreeRule($other->kind, $other->scopeType, $other->scopeId, $other->canonicalSentence, $other->origin, $other->params, settles: $agreement->same === null ? [] : $rules->settledWith($agreement->same));
-                    expect($outcome(previewBehavior($rules->assuming($again), $this->targets, $this->rooms, Job::ref($this->job))))->toBe($outcome($real), 'Nic se nemění: '.json_encode($other, JSON_UNESCAPED_UNICODE)." po {$where}");
+                    expect($outcome($behavior($rules->assuming($again))))->toBe($outcome($real), 'Nic se nemění: '.json_encode($other, JSON_UNESCAPED_UNICODE)." po {$where}");
                 }
             }
         });
@@ -239,7 +297,7 @@ it('Bára po zápisu rozhoduje přesně tak, jak řekl náhled', function () {
         }
     }
 
-    // Každý vztah k platným dohodám musel nastat aspoň pětkrát, jinak test nic neslibuje.
+    // Každý vztah k platným dohodám i mezi dohodami na kartě musel nastat aspoň pětkrát, jinak test nic neslibuje.
     expect(min($happened))->toBeGreaterThanOrEqual(5, json_encode($happened, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 });
 
@@ -254,4 +312,19 @@ it('volná věta ostatní volné věty na rozsahu nevytlačí; vytlačí jen tu,
 
     expect($then(null))->toEqualCanonicalizing(['Nabídky urguj po pěti dnech.', 'Piš stručně.', 'Nabídky urguj po týdnu.'])
         ->and($then($first))->toEqualCanonicalizing(['Piš stručně.', 'Nabídky urguj po týdnu.']);
+});
+
+it('po „jednej sama“ u jednoho střetu se náhled na tutéž dvojici neptá znovu, ani když zbylé střety mají víc řešení', function () {
+    foreach (['money', 'quote_follow_ups'] as $area) {
+        expect(Rules::agreeSigned($this->company, new AgreeRule('autonomy', 'company', null, 'Věta.', 'sentence', ['level' => 'act', 'area' => $area]))->ok())->toBeTrue();
+        $this->travel(1)->minutes();
+    }
+    $card = CompanyContext::run($this->company->id, function (): AgreementPreview {
+        $rules = [new AgreeRule('autonomy', 'person', $this->novak, 'Věta.', 'sentence', ['level' => 'ask']), new AgreeRule('never_initiate', 'person', $this->novak, 'Věta.', 'sentence', ['forbids' => true])];
+        $first = AgreementPreview::of($rules)->open()[0];
+
+        return AgreementPreview::of($rules, null, [new CrossingDecision($first->between, true)]);
+    });
+
+    expect(array_filter($card->crossings, fn (PreviewedCrossing $crossing): bool => $crossing->acts === true))->toHaveCount(1);
 });

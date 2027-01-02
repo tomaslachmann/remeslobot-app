@@ -170,11 +170,15 @@ final class Proposals
         return app(DomainProposals::class)->answer(Actor::tradesman($company->id, $userId), $proposalId, SendAt::tapped($company, $proposalId, $answer), $key ?? (string) Str::uuid7(), $signed);
     }
 
-    /** Souhlas s kartou podepsaný skutečným klíčem nového zařízení řemeslníka. */
-    public static function approveSigned(Company $company, string $userId, string $proposalId): Result
+    /**
+     * Souhlas s kartou podepsaný skutečným klíčem nového zařízení řemeslníka.
+     *
+     * @param  array<string, mixed>  $choice  pole volby vedle souhlasu
+     */
+    public static function approveSigned(Company $company, string $userId, string $proposalId, array $choice = []): Result
     {
         $hash = self::load($company, $proposalId)->payload_hash;
-        $answer = SendAt::tapped($company, $proposalId, ['decision' => 'approve']);
+        $answer = SendAt::tapped($company, $proposalId, ['decision' => 'approve', ...$choice]);
         $signature = DeviceKey::registeredFor($userId)->sign(ProposalSignature::message($company->id, $proposalId, $hash, $answer));
 
         return self::answer($company, $userId, $proposalId, $answer, new DeviceSignature($hash, $signature));

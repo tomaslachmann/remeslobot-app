@@ -8,7 +8,9 @@ use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposals;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
+use App\Http\Requests\Proposals\AgreementPreviewRequest;
 use App\Http\Requests\Proposals\AnswerRequest;
+use App\Http\Resources\Proposals\AgreementCardResource;
 use App\Http\Resources\Proposals\AnsweredProposalResource;
 use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
@@ -34,6 +36,19 @@ final class ProposalController extends Controller
     {
         // Jeden běh pro čtení i složení karet: čas odeslání, volby i příjemce se opírají o totéž ověření zprávy.
         return new OpenProposalsResource(ScopedMemo::run(fn (): array => $cards->of($proposals->waiting(listing: Listing::Everything))));
+    }
+
+    /**
+     * Náhled karty dohod.
+     *
+     * Co by karta řekla a na co by se zeptala s tímhle výběrem dohod a odpověďmi na střety. Nic neukládá. Návrh, který už
+     * nečeká nebo dohody nenese, je 404; karta, kterou podle dnešních dohod složit nejde, je odmítnutí `rule_crossing_changed`.
+     *
+     * @throws Rejection
+     */
+    public function preview(AgreementPreviewRequest $request, Proposals $proposals, string $company, string $proposal): AgreementCardResource
+    {
+        return new AgreementCardResource($proposals->agreements(strtolower($proposal), $request->chosen(), $request->decisions()));
     }
 
     /**

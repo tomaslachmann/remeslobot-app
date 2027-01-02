@@ -8,8 +8,8 @@ use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\ReleasesBans;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
-use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rules\AgreementsChanged;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\SaidAgreements;
 
@@ -19,7 +19,7 @@ use App\Domain\Rules\SaidAgreements;
  */
 final readonly class BanReleaseChoice
 {
-    public function __construct(private CrossingChoice $crossings) {}
+    public function __construct(private AgreementsChanged $changed) {}
 
     /**
      * @param  array{DeferredCommand, CommandCall}|null  $stored
@@ -62,7 +62,7 @@ final readonly class BanReleaseChoice
         }
         $unseen = $approved ? $this->fields($this->of($proposal, $stored))[ReleasesBans::RELEASES] ?? [] : [];
         if (array_diff($unseen, $given ?? []) !== []) {
-            throw $this->crossings->changed('neposlala', 'neposlal');
+            throw $this->changed->rejection('neposlala', 'neposlal');
         }
 
         return $given === null ? [] : [ReleasesBans::RELEASES => $given];

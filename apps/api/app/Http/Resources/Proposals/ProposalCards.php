@@ -14,6 +14,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ShowsAgreements;
 use App\Support\Memo\ScopedMemo;
 
 /**
@@ -92,6 +93,7 @@ final readonly class ProposalCards
             $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $recipients[$open->proposal->id] ?? null,
             $asksBecause,
+            ($type = $this->types->get($open->proposal->type)) instanceof ShowsAgreements ? $type->agreements($open->proposal) : null,
         ), $proposals, $because);
     }
 

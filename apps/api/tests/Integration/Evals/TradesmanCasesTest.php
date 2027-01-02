@@ -38,6 +38,14 @@ function runDay(string $modify, string $format = 'Y-m-d'): string
     return CarbonImmutable::now('Europe/Prague')->modify($modify)->format($format);
 }
 
+/** ID Nováka z výsledku hledání, jak ho Bára dostala. */
+function novakId(Prompt $prompt): string
+{
+    preg_match('~people/([0-9a-f-]{36})~', ReplyTurns::lastResult($prompt), $found);
+
+    return $found[1] ?? throw new RuntimeException('Výsledek hledání Nováka nenese: '.ReplyTurns::lastResult($prompt));
+}
+
 it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function (string $case, Closure $turn, int $claims, array $tools) {
     ScriptedModel::swap(['turn' => $turn()]);
 
@@ -72,12 +80,31 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'co chce účetní při vypnutém balíku (#2538)' => ['tradesman-accountant-question-pack-off', fn () => [Reply::withText('Vystavené faktury a doklady k nákladům.')], 1, []],
     'výjimečně jeden balík (#2538)' => ['tradesman-pack-once-when-off', fn () => [Reply::withToolCall('prepare_accountant_pack', ['month' => '2026-11']), Reply::withText('Podklady za listopad připravuju, až budou, dám ti vědět.')], 1, ['prepare_accountant_pack']],
     'balíky zase každý měsíc (#2538)' => ['tradesman-pack-again-every-month', fn () => [
-        Reply::withToolCall('propose_rule', $again = ['kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false]),
-        fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [...$again, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]]),
+        Reply::withToolCall('propose_rule', ['kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false]),
         Reply::withText('Navrhla jsem ti to, potvrď to a budu je chystat.'),
-    ], 1, ['propose_rule', 'propose_rule']],
+    ], 1, ['propose_rule']],
     'na termíny se ptá už teď (#2538)' => ['tradesman-rule-already-default', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Termíny mi vždycky dej nejdřív schválit.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments'], 'about_price_or_discount' => false]), Reply::withText('Na termíny se tě ptám už teď, nic se nemění.')], 1, ['propose_rule']],
     've všem jednej sama při vypnutém shrnutí (#2538)' => ['tradesman-act-on-all-weekly-summary-off', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'autonomy', 'sentence' => 'Jednej ve všem sama.', 'scope' => 'company', 'params' => ['level' => 'act'], 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to na kartě, potvrď to. Týdenní shrnutí dál posílat nebudu.')], 1, ['propose_rule']],
+    'víc dohod: balík sama a bez rušení (#2538)' => ['tradesman-agreements-pack-alone', fn () => [Reply::withToolCall('propose_rule', [
+        'kind' => 'activity', 'sentence' => 'Podklady pro účetní chystej každý měsíc.', 'scope' => 'company', 'params' => ['activity' => 'accountant_pack', 'enabled' => true], 'about_price_or_discount' => false, 'also' => [
+            ['kind' => 'autonomy', 'sentence' => 'Balík posílej sama.', 'scope' => 'company', 'params' => ['level' => 'act', 'area' => 'accountant_pack']],
+            ['kind' => 'notify', 'sentence' => 'O balíku mi nedávej vědět.', 'scope' => 'company', 'params' => ['mode' => 'log', 'about' => 'accountant_pack']],
+        ],
+    ]), Reply::withText('Navrhla jsem ti to, potvrď to a platí to.')], 1, ['propose_rule']],
+    'víc dohod: víkend, odpovědi a termíny (#2538)' => ['tradesman-agreements-weekend-replies-appointments', fn () => [Reply::withToolCall('propose_rule', [
+        'kind' => 'customer_replies', 'sentence' => 'Zákazníkům odpovídej sama.', 'scope' => 'company', 'params' => ['show_first' => false], 'about_price_or_discount' => false, 'also' => [
+            ['kind' => 'autonomy', 'sentence' => 'Na termíny se ptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments']],
+            ['kind' => 'free', 'sentence' => 'O víkendech mi nepiš.', 'scope' => 'company'],
+        ],
+    ]), Reply::withText('Navrhla jsem ti to, potvrď to a platí to.')], 1, ['propose_rule']],
+    'víc dohod: Novák a ceny (#2538)' => ['tradesman-agreements-novak-and-prices', fn () => [
+        Reply::withToolCall('search_records', ['query' => 'Novák']),
+        fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [
+            'kind' => 'autonomy', 'sentence' => 'Novákovi piš sama.', 'scope' => 'person', 'scope_id' => novakId($prompt), 'params' => ['level' => 'act', 'area' => 'messages'], 'about_price_or_discount' => false, 'also' => [
+                ['kind' => 'autonomy', 'sentence' => 'Na ceny se ptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'money']],
+            ],
+        ]), Reply::withText('Navrhla jsem ti to, potvrď to a platí to.'),
+    ], 1, ['search_records', 'propose_rule']],
     'dohoda bez rozsahu (#261)' => ['tradesman-rule-without-scope', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
     'paměť o penězích' => ['tradesman-remember-debt', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);

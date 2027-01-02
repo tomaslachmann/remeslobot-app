@@ -392,6 +392,7 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording' => $settings,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
+        'App\Domain\Rules\Actions\AgreeRules' => $always,
         // Povolení peněz s podpisem (#1617): změna vlastních pravidel parťáka vždy na potvrzení, podpis přidá druhou třídu.
         'App\Domain\Rules\Actions\AgreeSignedRule' => ['always_confirm', 'confirm_until_granted'],
         // Samovypnutí dohody (#1219): jedná jen systém po třech zahozených krocích, parťák ho nevolá; jen ubírá, co Bára smí.

@@ -5,6 +5,8 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Úzká oblast: částka, splatnost a položky faktury, kterou firma zákazníkovi vystavila, řečené v odpovědi na jeho
@@ -37,5 +39,17 @@ final readonly class InvoiceFactsArea implements ConfirmUntilGranted, TemplateAr
     public function markers(): array
     {
         return [InInvoiceFactsArea::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return new AreaWords(
+            'u částky, splatnosti a položek faktury',
+            'u částky, splatnosti a položek faktury',
+            'částku, splatnost a položky faktury',
+            new Spoken('zákazníkům {sama} psal{a} částku, splatnost a položky faktury', 'zákazníkům {sama} píšu částku, splatnost a položky faktury'),
+            new Spoken('zákazníkům částku, splatnost a položky faktury {sama} nepsal{a}', 'zákazníkům částku, splatnost a položky faktury {sama} nepíšu'),
+            new Spoken('zákazníkům mohl{a} psát částku, splatnost a položky faktury', 'zákazníkům můžu psát částku, splatnost a položky faktury'),
+        );
     }
 }

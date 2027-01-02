@@ -3,11 +3,15 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Activities\Activities;
+use App\Domain\Rules\Kinds\Activity\ActivityOnCard;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\AskedInQuestion;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
@@ -15,6 +19,9 @@ use App\Domain\Rules\Kinds\NotesOnCard;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
+use App\Domain\Rules\Kinds\Spoken;
+use App\Domain\Rules\Kinds\SpokenOnCard;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\CompanyWide;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
@@ -38,7 +45,7 @@ use LogicException;
  * Jestli Bára o úkonu, který provedla sama, dá vědět, samostatnost neříká: to je dohoda o komunikaci (`NotifyKind`,
  * ADR 0051). Bez ní dá vědět.
  */
-final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements AskedInQuestion, DefaultsInCode, HoldsBackAgreements, NotesOnCard, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent, SpokenOnCard
 {
     public const string NAME = 'autonomy';
 
@@ -60,7 +67,7 @@ final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements
         self::ACT => '%s jednej sama.',
     ];
 
-    public function __construct(private MessageAreas $areas) {}
+    public function __construct(private MessageAreas $areas, private ActivityOnCard $activity) {}
 
     /** Dává úroveň `$level` parťákovi povolení oblasti? */
     public static function grants(string $level): bool
@@ -189,12 +196,18 @@ final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements
      * 31. 12. 2026). „Ve všem“ jen pro celou firmu: „Novákovi piš sama“ o činnostech firmy nemluví. Dohody čte z kontejneru až tady: registr druhů,
      * do kterého tenhle druh patří, k jejich čtení teprve vede.
      */
-    public function cardNote(array $params, ScopeType $scope): ?string
+    public function cardNote(array $params, ScopeType $scope, RulesInEffect $then): ?string
     {
         $area = AreaAgreements::topicOf($params);
-        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : app(Activities::class)->staysOff($area);
+        $off = ! self::grants(self::levelOf($params)) || ($area === null && ! $scope instanceof CompanyWide) ? [] : app(Activities::class, ['rules' => $then])->staysOff($area);
 
         return $off === [] ? null : implode(' ', $off);
+    }
+
+    /** „Balík jí pošlu bez tvého potvrzení.“ místo „Ve věcech o podkladech pro účetní jednej sama.“ */
+    public function spoken(array $params, array $card, RulesInEffect $then, TradesmanAddress $address): ?string
+    {
+        return self::grants(self::levelOf($params)) ? $this->activity->actsAlone(AreaAgreements::topicOf($params), $card, $then, $address) : null;
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string
@@ -238,5 +251,31 @@ final readonly class AutonomyKind implements DefaultsInCode, HoldsBackAgreements
         $level = $params['level'] ?? null;
 
         return in_array($level, self::LEVELS, true) ? $level : self::ASK;
+    }
+
+    public function asked(array $params): Spoken
+    {
+        $area = AreaAgreements::topicOf($params);
+        if (self::grants(self::levelOf($params))) {
+            return $area === null ? new Spoken('ve všem jednal{a} {sama}', 've všem jednám {sama}') : $this->words($area)->acts;
+        }
+        $where = $area === null ? 've všem' : $this->words($area)->at;
+
+        return new Spoken("se {tě} {$where} nejdřív zeptal{a}", "se {tě} {$where} nejdřív zeptám");
+    }
+
+    public function place(?string $area): string
+    {
+        return $area === null ? 'v tom' : $this->words($area)->at;
+    }
+
+    public function unsent(?string $area): ?string
+    {
+        return null;
+    }
+
+    private function words(string $area): AreaWords
+    {
+        return $this->areas->words($area) ?? throw new LogicException("Oblast {$area} není v seznamu.");
     }
 }

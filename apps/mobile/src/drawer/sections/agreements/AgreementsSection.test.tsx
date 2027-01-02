@@ -6,7 +6,7 @@ import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, labelledOf, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
@@ -259,4 +259,47 @@ it.each([
   await settle();
 
   expect(buttonNamed(screen, `Dohody, ${words}`)).toBeDefined();
+});
+
+/** Vypínač dohody (#2538): odškrtnutí se zeptá větou ze serveru a teprve „Zrušit dohodu“ ji ukončí. */
+const NOTICE_ROW = '„Nabídky urguj po pěti dnech.“, z tvé věty · celá firma · 3. 9. · Budu se tím řídit, ale zatím to nedokážu zaručit.';
+const QUESTION = 'Přestanu se řídit: „Nabídky urguj po pěti dnech.“ Platí pro: celá firma. Pak se zeptám.';
+const ENDING = `/companies/${COMPANY}/drawer/agreements/version-1`;
+const ending = (end: () => Reply) => (request: Recorded) =>
+  request.method === 'POST' ? end() : request.path === `${ENDING}/ending` ? { status: 200, body: { question: QUESTION } } : { status: 200, body: fullAgreements };
+
+it('platné dohody jsou zaškrtnuté; odškrtnutí se zeptá, „Nechat“ nic nepošle, „Zrušit dohodu“ ji ukončí a dohody se načtou znovu', async () => {
+  const { screen, server } = await openAgreements(ending(() => ({ status: 204 })));
+  const writes = () => server.requests.filter(({ method }) => method === 'POST').map(({ path }) => path);
+  const reads = () => server.requests.filter(({ path }) => path === `/companies/${COMPANY}/drawer/agreements`).length;
+  expect(readableOf(screen).filter((node) => node.props.accessibilityRole === 'checkbox').map((node) => node.props.accessibilityState.checked)).toEqual([true, true, true]);
+
+  await tap(byLabel(screen, NOTICE_ROW));
+  await settle();
+  expect(textsOf(screen)).toContain(QUESTION);
+  await tap(buttonNamed(screen, 'Nechat'));
+  expect(textsOf(screen)).not.toContain(QUESTION);
+  expect(writes()).toEqual([]);
+
+  await tap(byLabel(screen, NOTICE_ROW));
+  await settle();
+  const before = reads();
+  await tap(buttonNamed(screen, 'Zrušit dohodu'));
+  await settle();
+
+  expect(writes()).toEqual([`${ENDING}/end`]);
+  expect(textsOf(screen)).not.toContain(QUESTION);
+  expect(reads()).toBe(before + 1);
+});
+
+it('dohoda, která mezitím skončila: list řekne větu serveru a dohody se načtou znovu', async () => {
+  const refused = 'Tahle dohoda už skončila.';
+  const { screen, server } = await openAgreements(ending(() => ({ status: 422, body: { code: 'rule_already_ended', message: refused } })));
+  await tap(byLabel(screen, NOTICE_ROW));
+  await settle();
+  await tap(buttonNamed(screen, 'Zrušit dohodu'));
+  await settle();
+
+  expect(textsOf(screen)).toContain(refused);
+  expect(server.requests.filter(({ path }) => path === `/companies/${COMPANY}/drawer/agreements`)).toHaveLength(2);
 });

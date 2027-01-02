@@ -18,6 +18,8 @@ export const agreementsTexts = {
   /** Nadpis oddílu s pořadím jako v návrhu 33 („1 · Co smí Bára sama“). */
   heading: (position: number, title: string) => `${position} · ${title}`,
   change: 'Změnit',
+  /** Vypnutí dohody (#2538, schválil zakladatel); otázku dává server. */
+  ending: { confirm: 'Zrušit dohodu', keep: 'Nechat' },
   autonomy: {
     title: (assistant: Assistant) => `Co smí ${assistant.name} ${assistantAlone(assistant)}`,
     empty: (assistant: Assistant) => ({ title: 'Na všechno se ptám', message: `Až mi řekneš, co smím dělat ${assistantAlone(assistant)}, uvidíš to tady.` }),

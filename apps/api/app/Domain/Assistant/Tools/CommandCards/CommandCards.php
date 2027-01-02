@@ -52,9 +52,9 @@ final readonly class CommandCards
      *
      * @param  Closure(): (Deferral|ToolOutcome)  $card
      * @param  string  $failed  začátek věty pro model, když návrh založit nešlo
-     * @param  list<string>|null  $replacing  pole vstupu příkazu, podle kterých nová karta nahradí čekající
+     * @param  list<string>|(Closure(Deferral): Collection<int, Proposal>)|null  $replacing  pole vstupu příkazu, podle kterých nová karta nahradí čekající, nebo co je z nich vybere
      */
-    public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, ?array $replacing = null, bool $cardInResult = false): ToolOutcome
+    public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, array|Closure|null $replacing = null, bool $cardInResult = false): ToolOutcome
     {
         $company = $run->turn->companyId;
         $raised = $this->raised($run, $failed);
@@ -168,19 +168,27 @@ final readonly class CommandCards
     /**
      * Karta a čekající karty, které nahradí; stejná karta, která už čeká; nebo proč karta nevznikla.
      *
-     * @param  list<string>|null  $replacing
+     * @param  list<string>|(Closure(Deferral): Collection<int, Proposal>)|null  $replacing
      * @return array{0: Deferral, 1: Collection<int, Proposal>}|Proposal|ToolOutcome
      */
-    private static function prepare(Deferral|ToolOutcome $card, ?array $replacing): array|Proposal|ToolOutcome
+    private static function prepare(Deferral|ToolOutcome $card, array|Closure|null $replacing): array|Proposal|ToolOutcome
     {
         if ($card instanceof ToolOutcome || $replacing === null) {
             return $card instanceof ToolOutcome ? $card : [$card, new Collection];
         }
         $input = $card->command->input;
-        $same = array_combine($replacing, array_map(fn (string $field): array => [Arr::string($input, $field)], $replacing));
-        $waiting = self::pending($card->subject, $card->command->name, $same);
+        $waiting = $replacing instanceof Closure ? $replacing($card) : self::waiting($card, $replacing);
 
         return $waiting->first(fn (Proposal $old): bool => self::sameInput($input, data_get($old->payload, 'command.input'))) ?? [$card, $waiting];
+    }
+
+    /**
+     * @param  list<string>  $fields
+     * @return Collection<int, Proposal>
+     */
+    private static function waiting(Deferral $card, array $fields): Collection
+    {
+        return self::pending($card->subject, $card->command->name, array_combine($fields, array_map(fn (string $field): array => [Arr::string($card->command->input, $field)], $fields)));
     }
 
     /**

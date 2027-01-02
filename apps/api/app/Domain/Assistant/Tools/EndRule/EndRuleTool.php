@@ -26,7 +26,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Ukončení dohody bez náhrady `end_rule(rule_version_id)` (#1616, zakladatel 25. 11. 2026: dohoda se ruší „Přes Báru
- * (Doporučeno)“, žádný vypínač ani formulář; karta „Vždy s potvrzením“). Řemeslník řekne „urgovat už nemusíš“, Bára
+ * (Doporučeno)“, karta „Vždy s potvrzením“; vypínač v Šuplíku se ptá stejně, #2538). Řemeslník řekne „urgovat už nemusíš“, Bára
  * vybere dohodu a z volání vznikne karta s odloženým příkazem {@see EndRuleCommand}, který po souhlasu ukončí dohodu
  * ({@see EndRule}) za řemeslníka. Nic se nemaže. Karta, a s ní výsledek pro Báru, řekne i to, co bude platit potom.
  * Chce-li řemeslník místo dohody jinou („u Nováka se mě zase ptej“), je to nová dohoda (`propose_rule` se `supersedes`):

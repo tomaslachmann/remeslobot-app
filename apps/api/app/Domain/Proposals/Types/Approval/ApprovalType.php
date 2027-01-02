@@ -11,15 +11,15 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\ProposesAgreements;
 use App\Domain\Proposals\Commands\ReleasesBans;
-use App\Domain\Proposals\Commands\SettlesCrossing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\Approval\Agreements\AgreementChoice;
 use App\Domain\Proposals\Types\Approval\BanRelease\BanReleaseChoice;
-use App\Domain\Proposals\Types\Approval\Crossing\CrossingChoice;
 use App\Domain\Proposals\Types\Approval\SendTime\SendTimeChoice;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
@@ -35,6 +35,7 @@ use App\Domain\Proposals\Types\RefusableType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\SendTimeOffer;
 use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Proposals\Types\ShowsAgreements;
 use App\Domain\Proposals\Types\SupersedableType;
 use App\Domain\Proposals\Types\WordedFromData;
 
@@ -49,18 +50,18 @@ use App\Domain\Proposals\Types\WordedFromData;
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
- * Schválení dohody, která se kříží s jinou, nabídne místo souhlasu volbu „Jednej sama“ / „Ptej se dál“ ({@see CrossingChoice},
+ * Schválení dohody, která se kříží s jinou, nabídne místo souhlasu volbu „Jednej sama“ / „Ptej se dál“ ({@see AgreementChoice},
  * #2470) a odpovídá se na ně jen na kartě. Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, PayloadForModel, RefusableType, SupersedableType, WordedFromData
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, PayloadForModel, RefusableType, ShowsAgreements, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
-    private const string APPROVE = 'approve';
+    public const string APPROVE = 'approve';
 
-    private const string DECLINE = 'decline';
+    public const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words, private CrossingChoice $crossings, private BanReleaseChoice $bans) {}
+    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words, private AgreementChoice $agreements, private BanReleaseChoice $bans) {}
 
     public function name(): string
     {
@@ -133,8 +134,10 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     {
         $options = $this->answerOptions($proposal);
 
-        // O střetu dvou dohod rozhoduje jen řemeslník na kartě: „jo“ neříká, jestli má jednat, nebo se ptát.
-        return $options->because === null ? $options : null;
+        // O střetu dvou dohod rozhoduje jen řemeslník na kartě: „jo“ neříká, jestli má jednat, nebo se ptát. Otisk karty větou
+        // říct nejde, místo něj platí uložený text ({@see AgreementChoice::answer()}).
+        return $options->because !== null ? null
+            : new AnswerOptions(array_map(fn (array $choice): array => array_diff_key($choice, [ProposesAgreements::BASIS => true]), $options->choices), sendTime: $options->sendTime);
     }
 
     public function signable(): bool
@@ -155,41 +158,44 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return 'offer_cancel';
     }
 
-    /** Čas odeslání zprávy v odpovědi posoudí {@see SendTimeChoice}, volbu při střetu dohod {@see CrossingChoice}. */
+    /** Čas odeslání zprávy v odpovědi posoudí {@see SendTimeChoice}, souhlas s dohodami {@see AgreementChoice}. */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [SendTimeOffer::ANSWER, SettlesCrossing::ANSWER, SettlesCrossing::WITH, ReleasesBans::RELEASES], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [SendTimeOffer::ANSWER, ProposesAgreements::PARTS, ProposesAgreements::CROSSINGS, ProposesAgreements::BASIS, ReleasesBans::RELEASES], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
         $stored = $this->stored($proposal->payload);
         $approved = $decision === self::APPROVE;
         $offer = $approved ? SendTimeChoice::of($proposal, $stored) : null;
         $sendAt = SendTimeChoice::answer($answer, $approved, $proposal, $offer);
-        $crossing = $this->crossings->answer($answer, $approved, $stored);
+        [$agreed, $changed] = $this->agreements->answer($answer, $approved, $proposal, $stored);
         $released = $this->bans->answer($answer, $approved, $proposal, $stored);
 
-        return new Answer(['decision' => $decision, ...$sendAt, ...$crossing, ...$released], binding: $approved, incomplete: SendTimeChoice::missing($sendAt, $approved, $offer));
+        return new Answer(['decision' => $decision, ...$sendAt, ...$agreed, ...$released], binding: $approved, incomplete: $changed ?? SendTimeChoice::missing($sendAt, $approved, $offer));
     }
 
     /**
      * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. Když po souhlasu odejde
      * zpráva zákazníkovi, říká každý souhlas, kdy; pořadí je pořadí tlačítek ({@see SendTimeChoice::approvals()}).
-     * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see CrossingChoice}).
+     * Dohoda, která se kříží s jinou, prostý souhlas nemá: jen souhlas s volbou ({@see AgreementChoice}).
      * Zprávu proti dohodě pustí souhlas, který jmenuje i zákazy přibylé po vzniku karty ({@see BanReleaseChoice}).
      */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
         $stored = $this->stored($proposal->payload);
-        $crossing = $this->crossings->of($stored);
-        if ($crossing !== null) {
-            $approvals = array_map(fn (array $choice): array => ['decision' => self::APPROVE, ...$choice], $this->crossings->choices($crossing));
-
-            return new AnswerOptions([...$approvals, ['decision' => self::DECLINE]], because: $this->crossings->because($crossing));
+        $agreements = $this->agreements->options($stored);
+        if ($agreements !== null) {
+            return $agreements;
         }
         $offer = SendTimeChoice::of($proposal, $stored);
         $bans = $this->bans->of($proposal, $stored);
         $approve = ['decision' => self::APPROVE, ...$this->bans->fields($bans)];
 
         return new AnswerOptions([...SendTimeChoice::approvals($approve, $offer), ['decision' => self::DECLINE]], sendTime: $offer, because: $this->bans->because($bans));
+    }
+
+    public function agreements(Proposal $proposal, ?array $chosen = null, array $decisions = []): ?array
+    {
+        return $this->agreements->view($this->stored($proposal->payload), $chosen, $decisions);
     }
 
     public function appointmentIds(Proposal $proposal): array

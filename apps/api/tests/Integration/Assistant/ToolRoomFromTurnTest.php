@@ -199,7 +199,7 @@ const TOOL_ARGUMENTS = [
     // `params.mode`, `params.about` a `params.initiated_only` jsou hodnota, oblast a zúžení dohody o komunikaci (#2537); oblast ověří kód proti registru oblastí.
     // `params.activity` a `params.enabled` jsou činnost a její zapnutí (#2538); činnost ověří kód proti registru činností.
     // `params.show_first` je jen ano/ne dohody o odpovědích zákazníkům (#1446).
-    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.about', 'params.activity', 'params.area', 'params.enabled', 'params.evening', 'params.forbids', 'params.initiated_only', 'params.level', 'params.mode', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    'propose_rule' => ['about_price_or_discount', 'also', 'also.kind', 'also.params', 'also.scope', 'also.scope_id', 'also.sentence', 'also.supersedes', 'basis', 'change', 'evidence', 'kind', 'params', 'params.about', 'params.activity', 'params.area', 'params.enabled', 'params.evening', 'params.forbids', 'params.initiated_only', 'params.level', 'params.mode', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#305): obor je klíč šablony dohod, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_rule_templates' => ['trade'],
     // Jen režim řemeslníka (#56): šablona zprávy a její znění pro firmu; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

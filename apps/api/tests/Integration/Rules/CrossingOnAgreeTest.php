@@ -37,6 +37,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
+use Tests\Support\Rules\AgreementCards;
 use Tests\Support\Signatures\DeviceKey;
 
 /*
@@ -62,7 +63,7 @@ use Tests\Support\Signatures\DeviceKey;
 
 uses(CleanDatabase::class);
 
-const AGREE_CROSSING = 'Tohle se kříží s naší dohodou „%s“ Mám v tom jednat sama, nebo se ptát dál?';
+const AGREE_CROSSING = 'Máme ale domluveno, že %s. Mám %s jednat sama, nebo se ptát dál?';
 
 const AGREE_BAN = ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'messages'], 'sentence' => 'Běžné zprávy zákazníkům sama nepiš.'];
 
@@ -124,13 +125,15 @@ function agreeShown(mixed $test, string $card): array
     return array_find($list->json('proposals'), fn (array $shown): bool => $shown['id'] === $card) ?? throw new LogicException('Karta ve výpisu není.');
 }
 
-/** @return list<array<string, string>> odpovědi karty se střetem s dohodou `$with` */
+/** @return list<array<string, mixed>> odpovědi karty se střetem s dohodou `$with` */
 function agreeChoices(string $with): array
 {
-    return [['decision' => 'approve', 'crossing' => 'ask', 'crosses' => $with], ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $with], ['decision' => 'decline']];
+    $settled = fn (string $decision): array => ['decision' => 'approve', 'crossings' => [['between' => ['0', $with], 'decision' => $decision]]];
+
+    return [$settled('ask'), $settled('act'), ['decision' => 'decline']];
 }
 
-/** Odpověď z telefonu, souhlas podepsaný; vrátí důvod odmítnutí. @param array<string, string> $answer */
+/** Odpověď z telefonu, souhlas podepsaný; vrátí důvod odmítnutí. @param array<string, mixed> $answer */
 function agreeAnswer(mixed $test, string $card, array $answer): ?string
 {
     agreeLater($test);
@@ -143,13 +146,13 @@ function agreeAnswer(mixed $test, string $card, array $answer): ?string
     return $result->ok() ? null : $result->rejectionCode('');
 }
 
-/** @param array<string, string> $answer */
+/** @param array<string, mixed> $answer */
 function agreeResult(mixed $test, string $card, array $answer, DeviceSignature $signed): Result
 {
     return Proposals::answer($test->company, $test->scene->workerId, $card, $answer, $answer['decision'] === 'approve' ? $signed : null);
 }
 
-/** Čím server odpověď z telefonu odmítl, slovy pro řemeslníka. @param array<string, string> $answer */
+/** Čím server odpověď z telefonu odmítl, slovy pro řemeslníka. @param array<string, mixed> $answer */
 function agreeRefusal(mixed $test, string $card, array $answer): ?string
 {
     $hash = Proposals::load($test->company, $card)->payload_hash;
@@ -190,11 +193,11 @@ it('celá cesta: řemeslník řekne větu, karta dohody řekne střet a jeho vol
     $shown = agreeShown($this, $card);
 
     expect($shown['payload']['text'])->toStartWith('Mám se tím řídit? „Ve všem jednej sama.“ Platí pro: ')
-        ->and($shown['asks_because'])->toBe('Tohle se kříží s naší dohodou „Běžné zprávy zákazníkům sama nepiš.“ Mám v tom jednat sama, nebo se ptát dál?')
-        ->and($shown['answer_options'])->toBe(agreeChoices($ban))
+        ->and($shown['asks_because'])->toStartWith('Chceš, abych ve všem jednala sama. Platí pro: ')->toEndWith(sprintf(AGREE_CROSSING, 'běžné zprávy zákazníkům sama nepíšu', 'u běžných zpráv'))
+        ->and(AgreementCards::options($shown))->toBe(agreeChoices($ban))
         ->and(agreeInForce($this))->toBe([['never_initiate', 'company', false]]);
 
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $ban]))->toBeNull()
+    expect(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $ban, $choice)))->toBeNull()
         ->and(agreeInForce($this))->toBe([['autonomy', 'person', $sent], ['never_initiate', 'company', false]])
         ->and(agreeWrites($this))->toBe($sent);
 })->with(['„Jednej sama“' => ['act', true], '„Ptej se dál“' => ['ask', false]]);
@@ -210,10 +213,10 @@ it('nová dohoda omezuje: „Jednej sama“ nechá dřívější povolení v mí
     $act = agreeEarlier($this, AGREE_ACT, 'person', $this->novak);
     $card = agreeCard($this, $new, 'company');
     $shown = agreeShown($this, $card);
-    expect($shown['asks_because'])->toBe(sprintf(AGREE_CROSSING, 'Ve všem jednej sama.'))
-        ->and($shown['answer_options'])->toBe(agreeChoices($act));
+    expect($shown['asks_because'])->toContain('. Máme ale domluveno, že ve všem jednám sama. Platí pro: ')->toEndWith('. Mám u běžných zpráv jednat sama, nebo se ptát dál?')
+        ->and(AgreementCards::options($shown))->toBe(agreeChoices($act));
 
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $act]))->toBeNull()
+    expect(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $act, $choice)))->toBeNull()
         ->and(agreeInForce($this))->toEqualCanonicalizing([['autonomy', 'person', false], [$new['kind'], 'company', $sent]])
         ->and(Rules::inEffect($this->company, 'autonomy', Rules::customer($this->novak))?->versionId)->toBe($act)
         ->and(agreeWrites($this))->toBe($sent);
@@ -224,7 +227,8 @@ it('nová dohoda omezuje: „Jednej sama“ nechá dřívější povolení v mí
 it('„Jednej sama“ platí jen u toho povolení: jinému zákazníkovi drží nový zákaz', function () {
     $act = agreeEarlier($this, AGREE_ACT, 'person', $this->novak);
     $other = $this->scene->otherCustomer();
-    agreeAnswer($this, agreeCard($this, AGREE_BAN, 'company'), ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $act]);
+    $card = agreeCard($this, AGREE_BAN, 'company');
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $act, 'act'));
 
     $denied = fn (string $person): bool => Rules::ban($this->company, $person, 'messages') !== null;
     expect([$denied($this->novak), $denied($other->customerId)])->toBe([false, true]);
@@ -234,9 +238,9 @@ it('zakázka × člověk: zákaz všech zpráv na zakázce proti povolení jedn�
     $receipts = ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'appointments'], 'sentence' => 'Termíny vyřizuj sama.'];
     $act = agreeEarlier($this, $receipts, 'person', $this->novak);
     $card = agreeCard($this, ['kind' => 'never_initiate', 'params' => ['forbids' => true], 'sentence' => 'Sama nezahajuj zprávy.'], 'job', $this->scene->jobId);
-    expect(agreeShown($this, $card)['answer_options'])->toBe(agreeChoices($act));
+    expect(AgreementCards::options(agreeShown($this, $card)))->toBe(agreeChoices($act));
 
-    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $act]);
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $act, 'act'));
 
     $about = fn (string $area): bool => Rules::decide($this->company, Rules::initiatedMessage($area, $area, true, $this->novak, jobId: $this->scene->jobId))->allowed();
     // Střet byl o termínech; ostatní zprávy na zakázce drží zákaz.
@@ -247,8 +251,8 @@ it('skupina × firma: povolení pro nové zákazníky proti zákazu firmy', func
     $ban = agreeEarlier($this, AGREE_BAN, 'company');
     $card = agreeCard($this, AGREE_ACT, 'group', 'new');
 
-    expect(agreeShown($this, $card)['answer_options'])->toBe(agreeChoices($ban))
-        ->and(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]))->toBeNull()
+    expect(AgreementCards::options(agreeShown($this, $card)))->toBe(agreeChoices($ban))
+        ->and(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $ban, 'act')))->toBeNull()
         ->and(agreeInForce($this))->toBe([['autonomy', 'group', true], ['never_initiate', 'company', false]]);
 });
 
@@ -258,8 +262,8 @@ it('povolení peněz chce podpis a karta s ním počítá: střet se zákazem zp
     agreeEarlier($this, ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'quote_follow_ups']], 'person', $this->novak);
     $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
 
-    expect(agreeShown($this, $card)['answer_options'] ?? null)->toBe(agreeChoices($ban))
-        ->and(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]))->toBeNull()
+    expect(AgreementCards::options(agreeShown($this, $card)))->toBe(agreeChoices($ban))
+        ->and(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $ban, 'act')))->toBeNull()
         ->and(Rules::ban($this->company, $this->novak, 'money'))->toBeNull();
 });
 
@@ -267,7 +271,7 @@ it('bez střetu je karta jako dřív: prosté schválení a zamítnutí', functi
     $shown = agreeShown($this, $given($this));
 
     expect($shown)->not->toHaveKey('asks_because')
-        ->and($shown['answer_options'])->toBe([['decision' => 'approve'], ['decision' => 'decline']]);
+        ->and(AgreementCards::options($shown))->toBe([['decision' => 'approve'], ['decision' => 'decline']]);
 })->with([
     'žádná jiná dohoda' => [fn ($test) => agreeCard($test, AGREE_ACT, 'person', $test->novak)],
     'povolení je přesnější než zákaz firmy' => [function ($test): string {
@@ -329,17 +333,18 @@ function agreeDecides(mixed $test, string $area, string $topic, bool $trusted, ?
 /** Karta nové dohody `$new` pro firmu, na které řemeslník ve střetu s `$with` odpoví `$choice`. @param array{kind: string, params: array<string, mixed>, sentence: string} $new */
 function agreeSettled(mixed $test, array $new, string $with, string $choice): void
 {
-    expect(agreeAnswer($test, agreeCard($test, $new, 'company'), ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $with]))->toBeNull();
+    $card = agreeCard($test, $new, 'company');
+    expect(agreeAnswer($test, $card, AgreementCards::approval($test->company, $card, $with, $choice)))->toBeNull();
 }
 
 it('scénář 46: „na zprávy se ptej“ a „termíny vyřizuj sama“: karta řekne střet a volba platí i pro vlastní text, u kterého téma určil model', function (array $first, array $second, string $choice, bool $sent) {
     $earlier = agreeEarlier($this, $first, 'company');
     $card = agreeCard($this, $second, 'company');
     $shown = agreeShown($this, $card);
-    expect($shown['asks_because'] ?? null)->toStartWith('Tohle se kříží s naší dohodou „')
-        ->and($shown['answer_options'])->toBe(agreeChoices($earlier));
+    expect($shown['asks_because'] ?? null)->toStartWith('Chceš, abych ')->toContain(' Máme ale domluveno, že ')
+        ->and(AgreementCards::options($shown))->toBe(agreeChoices($earlier));
 
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $earlier]))->toBeNull()
+    expect(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $earlier, $choice)))->toBeNull()
         ->and(agreeWrites($this, 'appointments'))->toBe($sent)
         // Ostatní zprávy drží „zeptej se“ dál; termín, který vyřizuje kód, povolení pouští vždycky.
         ->and(agreeWrites($this))->toBeFalse()
@@ -384,7 +389,7 @@ it('scénář 46: volba nepustí zprávu, u které se neví zakázka a na jedné
 it('scénář 46: „Jednej sama“ proti zákazu pustí připomenutí termínu z kódu, vlastní text o termínu drží zákaz dál', function () {
     $visits = agreeEarlier($this, AGREE_VISITS, 'person', $this->novak);
     $card = agreeCard($this, ['kind' => 'never_initiate', 'params' => ['forbids' => true], 'sentence' => 'Sama nezahajuj zprávy.'], 'job', $this->scene->jobId);
-    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $visits]);
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $visits, 'act'));
     $about = fn (string $area, bool $trusted): Execution => Rules::decide($this->company, Rules::initiatedMessage($area, 'appointments', $trusted, $this->novak, jobId: $this->scene->jobId))->execution;
 
     expect([$about('appointments', true), $about('messages', false)])->toBe([Execution::Allow, Execution::Deny]);
@@ -403,7 +408,7 @@ const AGREE_WRITE = ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area'
 it('„nabídky připomínej sama“ a „u peněz se ptej“ u Novákové: volba rozhodne o šabloně i o vlastním textu stejně', function (string $choice, Execution $expected) {
     $remind = agreeEarlier($this, AGREE_REMIND, 'company');
     $card = agreeCard($this, AGREE_MONEY_ASK, 'person', $this->novak);
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $remind]))->toBeNull();
+    expect(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $remind, $choice)))->toBeNull();
 
     expect([agreeDecides($this, 'quote_follow_ups', 'quote_follow_ups', true), agreeDecides($this, 'messages', 'quote_follow_ups', false)])->toBe([$expected, $expected])
         ->and(agreeDecides($this, 'messages', 'money', false))->toBe(Execution::RequireApproval);
@@ -415,8 +420,8 @@ it('„nabídky připomínej sama“ a „u peněz se ptej“ u Novákové: volb
 it('„zprávy piš sama“ a „u peněz se ptej“: karta dohody střet řekne a volba platí pro vlastní text i pro upomínku faktury', function (array $first, array $second, string $choice, Execution $expected) {
     $earlier = agreeEarlier($this, $first, 'company');
     $card = agreeCard($this, $second, 'company');
-    expect(agreeShown($this, $card)['answer_options'])->toBe(agreeChoices($earlier));
-    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $earlier]);
+    expect(AgreementCards::options(agreeShown($this, $card)))->toBe(agreeChoices($earlier));
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $earlier, $choice));
 
     expect([agreeDecides($this, 'messages', 'money', false), agreeDecides($this, 'messages', 'money', true)])->toBe([$expected, $expected])
         ->and(agreeDecides($this, 'messages', 'messages', false))->toBe(Execution::Allow)
@@ -440,7 +445,7 @@ it('známé riziko scénáře 46: zprávu o penězích, kterou model označí za
 it('povolení peněz pustí vlastní text ve střetu jen podepsané: bez podpisu dohoda nevznikne', function () {
     $ask = agreeEarlier($this, AGREE_ASK, 'company');
     $card = agreeCard($this, ['kind' => 'autonomy', 'params' => ['level' => 'act', 'area' => 'money'], 'sentence' => 'Ve věcech o penězích jednej sama.'], 'company');
-    $answer = ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ask];
+    $answer = AgreementCards::approval($this->company, $card, $ask, 'act');
 
     expect(agreeShown($this, $card)['requires_signature'])->toBeTrue()
         ->and(Proposals::answer($this->company, $this->scene->workerId, $card, $answer)->ok())->toBeFalse()
@@ -453,10 +458,10 @@ it('#2548: „nabídky připomínej sama“ a potom „o penězích nepiš“: k
     $remind = agreeEarlier($this, AGREE_REMIND, 'company');
     $card = agreeCard($this, AGREE_MONEY_BAN, 'company');
     $shown = agreeShown($this, $card);
-    expect($shown['asks_because'] ?? null)->toStartWith('Tohle se kříží s naší dohodou „')
-        ->and($shown['answer_options'])->toBe(agreeChoices($remind));
+    expect($shown['asks_because'] ?? null)->toStartWith('Chceš, abych ')->toContain(' Máme ale domluveno, že ')
+        ->and(AgreementCards::options($shown))->toBe(agreeChoices($remind));
 
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $remind]))->toBeNull()
+    expect(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $remind, $choice)))->toBeNull()
         ->and(agreeDecides($this, 'quote_follow_ups', 'quote_follow_ups', true))->toBe($reminder)
         ->and(agreeDecides($this, 'money', 'money', true))->toBe(Execution::Deny)
         // Vlastní text o nabídce: téma určil model, zákaz ho drží.
@@ -476,7 +481,7 @@ it('#2548 v opačném pořadí: po „o penězích nepiš“ je „nabídky při
     $card = agreeCard($this, [...AGREE_REMIND, 'sentence' => 'Připomínej sama.'], 'company');
 
     expect(agreeShown($this, $card))->not->toHaveKey('asks_because')
-        ->and(agreeAnswer($this, $card, ['decision' => 'approve']))->toBeNull()
+        ->and(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card)))->toBeNull()
         ->and(agreeDecides($this, 'quote_follow_ups', 'quote_follow_ups', true))->toBe(Execution::Allow);
 });
 
@@ -485,7 +490,7 @@ it('#2548: výchozí „nabídky připomínej sama“, které řemeslník neřek
     $card = agreeCard($this, AGREE_MONEY_BAN, 'company');
 
     expect(agreeShown($this, $card))->not->toHaveKey('asks_because')
-        ->and(agreeAnswer($this, $card, ['decision' => 'approve']))->toBeNull()
+        ->and(agreeAnswer($this, $card, AgreementCards::approval($this->company, $card)))->toBeNull()
         ->and(agreeDecides($this, 'quote_follow_ups', 'quote_follow_ups', true))->toBe(Execution::Deny);
 });
 
@@ -502,17 +507,22 @@ it('„Jednej sama“ platí jen ve střetu, který karta řekla: širší záka
     'širší zákaz později' => [[['money', 'act'], ['wide', 'ask']]],
 ]);
 
-it('kříží-li se nová dohoda se dvěma, „Jednej sama“ vyřeší jen tu, kterou karta řekla', function () {
-    $messages = agreeEarlier($this, AGREE_BAN, 'company');
-    $money = agreeEarlier($this, AGREE_MONEY_BAN, 'company');
+it('kříží-li se nová dohoda se dvěma, karta má dvě otázky a každá odpověď platí jen ve svém střetu', function (string $acts) {
+    $bans = ['messages' => agreeEarlier($this, AGREE_BAN, 'company'), 'money' => agreeEarlier($this, AGREE_MONEY_BAN, 'company')];
     $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
-    $named = agreeShown($this, $card)['answer_options'][0]['crosses'];
-    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $named]);
+    $shown = agreeShown($this, $card);
+    expect(AgreementCards::options($shown))->toBe([['decision' => 'decline']])
+        ->and(array_column($shown['agreements']['crossings'], 'between'))->toEqualCanonicalizing([['0', $bans['messages']], ['0', $bans['money']]])
+        ->and(implode(' ', array_column($shown['agreements']['crossings'], 'question')))->toContain(sprintf(AGREE_CROSSING, 'běžné zprávy zákazníkům sama nepíšu', 'u běžných zpráv'), sprintf(AGREE_CROSSING, 'zákazníkům o penězích sama nepíšu', 'u zpráv o penězích'));
 
-    $decided = [$messages => agreeDecides($this, 'messages', 'messages', true), $money => agreeDecides($this, 'money', 'money', true)];
-    $other = $named === $messages ? $money : $messages;
-    expect([$decided[$named], $decided[$other]])->toBe([Execution::Allow, Execution::RequireApproval]);
-});
+    $answer = AgreementCards::approval($this->company, $card, $bans[$acts], 'act');
+    expect(agreeAnswer($this, $card, [...$answer, 'crossings' => [$answer['crossings'][0]]]))->toBe('rule_crossing_changed')
+        ->and(agreeAnswer($this, $card, $answer))->toBeNull();
+
+    $decided = ['messages' => agreeDecides($this, 'messages', 'messages', true), 'money' => agreeDecides($this, 'money', 'money', true)];
+    $other = $acts === 'messages' ? 'money' : 'messages';
+    expect([$decided[$acts], $decided[$other]])->toBe([Execution::Allow, Execution::RequireApproval]);
+})->with(['messages', 'money']);
 
 /** Novákové „ve všem jednej sama“, z karty podepsané zařízením, nebo nepodepsané; při střetu odpověď „Ptej se dál“. */
 function agreeEverything(mixed $test, bool $signed): string
@@ -561,7 +571,8 @@ it('stejný zákaz na dvou zakázkách: „Jednej sama“ u jedné druhou neuvol
     $stairs = Jobs::create($this->company, $this->novak, 'Schody');
     $ban = ['kind' => 'never_initiate', 'params' => ['forbids' => true], 'sentence' => 'Sama nezahajuj zprávy.'];
     foreach ([[$stairs, 'ask'], [$this->scene->jobId, 'act']] as [$job, $choice]) {
-        agreeAnswer($this, agreeCard($this, $ban, 'job', $job), ['decision' => 'approve', 'crossing' => $choice, 'crosses' => $visits]);
+        $card = agreeCard($this, $ban, 'job', $job);
+        agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $visits, $choice));
     }
     $about = fn (string $job): Execution => Rules::decide($this->company, Rules::initiatedMessage('appointments', 'appointments', true, $this->novak, jobId: $job))->execution;
 
@@ -571,10 +582,10 @@ it('stejný zákaz na dvou zakázkách: „Jednej sama“ u jedné druhou neuvol
 it('zákaz, který přibyl až po zobrazení karty, její „Jednej sama“ neuvolní', function () {
     $ban = agreeEarlier($this, AGREE_BAN, 'company');
     $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
-    expect(agreeShown($this, $card)['answer_options'])->toBe(agreeChoices($ban));
+    expect(AgreementCards::options(agreeShown($this, $card)))->toBe(agreeChoices($ban));
     agreeEarlier($this, AGREE_MONEY_BAN, 'company');
 
-    agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]);
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $ban, 'act'));
 
     expect(agreeMoney($this, false))->not->toBe(Execution::Allow)->and(agreeMoney($this, true))->not->toBe(Execution::Allow);
 });
@@ -584,22 +595,23 @@ it('parťák muž se na kartě ptá a starou odmítne ve svém rodě', function 
     $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
     $ban = agreeEarlier($this, AGREE_BAN, 'company');
 
-    expect(agreeShown($this, $card)['asks_because'])->toEndWith('Mám v tom jednat sám, nebo se ptát dál?')
+    expect(agreeShown($this, $card)['asks_because'])->toEndWith('běžné zprávy zákazníkům sám nepíšu. Mám u běžných zpráv jednat sám, nebo se ptát dál?')
         ->and(agreeRefusal($this, $card, ['decision' => 'approve']))->toBe('Naše dohody se mezitím změnily, tak jsem tuhle neuložil. Podívej se na ni prosím znovu.')
         ->and($ban)->toBeString();
 });
 
 it('nová slova volbu nahrazené dohody nepřevezmou: karta střet řekne znovu', function () {
     $ban = agreeEarlier($this, AGREE_BAN, 'company');
-    agreeAnswer($this, agreeCard($this, AGREE_ACT, 'person', $this->novak), ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]);
+    $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
+    agreeAnswer($this, $card, AgreementCards::approval($this->company, $card, $ban, 'act'));
     $old = (string) Rules::inEffect($this->company, 'autonomy', Rules::customer($this->novak))?->versionId;
 
-    expect(agreeShown($this, agreeCard($this, AGREE_ACT, 'person', $this->novak, supersedes: $old))['answer_options'])->toBe(agreeChoices($ban));
+    expect(AgreementCards::options(agreeShown($this, agreeCard($this, AGREE_ACT, 'person', $this->novak, supersedes: $old))))->toBe(agreeChoices($ban));
 });
 
 it('stará karta: odpověď na jiný střet, než jaký teď je, se odmítne a nic se nezapíše', function (Closure $meanwhile) {
     $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
-    $answer = $meanwhile($this);
+    $answer = $meanwhile($this, $card);
     $before = agreeInForce($this);
 
     expect(agreeAnswer($this, $card, $answer))->toBe('rule_crossing_changed')
@@ -607,42 +619,47 @@ it('stará karta: odpověď na jiný střet, než jaký teď je, se odmítne a n
         ->and(agreeRefusal($this, $card, $answer))->toBe('Naše dohody se mezitím změnily, tak jsem tuhle neuložila. Podívej se na ni prosím znovu.')
         ->and(agreeInForce($this))->toBe($before);
 })->with([
-    'střet přibyl, karta nabízela jen „Schválit“' => [function ($test): array {
+    'střet přibyl, karta nabízela jen „Schválit“' => [function ($test, $card): array {
+        $answer = agreeShown($test, $card)['answer_options'][0];
+        agreeEarlier($test, AGREE_BAN, 'company');
+
+        return $answer;
+    }],
+    'střet přibyl a souhlas říká větou' => [function ($test): array {
         agreeEarlier($test, AGREE_BAN, 'company');
 
         return ['decision' => 'approve'];
     }],
-    'zákaz se mezitím nahradil „zeptej se“' => [function ($test): array {
+    'zákaz mezitím skončil' => [function ($test, $card): array {
         $ban = agreeEarlier($test, AGREE_BAN, 'company');
+        $answer = AgreementCards::approval($test->company, $card, $ban, 'act');
+        CompanyActions::run($test->company, new EndRule($ban), actor: Rules::tradesman($test->company));
+
+        return $answer;
+    }],
+    'zákaz se mezitím nahradil „zeptej se“' => [function ($test, $card): array {
+        $ban = agreeEarlier($test, AGREE_BAN, 'company');
+        $answer = AgreementCards::approval($test->company, $card, $ban, 'act');
         CompanyActions::run($test->company, new EndRule($ban), actor: Rules::tradesman($test->company));
         agreeLater($test);
         agreeEarlier($test, AGREE_ASK, 'company');
 
-        return ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban];
+        return $answer;
     }],
 ]);
-
-it('stará karta: střet mezitím zmizel, dohoda se potvrdí a volba nic nedělá', function () {
-    $ban = agreeEarlier($this, AGREE_BAN, 'company');
-    $card = agreeCard($this, AGREE_ACT, 'person', $this->novak);
-    CompanyActions::run($this->company, new EndRule($ban), actor: Rules::tradesman($this->company));
-
-    expect(agreeAnswer($this, $card, ['decision' => 'approve', 'crossing' => 'act', 'crosses' => $ban]))->toBeNull()
-        ->and(agreeInForce($this))->toBe([['autonomy', 'person', true]])
-        ->and(agreeDecides($this, 'messages', 'messages', true))->toBe(Execution::Allow);
-});
 
 it('volbu karta přijme jen celou, jen se souhlasem a jen u dohody', function (array $answer, bool $otherCommand) {
     $ban = agreeEarlier($this, AGREE_BAN, 'company');
     $card = $otherCommand ? Proposals::approval($this->company, $this->room) : agreeCard($this, AGREE_ACT, 'person', $this->novak);
 
-    expect(agreeAnswer($this, $card, array_map(fn (string $value): string => $value === '{with}' ? $ban : $value, $answer)))->toBe('invalid_answer');
+    expect(agreeAnswer($this, $card, json_decode(str_replace('{with}', $ban, json_encode($answer)), true)))->toBe('invalid_answer');
 })->with([
-    'bez dohody' => [['decision' => 'approve', 'crossing' => 'act'], false],
-    'jiná volba' => [['decision' => 'approve', 'crossing' => 'both', 'crosses' => '{with}'], false],
-    'dohoda není ID' => [['decision' => 'approve', 'crossing' => 'act', 'crosses' => 'zákaz'], false],
-    'se zamítnutím' => [['decision' => 'decline', 'crossing' => 'act', 'crosses' => '{with}'], false],
-    'jiný příkaz' => [['decision' => 'approve', 'crossing' => 'act', 'crosses' => '{with}'], true],
+    'bez dohody' => [['decision' => 'approve', 'crossings' => [['decision' => 'act']]], false],
+    'jediná dohoda' => [['decision' => 'approve', 'crossings' => [['between' => ['0'], 'decision' => 'act']]], false],
+    'na jeden střet dvakrát' => [['decision' => 'approve', 'crossings' => [['between' => ['0', '{with}'], 'decision' => 'act'], ['between' => ['0', '{with}'], 'decision' => 'ask']]], false],
+    'jiná volba' => [['decision' => 'approve', 'crossings' => [['between' => ['0', '{with}'], 'decision' => 'both']]], false],
+    'se zamítnutím' => [['decision' => 'decline', 'crossings' => [['between' => ['0', '{with}'], 'decision' => 'act']]], false],
+    'jiný příkaz' => [['decision' => 'approve', 'crossings' => [['between' => ['0', '{with}'], 'decision' => 'act']]], true],
 ]);
 
 it('Bára za řemeslníka na střet neodpoví: karta větou nejde a volby model nedostane', function () {

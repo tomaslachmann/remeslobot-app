@@ -8,6 +8,7 @@ use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Commands\AgreeRules\AgreeRulesCommand;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rules\Book\RuleBook;
@@ -70,7 +71,7 @@ final readonly class Agreements
     }
 
     /**
-     * Čekající návrhy dohod (`agree_rule` z věty řemeslníka, #261), které čtenář vidí. Výběr podle druhu
+     * Čekající návrhy dohod (`agree_rule` a `agree_rules` z věty řemeslníka, #261, #2538), které čtenář vidí. Výběr podle druhu
      * dělá modul návrhů ({@see Proposals::waiting()}), text se nečte.
      * TODO(#193): návrhy dohod z porady (z pozorování, třeba změna ceníku) přibudou s poradou.
      *
@@ -78,6 +79,6 @@ final readonly class Agreements
      */
     private function waiting(): array
     {
-        return $this->proposals->waiting(kind: AgreeRuleCommand::NAME);
+        return $this->proposals->waiting(kinds: [AgreeRuleCommand::NAME, AgreeRulesCommand::NAME]);
     }
 }

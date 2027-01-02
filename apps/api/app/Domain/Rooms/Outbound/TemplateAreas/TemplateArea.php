@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas;
 use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rules\Kinds\AreaWords;
 
 /**
  * Oblast samostatnosti, do které patří slibující šablona zprávy ({@see MessageTemplate::area()}; #227, ticket:
@@ -27,4 +28,7 @@ interface TemplateArea extends ActionArea
 
     /** O čem zprávy oblasti jsou, jako doplnění „zprávy …“ v kanonické větě dohody „nikdy nezahajuj“ (#260 b3): „o penězích“. */
     public function about(): string;
+
+    /** Slova oblasti pro otázku, co má platit, když si dvě dohody odporují (#2538). */
+    public function words(): AreaWords;
 }

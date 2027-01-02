@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { answer } from '@/api/answer';
 import { useServices } from '@/services/ServicesContext';
@@ -10,6 +11,7 @@ import type { DrawerSectionContentProps } from '../drawerSection';
 import { agreementsParts, type DrawerAgreements } from './agreementsParts';
 import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { agreementsTexts } from './agreementsTexts';
+import { EndAgreementSheet } from './ending/EndAgreementSheet';
 
 /** Dohody firmy `companyId` (`GET …/drawer/agreements`, #1317), v cache šuplíku jako ostatní čtení. */
 function useAgreements(companyId: string): DrawerRead<DrawerAgreements> {
@@ -21,25 +23,33 @@ function useAgreements(companyId: string): DrawerRead<DrawerAgreements> {
 /**
  * Obsah přihrádky Dohody (#295, návrh 33): úvod a oddíly z registru `agreementsParts` v jeho pořadí, každý
  * s pořadím v nadpisu. „Změnit“ u položky otevře rozhovor s Bárou, kde se dohoda mění větou; jen jednou,
- * druhé ťuknutí už nic nepošle. Nic se tu nevypíná ani nevyplňuje (zakladatel 25. 11. 2026).
+ * druhé ťuknutí už nic nepošle. Odškrtnutá dohoda otevře otázku, jestli ji zrušit ({@link EndAgreementSheet}, #2538); nic se tu nevyplňuje.
  */
 export function AgreementsContent({ companyId }: DrawerSectionContentProps) {
   const router = useRouter();
   const once = useLeaveOnce();
+  const [ending, setEnding] = useState<string | null>(null);
 
-  return <AgreementsView read={useAgreements(companyId)} onChange={once(() => router.dismissTo('/'))} now={new Date()} />;
+  return (
+    <>
+      <AgreementsView read={useAgreements(companyId)} onChange={once(() => router.dismissTo('/'))} onEnd={setEnding} now={new Date()} />
+      {ending === null ? null : <EndAgreementSheet companyId={companyId} versionId={ending} onClose={() => setEnding(null)} />}
+    </>
+  );
 }
 
 type ViewProps = {
   readonly read: DrawerRead<DrawerAgreements>;
   /** Otevře rozhovor s Bárou. */
   readonly onChange: () => void;
+  /** Zeptá se, jestli dohodu s touhle verzí zrušit. */
+  readonly onEnd: (versionId: string) => void;
   /** Kdy se přihrádka otevřela: podle toho paměť ještě platí, nebo už ne. */
   readonly now: Date;
 };
 
 /** Dohody nad daty odkudkoli (přihrádka, Storybook): stav čtení a pod ním úvod a oddíly, které se mají ukázat. */
-export function AgreementsView({ read: { data, loading, failure, retry }, onChange, now }: ViewProps) {
+export function AgreementsView({ read: { data, loading, failure, retry }, onChange, onEnd, now }: ViewProps) {
   const assistant = useAssistant();
   const parts = data === null ? [] : agreementsParts.filter(({ shown }) => shown?.(data) ?? true);
 
@@ -54,7 +64,7 @@ export function AgreementsView({ read: { data, loading, failure, retry }, onChan
               <Text accessibilityRole="header" style={styles.heading}>
                 {agreementsTexts.heading(index + 1, forAssistant(title, assistant))}
               </Text>
-              <Body agreements={data} onChange={onChange} now={now} />
+              <Body agreements={data} onChange={onChange} onEnd={onEnd} now={now} />
             </View>
           ))}
         </>

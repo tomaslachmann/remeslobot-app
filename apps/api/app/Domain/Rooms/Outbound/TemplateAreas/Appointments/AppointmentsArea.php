@@ -4,6 +4,8 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\Appointments;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Oblast termínů: každá šablona o termínu, ať něco slibuje, nebo ne (potvrzený termín, „ozvu se do …“, připomenutí
@@ -36,5 +38,10 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, DescribesT
     public function markers(): array
     {
         return [InAppointmentsArea::class, self::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return AreaWords::about($this->about(), 'u termínů', new Spoken('termíny vyřizoval{a} {sama}', 'termíny vyřizuju {sama}'));
     }
 }

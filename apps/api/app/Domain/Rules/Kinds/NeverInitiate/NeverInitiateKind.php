@@ -7,8 +7,11 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\AskedInQuestion;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
+use App\Domain\Rules\Kinds\Spoken;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
@@ -37,7 +40,7 @@ use LogicException;
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
  * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ParamsFromSentence
+final readonly class NeverInitiateKind implements AskedInQuestion, ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -142,5 +145,31 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
     public function relation(array $new, array $old): ?AgreementRelation
     {
         return AreaAgreements::relation($new, $old, 'forbids', $this->areas);
+    }
+
+    public function asked(array $params): Spoken
+    {
+        $area = AreaAgreements::topicOf($params);
+        if (($params['forbids'] ?? null) === false) {
+            return $area === null ? new Spoken('zákazníkům mohl{a} psát', 'zákazníkům psát můžu') : $this->words($area)->writes;
+        }
+
+        return $area === null ? new Spoken('zákazníkům {sama} nepsal{a}', 'zákazníkům {sama} nepíšu') : $this->words($area)->silent;
+    }
+
+    /** Zákaz drží jen zprávy: co Bára v oblasti dělá bez nich, dělá dál. */
+    public function place(?string $area): string
+    {
+        return $area === null ? 'u zpráv zákazníkům' : $this->words($area)->atMessages;
+    }
+
+    public function unsent(?string $area): string
+    {
+        return $area === null ? 'zprávy zákazníkům' : $this->words($area)->messages;
+    }
+
+    private function words(string $area): AreaWords
+    {
+        return $this->areas->words($area) ?? throw new LogicException("Oblast {$area} není v seznamu.");
     }
 }

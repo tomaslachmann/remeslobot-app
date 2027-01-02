@@ -7,6 +7,7 @@ use App\Domain\Actions\Targets\Target;
 use App\Domain\People\Person;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Authorization\Act;
+use App\Domain\Rules\Authorization\Crossing;
 use App\Domain\Rules\Authorization\Crossings;
 use App\Domain\Rules\Authorization\Execution;
 use App\Domain\Rules\Authorization\Initiator;
@@ -74,7 +75,7 @@ it('střet s dohodou na nové entitě řekne i karta nové dohody a „jednej sa
     $ban = Rules::written($this->company, 'never_initiate', SiteScopeType::NAME, 'chata', ['forbids' => true]);
     $agreement = fn (array $settles = []): AgreeRule => new AgreeRule('autonomy', 'person', $this->novak, Rules::COMPOSED, 'sentence', ['level' => 'act', 'area' => 'appointments'], settles: $settles);
 
-    expect(CompanyContext::run($this->company->id, fn () => app(Crossings::class)->of(app(RulesInEffect::class)->assuming($agreement())))?->versionId)->toBe($ban);
+    expect(CompanyContext::run($this->company->id, fn (): array => array_map(fn (Crossing $crossing): ?string => $crossing->holds->versionId, app(Crossings::class)->of(app(RulesInEffect::class)->assuming($agreement())))))->toBe([$ban]);
 
     Rules::id(CompanyActions::run($this->company, $agreement([$ban]), actor: Rules::tradesman($this->company)));
     $message = new Act(Effect::Outward, Initiator::Assistant, 'appointments', [new Topic('appointments', trusted: true)], [new Target(SiteScopeType::ref('chata'), Relation::Subject)]);

@@ -48,6 +48,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `asks_because` je věta, že se Bára ptá, protože se kříží dvě dohody (#2537), u karty dohody otázka, co ve střetu
  * s jinou platí (#2470); vždy podle dnešních dohod; aplikace ji připojí
  * k větě karty každého druhu. Chybí, když se žádné nekříží.
+ * `agreements` je karta dohod ({@see AgreementCardResource}) podle dnešních dohod; chybí u karty, která žádné nenavrhuje.
  * `signature_request` je žádost o podpis karty (#1810): kdo, kdy a jeho slova; chybí bez platné žádosti.
  * `informs_only` je oznámení, které jen informuje (#1822): na nic nečeká, nemá odpověď, do počtu čekajících se
  * nepočítá a aplikace ho ukáže jako zprávu bez tlačítka. Chybí u návrhu, na kterém něco visí.
@@ -58,7 +59,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, send_time?: array{later: array{at: string, spoken: string}|null, night: bool, too_late: string|null}, recipient?: array{channel: string, address?: string, name?: string}, asks_because?: string, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, send_time?: array{later: array{at: string, spoken: string}|null, night: bool, too_late: string|null}, recipient?: array{channel: string, address?: string, name?: string}, asks_because?: string, agreements?: array<string, mixed>, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $open = $this->resource->open;
@@ -86,6 +87,7 @@ final class OpenProposalResource extends JsonResource
             'free_text_field' => $open->options->freeTextField,
             ...self::sendTime($open->options->sendTime),
             ...($this->resource->asksBecause === null ? [] : ['asks_because' => $this->resource->asksBecause]),
+            ...($this->resource->agreements === null ? [] : ['agreements' => $this->resource->agreements]),
             'requires_signature' => $proposal->requires_signature,
             ...(($signature = $proposal->signatureRequest()) === null ? [] : ['signature_request' => $signature]),
             ...($this->resource->recipient === null ? [] : ['recipient' => ['channel' => $this->resource->recipient->channel, ...($this->resource->recipient->address === null ? [] : ['address' => $this->resource->recipient->address]), ...($this->resource->recipient->name === null ? [] : ['name' => $this->resource->recipient->name])]]),

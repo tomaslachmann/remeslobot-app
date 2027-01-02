@@ -2,14 +2,23 @@
 
 namespace App\Http\Controllers\Drawer;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Sections\Agreements\Agreements;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Book\EndQuestion;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Resources\Drawer\DrawerAgreementsResource;
+use App\Http\Resources\Drawer\DrawerRuleEndingResource;
 use App\Http\Resources\Proposals\ProposalCards;
+use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
-/** Přihrádka Dohody (#295): na čem se řemeslník s parťákem domluvil, jen ke čtení. */
+/** Přihrádka Dohody (#295): na čem se řemeslník s parťákem domluvil, a vypínač dohody (#2538). */
 final class DrawerAgreementsController extends Controller
 {
     /**
@@ -33,5 +42,37 @@ final class DrawerAgreementsController extends Controller
         $overview = $agreements->overview(Actor::tradesman(strtolower($company), UserContext::active()));
 
         return new DrawerAgreementsResource($overview, $cards->of($overview->waiting));
+    }
+
+    /**
+     * Otázka před vypnutím dohody.
+     *
+     * Stejná věta, jakou se Bára ptá v rozhovoru: která dohoda skončí, pro koho platí a co bude platit potom. Nic nemění.
+     * Dohoda, která mezitím skončila nebo ji nahradila jiná, i dohoda jiné firmy je odmítnutí `rule_not_in_force`.
+     *
+     * @throws Rejection
+     */
+    public function ending(EndQuestion $question, string $company, string $version): DrawerRuleEndingResource
+    {
+        return new DrawerRuleEndingResource($question->text($question->entry($version)));
+    }
+
+    /**
+     * Vypne dohodu.
+     *
+     * `version` je `rule_version_id` z přihrádky. Dohoda přestane platit, jako by řemeslník její ukončení potvrdil v rozhovoru;
+     * záporná dohoda se místo ní nezapisuje. Vypnout ji může každý aktivní člen firmy. Už ukončená dohoda je odmítnutí `rule_already_ended`, mezitím
+     * změněná `rule_version_not_current`, dohoda jiné firmy 404.
+     *
+     * @throws Rejection
+     */
+    public function end(Request $request, Actions $actions, string $company, string $version): Response
+    {
+        $result = $actions->run(Actor::tradesman(strtolower($company), UserContext::active()), new EndRule(strtolower($version)), RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        return response()->noContent();
     }
 }

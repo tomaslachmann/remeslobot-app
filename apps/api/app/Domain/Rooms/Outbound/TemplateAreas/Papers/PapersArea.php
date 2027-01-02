@@ -5,6 +5,8 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\Papers;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rules\Kinds\AreaWords;
+use App\Domain\Rules\Kinds\Spoken;
 
 /**
  * Úzká oblast: poslání dokumentu (CONTEXT: Dokument) zákazníkovi (#2288). Vlastní oblast, protože zprávy (`messages`) má
@@ -36,5 +38,10 @@ final readonly class PapersArea implements ConfirmUntilGranted, DescribesAutonom
     public function markers(): array
     {
         return [InPapersArea::class];
+    }
+
+    public function words(): AreaWords
+    {
+        return AreaWords::about($this->about(), 'u posílání dokumentů', new Spoken('dokumenty zákazníkům posílal{a} {sama}', 'dokumenty zákazníkům posílám {sama}'));
     }
 }

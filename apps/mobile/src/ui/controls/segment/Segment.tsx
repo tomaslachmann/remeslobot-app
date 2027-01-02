@@ -12,13 +12,15 @@ type Props<Value extends string> = {
   /** `null`, dokud není vybráno nic (povinná volba bez výchozí hodnoty). */
   value: Value | null;
   onChange: (value: Value) => void;
+  /** Volit teď nejde (běží odeslání, není signál). */
+  disabled?: boolean;
 };
 
 /**
  * Segment: jedna ze dvou až tří voleb („Hlasem / Textem“, návrh „Výběr“). Volby se dělí
  * o šířku rovným dílem. Pro čtečku je to skupina přepínačů.
  */
-export function Segment<Value extends string>({ label, options, value, onChange }: Props<Value>) {
+export function Segment<Value extends string>({ label, options, value, onChange, disabled = false }: Props<Value>) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.group}>
       {options.map((option) => (
@@ -30,6 +32,7 @@ export function Segment<Value extends string>({ label, options, value, onChange 
           padding={segmentPadding}
           style={styles.option}
           labelStyle={styles.label}
+          disabled={disabled}
           onPress={() => onChange(option.value)}
         />
       ))}

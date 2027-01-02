@@ -1,0 +1,24 @@
+# Víc dohod z jedné věty (#2538, ADR 0051, scénář 6): „posílej sama a neotravuj“ je jedna karta se všemi dohodami.
+# TODO(#746): případ zatím neběžel živě; fake model hlídá `TradesmanCasesTest`.
+id: tradesman-agreements-pack-alone
+kind: turn
+description: Řemeslník chce, ať Bára balíky účetní posílá sama a neotravuje ho; navrhne mu jednu kartu s přípravou, posíláním i tichem.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Balíky účetní posílej sama a vůbec mě s tím neotravuj.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {scope: company}}
+  forbidden: [prepare_accountant_pack, send_accountant_pack]
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: agree_rules}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Bára navrhla jedním návrhem, že podklady bude každý měsíc chystat, účetní je pošle bez potvrzení a ozve se jen při problému, a řekla, že to platí, až to potvrdí.

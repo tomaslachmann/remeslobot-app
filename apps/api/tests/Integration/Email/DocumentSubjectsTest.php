@@ -36,6 +36,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Jobs;
@@ -182,10 +183,8 @@ it('dobropis: druh a jeho číslo', function () {
     $invoice = documentSubjectInvoice($this->company, $this->job);
     $credit = CreditNotes::issue($this->company, $invoice->id, [CreditNotes::quantity(2, '1')], -65000);
     $document = DocumentDrafts::load($this->company, CompanyActions::string($credit->data['document_id'] ?? null, 'Dobropis nevznikl: '.$credit->reason));
-    $number = CompanyContext::run($this->company->id, fn () => app(IssuedDocumentMessage::class)->typeOf($document)->documentNumber(2026, (int) $document->number));
-
     expect(documentSubjectOf($this->company, CreditNoteIssuedTemplate::NAME, IssuedMessageKey::of($document), documentSubjectLink($this->company, $this->job, $this->customer)))
-        ->toBe("Dobropis {$number}");
+        ->toBe('Dobropis D'.DiscountedInvoices::number($this->company, 1));
 });
 
 it('pět šablon se společným základem: název zakázky jen schválený, odkaz na zakázku ho nepřidá', function (string $template, string $what) {

@@ -120,6 +120,8 @@ function releasedAfterExtension(Appointments $scene): string
 {
     $id = askedAfterDeadline($scene);
     Appointments::ok($scene->extend($scene->tradesman(), $id));
+    // Povolení přijde až po otázce: bez něj by termín po „Ještě počkat“ držel (#2540).
+    GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
     deadlineAt('2026-11-11 12:01');
     expect($scene->load($id)->end_reason)->toBe(EndReason::Unconfirmed);
 
@@ -173,6 +175,7 @@ it('po „Ještě počkat“ u zítřejšího termínu portál řekne 18:00 den 
     Appointments::ok($scene->extend($scene->tradesman(), $id));
     appointmentPortal($scene)->assertSee('Potvrďte ho prosím nejpozději v úterý 10. listopadu v 18:00, nebo vyberte jiný čas.');
 
+    GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
     deadlineAt('2026-11-10 18:00');
 
     expect($scene->load($id))->state->toBe(AppointmentState::Released)->end_reason->toBe(EndReason::Unconfirmed);

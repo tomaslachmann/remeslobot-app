@@ -45,7 +45,8 @@ use Tests\Support\Rules;
  * | uvolňování vypnuté („Nepotvrzené termíny sama neuvolňuj.“, #2540), i když jinak „termíny sama“ | držený, otázka se `stays_held` |
  * | totéž, „Ještě počkat“ a druhá lhůta uplyne | držený do ručního uvolnění nebo potvrzení, druhá otázka nepřijde |
  * | totéž, termín začne (u přesunu původní) | uvolní ho systém: rezervovat už není co |
- * | uvolňování zapnou, než druhá lhůta uplyne | uvolní se po ní |
+ * | „u termínů se ptej“ při zapnutém uvolňování | totéž co vypnuté uvolňování: otázka se `stays_held`, po druhé lhůtě drží |
+ * | dohody se změní, než druhá lhůta uplyne | rozhodne stav při jejím uplynutí |
  * | výchozí dohody, přesun domluveného termínu | přesun uvolněný, původní domluvený, oznámení to řekne |
  * | výchozí dohody, zákazník potvrdí, než konzument doběhne | domluvený, nic |
  * | výchozí dohody, řemeslník lhůtu prodlouží, než konzument doběhne | držený, nic (událost patří staré verzi termínu) |
@@ -152,7 +153,7 @@ it('dohodu odvolají mezi rozhodnutím a uvolněním: termín zůstane držený 
             return $this->asked = true;
         }
     });
-    $scene = Appointments::scene();
+    $scene = Appointments::releasing();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     unconfirmedDeadlinePassed();
     app(EventConsumers::class)->run();
@@ -363,14 +364,56 @@ it('termín, který při vypnutém uvolňování začal bez potvrzení, uzavře 
         ->and($scene->load($id)->end_reason?->value)->toBe('unconfirmed');
 })->with(['po „Ještě počkat“' => true, 'bez odpovědi' => false]);
 
-it('o uvolnění po druhé lhůtě rozhoduje dohoda, která platí v tu chvíli', function (bool $enabled, AppointmentState $state) {
-    $scene = Appointments::scene();
-    Rules::activity($scene->company, ! $enabled, 'unconfirmed_appointments');
+/** „U termínů se nejdřív zeptej“, místo dohody o termínech, která už platí. */
+function unconfirmedAskFirst(Appointments $scene): void
+{
+    $ask = fn (?string $instead) => Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments'], supersedes: $instead);
+    $agreed = $ask(null);
+    Rules::id($agreed->ok() ? $agreed : $ask($agreed->data['conflicting_rule_version_id']));
+}
+
+it('o uvolnění po druhé lhůtě rozhodují dohody, které platí v tu chvíli: uvolňování i povolení pro termíny', function (bool $enabled, bool $askFirst, AppointmentState $state) {
+    $scene = unconfirmedKeptScene();
     $id = unconfirmedWaited($scene);
     $this->travel(1)->minutes();
     Rules::activity($scene->company, $enabled, 'unconfirmed_appointments');
+    ! $askFirst || unconfirmedAskFirst($scene);
 
     unconfirmedAt('2026-11-11 12:00');
 
     expect($scene->load($id)->state)->toBe($state);
-})->with(['mezitím zapnuté' => [true, AppointmentState::Released], 'mezitím vypnuté' => [false, AppointmentState::AwaitingCustomer]]);
+})->with([
+    'zapnuté, termíny sama' => [true, false, AppointmentState::Released],
+    'zapnuté, u termínů se ptej' => [true, true, AppointmentState::AwaitingCustomer],
+    'vypnuté, termíny sama' => [false, false, AppointmentState::AwaitingCustomer],
+]);
+
+it('uvolňování zapnuté a „u termínů se ptej“: karta neslibuje uvolnění a termín po „Ještě počkat“ drží', function () {
+    $scene = Appointments::releasing();
+    unconfirmedAskFirst($scene);
+    $id = unconfirmedWaited($scene);
+    expect($scene->proposals('question')[0]->payload['stays_held'] ?? null)->toBeTrue();
+
+    unconfirmedAt('2026-11-11 12:00');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($scene->proposals('question'))->toHaveCount(1);
+});
+
+it('přesun, který sama uvolnit nesmí, drží do začátku původního termínu; ten zůstane domluvený', function () {
+    $scene = unconfirmedKeptScene();
+    $original = $scene->agreed(Appointments::slot('2026-11-12 14:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->tradesman(), $original, Appointments::slot('2026-11-13 09:00'))));
+    unconfirmedDeadlinePassed();
+    unconfirmedConsumers();
+    Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
+
+    foreach (['2026-11-11 12:00', '2026-11-12 13:59'] as $at) {
+        unconfirmedAt($at);
+        expect($scene->load($moved)->state)->toBe(AppointmentState::AwaitingCustomer);
+    }
+    unconfirmedAt('2026-11-12 14:00');
+
+    expect($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed);
+});

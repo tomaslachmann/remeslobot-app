@@ -54,7 +54,7 @@ it('srážka dvou podržení: otázku řemeslníkovi kód nezaloží, domluva d�
 });
 
 it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231), po lhůtě otázka „Uvolnit, nebo ještě počkat?“', function () {
-    $scene = Appointments::releasing();
+    $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
@@ -73,7 +73,7 @@ it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($questions)->toHaveCount(1)
-        ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version])
+        ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version, 'stays_held' => true])
         ->and(RecordingOutbound::$sent)->toBe([]);
 
     Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'release']);
@@ -96,6 +96,8 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
     Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
     runAppointmentConsumers();
     expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
+
+    $scene->allowAppointments();
 
     $this->travelTo(Appointments::at('2026-11-11 11:59'));
     Appointments::timers();

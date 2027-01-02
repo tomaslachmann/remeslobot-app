@@ -13,8 +13,8 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * Zákazník termín do lhůty nepotvrdil (rozhodnutí zakladatele 6 v #27): „Novák nepotvrdil úterý
  * 10:00. Uvolnit, nebo ještě počkat?“ `{"kind": "appointment_unconfirmed", "appointment_id": …, "version": …}`;
  * větu složí aplikace z termínu. `release` termín uvolní, `wait` jednou prodlouží lhůtu; když
- * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7). S `stays_held: true` má firma uvolňování
- * vypnuté (#2540) a termín zůstane rezervovaný, dokud ho řemeslník neuvolní. Řemeslník smí odpovědět i větou
+ * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7). S `stays_held: true` Bára termín sama
+ * uvolnit nesmí (#2540) a termín zůstane rezervovaný, dokud ho řemeslník neuvolní. Řemeslník smí odpovědět i větou
  * v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
 final readonly class UnconfirmedContent extends QuestionContentModule implements AnsweredBySentence
@@ -22,7 +22,7 @@ final readonly class UnconfirmedContent extends QuestionContentModule implements
     /** Otázka a možnosti pro model u odpovědi větou (review #1855 B1), jako karta v aplikaci (`proposalTexts.appointmentUnconfirmed`). */
     public const string QUESTION = self::CHOICE.'termín se uvolní sám.';
 
-    /** Totéž, když má firma uvolňování vypnuté. */
+    /** Totéž, když Bára termín sama uvolnit nesmí. */
     public const string QUESTION_STAYS_HELD = self::CHOICE.'zůstane rezervovaný, dokud ho řemeslník neuvolní.';
 
     private const string CHOICE = 'Zákazník termín nepotvrdil. Uvolnit (release), nebo ještě počkat (wait)? Uvolnit: termín se uvolní. Ještě počkat: termín zůstane podržený a lhůta se jednou prodlouží; když zákazník ani pak nepotvrdí, ';

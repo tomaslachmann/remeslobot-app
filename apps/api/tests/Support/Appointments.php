@@ -128,13 +128,19 @@ final readonly class Appointments
         return self::id($this->hold($actor, $during, $kind));
     }
 
-    /** Scéna firmy, která má uvolňování nepotvrzených termínů zapnuté (#2540). */
+    /** Scéna firmy, která má uvolňování nepotvrzených termínů zapnuté (#2540); o povolení pro termíny neříká nic. */
     public static function releasing(): self
     {
         $scene = self::scene();
         Rules::activity($scene->company, true, 'unconfirmed_appointments');
 
         return $scene;
+    }
+
+    /** Řemeslník povolí Báře vyřizovat termíny samostatně. */
+    public function allowAppointments(): void
+    {
+        Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     }
 
     /** Domluvený termín: řemeslník nabídne čas, zákazník ho potvrdí. */

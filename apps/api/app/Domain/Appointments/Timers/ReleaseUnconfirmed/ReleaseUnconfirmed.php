@@ -9,10 +9,9 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
-use App\Domain\Appointments\Releases\UnconfirmedRelease;
+use App\Domain\Appointments\Releases\UnconfirmedReleasePermission;
 use App\Domain\Appointments\Timers\EscalateUnconfirmed\EscalateUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
-use App\Domain\Rules\Activities\Activities;
 use Carbon\CarbonImmutable;
 
 /**
@@ -21,8 +20,8 @@ use Carbon\CarbonImmutable;
  * nebo sloučí do porady, #231). Kdy (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2):
  * - po prodloužené lhůtě („Ještě počkat“), kterou počítá stejná definice jako u nabídky;
  * - jinak začátkem termínu, u přesunu nejpozději začátkem původního ({@see Appointment::awaitsAtMostUntil()}), ať řemeslník neodpověděl, nebo odpoví pozdě.
- * Prodlouženou lhůtou se termín uvolní, jen když je uvolňování zapnuté ({@see UnconfirmedRelease}, #2540): „Ještě počkat“ je
- * prodloužení čekání, ne souhlas s uvolněním. Vypnuté drží termín do jeho začátku.
+ * Prodlouženou lhůtou se termín uvolní, jen když to dohody v tu chvíli povolí ({@see UnconfirmedReleasePermission}, #2540);
+ * jinak drží do začátku.
  * Druhá otázka nepřijde. Naplánuje ho uplynutí lhůty ({@see EscalateUnconfirmed}) a prodloužení.
  */
 final readonly class ReleaseUnconfirmed implements Timer
@@ -50,7 +49,7 @@ final readonly class ReleaseUnconfirmed implements Timer
     public function fire(ActionContext $context, Appointment $appointment): void
     {
         $start = $appointment->awaitsAtMostUntil();
-        if (CarbonImmutable::now() < $start && ! app(Activities::class)->enabled(UnconfirmedRelease::NAME)) {
+        if (CarbonImmutable::now() < $start && app(UnconfirmedReleasePermission::class)->of($appointment) === null) {
             $appointment->fill(['timer_at' => $start]);
             AggregateVersion::advance($appointment, $appointment->version);
             $appointment->save();

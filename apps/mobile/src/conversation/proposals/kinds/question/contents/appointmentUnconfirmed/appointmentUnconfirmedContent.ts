@@ -13,7 +13,7 @@ const labelOf = labelsFrom({ release: texts.release, wait: texts.wait });
  * počkat jako dvě rovnocenné bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
  * Jméno je jen v kartě, ve větě by aplikace neznala rod („Kučerová nepotvrdila“). „Ještě počkat“
  * lhůtu jednou prodlouží a pak se termín uvolní sám, proto to karta říká dopředu.
- * S `stays_held` má firma uvolňování vypnuté (#2540) a karta řekne, že termín zůstane rezervovaný.
+ * S `stays_held` Bára termín sama uvolnit nesmí (#2540) a karta řekne, že termín zůstane rezervovaný.
  */
 export const appointmentUnconfirmedContent: QuestionContent<'appointment_unconfirmed'> = ({ appointment_id, stays_held }, { appointments }, reader) => ({
   sentence: texts.sentence,

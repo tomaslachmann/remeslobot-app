@@ -15,6 +15,7 @@ use App\Domain\Appointments\Notices\AppointmentNoticeOnce;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\SkippedChangeNotice;
 use App\Domain\Appointments\Releases\UnconfirmedRelease;
+use App\Domain\Appointments\Releases\UnconfirmedReleasePermission;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
@@ -23,7 +24,6 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
-use App\Domain\Rules\Activities\Activities;
 
 /**
  * Zákazník nepotvrdil termín do lhůty: co dál, řekne dohoda o termínech (zakladatel 23. 12. 2026: „Bára sama podle
@@ -32,8 +32,8 @@ use App\Domain\Rules\Activities\Activities;
  * - dohoda uvolnění povolí → Bára termín uvolní a dá řemeslníkovi vědět;
  * - „zeptej se“, žádná dohoda nebo zákazník „mluvím jen já“ → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *   Stejně se zeptá, když povolené uvolnění neprojde a termín dál čeká (dohodu právě odvolali).
- * - uvolňování vypnuté dohodou o činnosti ({@see UnconfirmedRelease}, #2540) → táž otázka, i když dohoda o termínech uvolnění povolí;
- *   karta pak říká, že termín zůstane držený i po prodloužené lhůtě (`stays_held`).
+ * - uvolňování vypnuté dohodou o činnosti ({@see UnconfirmedRelease}, #2540) → táž otázka, i když dohoda o termínech uvolnění povolí.
+ * Kdo uvolnit nesmí teď, nesmí bez nové dohody ani po prodloužené lhůtě, proto karta říká, že termín zůstane držený (`stays_held`).
  *
  * Běží z logu, takže se po pádu nic neztratí: klíče jsou z ID události a oznámení se dožene i po pádu mezi uvolněním
  * a oznámením. Termín, který mezitím přestal čekat nebo se změnil (jiná verze), nechá být; uvolnění i otázka nesou
@@ -55,11 +55,10 @@ final readonly class UnconfirmedAppointments implements Consumer
     public function __construct(
         private Actions $actions,
         private ConsumerActions $consumerActions,
-        private RiskPolicy $policy,
+        private UnconfirmedReleasePermission $permission,
         private AppointmentNoticeOnce $notices,
         private AssistantPersonas $personas,
         private EventLog $log,
-        private Activities $activities,
     ) {}
 
     public function name(): string
@@ -99,20 +98,17 @@ final readonly class UnconfirmedAppointments implements Consumer
         return $unconfirmed !== null && $this->released($unconfirmed);
     }
 
-    /** Uvolní termín, když je uvolňování zapnuté a dohoda ho povolí. */
+    /** Uvolní termín, když to dohody povolí ({@see UnconfirmedReleasePermission}). */
     private function release(StoredEvent $event): void
     {
         $appointment = $this->awaiting($event);
-        if ($appointment === null || ! $this->activities->enabled(UnconfirmedRelease::NAME)) {
+        $decision = $appointment === null ? null : $this->permission->of($appointment);
+        if ($appointment === null || $decision === null) {
             return;
         }
-        $actor = Actor::assistant($event->companyId);
         $release = new ReleaseAppointment($appointment->id, $appointment->version);
-        $decision = $this->policy->decideAction($actor, $release);
-        if ($decision->granted) {
-            $ceiling = VerdictCeiling::gate($decision->verdict, $release->customerId(), $decision->granted);
-            $this->consumerActions->run($actor->under($ceiling), $release, self::releaseKey($event));
-        }
+        $ceiling = VerdictCeiling::gate($decision->verdict, $release->customerId(), $decision->granted);
+        $this->consumerActions->run(Actor::assistant($event->companyId)->under($ceiling), $release, self::releaseKey($event));
     }
 
     /** Termín dál čeká (dohoda uvolnění nepovolila, nebo uvolnění neprošlo): zeptá se řemeslníka. */
@@ -123,7 +119,7 @@ final readonly class UnconfirmedAppointments implements Consumer
             return;
         }
         $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
-        $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version, ...($this->activities->enabled(UnconfirmedRelease::NAME) ? [] : ['stays_held' => true])];
+        $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version, ...($this->permission->of($appointment) !== null ? [] : ['stays_held' => true])];
         $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
     }
 

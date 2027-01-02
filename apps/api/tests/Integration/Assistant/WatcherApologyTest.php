@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Rechecks\SlotsStillFree\SlotsStillFreeRecheck;
@@ -461,9 +462,11 @@ it('termín, který nevyšel kvůli zákazníkovi, kvůli rozhodnutí strany neb
         Appointments::timers();
         Appointments::timers();
         Appointments::ok($scene->extend($scene->tradesman(), $id));
+        GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
         Outbound::at('2026-11-11 12:01');
         Appointments::timers();
         Appointments::timers();
+        GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
 
         return $id;
     }, EndReason::Unconfirmed],

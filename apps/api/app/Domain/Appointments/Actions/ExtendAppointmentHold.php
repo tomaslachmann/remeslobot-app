@@ -20,7 +20,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Řemeslník odpověděl „Ještě počkat“ na otázku po lhůtě (zakladatel 3. 11. 2026, bod 7): lhůta
- * se jednou prodlouží. Po ní se termín uvolní sám, když je uvolňování zapnuté (#2540), a řemeslník
+ * se jednou prodlouží. Po ní se termín uvolní sám, když to dohody povolí (#2540), a řemeslník
  * dostane oznámení (dá mu ho myšlení, kód jen za podnět, který stráž zahodí nebo sloučí do porady,
  * #231); druhá otázka nepřijde.
  *

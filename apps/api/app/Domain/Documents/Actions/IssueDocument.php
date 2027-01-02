@@ -20,7 +20,7 @@ use App\Domain\Actions\Targets\Target;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
@@ -49,6 +49,9 @@ use Carbon\CarbonImmutable;
  *
  * Otázka „ceník se změnil“ (#99) u konceptu nenastává: položka konceptu drží cenu, kterou řemeslník viděl, a pozdější
  * změna ceníku ji nemění. Novou cenou ceníku se počítá jen po úpravě konceptu (`ReviseInvoiceDraft`).
+ *
+ * Slevy z nabídky počítá vystavení pod zámkem z toho, co je z nich právě k dispozici ({@see DiscountsLeft}, #2563). Když se
+ * to od karty změnilo, nesedí částka: dostala-li slevu jiná faktura, řekne to důvod (`discount_already_given`), jinak `total_changed`.
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,
  * otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`) dřív, než se vezme číslo.
@@ -148,16 +151,13 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             throw new Rejection('corrective_document_not_supported', 'Doklad, který opravuje jiný doklad, takhle vystavit nejde.');
         }
 
-        // Karta mohla vzniknout dřív, než zákazník přijal nabídku se slevou: faktura k takové zakázce se nevystaví (#2444).
-        if ($document->job_id !== null) {
-            AcceptedQuoteLines::assertInvoiceable($document->job_id);
-        }
-
+        DiscountsLeft::lock($document);
         $payment = PaymentTerms::resolve($this->paymentMethod, $this->dueDays, $this->bankAccountId);
         // Jeden okamžik vystavení pro den plnění i rok řady; sloupec `issued_at` drží celé sekundy.
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         $content = DocumentContent::fromDraft($document, Company::current()->timezone->localDate($issuedAt), $payment);
         if ($content->totals->payable !== $this->payable) {
+            DiscountsLeft::assertNotTaken($document);
             throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila.', ['payable' => $content->totals->payable]);
         }
         if (! hash_equals($content->digest(), $this->previewDigest) || ! $this->sameBuyer($document)) {

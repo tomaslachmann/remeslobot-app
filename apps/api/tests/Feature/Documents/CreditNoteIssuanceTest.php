@@ -162,6 +162,14 @@ it('podpis váže opravy, lhůtu, částku, verzi, doklad i firmu', function (Cl
     'jiná firma' => [fn (IssueCreditNote $a, Actor $actor) => [$a, Actor::tradesman((string) Str::uuid7(), (string) $actor->id)]],
 ]);
 
+it('podpis váže i to, jestli je řečená částka bez DPH', function () {
+    $company = Companies::create('Hájek');
+    $actor = Actor::tradesman($company->id, Proposals::tradesman($company));
+    $message = fn (array $correction): string => IssueCreditNote::direct((string) $company->id, 1, [$correction], -100, CreditNotes::REASON)->signedMessage($actor);
+
+    expect($message(CreditNotes::amount(1, 100)))->not->toBe($message(CreditNotes::amountWithoutVat(1, 100)));
+});
+
 it('plátce: dobropis celé faktury je přesné zrcadlo jejích součtů včetně DPH po položkách', function () {
     $company = Companies::create('Hájek');
     $input = GoldenTotals::all()['payer-net-split']['input'];
@@ -239,8 +247,8 @@ it('chybná oprava je odmítnutá', function (array $corrections) {
     'bez oprav' => [[]],
     'položka, která na faktuře není' => [[CreditNotes::quantity(4, '1')]],
     'táž položka dvakrát' => [[CreditNotes::quantity(2, '1'), CreditNotes::amount(2, 1)]],
-    'množství i částka' => [[['line' => 2, 'quantity' => '1', 'amount' => 65000]]],
-    'ani množství, ani částka' => [[['line' => 2, 'quantity' => null, 'amount' => null]]],
+    'množství i částka' => [[['line' => 2, 'quantity' => '1', 'amount' => 65000, 'amount_vat' => null]]],
+    'ani množství, ani částka' => [[['line' => 2, 'quantity' => null, 'amount' => null, 'amount_vat' => null]]],
     'nulové množství' => [[CreditNotes::quantity(2, '0')]],
     'záporné množství' => [[CreditNotes::quantity(2, '-1')]],
     'množství s jinými znaky' => [[CreditNotes::quantity(2, '1,5')]],

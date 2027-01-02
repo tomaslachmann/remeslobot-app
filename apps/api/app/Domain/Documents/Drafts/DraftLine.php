@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Drafts;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Drafts\Keys\KeptLineKeys;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\DocumentContent;
@@ -24,9 +25,14 @@ use App\Domain\Units\Unit;
  * je oddělený od původu ceny `$origin`. Položka ho nese až na vystavený doklad; u položky, která v konceptu už je, ho
  * drží úprava konceptu ({@see KeptSources}), ne volající, a ověří ho {@see DraftLineSources}. Položka nabídky zdroj nemá.
  *
+ * Klíč řádku (`$key`, `document_lines.line_key`, #2563) má položka převzatá z nabídky: je to klíč řádku nabídky
+ * ({@see QuoteLine::$key}) a drží se jím sleva na položku. Nadiktovaná položka klíč nemá; u položky, která v konceptu
+ * už je, ho drží úprava konceptu ({@see KeptLineKeys}), ne volající. Řádek slevy položka není: dopočítá ho zápis
+ * konceptu ({@see DraftLines}) a volající ho mezi položkami neposílá.
+ *
  * @phpstan-import-type ContentLine from DocumentContent
  *
- * @phpstan-type StoredLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, origin: string, price_list_item_id: string|null, vat_estimated: bool, source_cost_id?: string|null, source_receipt_line_id?: string|null}
+ * @phpstan-type StoredLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, origin: string, price_list_item_id: string|null, vat_estimated: bool, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null}
  */
 final readonly class DraftLine
 {
@@ -47,6 +53,7 @@ final readonly class DraftLine
      * @param  bool  $vatEstimated  sazba `$vatCode` je jen odhad výchozí sazbou firmy
      * @param  string|null  $sourceCostId  přeúčtovaný náklad, ze kterého položka je
      * @param  string|null  $sourceReceiptLineId  položka účtenky téhož nákladu, ze které položka je
+     * @param  int|null  $key  klíč řádku nabídky, ze které položka je; jinak `null`
      */
     public function __construct(
         public string $name,
@@ -59,6 +66,7 @@ final readonly class DraftLine
         public bool $vatEstimated = false,
         public ?string $sourceCostId = null,
         public ?string $sourceReceiptLineId = null,
+        public ?int $key = null,
     ) {}
 
     /**
@@ -68,13 +76,19 @@ final readonly class DraftLine
      */
     public static function fromRow(array $row): self
     {
-        return new self($row['name'], $row['quantity'], Unit::from($row['unit']), $row['unit_price'], $row['vat_code'], $row['origin'], $row['price_list_item_id'], $row['vat_estimated'], $row['source_cost_id'] ?? null, $row['source_receipt_line_id'] ?? null);
+        return new self($row['name'], $row['quantity'], Unit::from($row['unit']), $row['unit_price'], $row['vat_code'], $row['origin'], $row['price_list_item_id'], $row['vat_estimated'], $row['source_cost_id'] ?? null, $row['source_receipt_line_id'] ?? null, $row['line_key'] ?? null);
     }
 
     /** Tatáž položka se zdrojem položky `$stored` ({@see KeptSources}). */
     public function withSourceOf(self $stored): self
     {
-        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $stored->sourceCostId, $stored->sourceReceiptLineId);
+        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $stored->sourceCostId, $stored->sourceReceiptLineId, $this->key);
+    }
+
+    /** Tatáž položka s klíčem řádku `$key` ({@see KeptLineKeys}). */
+    public function withKey(?int $key): self
+    {
+        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $this->sourceCostId, $this->sourceReceiptLineId, $key);
     }
 
     /** Má položka zdroj (náklad nebo položku účtenky)? */
@@ -119,7 +133,7 @@ final readonly class DraftLine
     /**
      * Kódy polí, ve kterých se položka liší od `$before` (stejné pořadí na dokladu), bez hodnot. Množství se porovná
      * jako číslo („20“ a „20.000“ je totéž), ID položky ceníku i zdroje bez ohledu na velikost písmen. Jiný náklad nebo
-     * jiná položka účtenky je změna zdroje ({@see self::SOURCE}).
+     * jiná položka účtenky je změna zdroje ({@see self::SOURCE}). Klíč řádku pole není: je to identita položky.
      *
      * @return list<string> hodnoty z {@see self::FIELDS} a {@see self::SOURCE}
      */
@@ -151,12 +165,12 @@ final readonly class DraftLine
      */
     public function quoteLine(LineItem $line): QuoteLine
     {
-        return new QuoteLine($this->name, $line->quantity, $this->unit, $this->unitPrice, $line->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated);
+        return new QuoteLine($this->name, $line->quantity, $this->unit, $this->unitPrice, $line->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $this->key);
     }
 
     /**
      * Položka ve tvaru sloupců `document_lines`, jak ji převezme vystavení: s režimem z položky výpočtu `$line`,
-     * sazbou z `DocumentTotals` a zdrojem (#1464).
+     * sazbou z `DocumentTotals`, zdrojem (#1464) a klíčem řádku.
      *
      * @return ContentLine
      */
@@ -174,6 +188,11 @@ final readonly class DraftLine
             'price_list_item_id' => $this->priceListItemId,
             'source_cost_id' => $this->sourceCostId,
             'source_receipt_line_id' => $this->sourceReceiptLineId,
+            'line_key' => $this->key,
+            'discounted_line_key' => null,
+            'discount_no' => null,
+            'discount_given' => null,
+            'discount_share' => null,
         ];
     }
 }

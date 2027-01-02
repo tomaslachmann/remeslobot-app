@@ -13,6 +13,7 @@ use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Quotes\Discount\Discount;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Proposals;
@@ -60,16 +61,30 @@ final class CreditNotes
         return DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
     }
 
-    /** @return array{line: int, quantity: string|null, amount: int|null} */
+    /** @return array{line: int, quantity: string|null, amount: int|null, amount_vat: string|null} */
     public static function quantity(int $line, string $quantity): array
     {
-        return ['line' => $line, 'quantity' => $quantity, 'amount' => null];
+        return ['line' => $line, 'quantity' => $quantity, 'amount' => null, 'amount_vat' => null];
     }
 
-    /** @return array{line: int, quantity: string|null, amount: int|null} */
+    /**
+     * Řečená částka: kolik zákazník dostane zpět, s DPH.
+     *
+     * @return array{line: int, quantity: string|null, amount: int|null, amount_vat: string|null}
+     */
     public static function amount(int $line, int $amount): array
     {
-        return ['line' => $line, 'quantity' => null, 'amount' => $amount];
+        return ['line' => $line, 'quantity' => null, 'amount' => $amount, 'amount_vat' => null];
+    }
+
+    /**
+     * Částka, o které řemeslník výslovně řekl, že je bez DPH.
+     *
+     * @return array{line: int, quantity: string|null, amount: int|null, amount_vat: string|null}
+     */
+    public static function amountWithoutVat(int $line, int $amount): array
+    {
+        return [...self::amount($line, $amount), 'amount_vat' => Discount::WITHOUT_VAT];
     }
 
     /** Akce řemeslníka firmy (vlastníka); `null` podpis = schválení bez podpisu. */
@@ -83,7 +98,7 @@ final class CreditNotes
     /**
      * Nový koncept dobropisu k `$invoice` vystavený s opravami `$corrections` a částkou `$payable`.
      *
-     * @param  list<array{line: int, quantity: string|null, amount: int|null}>  $corrections
+     * @param  list<array{line: int, quantity: string|null, amount: int|null, amount_vat: string|null}>  $corrections
      */
     public static function issue(Company $company, string $invoice, array $corrections, int $payable): Result
     {

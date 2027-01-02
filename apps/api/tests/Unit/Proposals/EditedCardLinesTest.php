@@ -16,6 +16,7 @@ use App\Domain\Units\Unit;
  * | odhad sazby, sazba beze změny / jiná sazba | odhad zůstane / odpadne |
  * | jiný počet položek | `lines_count_changed` |
  * | stejné hodnoty / jiný název | beze změny / změna |
+ * | položka s klíčem řádku z nabídky, přepsaný název i cena | klíč zůstane: sleva na položku se jí drží dál (#2563) |
  */
 
 const EDITED_ITEM = '0193b3c0-0000-7000-8000-000000000001';
@@ -66,3 +67,11 @@ it('pozná, jestli úprava něco mění', function (array $changes, bool $change
     'stejné hodnoty (20 a 20.000)' => [[], false],
     'jiný název' => [['name' => 'Pokládka vinylu v kuchyni'], true],
 ]);
+
+it('položka z nabídky si při úpravě na kartě podrží klíč řádku, i když se přejmenuje', function () {
+    $stored = new DraftLine('Obklad', '20.000', Unit::SquareMetre, 35000, 'reduced', 'said', key: 3);
+
+    $line = EditedCardLines::of([$stored], [editedCardLine(['name' => 'Dlažba', 'unit_price' => 40000])])[0];
+
+    expect([$line->name, $line->unitPrice, $line->key])->toBe(['Dlažba', 40000, 3]);
+});

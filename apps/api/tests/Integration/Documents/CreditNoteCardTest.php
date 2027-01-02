@@ -209,6 +209,7 @@ it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
     'opravy nejsou seznam' => [fn (array $input) => [...$input, 'corrections' => ['line' => 2, 'quantity' => '1']], 'invalid_payload'],
     'prázdné opravy' => [fn (array $input) => [...$input, 'corrections' => []], 'invalid_payload'],
     'oprava s polem navíc' => [fn (array $input) => [...$input, 'corrections' => [[...CreditNotes::quantity(2, '1'), 'price' => 1]]], 'invalid_payload'],
+    'částka s neznámým významem DPH' => [fn (array $input) => [...$input, 'corrections' => [[...CreditNotes::amount(2, 100), 'amount_vat' => 'with_vat']]], 'invalid_payload'],
     'oprava bez položky' => [fn (array $input) => [...$input, 'corrections' => [['quantity' => '1']]], 'invalid_payload'],
     'položka 0' => [fn (array $input) => [...$input, 'corrections' => [CreditNotes::quantity(0, '1')]], 'invalid_payload'],
     'množství číslem' => [fn (array $input) => [...$input, 'corrections' => [['line' => 2, 'quantity' => 1]]], 'invalid_payload'],

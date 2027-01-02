@@ -77,11 +77,12 @@ final class QuoteRevision extends Model
             'valid_until' => $content->validUntil,
             'payment_method' => $content->paymentMethod->value,
             'totals' => $totals->toArray(),
-            'discounts' => array_map(fn (AppliedDiscount $discount): array => $discount->data(), $discounts),
+            'discounts' => array_map(fn (AppliedDiscount $discount): array => $discount->data(), array_values($discounts)),
         ])->save();
 
         // Pořadí řádků je pořadí výpočtu: sazba řádku je na stejném indexu v součtech. Nová položka dostane další klíč
-        // řádku nabídky; číslo se nevrací, ani když položka zmizí. Řádek slevy klíč nemá.
+        // řádku nabídky; číslo se nevrací, ani když položka zmizí. Řádek slevy klíč nemá; nese pořadí slevy mezi uloženými.
+        $numbers = array_flip(array_keys($discounts));
         foreach ($lines as $position => $line) {
             $key = $line->origin === QuoteLine::DISCOUNT ? null : $line->key ?? ++$lastKey;
             DB::table('quote_lines')->insert([
@@ -101,6 +102,8 @@ final class QuoteRevision extends Model
                 'origin' => $line->origin,
                 'price_list_item_id' => $line->priceListItemId,
                 'vat_estimated' => $line->vatEstimated,
+                'discount_no' => $line->discountNo === null ? null : $numbers[$line->discountNo - 1] + 1,
+                'discount_given' => $line->discountGiven,
             ]);
         }
         if ($lastKey !== ($quote->last_line_key ?? 0)) {

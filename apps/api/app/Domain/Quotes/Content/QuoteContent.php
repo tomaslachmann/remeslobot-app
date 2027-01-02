@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\DocumentTotals;
-use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\PriceListItem;
@@ -88,7 +87,7 @@ final readonly class QuoteContent
     /**
      * Řádky verze i s řádky slev, jejich součty a slevy, které ve verzi zůstaly (sleva na položku, která v ní není, zmizí).
      *
-     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: list<AppliedDiscount>}
+     * @return array{0: list<QuoteLine>, 1: ComputedTotals, 2: array<int, AppliedDiscount>}
      *
      * @throws Rejection
      */
@@ -124,12 +123,7 @@ final readonly class QuoteContent
 
         $rates = VatRateSchedule::fromTable();
         $totals = DocumentTotals::compute($lines, $this->priceBasis, $date, $this->paymentMethod, $rates);
-        if ($this->discounts === null || $this->discounts === []) {
-            return [$this->lines, $totals, []];
-        }
-        [$rows, $discounts] = DiscountLines::of($this->lines, $totals, $this->discounts, PriceBases::registered()->get($this->priceBasis));
-        $items = array_map(fn (QuoteLine $row): LineItem => new LineItem($row->quantity, $row->unitPrice, $row->vatMode, $row->vatCode), $rows);
 
-        return [$rows, DocumentTotals::compute($items, $this->priceBasis, $date, $this->paymentMethod, $rates), $discounts];
+        return DiscountLines::applied($this->lines, $totals, $this->discounts ?? [], $this->priceBasis, $date, $this->paymentMethod, $rates);
     }
 }

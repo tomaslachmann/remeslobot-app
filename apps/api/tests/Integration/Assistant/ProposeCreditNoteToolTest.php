@@ -23,6 +23,12 @@ use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Discount\AppliedDiscount;
+use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
+use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +44,11 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DiscountedInvoices;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -64,9 +72,11 @@ use Tests\Support\Signatures\DeviceKey;
  * | „o hodinu víc“, pak „a ještě sleva 500 na pokládku“ | druhá karta nahradí první, Bára dostane „položka 2 o 1 h“; výpis řekne, co na kartě čeká |
  * | k faktuře už je dobropis za 1 h | výpis „po dobropisech zbývá 7 h za 4 550 Kč“ a pokyn říct to řemeslníkovi |
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
+ * | faktura se slevou (#2563) | výpis jmenuje řádek slevy a řekne, že ho Bára neposílá; „o 4 h míň“ vrátí i půlku slevy (−2 350 Kč); jen slevu ani víc, než je po slevě, vrátit nejde |
  * | jediná faktura, neznámé číslo | „faktura … mezi vystavenými není, vystavené jsou: …“ |
  * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
+ * | plátce s cenami bez DPH, „vrať mu 500“ / „500 bez DPH“ | -500 Kč / -605 Kč (`amount_vat`), výpis po dobropisu řekne, kolik jde vrátit za zbytek |
  * | obnovený tah po schválení karty, která opravila celou položku | výsledek karty, žádné nové ověření oprav |
  * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě; po vystavení bez věty, kudy dobropis odejde |
  * | druhé volání pošle starou i novou opravu | nová karta s oběma, bez poznámky o opravách nahrazené karty |
@@ -146,6 +156,33 @@ it('bez oprav Bára dostane položky faktury a nic nevznikne', function () {
         ->and(($this->cards)())->toBe([])
         ->and(($this->credits)())->toBe([])
         ->and($invoice)->toBeString();
+});
+
+it('faktura se slevou: Bára posílá jen položky a slevu vrátí poměrně kód; výpis řekne, jak na to a co zbývá', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    DocumentDrafts::withDocumentDetails($company);
+    $content = new QuoteContent([new QuoteLine('Práce', '8.000', Unit::Hour, 65000, 'non_payer', null, 'said')], 'net', (string) $company->today(), null, discounts: [new AppliedDiscount(new AmountDiscount(50000), new WholeQuote)]);
+    $invoice = DiscountedInvoices::issue($company, DiscountedInvoices::draft($company, DiscountedInvoices::acceptedQuote($company, $this->job, $content)));
+    $advice = ' Faktura má řádky slevy (záporná cena). Do oprav je neposílej: quantity vrátí cenu po slevě, nástroj slevu poměrně dopočítá; amount vrátí přesně tu částku, kterou pošleš, nejvýš cenu položky po slevě. Celou fakturu vrátíš tak, že pošleš všechny ostatní položky celé.';
+
+    [$listing, $discount, $over, $half] = ($this->call)(
+        [],
+        ['corrections' => [['line' => 2, 'quantity' => '1', 'amount' => null, 'amount_vat' => null]]],
+        ['corrections' => [['line' => 1, 'quantity' => null, 'amount' => 4701, 'amount_vat' => null]]],
+        ['corrections' => [['line' => 1, 'quantity' => '4', 'amount' => null, 'amount_vat' => null]]],
+    );
+
+    expect($listing)->toBe([sprintf(InvoiceLines::LISTING, DiscountedInvoices::number($company, 1), '', '1. Práce, 8 h × 650 Kč; 2. Sleva 500 Kč, 1 paušál × -500 Kč', '', '').$advice, false])
+        ->and($discount)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis musí částku faktury snížit.'.$advice, true])
+        ->and($over)->toBe([CreditNoteTarget::NOT_PROPOSED.'Dobropis by vrátil víc, než kolik je na faktuře po slevě.'.$advice, true])
+        // 4 h po 650 Kč a půlka slevy 500 Kč: −2 600 + 250.
+        ->and($half)->toBe([($this->pending)('-2 350 Kč'), false]);
+
+    expect(CreditNotes::issue($company, $invoice->id, [CreditNotes::quantity(1, '4')], -235000)->ok())->toBeTrue();
+    [[$after]] = ($this->call)([]);
+
+    expect($after)->toContain('1. Práce, 8 h × 650 Kč, po dobropisech zbývá 4 h za 2 600 Kč (amount za všechno, co zbývá: 2 350 Kč); 2. Sleva 500 Kč, 1 paušál × -500 Kč, po dobropisech zbývá 1 paušál za -250 Kč.');
 });
 
 it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblastí; souhlas s podpisem vystaví −650 Kč', function (bool $granted) {
@@ -243,7 +280,7 @@ it('druhá oprava jiné položky ve druhé zprávě: Bára dostane opravy nahraz
     [$replaced, $listing] = ($this->call)(['corrections' => [CreditNotes::amount(1, 500)]], []);
 
     expect($replaced[0])->toEndWith(sprintf(ProposeCreditNoteTool::REPLACED, 'položka 2 o 1 h'))
-        ->and($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Pokládka podlahy, 1 paušál × 9 930 Kč; 2. Práce, 8 h × 650 Kč', '', sprintf(InvoiceLines::WAITING, 'položka 1 sleva 500 Kč')), false])
+        ->and($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Pokládka podlahy, 1 paušál × 9 930 Kč; 2. Práce, 8 h × 650 Kč', '', sprintf(InvoiceLines::WAITING, 'položka 1 vrátit 500 Kč')), false])
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
 });
 
@@ -336,10 +373,33 @@ it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: Bára se d
         ->and(($this->credits)())->toBe([]);
 })->with(['nikdo' => [false], 'cizí firma' => [true]]);
 
+it('plátce, ceny bez DPH: „vrať mu 500“ je 500 Kč s DPH, 605 Kč jen s výslovným „bez DPH“; výpis pak řekne, kolik jde vrátit za zbytek', function () {
+    $company = $this->scene->company;
+    $id = DocumentDrafts::create($company, job: $this->job);
+    GoldenDocuments::issue($company, $id, [...GoldenTotals::all()['payer-net']['input'], 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'vat_mode' => 'standard', 'vat_code' => 'standard']]]);
+    $said = ['line' => 1, 'quantity' => null, 'amount' => 500, 'amount_vat' => null];
+
+    [$gross, $net, $waiting] = ($this->call)(
+        ['corrections' => [[...$said, 'amount_vat' => null]]],
+        ['corrections' => [[...$said, 'amount_vat' => 'without_vat']]],
+        [],
+    );
+    expect(CreditNotes::issue($company, $id, [CreditNotes::amount(1, 50000)], -50000)->ok())->toBeTrue();
+    [[$after]] = ($this->call)([]);
+
+    expect(array_map(fn (array $card) => $card['payload']['command']['input']['payable'], ($this->cards)()))->toBe([-50000, -60500])
+        ->and($gross[0])->toContain('-500 Kč')
+        // Táž částka v jiném významu je jiná oprava: Bára se dozví, co karta nahradila.
+        ->and($net[0])->toContain('-605 Kč')->toContain('položka 1 vrátit 500 Kč.')
+        ->and($waiting[0])->toContain('položka 1 vrátit 500 Kč bez DPH')
+        // Pokládka 9 930 Kč bez DPH je 12 015,30 Kč.
+        ->and($after)->toContain('(amount za všechno, co zbývá: 11 515,30 Kč)');
+});
+
 it('sleva z položky jako číslo, jak zní (#2068): na kartě v haléřích; neplatná částka kartu ani koncept nezaloží', function (mixed $said, ?int $card, ?string $payable, ?string $refusal = null) {
     ($this->issueInvoice)();
 
-    [$result] = ($this->call)(['corrections' => [['line' => 1, 'quantity' => null, 'amount' => $said]]]);
+    [$result] = ($this->call)(['corrections' => [['line' => 1, 'quantity' => null, 'amount' => $said, 'amount_vat' => null]]]);
     $cards = ($this->cards)();
 
     expect($result)->toBe($card === null ? [$refusal, true] : [($this->pending)($payable), false])

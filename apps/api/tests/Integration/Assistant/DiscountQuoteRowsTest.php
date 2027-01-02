@@ -16,6 +16,7 @@ use App\Domain\Quotes\Discount\Kinds\Amount\AmountDiscount;
 use App\Domain\Quotes\Discount\Kinds\Percent\PercentDiscount;
 use App\Domain\Quotes\Discount\Targets\Item\QuoteItem;
 use App\Domain\Quotes\Discount\Targets\Whole\WholeQuote;
+use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -332,6 +333,15 @@ it('nahradit všechny položky u nabídky se slevou na položku: rada z odmítnu
         ->and(DraftQuoteTool::KEYS_FOR_DISCOUNT)->toEndWith('Když v nabídce nemá zůstat žádná dosavadní položka, zruš nejdřív slevu na položku přes discount_quote (remove true s jejím line_key) a pak pošli úpravu znovu.')
         ->and([$removeError, $error])->toBe([false, false])
         ->and(($this->revision)())->toBe([1, 900000, [['Pokládka', 900000]], 0]);
+});
+
+it('přijatá nabídka se slevou na položku, úprava bez klíčů: Bára dostane rovnou, že přijatou nabídku upravit nejde', function () {
+    $this->quote = ($this->newQuote)([new AppliedDiscount(new PercentDiscount(1000), new QuoteItem(1))], sent: true);
+    Quotes::setState($this->company, $this->quote, Quote::ACCEPTED);
+    $before = ($this->revision)();
+
+    expect(($this->edit)([['Dlažba', '20', 350], ['Montáž', '10', 100]]))->toBe([DraftQuoteTool::CLOSED, true])
+        ->and(($this->revision)())->toBe($before);
 });
 
 it('zrušení jedné ze dvou stejných slev, které zákazník už má: Bára dostane, že o jednu přijde', function () {

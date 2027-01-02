@@ -40,6 +40,16 @@ final readonly class RecapRow
         return new self($this->vatMode, $this->vatCode, $this->vatRateBp, ExactAmount::subtract($this->base, $before->base), ExactAmount::subtract($this->vat, $before->vat), ExactAmount::subtract($this->total, $before->total));
     }
 
+    /**
+     * Řádek s DPH (a tím i celkem) jinou o `$vat` haléřů při stejném základu.
+     *
+     * @throws Rejection když je částka mimo rozsah
+     */
+    public function withVatShifted(int $vat): self
+    {
+        return new self($this->vatMode, $this->vatCode, $this->vatRateBp, $this->base, ExactAmount::sum([$this->vat, $vat]), ExactAmount::sum([$this->total, $vat]));
+    }
+
     /** @return array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int} */
     public function toArray(): array
     {

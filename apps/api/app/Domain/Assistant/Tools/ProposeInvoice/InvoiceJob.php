@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
@@ -13,7 +12,6 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
@@ -48,9 +46,6 @@ final class InvoiceJob
     public const string ERASED = self::NOT_PROPOSED.'zákazník má vymazané osobní údaje a nová faktura na něj ani k jeho zakázce vystavit nejde, doklad by neměl odběratele. '
         .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
         .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.';
-
-    /** Za odmítnutím faktury k zakázce s přijatou nabídkou se slevou (#2444). TODO(#746): změna textu pro model bez evalu. */
-    public const string DISCOUNTED = ' Nepřipravuj ji ani z nadiktovaných položek a řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
@@ -101,21 +96,6 @@ final class InvoiceJob
             1 => $jobs->firstOrFail(),
             default => self::offer(array_values($jobs->all())),
         };
-    }
-
-    /**
-     * Odmítnutí faktury k zakázce, jejíž přijatá nabídka má slevu ({@see AcceptedQuoteLines::assertInvoiceable()}): platí
-     * pro každou cestu nástroje, i pro nadiktované položky. `null`, když zakázka takovou nabídku nemá.
-     */
-    public static function discounted(string $jobId): ?ToolOutcome
-    {
-        try {
-            AcceptedQuoteLines::assertInvoiceable($jobId);
-
-            return null;
-        } catch (Rejection $rejection) {
-            return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().self::DISCOUNTED);
-        }
     }
 
     /** Zákazník faktury: zákazník zakázky, nebo člověk sám. */

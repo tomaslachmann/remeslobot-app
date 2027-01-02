@@ -8,8 +8,8 @@ use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
@@ -87,7 +87,7 @@ final class InvoiceCardInput
         [$terms, $paymentRejection] = self::terms($method, $dueDays, $bankAccountId);
         $day = Company::current()->today();
         $draftLines = DraftLines::of($draft);
-        $priced = DocumentContent::priced($draftLines, $day, $method);
+        $priced = DocumentContent::priced($draftLines, $day, $method, DiscountsLeft::ofDraft($draft)->left);
         $lines = $priced->content();
         $totals = $priced->totals->toArray();
         $supplier = Parties::supplier(Company::current(), $terms?->bankAccount);
@@ -104,7 +104,8 @@ final class InvoiceCardInput
             'channel' => $channel,
             'preview' => [
                 'buyer' => $facts->buyer,
-                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => DocumentCardPreview::line($line, $computed, $draftLine->vatEstimated), $lines, $totals['lines'], $draftLines),
+                // Řádky dokladu i s řádky slev (#2563): karta je ukáže, upravit jdou jen položky.
+                'lines' => array_map(DocumentCardPreview::line(...), $lines, $totals['lines'], $priced->estimated()),
                 ...DocumentCardPreview::figures($totals),
                 'bank_account' => $terms?->bankAccount,
                 // Snímek z okamžiku vzniku karty: vystavení rozhoduje podle skutečného stavu. TODO(#1506): po doplnění

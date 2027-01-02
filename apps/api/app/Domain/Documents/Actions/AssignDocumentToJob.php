@@ -13,7 +13,6 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Events\DocumentAssignedToJob;
 use App\Domain\Jobs\Job;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,9 +57,6 @@ final readonly class AssignDocumentToJob implements Action, ConcernsCustomer, Cu
         if (strtolower($job->customer_person_id) !== strtolower($person)) {
             throw new Rejection('job_of_other_customer', 'Zakázka patří jinému zákazníkovi než doklad.');
         }
-
-        // Zakázka s přijatou nabídkou se slevou fakturu zatím nedostane ani přiřazením (#2444).
-        AcceptedQuoteLines::assertInvoiceable($job->id);
 
         // Vystavené doklady, které odkaz na člověka už ukazoval, na něm zůstanou (#1918).
         /** @var list<string> $issued */

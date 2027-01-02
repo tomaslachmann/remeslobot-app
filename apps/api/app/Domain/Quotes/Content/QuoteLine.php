@@ -5,6 +5,7 @@ namespace App\Domain\Quotes\Content;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\VatModes\VatModes;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -51,6 +52,10 @@ final readonly class QuoteLine
         public ?string $priceListItemId = null,
         public bool $vatEstimated = false,
         public ?int $key = null,
+        public ?int $discountedKey = null,
+        public ?int $discountNo = null,
+        public ?int $discountGiven = null,
+        public ?string $discountShare = null,
     ) {}
 
     /** Táž položka s klíčem řádku `$key`. */
@@ -59,10 +64,21 @@ final readonly class QuoteLine
         return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $key);
     }
 
-    /** Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá. */
-    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode): self
+    /** Táž položka zařazená do dílu slevy `$share` ({@see AppliedDiscount::shareOf()}). */
+    public function inShare(?string $share): self
     {
-        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT);
+        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $this->key, discountShare: $share);
+    }
+
+    /**
+     * Řádek slevy `$name` se zápornou částkou `$amount` v režimu a sazbě položek, ze kterých se odečítá; `$discountedKey` je
+     * klíč položky, na kterou sleva je (`null` = z celé nabídky), `$no` pořadí slevy mezi slevami dokladu (od 1) a `$given` kolik z ní
+     * řádek dává v tom, v čem se sleva počítá (sleva 500 Kč s DPH je na řádku bez DPH 413,22 Kč, ale dává 500). `$share` je
+     * díl, ze kterého řádek je, u slevy na položku díl té položky.
+     */
+    public static function discount(string $name, int $amount, string $vatMode, ?string $vatCode, ?int $discountedKey, int $no, int $given, ?string $share = null): self
+    {
+        return new self($name, '1.000', Unit::LumpSum, $amount, $vatMode, $vatCode, self::DISCOUNT, discountedKey: $discountedKey, discountNo: $no, discountGiven: $given, discountShare: $share);
     }
 
     /**

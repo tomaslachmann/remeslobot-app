@@ -179,7 +179,7 @@ it('dobropis: výpis položek, pak oprava ve druhé zprávě s číslem položky
         $remembered = ToolMemories::remembered($prompt, ProposeCreditNoteTool::NAME);
         preg_match('~(\d+)\. Práce~u', $remembered['result'], $line);
 
-        return Reply::withToolCall(ProposeCreditNoteTool::NAME, ['job_id' => $remembered['input']['job_id'], 'document_number' => null, 'corrections' => [['line' => (int) ($line[1] ?? 0), 'quantity' => '1', 'amount' => null]], 'reason' => CreditNotes::REASON]);
+        return Reply::withToolCall(ProposeCreditNoteTool::NAME, ['job_id' => $remembered['input']['job_id'], 'document_number' => null, 'corrections' => [['line' => (int) ($line[1] ?? 0), 'quantity' => '1', 'amount' => null, 'amount_vat' => null]], 'reason' => CreditNotes::REASON]);
     });
 
     expect(ReplyTurns::results($model))->toHaveCount(1)

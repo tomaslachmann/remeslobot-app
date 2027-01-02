@@ -32,6 +32,11 @@ final readonly class QuoteItem implements DiscountTarget
         return ['item' => $this->key];
     }
 
+    public function itemKey(): int
+    {
+        return $this->key;
+    }
+
     public function scope(array $items): array
     {
         return array_keys(array_filter($items, fn (QuoteLine $item): bool => $item->key === $this->key));

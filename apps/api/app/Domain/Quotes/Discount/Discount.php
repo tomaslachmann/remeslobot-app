@@ -52,6 +52,15 @@ interface Discount
      */
     public function meanings(): array;
 
+    /** Je to pevná částka, která se dá jen jednou (koruny), ne podíl z ceny každého dokladu (procenta)? */
+    public function fixed(): bool;
+
+    /**
+     * Táž sleva, ze které na další doklad zbývá `$left`; `null`, když nic. Sleva, která se opakuje ({@see self::fixed()} je
+     * `false`), zůstane celá.
+     */
+    public function reducedTo(int $left): ?self;
+
     /** Který z {@see self::meanings()} je tahle sleva. */
     public function meaning(): string;
 

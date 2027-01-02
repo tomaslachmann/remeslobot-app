@@ -7,8 +7,10 @@ use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\FromQuote\DiscountsLeft;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Quotes\Discount\AppliedDiscount;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
 use LogicException;
@@ -20,10 +22,13 @@ use LogicException;
  * otiskem ({@see digest()}). Položka faktury nese i zdroj přeúčtování (náklad a položku účtenky, #1464), takže ho
  * vystavení převezme a otisk ho váže.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null, line_key?: int|null, discounted_line_key?: int|null, discount_no?: int|null, discount_given?: int|null, discount_share?: string|null}
  */
 final readonly class DocumentContent
 {
+    /** Sloupce, kterými řádek souvisí s nabídkou a jejími slevami: náhled je neukazuje a v otisku nejsou ({@see self::digest()}). */
+    private const array KEYS = ['line_key', 'discounted_line_key', 'discount_no', 'discount_given', 'discount_share'];
+
     /** Kód odmítnutí konceptu, který vystavit nejde: bez položek, nebo s odhadnutou sazbou DPH. */
     public const string INCOMPLETE = 'document_incomplete';
 
@@ -75,7 +80,7 @@ final readonly class DocumentContent
             throw new Rejection(self::INCOMPLETE, sprintf(self::ESTIMATED, $named), ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
 
-        return self::ofPriced(self::priced($lines, $taxableDate, $payment->method), $taxableDate, $payment);
+        return self::ofPriced(self::priced($lines, $taxableDate, $payment->method, DiscountsLeft::ofDraft($draft)->left), $taxableDate, $payment);
     }
 
     /**
@@ -83,12 +88,13 @@ final readonly class DocumentContent
      * Volá ho vystavení ({@see fromDraft()}) i náhled karty (`InvoiceCardInput`), takže karta ukáže tutéž částku.
      *
      * @param  list<DraftLine>  $lines
+     * @param  array<int, AppliedDiscount>  $discounts  slevy konceptu, které jsou k dispozici ({@see DiscountsLeft::ofDraft()}); řádky slev z nich dopočítá ocenění
      *
-     * @throws Rejection odmítnutí položek a výpočtu ({@see DraftLines::priced()})
+     * @throws Rejection odmítnutí položek, slev a výpočtu ({@see DraftLines::priced()})
      */
-    public static function priced(array $lines, LocalDate $taxableDate, PaymentMethod $method): DraftLines
+    public static function priced(array $lines, LocalDate $taxableDate, PaymentMethod $method, array $discounts = []): DraftLines
     {
-        return DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $method);
+        return DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $method, $discounts);
     }
 
     /**
@@ -106,10 +112,13 @@ final readonly class DocumentContent
      * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty, základ ceny,
      * způsob platby, lhůta splatnosti a bankovní účet. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
      * nevystaví jiný rozpis ani jiné podmínky, ani když částka k úhradě vyjde stejně (u cen s DPH na sazbě nezávisí,
-     * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje.
+     * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje. Klíče řádků (#2563) v něm taky
+     * nejsou: říkají, která položka to je, ne co řemeslník schvaluje, a karty založené před nimi platí dál.
      */
     public function digest(): string
     {
-        return hash('sha256', CanonicalJson::encode(['lines' => $this->lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
+        $lines = array_map(fn (array $line): array => array_diff_key($line, array_flip(self::KEYS)), $this->lines);
+
+        return hash('sha256', CanonicalJson::encode(['lines' => $lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
     }
 }

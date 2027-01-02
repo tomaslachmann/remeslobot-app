@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
 use App\Domain\Assistant\Context\Dossier\OpenItems\NotShown;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\OverdueInvoices;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
@@ -12,6 +13,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Reminder\DocumentReminders;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Rules\Activities\Activities;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
@@ -30,8 +32,9 @@ use Carbon\CarbonImmutable;
  * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
  * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
  * firmy. Napřed otevřené doklady, pak přeplatky (limit nesmí vytlačit dnešní dluh), v obou od nejdřívější
- * splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN}
- * ({@see NotShown}).
+ * splatnosti, nejvýš `$limit`. Doklady po splatnosti porada nedostane, když má firma jejich hlídání vypnuté
+ * ({@see OverdueInvoices}, #2540); u zakázky a člověka zůstávají, tam se Bára zamýšlí z jiného důvodu a fakta
+ * potřebuje. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN} ({@see NotShown}).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -42,7 +45,7 @@ final readonly class DocumentItems implements OpenItemSource
     /** Pole poslední položky: kolik dalších dokladů do složky patří, ale nevešlo se. */
     public const string NOT_SHOWN = 'more_documents_not_shown';
 
-    public function __construct(private DocumentPayments $payments, private DocumentReminders $reminders, private DocumentOverpayments $overpayments) {}
+    public function __construct(private DocumentPayments $payments, private DocumentReminders $reminders, private DocumentOverpayments $overpayments, private Activities $activities) {}
 
     public function name(): string
     {
@@ -59,8 +62,9 @@ final readonly class DocumentItems implements OpenItemSource
         $today = $timezone->localDate($now);
         $balances = DocumentBilling::balances($issued, $today);
         $overpaid = $this->overpayments->of($focus, $issued, $balances, $now);
+        $unwatched = isset($focus['company_wide']) && ! $this->activities->enabled(OverdueInvoices::NAME);
         $belongs = [
-            ...array_filter($issued, fn (Document $document) => $balances[$document->id]['state']->isOpen()),
+            ...array_filter($issued, fn (Document $document) => $balances[$document->id]['state']->isOpen() && ! ($unwatched && $balances[$document->id]['state'] === BillingState::Overdue)),
             ...array_filter($issued, fn (Document $document) => isset($overpaid[$document->id])),
         ];
         $shown = array_slice($belongs, 0, $limit);

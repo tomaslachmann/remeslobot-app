@@ -3,16 +3,16 @@
 namespace App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue;
 
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueActivity;
 use App\Domain\Company\Persona\TradesmanAddress;
-use App\Domain\Rules\Activities\OptionalActivity;
 
 /**
  * Činnost „hlídání faktur po splatnosti“ (#2540): den po splatnosti se Bára nad fakturou sama zamyslí
- * ({@see InvoiceOverdueCues}); vypnutou zastaví stráž `overdue_invoices`. Stav faktury je dál vidět u dokladu a na dotaz
- * Bára odpoví. Dohodu zapnuto a vypnuto schválil zakladatel 31. 12. 2026 doslova, ostatní věty jsou podle jeho vzoru pro
+ * ({@see InvoiceOverdueCues}); vypnutou zastaví stráž `switched_off` a porada ji ve složce
+ * firmy nemá. Stav faktury je dál vidět u dokladu a na dotaz Bára odpoví. Dohodu zapnuto a vypnuto schválil zakladatel 31. 12. 2026 doslova, ostatní věty jsou podle jeho vzoru pro
  * všechny činnosti.
  */
-final readonly class OverdueInvoices implements OptionalActivity
+final readonly class OverdueInvoices implements CueActivity
 {
     public const string NAME = 'overdue_invoices';
 
@@ -25,6 +25,11 @@ final readonly class OverdueInvoices implements OptionalActivity
     public function action(): string
     {
         return WakeCue::class;
+    }
+
+    public function startsFrom(string $sourceRef): bool
+    {
+        return InvoiceOverdueCues::isSource($sourceRef);
     }
 
     public function sentence(bool $enabled): string

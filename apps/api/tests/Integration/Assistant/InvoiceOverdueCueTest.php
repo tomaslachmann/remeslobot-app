@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
@@ -11,8 +13,10 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
@@ -23,7 +27,9 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -55,6 +61,9 @@ use Tests\Support\Rules;
  * | vypnuté mezi probuzením a začátkem tahu | tah podnět nevezme |
  * | znovu zapnuté | další faktura budí, i vystavená při vypnutém; zahozená se nevrací |
  * | vypnuté a u zakázky přišel jiný podnět | myslí se dál |
+ * | slité do porady a pak vypnuté | porada ho nedostane; ostatní slité podněty ano |
+ * | složka firmy (porada) při vypnutém | bez dokladů po splatnosti; k úhradě zůstávají, složka zakázky beze změny |
+ * | vypnuté a řemeslník se ptá na dluhy | výpis faktur ji má |
  * | denní strop vyčerpaný | vypnuté se zahodí, zapnuté se slije do porady |
  */
 
@@ -293,16 +302,16 @@ it('po zapnutí budí i faktura vystavená při vypnutém hlídání; ta, která
         ->and(overdueCueState($this->company, $later))->toBe(OVERDUE_WOKEN);
 });
 
-it('vypnuté hlídání nezastaví jiný podnět téže zakázky', function () {
+it('vypnuté hlídání nezastaví jiný podnět téže zakázky', function (string $sourceRef) {
     test()->travel(1)->minutes();
     Rules::activity($this->company, false, 'overdue_invoices');
     $due = Appointments::at('2026-11-20 07:00');
-    $cue = CompanyActions::run($this->company, new RecordCue('job', $this->job, CueKind::Timer, 'document:'.Str::uuid7().':other', $due->toIso8601ZuluString('microsecond'), '2026-11-20'));
+    $cue = CompanyActions::run($this->company, new RecordCue('job', $this->job, CueKind::Timer, $sourceRef, $due->toIso8601ZuluString('microsecond'), '2026-11-20'));
 
     overdueWake('2026-11-20 07:00');
 
     expect(CompanyContext::run($this->company->id, fn () => AssistantCue::query()->findOrFail($cue->data['cue_id'])->wake_requested_at))->not->toBeNull();
-});
+})->with(['jiný podnět dokladu' => 'document:0190a0a0-0000-7000-8000-000000000001:other', 'jiný zdroj se stejným koncem' => 'jiné:0190a0a0-0000-7000-8000-000000000001:overdue']);
 
 it('vypnuté hlídání se ani nad denním stropem neslije do porady, zapnuté ano', function (bool $enabled, CueStatus $status) {
     $invoice = overdueCueInvoice($this->company, $this->job);
@@ -315,3 +324,59 @@ it('vypnuté hlídání se ani nad denním stropem neslije do porady, zapnuté a
 
     expect(overdueCueState($this->company, $invoice)[0])->toBe($status);
 })->with(['vypnuté' => [false, CueStatus::Dropped], 'zapnuté' => [true, CueStatus::Merged]]);
+
+/** Vstupy porady, která proběhne v okamžiku `$at`, jak je dostane model: [druh, zdroj]. */
+function overdueBriefingInputs(Company $company, string $at): array
+{
+    Queue::fake([RunAssistantTurn::class]);
+    test()->travelTo(Appointments::at($at));
+    $model = FakeModel::swap([ReplyTurns::silent()]);
+    app(AssistantTurns::class)->run($company->id, CueSubject::COMPANY, $company->id, AssistantMode::Watcher);
+
+    return array_column(json_decode(Turns::inputsOf($model->prompts()[0]), true), 'source_ref');
+}
+
+it('podnět slitý ráno do večerní porady: vypnutí přes den platí i pro ni, ostatní slité podněty dostane', function (bool $enabled) {
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    $other = 'jiné:'.Str::uuid7().':overdue';
+    overdueRecorded($this->company);
+    $due = Appointments::at('2026-11-20 07:00');
+    CompanyActions::run($this->company, new RecordCue('job', $this->job, CueKind::Timer, $other, $due->toIso8601ZuluString('microsecond'), '2026-11-20'));
+    config(['assistant.cues.company_daily_turns' => 0]);
+    overdueWake('2026-11-20 07:00');
+    expect(overdueCueState($this->company, $invoice)[0])->toBe(CueStatus::Merged);
+    test()->travelTo(Appointments::at('2026-11-20 10:00'));
+    Rules::activity($this->company, $enabled, 'overdue_invoices');
+
+    $sources = overdueBriefingInputs($this->company, '2026-11-20 18:00');
+
+    expect($sources)->toContain($other)
+        ->and(in_array(InvoiceOverdueCues::sourceRef($invoice), $sources, true))->toBe($enabled);
+})->with(['vypnuté' => false, 'zapnuté' => true]);
+
+it('porada při vypnutém hlídání nemá doklady po splatnosti, ty k úhradě ano; zakázka je má dál', function () {
+    $overdue = overdueCueInvoice($this->company, $this->job);
+    test()->travelTo(Appointments::at('2026-11-15 10:00'));
+    $open = overdueCueInvoice($this->company, DocumentDrafts::job($this->company));
+    $shown = fn (string $type, string $id): array => array_column(Dossiers::of($this->company, $type, $id, Appointments::at('2026-11-23 07:00'))['open_items'][DocumentItems::NAME] ?? [], 'document_id');
+    expect($shown('company', $this->company->id))->toBe([$overdue, $open]);
+
+    Rules::activity($this->company, false, 'overdue_invoices');
+
+    expect($shown('company', $this->company->id))->toBe([$open])
+        ->and($shown('job', $this->job))->toBe([$overdue]);
+});
+
+it('na dotaz řemeslníka na dluhy Bára i při vypnutém hlídání fakturu po splatnosti dostane', function () {
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    test()->travelTo(Appointments::at('2026-11-23 10:00'));
+    Rules::activity($this->company, false, 'overdue_invoices');
+    $person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $this->job)->customer_person_id);
+
+    $scene = new Appointments($this->company, $this->owner->id, $person, $this->job);
+    $run = RecordTools::run($scene, AssistantMode::Tradesman, Actor::assistantFor($this->company->id, $this->owner->id));
+
+    $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'invoices', 'billing_state' => 'overdue']);
+
+    expect($listed->isError)->toBeFalse()->and($listed->text)->toContain("invoices/{$invoice}");
+});

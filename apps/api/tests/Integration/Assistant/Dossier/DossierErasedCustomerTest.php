@@ -14,6 +14,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\Rules;
 
 /*
  * Nezaplacená faktura vymazaného zákazníka ve složce, ze které Bára myslí (#297): sama ji nepřipomíná, i když je po
@@ -24,6 +25,8 @@ uses(CleanDatabase::class);
 it('faktury vymazaného na poradě firmy ani ve složce zakázky nejsou, ostatní ano', function (bool $withoutJob) {
     test()->travelTo(Appointments::at('2026-11-05 10:00'));
     $company = Companies::create('Hájek podlahy');
+    // Doklady po splatnosti má porada, jen když je jejich hlídání zapnuté (#2540).
+    Rules::activity($company, true, 'overdue_invoices');
     $owner = Companies::user();
     Companies::addMember($company, $owner);
     $job = DocumentDrafts::job($company);

@@ -11,6 +11,7 @@ use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
@@ -74,7 +75,7 @@ final readonly class TurnQuestion
         if ($replaces === null) {
             $groupKey = $this->groupKey($subject, $content);
 
-            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
+            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, About::card(), $key, groupKey: $groupKey)), $asked);
         }
 
         $predecessor = strtolower($replaces);
@@ -85,7 +86,7 @@ final readonly class TurnQuestion
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
         $groupKey = $this->groupKey($holder, $content);
 
-        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
+        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, About::card(), $key, groupKey: $groupKey)), $asked);
     }
 
     /**
@@ -174,7 +175,7 @@ final readonly class TurnQuestion
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK && $notice->created_at >= Listing::customerBackSince(),
         ));
 
-        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject, $run->turn->lastInputId);
+        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', About::noArea(), $subject, $run->turn->lastInputId);
     }
 
     /**

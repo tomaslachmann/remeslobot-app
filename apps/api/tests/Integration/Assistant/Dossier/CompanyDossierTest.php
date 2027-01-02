@@ -16,6 +16,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
@@ -204,7 +205,7 @@ it('zakázka s adresou a čekající na kontrolu nese místo a under_review', fu
     $a = Appointments::scene();
     $withSite = Jobs::create($a->company, $a->customerId, 'Střecha', 'Dlouhá 1, Praha');
     $room = Dossiers::room($a->company, $a->customerId);
-    Proposals::send($a->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($withSite)));
+    Proposals::send($a->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($withSite), about: About::noArea()->waiting()));
 
     $rows = array_column(Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id)['open_items']['open_jobs'], null, 'id');
 

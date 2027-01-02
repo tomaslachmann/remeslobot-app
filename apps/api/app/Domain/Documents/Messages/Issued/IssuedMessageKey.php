@@ -3,6 +3,8 @@
 namespace App\Domain\Documents\Messages\Issued;
 
 use App\Domain\Documents\Document;
+use App\Domain\Rooms\RoomMessage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -35,6 +37,15 @@ final class IssuedMessageKey
     public static function resend(Document $document, string $cardId): string
     {
         return self::resendPrefix($document).$cardId;
+    }
+
+    /**
+     * Má zákazník zprávu s dokladem `$document`, první nebo opětovnou, nebo mu teprve odejde? Čte ve firmě volajícího.
+     */
+    public static function onItsWay(Document $document): bool
+    {
+        return RoomMessage::kept()->where(fn (Builder $query) => $query->where('idempotency_key', self::of($document))
+            ->orWhere('idempotency_key', 'like', addcslashes(self::resendPrefix($document), '\\%_').'%'))->exists();
     }
 
     /** Společný začátek klíčů všech opětovných poslání dokladu `$document`, podle něj je najde příběh dokladu. */

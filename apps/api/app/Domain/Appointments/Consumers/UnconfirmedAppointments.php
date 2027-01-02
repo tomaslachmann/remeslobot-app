@@ -21,6 +21,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 
 /**
@@ -119,7 +120,7 @@ final readonly class UnconfirmedAppointments implements Consumer
         }
         $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
         $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version];
-        $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
+        $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key, about: About::card()), $key);
     }
 
     /** Termín, který pořád čeká na zákazníka ve verzi z události; jinak `null`. */
@@ -143,7 +144,7 @@ final readonly class UnconfirmedAppointments implements Consumer
         if ($released === null) {
             return;
         }
-        $this->notices->raise($event->companyId, $event->aggregateId, SkippedChangeNotice::key($released), fn (NoticedAppointment $noticed): string => sprintf(
+        $this->notices->raise($event->companyId, $event->aggregateId, SkippedChangeNotice::key($released), About::areaOf(ReleaseAppointment::class), fn (NoticedAppointment $noticed): string => sprintf(
             $this->personas->of($event->companyId)->gender->pick(...self::RELEASED),
             $noticed->start,
             $noticed->customer === null ? '' : " ({$noticed->customer})",

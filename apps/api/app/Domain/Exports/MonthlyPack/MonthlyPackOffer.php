@@ -3,7 +3,7 @@
 namespace App\Domain\Exports\MonthlyPack;
 
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Rules\Authorization\Inform;
+use App\Domain\Proposals\Informing\About;
 
 /**
  * Port toho, co Bára udělá s hotovým balíkem pro účetní: nabídne ho kartou, nebo ten, který složila sama
@@ -19,8 +19,7 @@ interface MonthlyPackOffer
     public function offer(CompanyExport $export): ?array;
 
     /**
-     * Jak říct, že balík odešel zprávou pod klíčem `$messageKey`, podle dohod o účetní, které opravdu šel, a neúplný
-     * vždy nahlas; `null`, když ho neposlala Bára podle dohody z téhle nabídky.
+     * O čem je oznámení, že balík odešel zprávou pod klíčem `$messageKey`; `null`, když ho neposlala Bára podle dohody z téhle nabídky.
      */
-    public function informOfSent(CompanyExport $export, ?string $messageKey): ?Inform;
+    public function aboutSent(CompanyExport $export, ?string $messageKey): ?About;
 }

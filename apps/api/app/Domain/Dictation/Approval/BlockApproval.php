@@ -15,6 +15,7 @@ use App\Domain\Crystallization\Sentences\WritesBeforeProposals;
 use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Dictations;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
@@ -85,7 +86,7 @@ final readonly class BlockApproval
         $payload = ['command' => ['type' => $proposal->command, 'input' => $proposal->input]];
 
         try {
-            $result = $this->proposals->raise(Actor::assistantFor($companyId, $userId), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $userId, $payload, $key));
+            $result = $this->proposals->raise(Actor::assistantFor($companyId, $userId), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $userId, $payload, $key, about: About::card()));
             $reason = $result->ok() ? null : $result->rejectionCode('rejected');
         } catch (IdempotencyKeyConflict) {
             // Klíč drží souběžný konec, který návrh právě zakládá, nebo dřívější pokus odmítnutý nad

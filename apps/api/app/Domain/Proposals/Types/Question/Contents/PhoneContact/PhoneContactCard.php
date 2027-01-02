@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Membership;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -30,6 +31,7 @@ final readonly class PhoneContactCard implements PhoneContactQuestion
             PhoneContactContent::content($phone),
             "contact_held:{$heldId}",
             groupKey: RaiseProposal::groupKey(QuestionType::NAME, new SubjectRef(ConversationSubject::NAME, $userId), PhoneContactContent::NAME.':'.$phone),
+            about: About::card(),
         );
     }
 

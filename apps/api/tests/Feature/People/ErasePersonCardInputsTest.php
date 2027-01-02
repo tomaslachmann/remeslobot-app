@@ -13,6 +13,7 @@ use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +80,7 @@ function cardInvocations(Company $company): array
 /** Založení karty se slovem o zákazníkovi, které se odmítne: takový druh karty není. Vrátí ID záznamu příkazu. */
 function refusedCard(Company $company, string $subjectType, string $subjectId): string
 {
-    $result = Proposals::send($company, new RaiseProposal('neznamy', $subjectType, $subjectId, ['text' => 'Horákové volat v pátek.'], (string) Str::uuid7(), groupKey: 'neznamy:otisk'));
+    $result = Proposals::send($company, new RaiseProposal('neznamy', $subjectType, $subjectId, ['text' => 'Horákové volat v pátek.'], (string) Str::uuid7(), groupKey: 'neznamy:otisk', about: About::card()));
     expect($result->rejectionCode(''))->toBe('unknown_type');
 
     return (string) $result->invocationId;
@@ -104,7 +105,7 @@ function wordsOnCards(Company $company, string $tradesman, string $room, string 
     $replaced = CompanyActions::run($company, new ReplaceEditedCard($card, ['reason' => 'edited_on_card', 'facts' => ['item' => "Koupelna {$name}"]], $approval("Poslat {$name} novou odpověď?")), actor: $assistant);
 
     $text = "{$name} chce slevu.";
-    $notice = fn (): RaiseProposal => new RaiseProposal('notice', 'room', $room, ['text' => $text], (string) Str::uuid7(), groupKey: RaiseProposal::groupKey('notice', new SubjectRef('room', $room), $text));
+    $notice = fn (): RaiseProposal => new RaiseProposal('notice', 'room', $room, ['text' => $text], (string) Str::uuid7(), groupKey: RaiseProposal::groupKey('notice', new SubjectRef('room', $room), $text), about: About::noArea());
     $told = Proposals::id(Proposals::send($company, $notice()));
     $repeated = Proposals::send($company, $notice());
     $withdrawn = CompanyActions::run($company, new WithdrawProposal($told, withdrawal: ['reason' => 'price_basis_changed', 'facts' => ['item' => "Koupelna {$name}"]]), actor: $assistant);
@@ -212,7 +213,7 @@ it('opakovaná karta v rozhovoru řemeslníka, odmítnutá protože stejná už 
     $repeat = function (string $personId, string $phone): string {
         $key = RaiseProposal::groupKey('approval', new SubjectRef('conversation', $this->tradesman), "Sloučit s {$personId}?");
         $third = People::create($this->company, 'Petr Malý', $phone);
-        $card = fn (): RaiseProposal => new RaiseProposal('approval', 'conversation', $this->tradesman, ['command' => ['type' => 'merge_persons', 'input' => ['from_person_id' => $third, 'into_person_id' => $personId]]], (string) Str::uuid7(), groupKey: $key);
+        $card = fn (): RaiseProposal => new RaiseProposal('approval', 'conversation', $this->tradesman, ['command' => ['type' => 'merge_persons', 'input' => ['from_person_id' => $third, 'into_person_id' => $personId]]], (string) Str::uuid7(), groupKey: $key, about: About::card());
         Proposals::id(Proposals::send($this->company, $card()));
         $repeated = Proposals::send($this->company, $card());
         expect($repeated->rejectionCode(''))->toBe(RaiseProposal::ALREADY_PENDING);

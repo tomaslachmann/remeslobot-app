@@ -15,6 +15,7 @@ use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
@@ -252,6 +253,7 @@ function roomHandoff(Company $company, string $room, ?Closure $key = null): arra
         idempotencyKey: ($key ?? TurnKey::handoff(...))($turnId),
         turnId: $turnId,
         agentVersion: 'test-1',
+        about: About::card(),
     ));
 
     return [Proposals::id($handoff), $turnId];

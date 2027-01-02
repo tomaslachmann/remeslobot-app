@@ -5,7 +5,6 @@ namespace App\Domain\Proposals\Commands\SendAccountantPack;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Targets\Effect;
 use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Exports\Actions\SharePack;
@@ -19,12 +18,13 @@ use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Execution\CommandKey;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rules\Activities\Activities;
-use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\TypeAuthorization;
 use Illuminate\Support\Arr;
 use LogicException;
@@ -74,7 +74,7 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         $actor = Actor::assistantFor($export->company_id, Membership::eldestOwner($export->company_id) ?? $export->requested_by);
         $key = self::key($export);
         $payload = ['command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export->id, 'person_id' => $accountant->id, 'email' => $address]]];
-        $card = RaisedProposal::require($this->actions->run($actor, new RaiseProposal(ApprovalType::NAME, ExportSubject::NAME, $export->id, $payload, $key, quiet: $export->self_started && $this->inform($export, $accountant->id) !== Inform::Alert), $key), "Nabídka balíku pro účetní ({$key})");
+        $card = RaisedProposal::require($this->actions->run($actor, new RaiseProposal(ApprovalType::NAME, ExportSubject::NAME, $export->id, $payload, $key, about: $export->self_started ? $this->about($export, $accountant->id) : About::always(AlwaysAlert::AskedFor)), $key), "Nabídka balíku pro účetní ({$key})");
         // Kdo si řekl jen o přípravu, o odeslání rozhodne sám. Bez povolení se odpověď odmítne a karta počká na řemeslníka.
         if ($export->self_started) {
             $this->actions->run($actor, new AnswerCardByAgreement($card), "{$key}:agreement");
@@ -83,7 +83,7 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
         return null;
     }
 
-    public function informOfSent(CompanyExport $export, ?string $messageKey): ?Inform
+    public function aboutSent(CompanyExport $export, ?string $messageKey): ?About
     {
         // Kartu balíku, o který si řekl řemeslník, vyřídí dohoda jen na jeho „pošli“; dozví se to rovnou v rozhovoru.
         $card = $export->self_started ? Proposal::query()->where('idempotency_key', self::key($export))->first() : null;
@@ -91,7 +91,7 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
             return null;
         }
 
-        return $this->inform($export, Arr::string($card->payload, 'command.input.person_id'));
+        return $this->about($export, Arr::string($card->payload, 'command.input.person_id'));
     }
 
     /** Platí balík ještě, neodešel a není za týž měsíc novější? */
@@ -107,12 +107,14 @@ final readonly class OfferMonthlyPack implements MonthlyPackOffer
     }
 
     /**
-     * Jak dát podle dohod vědět o poslání balíku účetní `$accountantId`. Neúplný balík je problém jako nepovedené
+     * Poslání balíku účetní `$accountantId`, o které jde v kartě i v oznámení. Neúplný balík je problém jako nepovedené
      * odeslání: řemeslník ho uslyší vždycky (zakladatel 30. 12. 2026: „Ano, i na telefon“).
      */
-    private function inform(CompanyExport $export, string $accountantId): Inform
+    private function about(CompanyExport $export, string $accountantId): About
     {
-        return $export->missing > 0 ? Inform::Alert : $this->authorization->decide(Actor::system($export->company_id), SharePack::class, new SharePack($export->id, $accountantId)->targets(), Effect::Outward)->inform;
+        $act = $this->authorization->actOf(new SharePack($export->id, $accountantId)) ?? throw new LogicException('Poslání balíku nemá oblast.');
+
+        return $export->missing > 0 ? About::always(AlwaysAlert::UnfinishedTask) : About::acts([$act]);
     }
 
     private static function key(CompanyExport $export): string

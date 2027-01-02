@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\SenderVerifiedChannel;
 use App\Domain\Rooms\MessageDirection;
@@ -165,7 +166,7 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
                 $notices[] = $this->changes->channel($channel);
             }
         }
-        $proposalId = $notices === [] ? null : $this->notice->tell($call, $run, implode(' ', $notices), 'Zprávu řemeslníkovi o kontaktu zákazníka');
+        $proposalId = $notices === [] ? null : $this->notice->tell($call, $run, implode(' ', $notices), 'Zprávu řemeslníkovi o kontaktu zákazníka', About::noArea());
         $result = $saved ?? $wished;
 
         // Chyba jen tehdy, když se neuložilo nic (bez kontaktu i jména běží jen přání): kontakt uložený vedle odmítnutého

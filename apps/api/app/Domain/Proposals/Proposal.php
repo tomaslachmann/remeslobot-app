@@ -3,8 +3,10 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Proposals\Informing\InformTradesman;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Rules\Authorization\Inform;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -23,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $payload_hash
  * @property ProposalStatus $status
  * @property bool $requires_signature
- * @property bool $quiet řemeslník se o návrhu dozví jen v aplikaci, na telefon mu nic nepřijde (dohoda o komunikaci, #2538)
+ * @property Inform $inform jak se o návrhu řemeslník dozví; rozhodlo se při založení ({@see InformTradesman}, #2539)
  * @property array<string, mixed>|null $answer
  * @property string|null $answered_by
  * @property CarbonImmutable|null $answered_at
@@ -136,7 +138,7 @@ final class Proposal extends Model
             'status' => ProposalStatus::class,
             'outcome' => SettlementOutcome::class,
             'requires_signature' => 'boolean',
-            'quiet' => 'boolean',
+            'inform' => Inform::class,
             'answered_at' => 'immutable_datetime',
             'follow_up_at' => 'immutable_datetime',
             'reminded_at' => 'immutable_datetime',

@@ -255,8 +255,8 @@ it('scénář 26: balíky jsou vypnuté a řemeslník si o jeden řekne: v rozho
     expect(($this->pack)())->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'říjen 2026'), false]);
     AccountantPacks::build($this->company, ($this->exports)()[0]->id);
 
-    $cards = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->get()->map(fn (object $row) => [$row->type, $row->quiet])->all());
-    expect($cards)->toBe([['notice', false]])
+    $cards = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->get()->map(fn (object $row) => [$row->type, $row->inform])->all());
+    expect($cards)->toBe([['notice', 'alert']])
         ->and(array_map(fn (CompanyExport $export) => [$export->month, $export->self_started], ($this->exports)()))->toBe([['2026-10-01', false]])
         ->and(Rules::inEffect($this->company, 'activity')?->versionId)->toBe($off);
 });

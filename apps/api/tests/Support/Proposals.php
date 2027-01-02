@@ -12,12 +12,14 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\FollowUps\FollowUps;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Push\Categories\PushCategories;
@@ -104,6 +106,8 @@ final class Proposals
             turnId: $turnId,
             toolCallId: 'toolu_'.Str::random(8),
             agentVersion: 'test-1',
+            // Co říkají dohody o oblastech, drží `InformTradesmanTest`.
+            about: $type === NoticeType::NAME ? About::noArea() : About::card(),
         );
     }
 

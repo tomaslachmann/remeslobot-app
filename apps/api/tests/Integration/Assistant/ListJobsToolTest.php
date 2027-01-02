@@ -21,6 +21,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -127,7 +128,7 @@ it('cizí zakázku, zakázku ke kontrole ani založenou omylem neukáže s žád
     $held = Jobs::create($scene->company, $scene->customerId, 'Koupelna ke kontrole');
     $heldClosed = ($this->closed)('Koupelna ke kontrole, ztracená');
     foreach ([$held, $heldClosed] as $job) {
-        Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($job)));
+        Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($job), about: About::noArea()->waiting()));
     }
     ($this->closed)('Koupelna omylem', CloseReason::CreatedByMistake);
     ($this->closed)('Koupelna v přízemí');

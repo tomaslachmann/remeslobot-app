@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -163,7 +164,7 @@ it('otázku mezitím vyřízenou nenahradí a model se dozví, že je vyřízen�
 });
 
 it('otázku bez práva na text vidí jen jako údaj o čekání a nenahradí ji', function () {
-    $internal = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', RoomSubject::NAME, $this->petr->roomId, ['kind' => 'text', 'text' => 'Marže 30 %, půjde sleva?'], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Tradesman, $this->petr->roomId), toolCallId: 'call_seed')));
+    $internal = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', RoomSubject::NAME, $this->petr->roomId, ['kind' => 'text', 'text' => 'Marže 30 %, půjde sleva?'], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Tradesman, $this->petr->roomId), toolCallId: 'call_seed', about: About::card())));
     assignPetrToJana($this);
 
     $model = assignedRoomTurn($this, [assignedReplacing($internal), Reply::withText('Dobře.'), ReplyTurns::forcedFails()]);
@@ -186,7 +187,7 @@ it('předání téhož tématu z přiřazené místnosti řemeslník znovu nedos
     $waiting = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', RoomSubject::NAME, $this->petr->roomId, [
         'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
         'pending_tools' => [], 'customer_notified' => true, 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null,
-    ], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Customer, $this->petr->roomId), toolCallId: 'call_seed')));
+    ], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Customer, $this->petr->roomId), toolCallId: 'call_seed', about: About::card())));
     assignPetrToJana($this);
 
     assignedRoomTurn($this, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]])]);

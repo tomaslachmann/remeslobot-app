@@ -32,6 +32,7 @@ use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Documents\Rendering\RenderIssuedDocuments;
+use App\Domain\Documents\Rendering\SentWithoutPdf;
 use App\Domain\Documents\Story\DocumentStory;
 use App\Domain\Documents\Story\Sources\CreditNoteSource;
 use App\Domain\Documents\Story\Sources\DocumentEventSource;
@@ -81,7 +82,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentAssignedToJob::class, DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
 
         // PDF vystaveného dokladu (#1452): render po vystavení a soubor, který patří dokladu.
-        $this->app->tag([RenderIssuedDocuments::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RenderIssuedDocuments::class, SentWithoutPdf::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([DocumentSubject::class], FilesServiceProvider::SUBJECTS);
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         // Zpráva zákazníkovi s fakturou (#277) a s dobropisem (#1447) po vystavení jsou moduly registru šablon odchozích zpráv.

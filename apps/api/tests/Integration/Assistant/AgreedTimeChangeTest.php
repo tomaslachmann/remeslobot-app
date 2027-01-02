@@ -26,6 +26,7 @@ use App\Domain\Assistant\Tools\CreateAppointment\CreateAppointmentTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
@@ -160,6 +161,16 @@ function agreedTimeMovedInTurn(mixed $test, bool $outside = false, AssistantMode
     return [$original, $moved, $card];
 }
 
+it('„o termínech mi nedávej vědět“: termín je zrušený a Bára se nedozví, že řemeslník dostal zprávu', function () {
+    agreedTimeOriginal($this, false);
+    Turns::drainEvents();
+    Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'appointments']));
+
+    $text = agreedTimeTurn($this, 'Ruším to, nepřijeďte.', CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null])->text;
+
+    expect($text)->toStartWith('Domluvený termín je zrušený. Napiš')->toContain(TurnNotice::UNTOLD)->not->toContain('a řemeslník dostal zprávu');
+});
+
 it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane jednu větu a čekající přesun se uvolní s ním', function (bool $granted, bool $outside) {
     $id = agreedTimeOriginal($this, $outside);
     $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00'))));
@@ -171,7 +182,7 @@ it('„ruším to“ u domluveného: termín je zrušený, řemeslník dostane j
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute')
         ->and($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
+        ->and($result->text)->toStartWith(TurnNotice::saying(CancelAgreedTimeTool::CANCELLED, true, CancelAgreedTimeTool::TOLD))
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'cancelled', 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
         ->and([$this->scene->load($moved)->state, $this->scene->load($moved)->end_reason])->toBe([AppointmentState::Released, EndReason::OriginalCancelled])
@@ -210,7 +221,7 @@ it('obnovený tah po pádu: zrušení ani přesun se neprovedou podruhé a karta
         ->and(HoldTurns::appointments($this->scene))->toHaveCount(count($kinds))
         ->and(array_column(agreedTimeProposals($this->scene, $before), 0))->toBe($kinds);
 })->with([
-    'zrušení' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], CancelAgreedTimeTool::CANCELLED, ['notice']],
+    'zrušení' => [CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null], TurnNotice::saying(CancelAgreedTimeTool::CANCELLED, true, CancelAgreedTimeTool::TOLD), ['notice']],
     'přesun' => [ChangeAppointmentTimeTool::NAME, agreedTimeMove(), ChangeAppointmentTimeTool::MOVED, ['question', 'notice']],
 ]);
 
@@ -221,7 +232,7 @@ it('zrušení v hovoru (režim phone) jde stejnou cestou', function () {
 
     Turns::run($this->scene->company, $this->room, AssistantMode::Phone);
 
-    expect(RecordingDecision::output('call_phone')->text)->toStartWith(CancelAgreedTimeTool::CANCELLED)
+    expect(RecordingDecision::output('call_phone')->text)->toStartWith(TurnNotice::saying(CancelAgreedTimeTool::CANCELLED, true, CancelAgreedTimeTool::TOLD))
         ->and($this->scene->load($id)->end_reason)->toBe(EndReason::Cancelled);
 });
 

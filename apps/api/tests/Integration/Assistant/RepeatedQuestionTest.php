@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -60,12 +61,12 @@ function questionWith(Company $company, string $text): Proposal
 
 function groupedApproval(string $room): RaiseProposal
 {
-    return new RaiseProposal('approval', RoomSubject::NAME, $room, ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], (string) Str::uuid7(), groupKey: 'reply-novak');
+    return new RaiseProposal('approval', RoomSubject::NAME, $room, ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], (string) Str::uuid7(), groupKey: 'reply-novak', about: About::card());
 }
 
 function grouped(string $room, string $groupKey): RaiseProposal
 {
-    return new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => REPEATED_QUESTION], (string) Str::uuid7(), groupKey: $groupKey);
+    return new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => REPEATED_QUESTION], (string) Str::uuid7(), groupKey: $groupKey, about: About::card());
 }
 
 it('čeká otázka k Novákovi a model chce tutéž znovu: odmítnuto s důvodem ve výsledku nástroje, jiná otázka projde', function () {

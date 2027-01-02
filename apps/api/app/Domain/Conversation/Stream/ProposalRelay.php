@@ -10,6 +10,7 @@ use App\Domain\Proposals\Events\ProposalSignatureRequested;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Rules\Authorization\Inform;
 
 /**
  * Nový návrh mimo rozhovor (místnost, termín, soubor; #615) nemá záznam v rozhovoru, takže o něm
@@ -59,7 +60,7 @@ final readonly class ProposalRelay implements Consumer
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        if ($proposal === null || $this->subjects->get($proposal->subject_type)->ownedBySubjectUser()) {
+        if ($proposal === null || $proposal->inform === Inform::Log || $this->subjects->get($proposal->subject_type)->ownedBySubjectUser()) {
             return;
         }
         RelayStreamMessage::toMembers($event->companyId, StreamMessage::proposalRaised());

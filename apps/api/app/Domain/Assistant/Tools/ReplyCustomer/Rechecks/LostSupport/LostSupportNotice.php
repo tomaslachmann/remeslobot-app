@@ -6,6 +6,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -37,7 +39,7 @@ final readonly class LostSupportNotice
         if ($message === null || self::ofKind($message->claims ?? [], $kind) === []) {
             return;
         }
-        $this->notices->raise($event->companyId, CueSubject::ROOM, $message->room_id, $key, function () use ($message, $kind, $text): ?string {
+        $this->notices->raise($event->companyId, CueSubject::ROOM, $message->room_id, $key, About::always(AlwaysAlert::UnfinishedTask), function () use ($message, $kind, $text): ?string {
             // Zpráva může nést tvrzení víc druhů a mluví jen ten, jehož údaj neplatí. Když mezitím zase platí všechny, neví se
             // už který to byl, a řekne se to raději za každý.
             $lost = app(ReplyClaims::class)->lost($message->company_id, $message->room_id, $message->channel, $message->claims ?? []);

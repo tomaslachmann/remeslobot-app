@@ -19,6 +19,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
@@ -380,7 +381,7 @@ it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, kter�
 function looseCard(Appointments $scene, array $input = []): string
 {
     $payload = ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => $input]];
-    $card = Proposals::id(Proposals::send($scene->company, new RaiseProposal('approval', 'room', Proposals::room($scene->company), $payload, (string) Str::uuid7())));
+    $card = Proposals::id(Proposals::send($scene->company, new RaiseProposal('approval', 'room', Proposals::room($scene->company), $payload, (string) Str::uuid7(), about: About::card())));
     outcomeDrain();
 
     return $card;

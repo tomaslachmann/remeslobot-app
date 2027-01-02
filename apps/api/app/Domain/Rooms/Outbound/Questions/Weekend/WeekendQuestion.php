@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Questions\Weekend;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
@@ -62,6 +63,7 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
             $message->room_id,
             ['kind' => WeekendRemindersContent::NAME],
             $this->keyPrefix($message->id).($ended === null ? '' : "{$ended}:").$attempt,
+            about: About::card(),
         ));
     }
 }

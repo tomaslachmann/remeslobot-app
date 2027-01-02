@@ -14,6 +14,7 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -227,7 +228,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             $counts[$note->group()] = ($counts[$note->group()] ?? 0) + $count;
         }
         foreach (array_filter($counts) as $group => $count) {
-            $this->notice->raise($event, $target, $notes[$group]->sentence($this->personas->of($event->companyId), $count), "room.unassigned:{$event->id}:notice:{$group}");
+            $this->notice->raise($event, $target, $notes[$group]->sentence($this->personas->of($event->companyId), $count), "room.unassigned:{$event->id}:notice:{$group}", About::noArea());
         }
     }
 }

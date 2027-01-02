@@ -17,13 +17,13 @@ use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Rooms\InitiatedBy;
@@ -99,7 +99,7 @@ function linkReplyQuote(Company $company, string $job, string $person, bool $mes
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     if ($message) {
         $revision = Quotes::revision($company, $quote)->id;
-        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $company->timezone)]);
+        app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentKey::of($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $company->timezone)]);
     }
 
     return $quote;
@@ -258,7 +258,7 @@ it('„mluvím jen já“: odpověď s odkazem jde na kartu a mezi kartou a schv
         expect(CompanyActions::run($test->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
             ->and(Quotes::run($test->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
         $revision = Quotes::revision($test->company, $quote)->id;
-        app(PortalMessages::class)->send(Outbound::tradesman($test->company), new PortalMessageRecipient($test->job, $test->novak, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $test->company->timezone)]);
+        app(PortalMessages::class)->send(Outbound::tradesman($test->company), new PortalMessageRecipient($test->job, $test->novak, $quote), QuoteSentTemplate::NAME, QuoteSentKey::of($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $test->company->timezone)]);
     }, ReplyClaims::LINK_CHANGED],
 ]);
 

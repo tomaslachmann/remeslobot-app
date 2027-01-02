@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -74,7 +75,7 @@ const TOPIC_TIME_QUESTION = 'Zákazník navrhuje pondělí 10:00. Máš ten term
 /** Karta u řemeslníka k místnosti; vrátí její ID. @param array<string, mixed> $payload */
 function topicCard(Company $company, string $room, array $payload): string
 {
-    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, $payload, (string) Str::uuid7())));
+    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, $payload, (string) Str::uuid7(), about: About::card())));
 }
 
 /**

@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CitedAgreements;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -57,7 +58,7 @@ final readonly class ToolRun
      *
      * @param  array<string, mixed>  $payload
      */
-    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null, ?string $groupKey = null, bool $agreementFirst = false): RaiseProposal
+    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, About $about, ?string $key = null, ?string $groupKey = null, bool $agreementFirst = false): RaiseProposal
     {
         $agreement = self::agreement($call);
         $folder = $agreement === null ? null : $this->folder();
@@ -76,6 +77,7 @@ final readonly class ToolRun
             ruleSubjectType: $folder?->type,
             ruleSubjectId: $folder?->id,
             agreementFirst: $agreementFirst,
+            about: $about,
         );
     }
 
@@ -96,7 +98,7 @@ final readonly class ToolRun
      */
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
-        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), groupKey: $groupKey, agreementFirst: $deferral->agreementFirst);
+        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), About::card(), groupKey: $groupKey, agreementFirst: $deferral->agreementFirst);
     }
 
     /**

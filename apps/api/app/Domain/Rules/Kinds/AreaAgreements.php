@@ -54,16 +54,16 @@ final class AreaAgreements
 
     /**
      * Mluví dohoda o úkonu oblasti `$area` s tématy `$topics`? Ano, když je bez oblasti, o oblasti úkonu (i širší, do
-     * které patří), nebo o některém tématu (i širší oblasti, do které téma patří). Jak se dohody, které o úkonu mluví,
-     * složí, tady není: to říká `Precision`.
+     * které patří), nebo o některém tématu (i širší oblasti, do které téma patří). O úkonu bez oblasti a tématu mluví jen
+     * dohoda bez oblasti. Jak se dohody, které o úkonu mluví, složí, tady není: to říká `Precision`.
      *
      * @param  list<string>  $topics
      */
-    public static function speaksOf(RuleInEffect $rule, string $area, array $topics, MessageAreas $areas): bool
+    public static function speaksOf(RuleInEffect $rule, ?string $area, array $topics, MessageAreas $areas): bool
     {
         $topic = self::topicOf($rule->params);
 
-        return $topic === null || array_any([$area, ...$topics], fn (string $each): bool => in_array($topic, $areas->covering($each), true));
+        return $topic === null || array_any([...($area === null ? [] : [$area]), ...$topics], fn (string $each): bool => in_array($topic, $areas->covering($each), true));
     }
 
     /** Mluví dvě oblasti o téže věci? Dohoda bez oblasti mluví o všech. */

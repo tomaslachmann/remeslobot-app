@@ -23,6 +23,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
+use App\Domain\Rules\Authorization\Inform;
 
 /**
  * Návrhy v rozhovoru řemeslníka. Nový návrh (otázka z tahu v režimu `tradesman`, jeho předání, karta
@@ -75,7 +76,8 @@ final readonly class ProposalEntries implements Consumer
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        if ($proposal === null) {
+        // Návrh, který je jen v deníku, v rozhovoru místo nemá.
+        if ($proposal === null || $proposal->inform === Inform::Log) {
             return;
         }
         $noted = $raised ? null : $this->withdrawals->recipientOf($proposal);

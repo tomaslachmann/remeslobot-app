@@ -6,6 +6,8 @@ use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rooms\Channels\Channels;
@@ -47,6 +49,6 @@ final readonly class UnsentHandoverNotice
     {
         $wording = new PortalMessageWording(self::SENT, self::UNSENT, self::OTHERWISE);
 
-        $this->notices->raise($companyId, JobSubject::NAME, $protocol->job_id, "handover_protocol:{$protocol->id}:unsent_notice", fn (): ?string => $wording->phrase($this->channels, null, $code));
+        $this->notices->raise($companyId, JobSubject::NAME, $protocol->job_id, "handover_protocol:{$protocol->id}:unsent_notice", About::always(AlwaysAlert::UnfinishedTask), fn (): ?string => $wording->phrase($this->channels, null, $code));
     }
 }

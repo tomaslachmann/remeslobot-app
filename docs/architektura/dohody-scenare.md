@@ -58,6 +58,8 @@ E je provedení (`allow`, `require_approval`, `deny`), I je informování řemes
 | 47 | „Balík mi nepřipomínej“; balík, který vznikl sám, se nepodařilo připravit | I `alert`, až když pokusy došly, právě jednou; vypnutá činnost nebo novější balík: ticho (zakladatel 31. 12. 2026, #2539) |
 | 48 | Totéž, o balík si řemeslník řekl | I `alert` vždy |
 | 48a | „Balík mi nepřipomínej“; balík, který vznikl sám, se připravil, ale něco v něm chybí | I `alert`: s kartou, nebo až balík odejde podle dohody |
+| 48b | „O ničem mi nedávej vědět“; PDF faktury, nabídky nebo dokumentu nevzniklo po všech pokusech | zákazník ho dostal, má dostat, nebo ho posílá karta: I `alert`; nic na něm nečeká: jen deník. Selhalo potichu a zákazník ho dostává až teď: I `alert` při odeslání. Podepsaný protokol jde zákazníkovi až s PDF: I `alert` vždy (zakladatel 31. 12. 2026, #2539) |
+| 48c | Dohoda se sama vypnula po třech „ne“ | I `quiet`, ať o komunikaci platí cokoli (zakladatel 31. 12. 2026, #2539) |
 | 49 | Na firmě platí `activity` balík zapnuto a `activity` týdenní shrnutí vypnuto | obě platí vedle sebe (různý `topic`); druhá dohoda o téže činnosti nahradí první |
 | 50 | Převod: firma `alone`, Novák `do_and_tell`, Dvořák `ask` | zpráva zahájená Bárou: firma bez oznámení, u Nováka oznámení, u Dvořáka karta s push; podržení termínu z brány se oznámí všem: vše stejně jako před převodem |
 

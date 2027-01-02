@@ -7,21 +7,22 @@ use App\Domain\Assistant\InitiatedMessage\Writing\LiftableBan;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\Outbound\Acts\MessageActs;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
+use App\Domain\Rules\Authorization\Act;
 use App\Domain\Rules\Authorization\Authorization;
 use App\Domain\Rules\Authorization\Decision;
 use App\Domain\Rules\Authorization\Execution;
-use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Authorization\Reason;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Dohoda o vlastním textu, který Bára zákazníkovi zahajuje sama ({@see InitiatedText}, #2023): smí ho, a má pak dát
- * řemeslníkovi vědět? Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel
+ * Dohoda o vlastním textu, který Bára zákazníkovi zahajuje sama ({@see InitiatedText}, #2023): smí ho, a o čem je pak
+ * oznámení řemeslníkovi? Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel
  * zakazat“; 14. 12. 2026 „Jen vlastní zprávy Báry (Doporučeno)“ a „Oznámení po odeslání (Doporučeno)“. Pravidlo
- * oznámení ({@see notifies()}) platí i pro šablonu, kterou Bára zahájila sama (#56; zakladatel 17. 12. 2026: „Ano,
+ * oznámení ({@see noticeAbout()}) platí i pro šablonu, kterou Bára zahájila sama (#56; zakladatel 17. 12. 2026: „Ano,
  * jedno pravidlo (Doporučeno)“); jestli šablona smí odejít, ale tahle dohoda neřídí.
  *
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
@@ -58,7 +59,7 @@ final readonly class OwnTextAgreement
      */
     public function of(ToolRun $run, array $target, ?string $topic): Decision
     {
-        return $this->decision($run, $target['room_id'], $target['person_id'], null, $topic, $target['job_id'], $target['job_proposed']);
+        return CompanyContext::run($run->turn->companyId, fn (): Decision => $this->authorization->decide($this->act($target['room_id'], $target['person_id'], null, $topic, $target['job_id'], $target['job_proposed'])));
     }
 
     /**
@@ -92,23 +93,22 @@ final readonly class OwnTextAgreement
     }
 
     /**
-     * Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohody říkají,
-     * že stačí deník ({@see Decision::$inform}). Se šablonou `$template` jde o zprávu z ní (připomenutí nabídky, #56),
+     * O čem je oznámení, komu a co Bára napsala: o úkonu té zprávy. `null`, když předává slova řemeslníka: ví o ní sám
+     * a oznámení nevznikne. Se šablonou `$template` jde o zprávu z ní (připomenutí nabídky, #56),
      * jinak o vlastní text s tématem `$topic`.
      */
-    public function notifies(ToolRun $run, string $room, ?string $personId, ?string $topic, ?string $template = null): bool
+    public function noticeAbout(ToolRun $run, string $room, ?string $personId, ?string $topic, ?string $template = null): ?About
     {
-        return ! $this->relaysMember($run, $room) && $this->decision($run, $room, $personId, $template, $topic, null, false)->inform === Inform::Alert;
+        return $this->relaysMember($run, $room) ? null
+            : CompanyContext::run($run->turn->companyId, fn (): About => About::acts([$this->act($room, $personId, $template, $topic, null, false)]));
     }
 
-    /** Rozhodnutí o téže zprávě, jakou zařadí fronta ({@see MessageActs::initiated()}): všichni lidé, jejichž zákazy ji drží ({@see StopPeople::ofText()}). */
-    private function decision(ToolRun $run, string $room, ?string $personId, ?string $template, ?string $topic, ?string $jobId, bool $proposed): Decision
+    /** Úkon téže zprávy, jakou zařadí fronta ({@see MessageActs::initiated()}): všichni lidé, jejichž zákazy ji drží ({@see StopPeople::ofText()}). */
+    private function act(string $room, ?string $personId, ?string $template, ?string $topic, ?string $jobId, bool $proposed): Act
     {
-        return CompanyContext::run($run->turn->companyId, function () use ($room, $personId, $template, $topic, $jobId, $proposed): Decision {
-            $also = $this->people->ofText($room, $this->thread->inputOf($room, $personId));
+        $also = $this->people->ofText($room, $this->thread->inputOf($room, $personId));
 
-            return $this->authorization->decide($this->acts->initiated($room, $also, $template, $topic, $jobId === null ? null : Job::ref($jobId), ownText: $template === null, confirmed: ! $proposed));
-        });
+        return $this->acts->initiated($room, $also, $template, $topic, $jobId === null ? null : Job::ref($jobId), ownText: $template === null, confirmed: ! $proposed);
     }
 
     private function relaysMember(ToolRun $run, string $room): bool

@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
@@ -49,6 +50,7 @@ function turnQuestion(Company $company, string $room, string $turnId, array $pay
 {
     return Proposals::id(Proposals::send($company, new RaiseProposal(
         QuestionType::NAME, RoomSubject::NAME, $room, $payload, (string) Str::uuid7(), turnId: $turnId, toolCallId: $toolCallId,
+        about: About::card(),
     )));
 }
 

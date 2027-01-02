@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -29,7 +30,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Str;
 
 /**
  * Zpráva zákazníkovi s odkazem na nabídku, kterou karta „Poslat nabídku?“ právě odeslala (#1530, story Nabídka #47):
@@ -41,7 +41,7 @@ use Illuminate\Support\Str;
  * Kanál vybere karta při vzniku ({@see self::input()}), bez kanálu nese důvod `preview.unsent`; text karty i věta
  * souhlasu se skládají přes {@see PortalMessageWording}. Zpráva běží v uloženém bodě až po odeslání verze a odeslání
  * nikdy nevrací: když neodejde, verze zůstane odeslaná a věta souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review
- * #1950). Klíč zprávy je z odeslané verze ({@see self::key()}): opakované provedení téhož souhlasu nic nového nevydá,
+ * #1950). Klíč zprávy je z odeslané verze ({@see QuoteSentKey}): opakované provedení téhož souhlasu nic nového nevydá,
  * nová verze je nová zpráva s novým odkazem a starý platí dál. Zpráva je následek úkonu karty, odejde, kdy
  * řekl řemeslník na kartě (#2550), a po konci platnosti nabídky se stáhne ({@see QuoteSentTemplate}).
  */
@@ -127,7 +127,7 @@ final readonly class QuoteSentMessage
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
             $title = ApprovedJobTitle::approved($command);
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], when: $command->sendWhen());
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, QuoteSentKey::of($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision, $title)], when: $command->sendWhen());
         }
 
         return $sent;
@@ -144,7 +144,7 @@ final readonly class QuoteSentMessage
     {
         $id = $sent->data['revision_id'] ?? null;
 
-        return is_string($id) ? $this->note->noteOf($companyId, self::key($id), new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD)) : '';
+        return is_string($id) ? $this->note->noteOf($companyId, QuoteSentKey::of($id), new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD)) : '';
     }
 
     /**
@@ -170,7 +170,7 @@ final readonly class QuoteSentMessage
     {
         /** @var list<string> $revisions */
         $revisions = QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->pluck('id')->all();
-        $keys = array_map(self::key(...), $revisions);
+        $keys = array_map(QuoteSentKey::of(...), $revisions);
         $messages = RoomMessage::query()->whereIn('idempotency_key', $keys)->where('direction', MessageDirection::Outbound)
             ->whereNotNull('link_ref')->whereNotIn('status', OutboundStatus::dropped())->orderByDesc('created_at')->get(['company_id', 'link_kind', 'link_ref', 'claims']);
 
@@ -186,25 +186,8 @@ final readonly class QuoteSentMessage
     {
         $revision = SentQuotes::latest($quoteId);
 
-        return $revision !== null && RoomMessage::kept()->where('idempotency_key', self::key($revision->id))
+        return $revision !== null && RoomMessage::kept()->where('idempotency_key', QuoteSentKey::of($revision->id))
             ->whereRaw('confirmed_at > ?::timestamptz', [$since->format('Y-m-d H:i:s.uP')])->exists();
-    }
-
-    /** Klíč zprávy s odkazem na odeslanou verzi `$revisionId`: jedna zpráva na odeslání. */
-    public static function key(string $revisionId): string
-    {
-        return "quote:{$revisionId}:sent_message";
-    }
-
-    /**
-     * ID odeslané verze z klíče zprávy `$key` ({@see self::key()}; tvar klíče zná jen tahle třída, jako
-     * `IssuedMessageKey::documentId()`); `null`, když klíč není klíčem zprávy o odeslané nabídce. Pro přílohu e-mailu (#2036).
-     */
-    public static function revisionId(string $key): ?string
-    {
-        $parts = explode(':', $key);
-
-        return count($parts) === 3 && Str::isUuid($parts[1]) && self::key($parts[1]) === $key ? $parts[1] : null;
     }
 
     /**

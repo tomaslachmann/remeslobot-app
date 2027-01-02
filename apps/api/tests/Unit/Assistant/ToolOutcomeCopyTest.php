@@ -8,6 +8,7 @@ use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 
@@ -26,7 +27,7 @@ function outcomeCopySource(): ToolOutcome
         proposalId: '019a0000-0000-7000-8000-000000000002',
         endsTurn: true,
         notice: new ToolNotice('Poslala jsem zákazníkovi zprávu.', afterHandOver: true),
-        pendingNotice: new PendingNotice('Poslala jsem zákazníkovi zprávu.', new SubjectRef('room', '019a0000-0000-7000-8000-000000000004')),
+        pendingNotice: new PendingNotice('Poslala jsem zákazníkovi zprávu.', new SubjectRef('room', '019a0000-0000-7000-8000-000000000004'), About::noArea()),
         handover: new ToolHandover(
             conversationNote: 'Kartu jsem stáhla.',
             template: new ToolTemplate('still_confirming', key: 'call:key'),

@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -57,7 +58,7 @@ function boilerProposals(Company $company): array
 /** @param array<string, mixed> $payload */
 function questionFrom(Company $company, string $room, array $payload, ?string $turnId): string
 {
-    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, $payload, (string) Str::uuid7(), turnId: $turnId, toolCallId: 'call_seed')));
+    return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, $payload, (string) Str::uuid7(), turnId: $turnId, toolCallId: 'call_seed', about: About::card())));
 }
 
 /** Doběhlý tah zákazníka nad místností, který neposouvá kurzor: další zpráva dál čeká na tah. */

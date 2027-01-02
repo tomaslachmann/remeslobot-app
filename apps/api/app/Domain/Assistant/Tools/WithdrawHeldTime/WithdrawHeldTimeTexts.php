@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\WithdrawHeldTime;
 
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\TurnNotice;
 
 /**
  * Texty nástroje `withdraw_held_time` pro model (#1210): popis a instruktivní výsledky (návrh §1.3). Každý výsledek
@@ -20,12 +21,15 @@ final class WithdrawHeldTimeTexts
 
     public const string JOB_ID = 'ID otevřené zakázky zákazníka, u které termín je (z open_jobs v kontextu). Nutné, jen když v tom čase čeká víc termínů zákazníka u různých zakázek; jinak null.';
 
-    public const string WITHDRAWN = 'Termín je uvolněný, karta termínu se řemeslníkovi stáhne a řemeslník dostal zprávu, že zákazník žádost stáhl. '
+    /** Co o stažení řemeslník ví ({@see TurnNotice::saying()}). */
+    public const string TOLD = TurnNotice::TOLD.', že zákazník žádost stáhl';
+
+    public const string WITHDRAWN = 'Termín je uvolněný, karta termínu se řemeslníkovi stáhne%s. '
         .'Napiš zákazníkovi svými slovy, že mu termín už nedržíš. Řemeslníka se na to neptej a neslibuj, že se ozve.';
 
     public const string ORIGINAL_STAYS = 'Byl to přesun: původní domluvený termín (original_appointment) platí dál, tímhle se nezrušil.';
 
-    public const string WITHDRAWN_IN_TURN = 'Tenhle termín jsi v tomto tahu už uvolnila (appointment_id %s) a řemeslník o tom ví. Nic dalšího neuvolňuj. '
+    public const string WITHDRAWN_IN_TURN = 'Tenhle termín jsi v tomto tahu už uvolnila (appointment_id %s), takže nic dalšího neuvolňuj a řemeslníka se na to neptej. '
         .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že mu termín už nedržíš.';
 
     public const string AGREED = 'Tenhle čas je domluvený termín zákazníka (appointment_id %s), ne čekající žádost. Nic se neuvolnilo: domluvený termín tímhle nezrušíš. '

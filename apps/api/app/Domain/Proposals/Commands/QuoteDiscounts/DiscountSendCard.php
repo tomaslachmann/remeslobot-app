@@ -10,6 +10,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -68,7 +69,7 @@ final readonly class DiscountSendCard
             }
             $answers ??= $old->follows_id;
         }
-        $raised = $proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key, turnId: $turnId, toolCallId: $toolCallId, agentVersion: $agentVersion, followsId: $answers));
+        $raised = $proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key, turnId: $turnId, toolCallId: $toolCallId, agentVersion: $agentVersion, followsId: $answers, about: About::card()));
         // Za větou důvod odmítnutí.
         if (! $raised->ok()) {
             throw new Rejection($raised->rejectionCode('rejected'), sprintf(self::UNSENDABLE, (string) $raised->reason));

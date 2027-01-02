@@ -9,6 +9,7 @@ use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
@@ -154,6 +155,7 @@ final readonly class TurnHandoff
             idempotencyKey: $key,
             turnId: $turn->id,
             agentVersion: $turn->agentVersion,
+            about: About::card(),
         ));
 
         return RaisedProposal::require($result, "Předání řemeslníkovi ({$key})");

@@ -5,6 +5,8 @@ namespace App\Domain\Assistant\FollowUp\LeftWaiting;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\UnrelayedAnswer;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
@@ -28,7 +30,7 @@ final readonly class UnsentWillReply
     /** Řekne řemeslníkovi do místnosti `$roomId`, že zákazník karty `$proposal` šablonu nedostal. */
     public function tell(string $companyId, Proposal $proposal, string $roomId): void
     {
-        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:will_reply_unsent", fn (): string => ($this->followUps->customerName($proposal) ?? 'Zákazník')
+        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:will_reply_unsent", About::always(AlwaysAlert::UnfinishedTask), fn (): string => ($this->followUps->customerName($proposal) ?? 'Zákazník')
             .$this->personas->of($companyId)->tradesmanAddress->pick(...self::TEXT));
     }
 }

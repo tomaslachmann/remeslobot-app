@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
@@ -112,7 +113,7 @@ it('dohoda zakázky čekající na kontrolu v kontextu není (#738)', function (
     $company = Companies::create('Hájek podlahy');
     [, $customer, $roomId] = agreementsTurn($company);
     $held = Jobs::create($company, $customer, 'Schody');
-    Proposals::send($company, new RaiseProposal('notice', 'room', $roomId, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    Proposals::send($company, new RaiseProposal('notice', 'room', $roomId, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held), about: About::noArea()->waiting()));
     Rules::agree($company, FreeKind::NAME, 'job', $held, 'Schody až po Novém roce.');
 
     [$prompt] = agreementsTurn($company);

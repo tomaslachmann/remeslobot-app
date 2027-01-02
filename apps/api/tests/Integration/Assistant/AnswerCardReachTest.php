@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Conversation\Kinds\Erased\ErasedKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -121,9 +122,9 @@ function reachCard(mixed $test, ?string $turn = null, bool $requiresSignature = 
 {
     $payload = ['text' => 'Mám paní Tiché napsat, že jsi poptávku dostal?', 'command' => ['type' => 'test_command', 'input' => []]];
     $raise = match (true) {
-        $follows !== null => new RaiseProposal('approval', 'room', $test->room, $payload, "proposal:{$follows}:next", followsId: $follows),
+        $follows !== null => new RaiseProposal('approval', 'room', $test->room, $payload, "proposal:{$follows}:next", followsId: $follows, about: About::card()),
         // Soukromá karta v rozhovoru kolegy: řemeslník scény ji nevidí.
-        $owner !== null => new RaiseProposal('approval', ConversationSubject::NAME, $owner, $payload, 'colleague:'.Str::uuid7()),
+        $owner !== null => new RaiseProposal('approval', ConversationSubject::NAME, $owner, $payload, 'colleague:'.Str::uuid7(), about: About::card()),
         // Vlastní klíč: jeden tah smí v testu založit víc karet.
         default => Proposals::make('approval', $payload, $test->room, $turn === null ? null : 'reach:'.Str::uuid7(), $requiresSignature, turnId: $turn),
     };

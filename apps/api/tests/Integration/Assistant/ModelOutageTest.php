@@ -44,7 +44,7 @@ use Tests\Support\Rooms;
 /*
  * Model neodpovídá (#83, příběh 147): tah, kterému job vyčerpal pokusy na výpadku modelu, se neukončí zálohou, jen
  * počká. Zákazníkovi nic neodejde, řemeslník dostane jednu větu a po obnově modelu tah doběhne. Výpadek delší než
- * řetěz kol skončí předáním řemeslníkovi, pořád bez zprávy zákazníkovi.
+ * řetěz kol skončí předáním řemeslníkovi, pořád bez zprávy zákazníkovi. Dokud Bára zkouší znovu, telefon mlčí (#2539).
  */
 
 uses(CleanDatabase::class);
@@ -54,14 +54,14 @@ beforeEach(fn () => Turns::registerTestModules());
 const OUTAGE_PHONE = '+420777123456';
 
 /**
- * Oznámení řemeslníkovi ve firmě: subjekt, text, klíč.
+ * Oznámení řemeslníkovi ve firmě: subjekt, text, klíč, jak se o něm dozví.
  *
- * @return list<array{subject: string, text: string, key: string}>
+ * @return list<array{subject: string, text: string, key: string, inform: string}>
  */
 function outageNotices(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->orderBy('created_at')->orderBy('id')->get()
-        ->map(fn (object $p) => ['subject' => "{$p->subject_type}:{$p->subject_id}", 'text' => json_decode($p->payload, true)['text'], 'key' => $p->idempotency_key])->all());
+        ->map(fn (object $p) => ['subject' => "{$p->subject_type}:{$p->subject_id}", 'text' => json_decode($p->payload, true)['text'], 'key' => $p->idempotency_key, 'inform' => $p->inform])->all());
 }
 
 /** Job tahu nad místností spadl na výjimce `$failure` a vyčerpal pokusy: vrátí úklid, který by poslal. */
@@ -106,7 +106,7 @@ it('výpadek modelu v tahu zákazníka: nic mu neodejde, řemeslník dostane jed
     expect($turn)->state->toBe('running')->attempts->toBe(1)->outage_attempts->toBe(1)
         ->and(Turns::outbound($a, $room))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])
-        ->and(outageNotices($a))->toBe([['subject' => "room:{$room}", 'text' => ModelOutage::TEXT, 'key' => "turn:{$turn->id}:outage"]]);
+        ->and(outageNotices($a))->toBe([['subject' => "room:{$room}", 'text' => ModelOutage::TEXT, 'key' => "turn:{$turn->id}:outage", 'inform' => 'quiet']]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === RecoverAssistantTurn::delayAfter(1));
 
     // Model pořád neodpovídá: další kolo tah zase jen odloží a druhou větu nepřidá.
@@ -138,6 +138,8 @@ it('výpadek delší než řetěz kol: tah skončí předáním řemeslníkovi a
 
     expect($turn)->state->toBe('failed')->error->toBe('model_unavailable')
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'model_unavailable', customerNotified: false)])
+        // Pokusy došly: teď to řemeslník uslyší.
+        ->and(CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->pluck('inform')->all()))->toBe(['alert'])
         ->and(Turns::outbound($a, $room))->toBe([])
         ->and(outageNotices($a))->toBe([]);
     Queue::assertNotPushed(RunAssistantTurn::class);

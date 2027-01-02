@@ -5,6 +5,8 @@ namespace App\Domain\Files\Internal;
 use App\Domain\Actions\Actor;
 use App\Domain\Files\ScanStatus;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\File\FileSubject;
 use RuntimeException;
@@ -26,9 +28,11 @@ final readonly class ScanNotices
     {
         $text = self::text($result, $signature);
         $outcome = $result === null ? 'failed' : $result->value;
+        // Kontrola, která se nepovedla ani po opakování, po řemeslníkovi něco chce; výsledek kontroly jen říká, co se stalo.
+        $about = $result === null ? About::always(AlwaysAlert::UnfinishedTask) : About::noArea();
         foreach ($fileIds as $fileId) {
             $result = $this->proposals->raise(Actor::system($companyId), new RaiseProposal(
-                'notice', FileSubject::NAME, $fileId, ['text' => $text], "file-scan:{$fileId}:{$outcome}",
+                'notice', FileSubject::NAME, $fileId, ['text' => $text], "file-scan:{$fileId}:{$outcome}", about: $about,
             ));
             if (! $result->ok()) {
                 throw new RuntimeException("Upozornění na kontrolu souboru nejde založit: {$result->reason}");

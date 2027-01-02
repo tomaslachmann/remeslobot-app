@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\RescheduleForCustomer;
 use App\Domain\Appointments\Appointment;
@@ -34,6 +35,7 @@ use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
@@ -292,7 +294,7 @@ final readonly class ChangeAppointmentTimeTool implements ReachDetails
         }
         $moved = $result->data['replaces_appointment_id'] ?? null;
         if (is_string($moved)) {
-            $this->notice->tell($call, $run, $this->noticeText($run, $moved), 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $moved));
+            $this->notice->tell($call, $run, $this->noticeText($run, $moved), 'Zprávu řemeslníkovi o přesunu termínu', About::areaOf(AcceptOfferedTime::class), new SubjectRef(AppointmentSubject::NAME, $moved));
         }
 
         return new ToolOutcome(

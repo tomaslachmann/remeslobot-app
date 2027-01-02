@@ -12,11 +12,14 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\FollowUps\FollowUps;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\InformTradesman;
 use App\Domain\Proposals\Internal\PayloadHash;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnCardCap;
@@ -25,7 +28,9 @@ use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\InformsOnly;
+use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rules\Authorization\Inform;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
@@ -90,6 +95,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public string $subjectId,
         public array $payload,
         public string $idempotencyKey,
+        /** O čem návrh je: podle toho dohody rozhodnou, jak se o něm řemeslník dozví. */
+        public About $about,
         public bool $requiresSignature = false,
         public ?string $turnId = null,
         public ?string $toolCallId = null,
@@ -102,8 +109,6 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public bool $agreementFirst = false,
         /** Karta, z jejíhož provedení tahle vznikla (`ApprovedCommand::$proposalId`): fakt, že na ni navazuje. */
         public ?string $followsId = null,
-        /** Jen v aplikaci, bez oznámení na telefon: dohoda o komunikaci říká, že o téhle věci vědět dávat nemá (#2538). */
-        public bool $quiet = false,
     ) {}
 
     public static function personalInput(): array
@@ -173,7 +178,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'payload_hash' => PayloadHash::of($payload),
             'status' => ProposalStatus::Pending,
             'requires_signature' => $requiresSignature,
-            'quiet' => $this->quiet,
+            'inform' => $this->inform($type, $subject),
             'follow_up' => $followUp?->name(),
             'follow_up_at' => $dueAt,
             'reminded_at' => $prior->reminded_at ?? $remindedAt,
@@ -203,6 +208,12 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         }
 
         return ['proposal_id' => $proposal->id, 'payload_hash' => $proposal->payload_hash, 'status' => ProposalStatus::Pending->value];
+    }
+
+    /** Jak se o návrhu řemeslník dozví: rozhoduje se tady a jednou, pak se to jen čte ({@see Proposal::$inform}). */
+    private function inform(ProposalType $type, ProposalSubject $subject): Inform
+    {
+        return app(InformTradesman::class)->of($this->about, $subject->customerId($this->subjectId), waits: ! $type instanceof InformsOnly);
     }
 
     /**

@@ -28,6 +28,7 @@ use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -309,7 +310,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
      */
     private function keptEnding(QuoteRevision $kept, Result $result): string
     {
-        $message = RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($kept->id))->first();
+        $message = RoomMessage::query()->where('idempotency_key', QuoteSentKey::of($kept->id))->first();
 
         return match (true) {
             $message !== null && in_array($message->status, OutboundStatus::reached(), true) => self::KEPT_REACHED,

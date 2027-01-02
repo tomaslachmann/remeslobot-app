@@ -6,6 +6,7 @@ use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -115,6 +116,15 @@ function agreementNotices(mixed $test): int
     return CompanyContext::run($test->scene->company->id, fn () => Proposal::query()->where('type', 'notice')->where('subject_type', 'room')->count());
 }
 
+it('„o termínech mi nedávej vědět“: termín je domluvený a Bára se nedozví, že řemeslník dostal zprávu', function () {
+    agreementTradesmanTime($this->scene);
+    Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => 'log', 'about' => 'appointments']));
+
+    $text = agreementAcceptedTurn($this)->text;
+
+    expect($text)->toStartWith('Termín je domluvený. Napiš')->toContain(TurnNotice::UNTOLD)->not->toContain('a řemeslník dostal zprávu');
+});
+
 it('s výchozí dohodou o termínech Bára na „ano“ potvrdí čas řemeslníka i čas, který vybrala sama: proveď a oznam, řemeslník jednu zprávu', function (Closure $time, Proposer $origin) {
     $id = $time($this->scene);
 
@@ -123,7 +133,7 @@ it('s výchozí dohodou o termínech Bára na „ano“ potvrdí čas řemeslní
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(ConfirmOfferedTimeTool::AGREED)
+        ->and($result->text)->toStartWith(TurnNotice::saying(ConfirmOfferedTimeTool::AGREED, true))
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->proposed_by])->toBe([AppointmentState::Agreed, $origin])
         ->and(agreementNotices($this))->toBe(1)
         ->and($this->scene->proposals('approval'))->toBe([]);

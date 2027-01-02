@@ -12,6 +12,7 @@ use App\Domain\Company\Details\DetailsSource;
 use App\Domain\Company\Membership;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -62,7 +63,7 @@ final readonly class RegisterRecheck
 
         $payload = ['command' => ['type' => SetCompanyDetailsFromRegisterCommand::NAME, 'input' => SetCompanyDetailsFromRegisterCommand::input($version, $business)]];
         try {
-            $this->proposals->raise(Actor::assistantFor($companyId, $owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $owner, $payload, $key));
+            $this->proposals->raise(Actor::assistantFor($companyId, $owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $owner, $payload, $key, about: About::card()));
         } catch (IdempotencyKeyConflict) {
             // Nabídka k tomuto stavu firmy už vznikla nad jinými údaji (registr se mezitím změnil).
         }

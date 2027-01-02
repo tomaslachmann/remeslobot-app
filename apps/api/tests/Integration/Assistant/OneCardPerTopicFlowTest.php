@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
@@ -211,7 +212,7 @@ it('rovnou domluvené podržení (povolená oblast) stáhne otázku téhož tahu
 it('k tématu čeká karta, další tah předá věc tvrzením: totéž rozhodnutí je jedna karta s oznámením, other nové předání', function (array $card, array $claim, int $handoffs, array $notices) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
-    $id = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, $card, (string) Str::uuid7())));
+    $id = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, $card, (string) Str::uuid7(), about: About::card())));
     Rooms::sms($scene->company, '+420777123456', 'Tak jak to bude?');
 
     flowTurn($scene, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', ...$claim, 'quote_id' => null]])]);

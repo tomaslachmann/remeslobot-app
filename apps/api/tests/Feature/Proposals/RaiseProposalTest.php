@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -194,6 +195,7 @@ it('neznámý subjekt návrh odmítne', function () {
 
     $result = app(DomainProposals::class)->raise(Actor::assistant($a->id), new RaiseProposal(
         'notice', 'invoice', (string) Str::uuid7(), ['text' => 'x'], 'turn:y:1:0',
+        about: About::noArea(),
     ));
 
     expect($result->data['code'])->toBe('unknown_subject');

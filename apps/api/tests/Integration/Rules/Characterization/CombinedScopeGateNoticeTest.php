@@ -91,7 +91,7 @@ it('zákazník si vybere termín a termíny smí Bára sama: termín je domluven
 ])->group('agreements-kept');
 
 // Nové v etapě 2 (#2537): dohoda o komunikaci, která není zúžená na zprávy zahájené Bárou, platí i pro úkon z brány.
-it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, co Bára udělá: termín je domluvený, oznámení nevznikne a v deníku krok zůstane', function (string $mode, ?string $area) {
+it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, co Bára udělá: termín je domluvený, telefon mlčí a oznámení je nejvýš v aplikaci', function (string $mode, ?string $area, array $inApp) {
     Rules::id(Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => 'act', 'area' => 'appointments']));
     Rules::id(Rules::agree($this->scene->company, 'notify', 'company', null, Rules::COMPOSED, ['mode' => $mode, ...($area === null ? [] : ['about' => $area])]));
 
@@ -99,16 +99,16 @@ it('„o termínech mi nedávej vědět“ nebo „neruš mě“ pro všechno, c
 
     expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')
-        ->and(HoldTurns::otherProposals($this->scene))->toBe([])
+        ->and(array_column(HoldTurns::otherProposals($this->scene), 0))->toBe($inApp)
         // Tah scény končí předáním řemeslníkovi (model v něm zákazníkovi neodpoví); zabzučí jen to, oznámení o termínu ne.
         ->and($phone->buzzed())->toBe(['Čeká na tebe otázka.'])
-        // Review kolo 1, S2: Bára se nedozví, že řemeslník dostal zprávu, když žádná nevznikla.
-        ->and($result)->toStartWith('Termín je domluvený. Zákazníkovi napiš, že je domluveno;')
-        // Rada pro Báru je na vlastním řádku, ne ve větě o výsledku ani v údajích (#137).
-        ->and(explode("\n", $result))->toHaveCount(3)->{1}->toBe('Jen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.');
+        // Review kolo 1, S2: Bára se nedozví, že řemeslník dostal zprávu, když se k němu nedostala.
+        // Co je v aplikaci, řemeslník dostal; rada pro Báru je na vlastním řádku, ne ve větě o výsledku ani v údajích (#137).
+        ->and($result)->toStartWith($inApp === [] ? 'Termín je domluvený. Zákazníkovi napiš, že je domluveno;' : 'Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno;')
+        ->and(str_contains($result, "\nJen pro tebe: řemeslník o tom podle dohody zprávu nedostal, netvrď zákazníkovi, že ano.\n"))->toBe($inApp === []);
 })->with([
-    '„o termínech mi nedávej vědět“' => ['log', 'appointments'],
-    '„ničím mě neruš“' => ['quiet', null],
+    '„o termínech mi nedávej vědět“' => ['log', 'appointments', []],
+    '„ničím mě neruš“' => ['quiet', null, ['notice']],
 ]);
 
 it('dohoda o komunikaci v jiné oblasti se úkonu o termínu netýká: oznámení vznikne', function () {

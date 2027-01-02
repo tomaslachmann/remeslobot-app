@@ -21,6 +21,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -133,7 +134,7 @@ final readonly class OfferAccessTool implements TurnTool
         $conversation = new SubjectRef(ConversationSubject::NAME, $userId);
         $groupKey = AccessOfferContent::groupKey($userId, $access);
         $content = AccessOfferContent::content($access, $text);
-        $raised = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $conversation, $content, TurnKey::question($run->idempotencyKey), $groupKey));
+        $raised = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $conversation, $content, About::card(), TurnKey::question($run->idempotencyKey), $groupKey));
         if ($raised->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {
             return ToolOutcome::fromAction($raised, self::PENDING);
         }

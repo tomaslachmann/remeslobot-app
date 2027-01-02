@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use Illuminate\Support\Str;
@@ -39,6 +40,7 @@ final readonly class RestoreProposal implements Action, Free
             $prior->type, $prior->subject_type, $prior->subject_id, $prior->payload, "restore:{$successor->id}",
             requiresSignature: $prior->requires_signature, turnId: $prior->turn_id, toolCallId: $prior->tool_call_id,
             agentVersion: $prior->agent_version, groupKey: $prior->group_key,
+            about: About::card(),
         ))->insert($context, restored: $prior, remindedAt: $closed->reminded_at);
     }
 }

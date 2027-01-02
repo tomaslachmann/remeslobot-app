@@ -26,6 +26,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Rules;
 
 /*
  * Hlídač mluví s řemeslníkem (#1157, řádek 1 tabulky #226; zakladatel 3. 11. 2026: „Otázky a oznámení
@@ -143,6 +144,21 @@ it('oznámení delší než mez: model dostane chybu vstupu nástroje a karta ne
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(watcherCards($company))->toBe([]);
 });
+
+it('„o ničem mi nedávej vědět“: Bára se dozví, že oznámení je jen v deníku, i když ho pošle podruhé (#2539)', function (string $mode, string $first, string $again) {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    Rules::written($company, 'notify', 'company', $company->id, ['mode' => $mode]);
+    $notify = fn (string $id) => ReplyTurns::results(watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Novák pořád nezaplatil zálohu.'], id: $id), ReplyTurns::silent()]))[0][0];
+
+    $results = [$notify('call_first'), $notify('call_again')];
+
+    expect($results[0])->toStartWith($first)
+        ->and($results[1])->toStartWith(sprintf($again, watcherCards($company)[0]->id));
+})->with([
+    'jen do deníku' => ['log', NotifyTradesmanTool::NOTED, NotifyTradesmanTool::ALREADY_NOTED],
+    'potichu v aplikaci' => ['quiet', NotifyTradesmanTool::NOTIFIED, NotifyTradesmanTool::ALREADY_PENDING],
+]);
 
 it('čekající otázka se zněním X neblokuje oznámení se zněním X: druh je v otisku, karty jsou dvě (#1157)', function () {
     $company = Companies::create('Hájek podlahy');

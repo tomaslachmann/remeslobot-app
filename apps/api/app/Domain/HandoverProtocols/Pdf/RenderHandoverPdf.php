@@ -14,7 +14,9 @@ use App\Domain\HandoverProtocols\Actions\RecordHandoverRender;
 use App\Domain\HandoverProtocols\Actions\RecordHandoverRenderFailure;
 use App\Domain\HandoverProtocols\Files\Retention\HandoverPdfRetention;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\HandoverProtocols\Messages\SendSignedHandoverProtocols;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
@@ -105,12 +107,18 @@ final class RenderHandoverPdf implements PdfRenderTarget, ShouldQueue
         return new RecordHandoverRenderFailure($this->protocolId, $attempts, $kind);
     }
 
+    /** Podepsaný protokol jde zákazníkovi až s hotovým PDF ({@see SendSignedHandoverProtocols}), čeká na něj tedy vždy. */
+    public function awaited(): bool
+    {
+        return true;
+    }
+
     /** Oznámení u zakázky protokolu; `null`, když PDF mezitím vzniklo. */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $jobId = $failure['job_id'] ?? null;
 
-        return is_string($jobId) ? new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], "handover-pdf-failed:{$this->protocolId}") : null;
+        return is_string($jobId) ? new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], RenderFailures::key("handover-pdf-failed:{$this->protocolId}", $awaited), about: RenderFailures::about($awaited, About::noArea())) : null;
     }
 
     public function failureLog(): array

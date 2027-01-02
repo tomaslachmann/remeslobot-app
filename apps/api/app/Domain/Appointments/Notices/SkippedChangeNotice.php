@@ -4,10 +4,12 @@ namespace App\Domain\Appointments\Notices;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Events\CoversSkippedCue;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
@@ -30,7 +32,7 @@ final readonly class SkippedChangeNotice implements CoversSkippedCue
             return;
         }
         $key = self::key($event);
-        $this->actions->run(Actor::system($event->companyId), new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $event->aggregateId, ['text' => $text], $key), $key);
+        $this->actions->run(Actor::system($event->companyId), new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $event->aggregateId, ['text' => $text], $key, about: About::areaOf(AcceptOfferedTime::class)), $key);
     }
 
     /**

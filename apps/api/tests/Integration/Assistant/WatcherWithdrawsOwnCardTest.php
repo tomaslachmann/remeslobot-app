@@ -28,6 +28,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CheckedReply;
@@ -97,7 +98,7 @@ function ownCardFrom(Company $company, string $room, AssistantMode $mode, string
 /** Karta s tahem `$turnId`, který v databázi není, nebo úplně bez tahu (`null`). */
 function ownCardWithoutTurn(Company $company, string $room, ?string $turnId): string
 {
-    return Proposals::id(Proposals::send($company, new RaiseProposal('question', 'room', $room, OWN_CARD_QUESTION, TurnKey::call((string) Str::uuid7(), 1, 0), turnId: $turnId)));
+    return Proposals::id(Proposals::send($company, new RaiseProposal('question', 'room', $room, OWN_CARD_QUESTION, TurnKey::call((string) Str::uuid7(), 1, 0), turnId: $turnId, about: About::card())));
 }
 
 /** Myšlení nad místností s podnětem `event`; vrátí model tahu. @param list<Reply|\Closure(Prompt): Reply> $replies */

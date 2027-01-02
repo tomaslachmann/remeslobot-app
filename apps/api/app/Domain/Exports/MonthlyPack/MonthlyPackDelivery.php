@@ -11,19 +11,19 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Messages\PackNotes;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rules\Authorization\Inform;
 use Illuminate\Support\Arr;
 
 /**
  * Jak dopadl e-mail účetní s balíkem (#2538). Když definitivně neodejde nebo se nedoručí, řemeslník se to
  * dozví vždy, i když o balících vědět nechce (scénář 19). O balíku, který Bára poslala sama podle dohody, mu řekne i to, že
- * odešel. Jestli o něm dá vědět, říká {@see MonthlyPackOffer::informOfSent()}: potichu je jen v aplikaci, a když vědět nechce,
- * úspěch zůstane v deníku; neúplný balík řekne vždy. Opakování po dočasné chybě
- * patří dispečerovi zpráv a tady se neřeší; stažení, na které se Bára ptá sama, taky ne.
+ * odešel ({@see MonthlyPackOffer::aboutSent()}). Opakování po dočasné chybě patří dispečerovi zpráv a tady se neřeší;
+ * stažení, na které se Bára ptá sama, taky ne.
  */
 final readonly class MonthlyPackDelivery implements Consumer
 {
@@ -60,13 +60,13 @@ final readonly class MonthlyPackDelivery implements Consumer
             return;
         }
         if ($dropped) {
-            $this->announce->notice($export, self::text($this->personas->of($export->company_id)->tradesmanAddress->pick(...self::UNSENT), $export), about: self::about($message));
+            $this->announce->notice($export, self::text($this->personas->of($export->company_id)->tradesmanAddress->pick(...self::UNSENT), $export), About::always(AlwaysAlert::UnfinishedTask), self::key($message));
 
             return;
         }
-        $inform = $this->offer->informOfSent($export, $message->idempotency_key);
-        if ($inform !== null && $inform !== Inform::Log) {
-            $this->announce->notice($export, self::text(self::SENT, $export).PackNotes::of($export), $inform, 'sent');
+        $about = $this->offer->aboutSent($export, $message->idempotency_key);
+        if ($about !== null) {
+            $this->announce->notice($export, self::text(self::SENT, $export).PackNotes::of($export), $about, 'sent');
         }
     }
 
@@ -81,7 +81,7 @@ final readonly class MonthlyPackDelivery implements Consumer
         $keys = [];
         foreach ($messages as $message) {
             if ($message->link_kind === PackLink::NAME) {
-                $keys[$message->id] = AnnounceExport::key((string) $message->link_ref, self::about($message));
+                $keys[$message->id] = AnnounceExport::key((string) $message->link_ref, self::key($message));
             }
         }
         if ($keys === []) {
@@ -92,7 +92,7 @@ final readonly class MonthlyPackDelivery implements Consumer
         return array_map(fn (): bool => true, array_filter($keys, fn (string $key): bool => isset($raised[$key])));
     }
 
-    private static function about(RoomMessage $message): string
+    private static function key(RoomMessage $message): string
     {
         return "unsent:{$message->id}";
     }

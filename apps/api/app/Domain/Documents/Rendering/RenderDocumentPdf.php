@@ -9,11 +9,13 @@ use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -102,18 +104,23 @@ final class RenderDocumentPdf implements PdfRenderTarget, ShouldQueue
         return new RecordDocumentRenderFailure($this->documentId, $attempts, $kind);
     }
 
+    public function awaited(): bool
+    {
+        return IssuedMessageKey::onItsWay(Document::query()->findOrFail($this->documentId));
+    }
+
     /**
      * Oznámení u zakázky dokladu, u dokladu bez zakázky v místnosti jeho člověka (#1885). `null`, když PDF mezitím
      * vzniklo (akce nevrátí ani jedno), nebo když člověk místnost nemá: selhání pak zůstává jen v logu aplikace
      * a v události pro administraci.
      */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
     {
         $jobId = $failure['job_id'] ?? null;
         $personId = $failure['person_id'] ?? null;
         $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
 
-        return app(TradesmanNotices::class)->forJobOrRoom(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, "document-pdf-failed:{$this->documentId}");
+        return app(TradesmanNotices::class)->forJobOrRoom(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, RenderFailures::key("document-pdf-failed:{$this->documentId}", $awaited), RenderFailures::about($awaited, About::noArea()));
     }
 
     public function failureLog(): array

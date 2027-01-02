@@ -45,20 +45,16 @@ final readonly class TemplateNotice
     public function __construct(private CustomerPersonas $personas, private MessageTemplates $templates) {}
 
     /**
-     * Oznámení o šabloně, kterou Bára zahájila sama (#56), když ho dohoda chce: totéž pravidlo jako u vlastního textu
-     * ({@see OwnTextAgreement::notifies()}; zakladatel 17. 12. 2026 „Ano, jedno pravidlo (Doporučeno)“). Rozhoduje dohoda
-     * oblasti šablony; o šabloně bez oblasti, kterou myšlení neposílá, by se řemeslník dozvěděl vždy. Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
+     * Oznámení o šabloně, kterou Bára zahájila sama (#56): totéž pravidlo jako u vlastního textu
+     * ({@see OwnTextAgreement::noticeAbout()}; zakladatel 17. 12. 2026 „Ano, jedno pravidlo (Doporučeno)“). Zprávu ze šablony `$template` do místnosti `$room` zákazníka `$personId`
      * zařazenou pod klíčem `$key` řekne až jádro tahu po předání ({@see TEMPLATE_SENT}, {@see TEMPLATE_HELD}); `null`, když
      * oznámení nemá být.
      */
     public function pending(ToolRun $run, ?string $room, ?string $personId, string $template, string $key): ?PendingNotice
     {
-        $area = $this->templates->get($template)->area();
-        $tells = $room !== null && ($area === null || app(OwnTextAgreement::class)->notifies($run, $room, $personId, null, $template));
+        $about = $room === null ? null : app(OwnTextAgreement::class)->noticeAbout($run, $room, $personId, null, $template);
 
-        return $tells
-            ? new PendingNotice(fn (): string => $this->initiated($run->turn, $key, $personId, $template), null)
-            : null;
+        return $about === null ? null : new PendingNotice(fn (): string => $this->initiated($run->turn, $key, $personId, $template), null, $about);
     }
 
     /**

@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +129,7 @@ it('návrh nese tah, ve kterém vznikl; mimo tah je `turn_id` null (#651)', func
     Proposals::send($company, $inTurn);
     $this->travel(1)->minutes();
     $outside = Proposals::id(Proposals::send($company, new RaiseProposal(
-        type: 'notice', subjectType: 'room', subjectId: $this->room, payload: ['text' => 'Mimo tah.'], idempotencyKey: (string) Str::uuid7(),
+        type: 'notice', subjectType: 'room', subjectId: $this->room, payload: ['text' => 'Mimo tah.'], idempotencyKey: (string) Str::uuid7(), about: About::noArea(),
     )));
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();

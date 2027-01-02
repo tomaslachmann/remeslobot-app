@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\QuestionType;
@@ -345,7 +346,7 @@ it('karta bez tahu pořád čeká: druhá šablona předání neodejde', functio
     Turns::run($company, $room);
     DB::connection(Connections::OWNER)->table('proposals')->where('type', 'question')->update(['status' => 'withdrawn']);
     // Kartu bez tahu zakládá kód mimo tah (třeba otázka na víkend), řemeslník na ni pořád neodpověděl.
-    $card = new RaiseProposal(QuestionType::NAME, RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Poslat to i o víkendu?', 'options' => ['Ano', 'Ne']], 'test:no-turn');
+    $card = new RaiseProposal(QuestionType::NAME, RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Poslat to i o víkendu?', 'options' => ['Ano', 'Ne']], 'test:no-turn', about: About::card());
     expect(Proposals::send($company, $card)->ok())->toBeTrue();
     Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak jak to vypadá s tou slevou?');
     FakeModel::swap([waitingOnceHandoff('call_again')]);

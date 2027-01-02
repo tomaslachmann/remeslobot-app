@@ -129,7 +129,8 @@ const TEXT_WITHOUT_PERSON = [
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
         'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
         'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
-        'Proposals\RaiseProposal' => ['type', 'subjectType', 'ruleSubjectType'],
+        // `about`: typy akcí, oblasti a ID, o kterých návrh je.
+        'Proposals\RaiseProposal' => ['type', 'subjectType', 'ruleSubjectType', 'about'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         // Kódy důvodů nepřijatých příloh a jejich počty.

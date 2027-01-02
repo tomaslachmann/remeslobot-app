@@ -4,6 +4,8 @@ namespace App\Domain\Assistant\FollowUp;
 
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\Informing\AlwaysAlert;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
@@ -40,7 +42,7 @@ final readonly class UnrelayedAnswer
      */
     public function tell(string $companyId, Proposal $proposal, string $roomId, string $obstacle, array $writers): void
     {
-        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:answer_not_relayed", fn (): string => $this->text($proposal, $obstacle, $writers, $this->personas->of($companyId)->tradesmanAddress));
+        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:answer_not_relayed", About::always(AlwaysAlert::UnfinishedTask), fn (): string => $this->text($proposal, $obstacle, $writers, $this->personas->of($companyId)->tradesmanAddress));
     }
 
     /** @param  list<string>  $writers */

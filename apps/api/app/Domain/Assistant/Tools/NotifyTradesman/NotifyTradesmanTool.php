@@ -13,7 +13,9 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 
 /**
  * Oznámení Hlídače řemeslníkovi `notify_tradesman(text)` (#1157, ADR 0044): myšlení řekne řemeslníkovi, co
@@ -42,10 +44,16 @@ final readonly class NotifyTradesmanTool implements TurnTool
     /** Výsledek pro model: oznámení je u řemeslníka, odpověď na něj nepřijde. */
     public const string NOTIFIED = 'Řemeslník to má. Odpověď na oznámení nečekej.';
 
+    /** Totéž, když o tom řemeslník podle dohody vědět nechce. TODO(#746): text pro model bez evalu. */
+    public const string NOTED = 'Řemeslník o tom podle dohody vědět nechce: zprávu nedostal, je to zapsané jen v deníku. Neříkej, že to ví, a znovu to neposílej.';
+
     public const string EMPTY = 'Oznámení je prázdné, nic neodešlo. Napiš, co má řemeslník vědět.';
 
     /** Výsledek pro model, když stejné oznámení u řemeslníka už čeká (#1157). */
     public const string ALREADY_PENDING = 'Stejné oznámení už u řemeslníka čeká (id %s), znovu ho neposílej.';
+
+    /** Totéž, když je stejné oznámení podle dohody jen v deníku. TODO(#746): text pro model bez evalu. */
+    public const string ALREADY_NOTED = 'Stejné oznámení už je zapsané v deníku (id %s), řemeslník o něm podle dohody vědět nechce a zprávu nedostal. Znovu ho neposílej.';
 
     public function __construct(private TurnNotice $notice) {}
 
@@ -94,11 +102,15 @@ final readonly class NotifyTradesmanTool implements TurnTool
             return ToolOutcome::error(self::EMPTY);
         }
 
-        $result = $this->notice->tellOnce($call, $run, $text);
+        // O čem text je, kód nečte (ADR 0041): oblast vybere model až s PR 3 z #2539, do té doby ho ztiší jen dohoda o všem.
+        $result = $this->notice->tellOnce($call, $run, $text, About::noArea());
         if ($result->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {
-            return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, RaiseProposal::pendingId($result) ?? '?'));
-        }
+            $pending = RaiseProposal::pendingId($result);
 
-        return ToolOutcome::ofProposal($result, self::NOTIFIED, 'Oznámení nešlo poslat');
+            return ToolOutcome::fromAction($result, sprintf($pending === null || $this->notice->heard($run, $pending) ? self::ALREADY_PENDING : self::ALREADY_NOTED, $pending ?? '?'));
+        }
+        $told = RaisedProposal::id($result);
+
+        return ToolOutcome::ofProposal($result, $told === null || $this->notice->heard($run, $told) ? self::NOTIFIED : self::NOTED, 'Oznámení nešlo poslat');
     }
 }

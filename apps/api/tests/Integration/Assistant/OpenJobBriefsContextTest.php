@@ -9,6 +9,7 @@ use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\Queue;
@@ -104,7 +105,7 @@ it('cizí, uzavřená a čekající na kontrolu zakázka v kontextu nejsou', fun
     $other = $scene->otherCustomer();
     Jobs::run($scene->company, new KeepEnquiryBrief($other->jobId, 'Cizí poptávka.', '', BriefSide::Customer));
     $held = Jobs::create($scene->company, $scene->customerId, 'Schody');
-    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held), about: About::noArea()->waiting()));
     $open = Jobs::create($scene->company, $scene->customerId, 'Terasa');
     HoldTurns::withoutOpenJob($scene);
 

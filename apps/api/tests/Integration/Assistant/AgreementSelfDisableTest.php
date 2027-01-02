@@ -28,6 +28,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Authorization\Inform;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
@@ -114,7 +115,7 @@ function selfDisableCard(Company $company, string $room, ?string $version, ?arra
 
     return Proposals::id(Proposals::send($company, new RaiseProposal($made->type, $made->subjectType, $made->subjectId, $made->payload, $made->idempotencyKey,
         turnId: $made->turnId, toolCallId: $made->toolCallId, agentVersion: $made->agentVersion, ruleVersionId: $version,
-        ruleSubjectType: $folder[0] ?? null, ruleSubjectId: $folder[1] ?? null)));
+        ruleSubjectType: $folder[0] ?? null, ruleSubjectId: $folder[1] ?? null, about: $made->about)));
 }
 
 /**
@@ -299,6 +300,8 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
         ->and(CompanyActions::events($company, 'rule.ended'))->toHaveCount(1)
         // Samovypnutá dohoda už skončila, nezměnila se (review #2090 L5).
         ->and(CompanyActions::run($company, new EndRule($version), actor: Actor::tradesman($company->id, $decider))->data['code'] ?? null)->toBe('rule_already_ended');
+    // Jen v aplikaci, telefon nezabzučí (zakladatel 31. 12. 2026, #2539).
+    expect(CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->pluck('inform')->all()))->toBe([Inform::Quiet]);
 });
 
 /**

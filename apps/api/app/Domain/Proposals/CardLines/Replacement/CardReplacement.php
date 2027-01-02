@@ -11,6 +11,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
 use App\Domain\Proposals\CardLines\RevisedCard;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -58,7 +59,7 @@ final readonly class CardReplacement
 
             return RevisedCard::revised($action, $version, null, $blockers);
         }
-        $raise = new RaiseProposal(ApprovalType::NAME, $card->subject_type, $card->subject_id, ApprovalPayload::of($text, $call), "{$idempotencyKey}:card");
+        $raise = new RaiseProposal(ApprovalType::NAME, $card->subject_type, $card->subject_id, ApprovalPayload::of($text, $call), "{$idempotencyKey}:card", about: About::card());
         $raised = $this->actions->run(self::assistant($tradesman), new ReplaceEditedCard($card->id, CardEditWithdrawal::of([]), $raise), $raise->idempotencyKey);
         self::assertOk($raised);
         $proposalId = $raised->data['proposal_id'] ?? null;

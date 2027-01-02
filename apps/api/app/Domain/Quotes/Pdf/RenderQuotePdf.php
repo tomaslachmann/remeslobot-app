@@ -11,9 +11,12 @@ use App\Domain\Documents\Rendering\RenderFailures;
 use App\Domain\Documents\Rendering\StoreRenderedPdf;
 use App\Domain\Files\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
+use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Actions\RecordQuoteRender;
 use App\Domain\Quotes\Actions\RecordQuoteRenderFailure;
 use App\Domain\Quotes\Files\Retention\QuotePdfRetention;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
@@ -33,13 +36,16 @@ use Throwable;
  * {@see StoreRenderedPdf}: soubor se uloží přes modul Files mimo transakci jako soubor zakázky nabídky, pak akce
  * zapíše řádek `quote_renders` a událost. Opakování nic nezdvojí: verze s PDF i neodeslaná se přeskočí. V nočním
  * okně údržby kontroly virů počká; selhání renderu zopakuje. Když pokusy dojdou, {@see self::failed()} zapíše chybu
- * do logu a událost `quote.pdf_render_failed` k ručnímu ověření; zákazník nic nedostává a řemeslníkovi se nic nehlásí
- * (nabídka platí i bez PDF).
+ * do logu a událost `quote.pdf_render_failed` k ručnímu ověření a řemeslník dostane oznámení u zakázky
+ * ({@see self::failureNotice()}); nabídka platí i bez PDF.
  * Obnova: job je idempotentní, jde pustit znovu (`php artisan queue:retry <uuid>` nebo `RenderQuotePdf::request`).
  */
 final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
 {
     use Queueable;
+
+    /** Text oznámení řemeslníkovi, znění jako u dokladu ({@see RenderFailures::NOTICE}). */
+    public const string NOTICE = 'PDF odeslané nabídky se nepodařilo vytvořit. Nabídka platí, jen k ní zatím není PDF; dáme to do pořádku.';
 
     public int $maxExceptions = 3;
 
@@ -69,7 +75,7 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
         }
     }
 
-    /** Pokusy došly: stopa v logu a událost k ručnímu ověření ({@see RenderFailures}). */
+    /** Pokusy došly: stopa v logu, událost k ručnímu ověření a oznámení řemeslníkovi ({@see RenderFailures}). */
     public function failed(?Throwable $exception): void
     {
         app(RenderFailures::class)->record($this, $this->attempts(), $exception);
@@ -116,13 +122,20 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
         return new RecordQuoteRenderFailure($this->revisionId, $attempts, $kind);
     }
 
-    /**
-     * Řemeslníkovi se nic nehlásí: selhání je jen v logu aplikace a v události pro administraci (rozhodnutí
-     * zakladatele 13. 12. 2026, #2009: „Ne, jen záznam“). Portál PDF bez renderu nenabízí ({@see RenderedQuotePdf}).
-     */
-    public function failureNotice(array $failure): ?RaiseProposal
+    public function awaited(): bool
     {
-        return null;
+        return QuoteSentKey::onItsWay($this->revisionId);
+    }
+
+    /**
+     * Oznámení u zakázky nabídky, stejně jako u dokladu (zakladatel 31. 12. 2026, #2539: „stejné pravidlo jako u faktury“;
+     * dřív „Ne, jen záznam“, #2009). `null`, když PDF mezitím vzniklo nebo nabídku smazal výmaz zákazníka.
+     */
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal
+    {
+        $jobId = $failure['job_id'] ?? null;
+
+        return is_string($jobId) ? app(TradesmanNotices::class)->forJobOrRoom($jobId, null, self::NOTICE, RenderFailures::key("quote-pdf-failed:{$this->revisionId}", $awaited), RenderFailures::about($awaited, About::noArea())) : null;
     }
 
     public function failureLog(): array

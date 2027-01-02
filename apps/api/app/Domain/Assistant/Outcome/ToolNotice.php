@@ -14,7 +14,7 @@ final readonly class ToolNotice
         public ?string $jobId = null,
         public bool $afterHandOver = false,
         /**
-         * Výsledek pro model, když oznámení podle dohody o komunikaci nevznikne (#2537): nástroj, jehož výsledek říká,
+         * Výsledek pro model, když je oznámení podle dohody o komunikaci jen v deníku (#2537): nástroj, jehož výsledek říká,
          * že řemeslník dostal zprávu, tu dá znění bez ní. `null`: výsledek o oznámení nemluví.
          */
         public ?string $unannounced = null,

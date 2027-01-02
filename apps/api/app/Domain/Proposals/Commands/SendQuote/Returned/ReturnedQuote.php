@@ -4,11 +4,11 @@ namespace App\Domain\Proposals\Commands\SendQuote\Returned;
 
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Commands\ResendMessage\Returned\ReturnedMessageQuestion;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ReturnedQuoteQuestions;
 use App\Domain\Quotes\Events\QuoteEditDiscarded;
+use App\Domain\Quotes\Messages\Sent\QuoteSentKey;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\Returned\ReturnedChange;
@@ -104,6 +104,6 @@ final readonly class ReturnedQuote implements ReturnedMatter, ReturnedQuoteQuest
     /** Klíč zprávy „Posílám nabídku“ s poslední odeslanou verzí; nabídka bez odeslané verze žádnou takovou zprávu nemá. */
     private static function sentKey(string $quoteId): string
     {
-        return QuoteSentMessage::key((string) SentQuotes::latest($quoteId)?->id);
+        return QuoteSentKey::of((string) SentQuotes::latest($quoteId)?->id);
     }
 }

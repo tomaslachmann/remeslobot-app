@@ -9,6 +9,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
@@ -32,7 +33,8 @@ use Throwable;
  * souhlas ({@see AnswerCardByAgreement::onConsent()}). Fronta nese jen ID; komu
  * a s jakou větou, se zjistí až při odeslání. Dohoda, kterou mezitím smazal výmaz člověka, zprávu nedá, ani dohoda,
  * kterou řemeslník mezitím potvrdil znovu: zpráva by nebyla pravda. Opakování nic
- * nezdvojí, klíč je podle verze dohody.
+ * nezdvojí, klíč je podle verze dohody. Je jen v aplikaci, na telefon nepřijde (zakladatel 31. 12. 2026, #2539: „Změna
+ * chování Báry musí být dohledatelná a viditelná, ale nevyžaduje okamžité vyrušení řemeslníka.“).
  */
 final class AnnounceDisabledAgreement implements ShouldQueue
 {
@@ -73,7 +75,7 @@ final class AnnounceDisabledAgreement implements ShouldQueue
             }
             $recipient = $this->recipient();
             if ($recipient !== null) {
-                $notices->raise($this->companyId, ConversationSubject::NAME, $recipient, "rule-disabled-notice:{$version->id}", fn (): string => $this->text($personas, $version));
+                $notices->raise($this->companyId, ConversationSubject::NAME, $recipient, "rule-disabled-notice:{$version->id}", About::inApp(), fn (): string => $this->text($personas, $version));
             }
         });
     }

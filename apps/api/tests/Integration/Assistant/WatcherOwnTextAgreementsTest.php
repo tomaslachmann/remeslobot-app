@@ -55,7 +55,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | firma s výchozími dohodami (jako po registraci) | zpráva odejde a řemeslník dostane oznámení s jejím textem |
  * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ |
- * | k dohodě o zprávách dohoda o komunikaci „nedávej vědět“ | zpráva odejde bez oznámení |
+ * | k dohodě o zprávách dohoda o komunikaci „nedávej vědět“ | zpráva odejde, oznámení je jen v deníku |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní, nebo ji zrušila), i zpráva o termínu, u kterých jedná sama | karta stejně |
  * | zpráva o penězích, „ve všem se zeptej“ a potom „zprávy piš sama“ | karta |
@@ -180,7 +180,7 @@ it('firma s výchozími dohodami jako po registraci: Hlídač napíše zákazní
         ->and(Outbound::proposals($this->company)[0]->subject_id)->toBe($this->customer['room']);
 });
 
-it('k dohodě o zprávách „o zprávách, které píšeš sama, mi nedávej vědět“: zpráva odejde a oznámení nevznikne', function () {
+it('k dohodě o zprávách „o zprávách, které píšeš sama, mi nedávej vědět“: zpráva odejde a oznámení je jen v deníku', function () {
     agreedOwnTextDefaults($this->company);
     Rules::agreeInitiatedNotify($this->company, 'log', 'messages');
 

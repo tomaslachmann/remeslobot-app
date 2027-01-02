@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Informing\About;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -131,7 +132,7 @@ it('nástupce s obsahem, který nahrazovat nejde, je odmítnutý a původní ot�
 it('nástupce převezme group_key předchůdce, vlastní mu zůstane', function (?string $own, string $expected) {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $grouped = fn (?string $key) => new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], (string) Str::uuid7(), groupKey: $key);
+    $grouped = fn (?string $key) => new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], (string) Str::uuid7(), groupKey: $key, about: About::card());
     $question = Proposals::id(Proposals::send($company, $grouped('boiler')));
 
     $successor = Proposals::id(trySupersede($company, $question, $grouped($own)));

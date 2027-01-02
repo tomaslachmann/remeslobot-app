@@ -35,13 +35,17 @@ interface PdfRenderTarget
     /** Akce, která zapíše, že pokusy došly; `$kind` je druh výjimky ({@see RenderFailures::kind()}). */
     public function recordFailure(int $attempts, string $kind): Action;
 
+    /** Čeká na PDF převzatý úkol: má ho zákazník dostat, nebo mu zpráva s ním už odešla? Volá se v kontextu firmy. */
+    public function awaited(): bool;
+
     /**
      * Oznámení řemeslníkovi podle výsledku akce selhání, nebo `null` (PDF mezitím vzniklo, není kde oznámit).
-     * Volá se v kontextu firmy.
+     * Klíč a o čem je, dá {@see RenderFailures::key()} a {@see RenderFailures::about()}. Volá se v kontextu firmy.
      *
      * @param  array<string, mixed>  $failure  výsledek {@see self::recordFailure()}
+     * @param  bool  $awaited  {@see self::awaited()}
      */
-    public function failureNotice(array $failure): ?RaiseProposal;
+    public function failureNotice(array $failure, bool $awaited): ?RaiseProposal;
 
     /**
      * Text chyby do logu aplikace a ID cíle k ní.

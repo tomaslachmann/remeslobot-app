@@ -47,7 +47,7 @@ it('databáze řadu jen posune o jedna: nepřeskočí, nevrátí, nepřejmenuje 
 })->with([
     'přeskočení' => ['update number_series set next_no = next_no + 2', 'number_series_moves_by_one'],
     'vrácení' => ['update number_series set next_no = next_no - 1', 'number_series_moves_by_one'],
-    'jiný rok' => ['update number_series set year = 2027', 'number_series_identity_is_immutable'],
+    'jiný rok' => ['update number_series set year = year + 1', 'number_series_identity_is_immutable'],
     'jiný typ' => ["update number_series set doc_type = 'credit_note'", 'number_series_identity_is_immutable'],
     'smazání' => ['delete from number_series', 'number_series_cannot_be_deleted'],
 ]);
@@ -57,8 +57,7 @@ it('řada má ve firmě pro typ a rok jediný řádek', function () {
     DocumentDrafts::take($company);
 
     expect(fn () => CompanyActions::run($company, new RunStatement(
-        "insert into number_series (id, company_id, doc_type, year, next_no) values (gen_random_uuid(), ?, 'invoice', 2026, 1)",
-        [$company->id],
+        'insert into number_series (id, company_id, doc_type, year, next_no) select gen_random_uuid(), company_id, doc_type, year, 1 from number_series',
     )))->toThrow(QueryException::class, 'unique constraint');
 });
 

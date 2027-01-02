@@ -50,7 +50,7 @@ it('otázka řekne obě dohody a čeho se odpověď týká', function (array $al
     'vzor zakladatele: užší povolení proti platnému zákazu' => [[QUESTION_ACT, 'quote_follow_ups', true], [QUESTION_BAN, null, false], false,
         'Chceš, abych nabídky připomínala sama. Máme ale domluveno, že zákazníkům sama nepíšu. Mám u připomínek nabídek udělat výjimku?'],
     'vzor zakladatele: obojí na téže kartě' => [[QUESTION_ACT, 'money', true], [QUESTION_BAN, 'money', true], false,
-        'Chceš, abych peníze vyřizovala sama, ale zároveň zákazníkům o penězích sama nepsala. Mám u zpráv o penězích jednat sama, nebo se tě před odesláním zeptat?'],
+        'Chceš, abych peníze vyřizovala sama, ale zároveň zákazníkům o penězích sama nepsala. Mám zprávy o penězích posílat sama, nebo se tě před odesláním zeptat?'],
     'širší povolení u člověka proti užšímu „zeptej se“: ne výjimka, nebylo by jasné z čeho' => [[QUESTION_ACT, null, true, true], [QUESTION_ASK, 'money', false], false,
         'Chceš, abych ve všem jednala sama. Platí pro: Jan Novák, +420 601 000 001. Máme ale domluveno, že se tě u peněz nejdřív zeptám. Mám u peněz jednat sama, nebo se ptát dál?'],
     'nový zákaz proti platnému povolení' => [[QUESTION_ACT, 'quote_follow_ups', false], [QUESTION_BAN, null, true], true,
@@ -60,7 +60,17 @@ it('otázka řekne obě dohody a čeho se odpověď týká', function (array $al
     'téma vlastních slov: týká se ho, ne všech zpráv' => [[QUESTION_ACT, 'messages', true], [QUESTION_ASK, 'money', false], false,
         'Chceš, abych běžné zprávy zákazníkům psala sama. Máme ale domluveno, že se tě u peněz nejdřív zeptám. Mám u peněz jednat sama, nebo se ptát dál?'],
     'na téže kartě pro někoho jiného' => [[QUESTION_ACT, null, true, true], [QUESTION_BAN, 'money', true], false,
-        'Chceš, abych ve všem jednala sama. Platí pro: Jan Novák, +420 601 000 001. Zároveň chceš, abych zákazníkům o penězích sama nepsala. Mám u zpráv o penězích jednat sama, nebo se tě před odesláním zeptat?'],
+        'Chceš, abych ve všem jednala sama. Platí pro: Jan Novák, +420 601 000 001. Zároveň chceš, abych zákazníkům o penězích sama nepsala. Mám zprávy o penězích posílat sama, nebo se tě před odesláním zeptat?'],
+]);
+
+it('ve střetu uvnitř karty otázka řekne, co má Bára posílat', function (?string $area, string $sends) {
+    $question = ($this->ask)(($this->rule)(QUESTION_ACT, $area, true), ($this->rule)(QUESTION_BAN, $area, true));
+
+    expect($question)->toEndWith(" Mám {$sends} posílat sama, nebo se tě před odesláním zeptat?");
+})->with([
+    [null, 'zprávy zákazníkům'], ['appointments', 'zprávy o termínech'], ['money', 'zprávy o penězích'], ['papers', 'zprávy o dokumentech'],
+    ['messages', 'běžné zprávy'], ['message_receipts', 'potvrzení přijetí zpráv'], ['quote_follow_ups', 'připomínky nabídek'],
+    ['accountant_pack', 'zprávy s podklady pro účetní'], ['invoice_facts', 'částku, splatnost a položky faktury'],
 ]);
 
 it('každá dvojice druhů a oblastí má celou větu bez nedosazené značky', function () {

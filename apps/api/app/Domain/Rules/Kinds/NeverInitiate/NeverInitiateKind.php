@@ -163,6 +163,11 @@ final readonly class NeverInitiateKind implements AskedInQuestion, ParamsFromSen
         return $area === null ? 'u zpráv zákazníkům' : $this->words($area)->atMessages;
     }
 
+    public function unsent(?string $area): string
+    {
+        return $area === null ? 'zprávy zákazníkům' : $this->words($area)->messages;
+    }
+
     private function words(string $area): AreaWords
     {
         return $this->areas->words($area) ?? throw new LogicException("Oblast {$area} není v seznamu.");

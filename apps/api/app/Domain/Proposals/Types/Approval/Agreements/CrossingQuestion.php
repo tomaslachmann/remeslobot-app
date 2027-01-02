@@ -18,8 +18,6 @@ use LogicException;
  * Otázka na jeden střet dvou dohod slovy asistentky (zakladatel 31. 12. 2026: „Bára by měla vysvětlit konkrétní situaci.“):
  * co řemeslník chce, co s tím nejde dohromady, a co má Bára dělat. Skládá se z údajů obou dohod, každý druh řekne svůj kousek
  * ({@see AskedInQuestion}); odpovědi jsou „Jednej sama“ a „Ptej se dál“. Ve firmě z kontextu.
- *
- * TODO(#2538): znění složených vět a konců `ACT_OR_ASK` a `BEFORE_SENDING` čeká na schválení.
  */
 final readonly class CrossingQuestion
 {
@@ -38,8 +36,8 @@ final readonly class CrossingQuestion
 
     private const string ACT_OR_ASK = 'Mám %s jednat {sama}, nebo se ptát dál?';
 
-    /** Obojí je z téže karty; druhá vždycky zakazuje psát. */
-    private const string BEFORE_SENDING = 'Mám %s jednat {sama}, nebo se {tě} před odesláním zeptat?';
+    /** Obojí je z téže karty a druhá zakazuje psát. */
+    private const string BEFORE_SENDING = 'Mám %s posílat {sama}, nebo se {tě} před odesláním zeptat?';
 
     public function __construct(private AssistantPersonas $personas, private RuleKinds $kinds, private MessageAreas $areas, private ScopeTypes $scopes) {}
 
@@ -76,8 +74,11 @@ final readonly class CrossingQuestion
         [$allows, $holds] = [$crossing->crossing->allows, $crossing->crossing->holds];
         [$allowed, $held] = [AreaAgreements::topicOf($allows->params), AreaAgreements::topicOf($holds->params)];
         $area = $this->shared($allowed, $held);
+        $unsent = $allows->saidWith($holds) ? $this->kind($holds)->unsent($area) : null;
+        if ($unsent !== null) {
+            return sprintf(self::BEFORE_SENDING, $unsent);
+        }
         $ends = match (true) {
-            $allows->saidWith($holds) => self::BEFORE_SENDING,
             $crossing->agreements[0] === $allows && $area === $allowed && $allowed !== $held => self::EXCEPTION,
             default => self::ACT_OR_ASK,
         };

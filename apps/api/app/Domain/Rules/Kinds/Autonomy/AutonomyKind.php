@@ -269,6 +269,11 @@ final readonly class AutonomyKind implements AskedInQuestion, DefaultsInCode, Ho
         return $area === null ? 'v tom' : $this->words($area)->at;
     }
 
+    public function unsent(?string $area): ?string
+    {
+        return null;
+    }
+
     private function words(string $area): AreaWords
     {
         return $this->areas->words($area) ?? throw new LogicException("Oblast {$area} není v seznamu.");

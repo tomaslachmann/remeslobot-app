@@ -77,6 +77,7 @@ final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, Describe
         return new AreaWords(
             'u připomínek nabídek',
             'u připomínek nabídek',
+            'připomínky nabídek',
             new Spoken('nabídky připomínal{a} {sama}', 'nabídky připomínám {sama}'),
             new Spoken('nabídky zákazníkům {sama} nepřipomínal{a}', 'nabídky zákazníkům {sama} nepřipomínám'),
             new Spoken('nabídky zákazníkům mohl{a} připomínat', 'nabídky zákazníkům připomínat můžu'),

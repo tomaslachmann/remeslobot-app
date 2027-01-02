@@ -73,6 +73,7 @@ final readonly class MessageReceiptsArea implements ConfirmUntilGranted, Describ
         return new AreaWords(
             'u potvrzení přijetí zpráv',
             'u potvrzení přijetí zpráv',
+            'potvrzení přijetí zpráv',
             new Spoken('zákazníkům {sama} potvrzoval{a}, že jejich zpráva dorazila', 'zákazníkům {sama} potvrzuju, že jejich zpráva dorazila'),
             new Spoken('zákazníkům {sama} nepotvrzoval{a}, že jejich zpráva dorazila', 'zákazníkům {sama} nepotvrzuju, že jejich zpráva dorazila'),
             new Spoken('zákazníkům mohl{a} potvrzovat, že jejich zpráva dorazila', 'zákazníkům můžu potvrzovat, že jejich zpráva dorazila'),

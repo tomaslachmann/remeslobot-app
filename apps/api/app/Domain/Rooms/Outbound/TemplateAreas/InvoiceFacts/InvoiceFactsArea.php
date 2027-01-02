@@ -46,6 +46,7 @@ final readonly class InvoiceFactsArea implements ConfirmUntilGranted, TemplateAr
         return new AreaWords(
             'u částky, splatnosti a položek faktury',
             'u částky, splatnosti a položek faktury',
+            'částku, splatnost a položky faktury',
             new Spoken('zákazníkům {sama} psal{a} částku, splatnost a položky faktury', 'zákazníkům {sama} píšu částku, splatnost a položky faktury'),
             new Spoken('zákazníkům částku, splatnost a položky faktury {sama} nepsal{a}', 'zákazníkům částku, splatnost a položky faktury {sama} nepíšu'),
             new Spoken('zákazníkům mohl{a} psát částku, splatnost a položky faktury', 'zákazníkům můžu psát částku, splatnost a položky faktury'),

@@ -14,4 +14,7 @@ interface AskedInQuestion extends RuleKind
 
     /** Čeho se týká odpověď, když si s touhle dohodou jiná odporuje v oblasti `$area` (`null` = ve všech): „u peněz“. */
     public function place(?string $area): string;
+
+    /** Co podle dohody řemeslník nechce v oblasti `$area` posílat bez něj: „zprávy o penězích“; `null`, když nemluví jen o zprávách. */
+    public function unsent(?string $area): ?string;
 }

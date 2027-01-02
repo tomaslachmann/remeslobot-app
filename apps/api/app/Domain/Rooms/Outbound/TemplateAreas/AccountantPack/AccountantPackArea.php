@@ -44,6 +44,7 @@ final readonly class AccountantPackArea implements ConfirmUntilGranted, Describe
         return new AreaWords(
             'u podkladů pro účetní',
             'u zpráv s podklady pro účetní',
+            'zprávy s podklady pro účetní',
             new Spoken('podklady účetní posílal{a} {sama}', 'podklady účetní posílám {sama}'),
             new Spoken('účetní o podkladech {sama} nepsal{a}', 'účetní o podkladech {sama} nepíšu'),
             new Spoken('účetní o podkladech mohl{a} psát', 'účetní o podkladech psát můžu'),

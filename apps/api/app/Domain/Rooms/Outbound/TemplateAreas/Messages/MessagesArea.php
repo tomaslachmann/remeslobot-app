@@ -85,6 +85,7 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
         return new AreaWords(
             'u běžných zpráv',
             'u běžných zpráv',
+            'běžné zprávy',
             new Spoken('běžné zprávy zákazníkům psal{a} {sama}', 'běžné zprávy zákazníkům píšu {sama}'),
             new Spoken('běžné zprávy zákazníkům {sama} nepsal{a}', 'běžné zprávy zákazníkům {sama} nepíšu'),
             new Spoken('běžné zprávy zákazníkům mohl{a} psát', 'běžné zprávy zákazníkům psát můžu'),
